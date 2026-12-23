@@ -109,6 +109,7 @@ mod carve;
 mod chunk;
 mod chunk_levels;
 mod converge;
+pub mod cover_map;
 // Measurements only, for now: see the module's own documentation.
 #[cfg(test)]
 mod drainage;

@@ -14,7 +14,10 @@ use procgena_core::{
     },
 };
 use procgena_terrain::{Boundary, RegionKey, Terrain};
-use procgena_terrain_gpu::{Area, AreaSample, Generator, PROBES, PointBlocks, SAMPLE_BLOCK};
+use procgena_terrain_gpu::{
+    Area, AreaSample, ClaimRecords, CoverLookups, Generator, PROBES, PointBlocks, SAMPLE_BLOCK,
+    SurveyMemory,
+};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, hash_map};
 use std::rc::Rc;
@@ -102,13 +105,14 @@ impl<'a> Inputs<'a> {
 /// The density of each value of a texel, ahead of the texels on the GPU.
 const DENSITIES: usize = 256;
 
-/// Grounds and masks of one request that are on the GPU whole. Its layers and
-/// tiles share them.
+/// GPU data shared across all layers and tiles in a request.
 #[derive(Default)]
-pub(crate) struct Uploads(
-    /// By where the ground or mask is in memory.
-    RefCell<HashMap<usize, Buffer>>,
-);
+pub(crate) struct Uploads {
+    /// Complete ground and mask uploads keyed by memory address.
+    whole: RefCell<HashMap<usize, Buffer>>,
+    /// Nearby regions for candidates on blended ground.
+    lookups: CoverLookups,
+}
 
 impl Uploads {
     /// The buffer for `source`, which `upload` makes the first time.
@@ -118,7 +122,11 @@ impl Uploads {
         upload: impl FnOnce() -> Result<Buffer, String>,
     ) -> Result<Buffer, String> {
         Ok(
-            match self.0.borrow_mut().entry(std::ptr::from_ref(source).addr()) {
+            match self
+                .whole
+                .borrow_mut()
+                .entry(std::ptr::from_ref(source).addr())
+            {
                 hash_map::Entry::Occupied(known) => known.get().clone(),
                 hash_map::Entry::Vacant(new) => new.insert(upload()?).clone(),
             },
@@ -144,18 +152,25 @@ impl Native<'_> {
         }
     }
 
-    /// Surveys the first `count` points of `probes`.
+    /// Samples the first `count` points in `probes` and returns their sample
+    /// buffer. Blended ground uses the buffer in `memory`.
     fn points(
         self,
         gpu: &Generator,
         e: &mut CommandEncoder,
         blocks: PointBlocks,
-        probes: &Buffer,
-        count: u32,
-    ) -> Result<Area, String> {
+        (probes, count): (&Buffer, u32),
+        memory: SurveyMemory<'_>,
+    ) -> Result<Buffer, String> {
         match self {
-            Self::Terrain(t) => gpu.sample_points(e, t, blocks, probes, count),
-            Self::Blended(land) => gpu.sample_cover_points(e, land, blocks, probes, count),
+            Self::Terrain(t) => {
+                let area = gpu.sample_points(e, t, blocks, probes, count)?;
+                Ok(area.samples().clone())
+            }
+            Self::Blended(land) => {
+                gpu.sample_cover_points(e, land, blocks, probes, count, memory)?;
+                Ok(memory.samples.clone())
+            }
         }
     }
 }
@@ -454,12 +469,11 @@ struct Plan {
     nodes: [i32; 2],
     node_step: i32,
     capacity: u32,
-    region: [i32; 2],
     base: [i32; 2],
     largest: i32,
     seen: i32,
     marks: u32,
-    pad: u32,
+    pad: [u32; 3],
 }
 
 #[repr(C)]
@@ -885,12 +899,18 @@ fn most_kept() -> u64 {
 /// the GPU.
 const MOST_TESTS: usize = 4096;
 
+/// Site size and offsets of position and species, in 32-bit words.
+/// These must match `Site` in copies.wesl.
+const SITE_WORDS: u32 = 12;
+const SITE_AT: u32 = 2;
+const SITE_SPECIES: u32 = 6;
+
 /// Bytes before the spacing flags of a tile: its probe and copy counts, and
 /// how many of its passes ran.
 const COUNTS: u64 = 12;
 
 /// The passes of a tile that count themselves, before its copies are linked.
-const PASSES: u32 = 3;
+const PASSES: u32 = 4;
 
 /// The most bytes of copies to read without knowing how many there are, which
 /// saves waiting for the counts first.
@@ -941,6 +961,70 @@ struct Batch {
     gather: Option<Gather>,
     /// Shared footprint index for each layer, if available.
     barriers: Vec<Option<Rc<Barriers>>>,
+    scratch: Scratch,
+}
+
+/// Successive tiles reuse these buffers in command order. Each tile must
+/// allow for stale data and extra capacity from larger tiles.
+#[derive(Default)]
+struct Scratch {
+    /// Storage for cells, probes, ground samples and heights.
+    buffers: [Option<Buffer>; 4],
+    /// Bytes still in GPU use, including buffers replaced by larger ones.
+    held: u64,
+}
+
+impl Scratch {
+    /// Bytes per buffer for one tile, with space for at least one item.
+    /// Only `blended` ground needs sample storage here.
+    fn needed(cells: u32, candidates: u32, blended: bool) -> [u64; 4] {
+        let surveyed = if blended { candidates } else { 1 };
+        let heights = if blended { PROBES } else { 1 };
+        [
+            u64::from(cells) * u64::from(SITE_WORDS) * 4,
+            u64::from(candidates) * 16,
+            u64::from(surveyed) * size_of::<AreaSample>() as u64,
+            u64::from(surveyed) * u64::from(heights) * 8,
+        ]
+    }
+
+    /// Additional bytes to allocate for `needed`.
+    fn growth(&self, needed: [u64; 4]) -> u64 {
+        let sizes = self
+            .buffers
+            .iter()
+            .map(|b| b.as_ref().map_or(0, Buffer::size));
+        let short = needed.into_iter().zip(sizes).filter(|(n, size)| n > size);
+        short.map(|(n, _)| n).sum()
+    }
+
+    /// Returns buffers large enough for `needed`.
+    fn space(&mut self, gpu: &Engine, needed: [u64; 4]) -> [Buffer; 4] {
+        const LABELS: [&str; 4] = [
+            "Ranked cells",
+            "Candidate probes",
+            "Ground at the probes",
+            "Heights around the probes",
+        ];
+        self.held += self.growth(needed);
+        std::array::from_fn(|i| {
+            let fits = |b: &Buffer| b.size() >= needed[i];
+            let buffer = self.buffers[i].take().filter(fits);
+            #[cfg(test)]
+            let buffer = buffer.or_else(|| tests::rubbish(gpu, needed[i]));
+            let buffer = buffer.unwrap_or_else(|| gpu.output(LABELS[i], needed[i]));
+            self.buffers[i].insert(buffer).clone()
+        })
+    }
+
+    /// After the GPU finishes, removes replaced buffers from the byte count.
+    /// Drops all buffers if growing them for `needed` would exceed `most` bytes.
+    fn settle(&mut self, needed: [u64; 4], most: u64) {
+        self.held = self.buffers.iter().flatten().map(Buffer::size).sum();
+        if self.held + self.growth(needed) > most {
+            *self = Self::default();
+        }
+    }
 }
 
 /// Room for the candidates among `cells` cells, each of which has one with
@@ -1083,6 +1167,7 @@ impl Engine {
             overflowed: false,
             gather,
             barriers: Barriers::shared(self, layers),
+            scratch: Scratch::default(),
         };
         let mut found: Vec<Vec<Found>> = layers.iter().map(|_| Vec::new()).collect();
         let mut record = |batch: &mut Batch, i: usize, above: &[&Solid]| {
@@ -1545,7 +1630,13 @@ impl Engine {
                 };
                 let cells = plan.size[0] * plan.size[1];
                 plan.capacity = room(cells, plan.chance);
-                let held = u64::from(cells) * 56 + u64::from(plan.capacity) * 380 + own;
+
+                // Count tile flags, copies, readback space and ground samples
+                // stored outside the shared buffers.
+                let blended = matches!(src.provider, Surface::Blended(..));
+                let each = if blended { 220 } else { 364 };
+                let held = u64::from(cells) * 8 + u64::from(plan.capacity) * each + own;
+                let needed = Scratch::needed(cells, plan.capacity, blended);
                 let near: Vec<_> = above
                     .iter()
                     .copied()
@@ -1565,12 +1656,15 @@ impl Engine {
                 }
 
                 let before: u64 = batch.tiles.iter().map(|t| t.held).sum();
-                if before + held > MOST_HELD
+                let working = batch.scratch.held + batch.scratch.growth(needed);
+                if before + held + working > MOST_HELD
                     || batch.recorded >= most_tiles()
                     || batch.tests + near.len() > MOST_TESTS
                 {
                     self.collect(batch, layers, found)?;
+                    batch.scratch.settle(needed, MOST_HELD.saturating_sub(held));
                 }
+                let scratch = batch.scratch.space(self, needed);
                 let barriers = match &batch.barriers[index] {
                     Some(shared) => shared.clone(),
                     None => {
@@ -1592,6 +1686,7 @@ impl Engine {
                     &species,
                     &barriers.data,
                     &near,
+                    scratch,
                 )?;
                 let corner = |p: I64Vec2| (start + p) * block;
                 let [min, max] = [corner(a), corner(b)].map(|p| Fixed2::new(p.x, p.y));
@@ -1878,11 +1973,11 @@ impl Engine {
         Ok(())
     }
 
-    /// Records one tile in `encoder`. Returns the buffers its counts and its
-    /// copies end up in, or `None` if it has no candidates. Ground and masks
-    /// given as closures are asked at once, which submits what is recorded.
-    /// Candidates in the footprints of `above` are dropped. `copies` is the
-    /// most copies that the tile can have.
+    /// Records a tile in `encoder`, excluding candidates inside footprints
+    /// from `above`. Returns count and copy buffers, or `None` for no candidates.
+    /// Pass the tile's maximum copy count as `copies` and provide enough
+    /// [`Scratch`] space for the tile. Ground and mask callbacks run immediately
+    /// and trigger submission of the recorded commands.
     #[allow(clippy::too_many_arguments)]
     fn dispatch(
         &self,
@@ -1895,25 +1990,26 @@ impl Engine {
         species: &[Species],
         barriers: &Buffer,
         above: &[&Solid],
+        [sites, probes, ground, around]: [Buffer; 4],
     ) -> Result<Option<(Buffer, Buffer)>, String> {
         let n = plan.size[0] * plan.size[1];
         let points = u64::from(n);
-        let candidates = u64::from(plan.capacity);
         let workgroups = n.div_ceil(64);
         let centre = origin.to_world();
         let entries = self.upload("Species distributions", species)?;
-        let sites = self.output("Ranked cells", points * 48);
-        let probes = self.output("Candidate probes", candidates * 16);
         let flags = self.output("Batch counts and spacing rounds", COUNTS + points * 8);
         let records = self.output(
             "Placed copies",
             u64::from(copies) * size_of::<Record>() as u64,
         );
-        let empty = self.output("No terrain samples", size_of::<AreaSample>() as u64);
-        let mut weights = empty.clone();
-        let mut samples = empty.clone();
+
+        // Bind placeholder buffers for unused ground samples or densities.
+        let mut weights = ground.clone();
+        let mut samples = ground.clone();
         let mut terrain = None;
         let mut heights = None;
+        // Use the land's cover map to check which candidates belong here.
+        let mut claim = None;
         match src.provider {
             Surface::Custom => match src.inputs.shape {
                 Some(Shape::Flat) => plan.mode = 1,
@@ -1931,8 +2027,8 @@ impl Engine {
                 let (native, fields) = src.provider.native().unwrap();
                 plan.mode = 3;
                 let field = &fields[src.index];
-                if matches!(native, Native::Blended(_)) {
-                    plan.region = RegionKey::from_id(field.region).0.to_array();
+                if let Native::Blended(land) = native {
+                    claim = Some((land, RegionKey::from_id(field.region)));
                 }
                 let rule = field.rule;
                 plan.weight = rule.weight;
@@ -1963,11 +2059,41 @@ impl Engine {
         };
         let candidates = bind(&samples);
         let kernels = &self.k().placement;
+
+        // Group native ground samples by block.
+        let reach = [bounds.min, bounds.max]
+            .map(|p| (p.to_world() - centre).abs().max_element())
+            .into_iter()
+            .fold(0., f64::max);
+        let cell = Lattice::new(src.layer.cell).cell_fixed();
+        let blocks = PointBlocks {
+            origin: centre,
+            reach,
+            width: to_metres(block_fixed(cell)),
+        };
+
+        // Assign probes only to candidates on this region's cover and
+        // outside existing footprints.
         {
             let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&kernels[0]);
             pass.set_bind_group(0, &candidates, &[]);
+            pass.set_pipeline(&self.k().vacate);
+            pass.dispatch_workgroups(plan.capacity.div_ceil(64), 1, 1);
+            pass.set_pipeline(&kernels[0]);
             pass.dispatch_workgroups(workgroups, 1, 1);
+            if let Some((land, region)) = claim {
+                let records = ClaimRecords {
+                    buffer: &sites,
+                    count: n,
+                    stride: SITE_WORDS,
+                    at: SITE_AT,
+                    used: SITE_SPECIES,
+                };
+                let gpu = self.terrain()?;
+                let generator = gpu.as_ref().as_ref().unwrap();
+                let lookups = &src.uploads.lookups;
+                generator.claim_points(&mut pass, land, blocks, region, records, lookups)?;
+            }
             for solid in above {
                 let bins = solid.seen_from(origin, src.clearance());
                 self.run(
@@ -1978,11 +2104,13 @@ impl Engine {
                         (1, &solid.heads),
                         (3, &solid.tile.records),
                         (4, &sites),
-                        (5, &probes),
                     ],
                     n,
                 );
             }
+            pass.set_bind_group(0, &candidates, &[]);
+            pass.set_pipeline(&self.k().number);
+            pass.dispatch_workgroups(workgroups, 1, 1);
         }
         // Opaque callbacks, including caller-supplied canonical ground, are
         // spatial inputs. They only answer probes selected by the GPU.
@@ -1996,7 +2124,7 @@ impl Engine {
                 // The counts tell the caller to start again.
                 return Ok(Some((flags, records)));
             }
-            if done == 0 {
+            if done != 2 {
                 return Err(STOPPED.into());
             }
             if requested == 0 {
@@ -2026,24 +2154,19 @@ impl Engine {
             self.raise(encoder, src.uploads, grid, view, &probes, plan.capacity)?;
         }
         if let Some((native, gpu)) = terrain {
-            let reach = [bounds.min, bounds.max]
-                .map(|p| (p.to_world() - centre).abs().max_element())
-                .into_iter()
-                .fold(0., f64::max);
-            let cell = Lattice::new(src.layer.cell).cell_fixed();
-            let area = native.points(
+            samples = native.points(
                 gpu.as_ref().as_ref().unwrap(),
                 encoder,
-                PointBlocks {
-                    origin: centre,
-                    reach,
-                    width: to_metres(block_fixed(cell)),
-                },
-                &probes,
+                blocks,
                 // Slots without a probe are marked as unused.
-                plan.capacity,
+                (&probes, plan.capacity),
+                SurveyMemory {
+                    samples: &ground,
+                    heights: &around,
+                    lookups: &src.uploads.lookups,
+                    owners: false,
+                },
             )?;
-            samples = area.samples().clone();
         }
         let resolved = bind(&samples);
         {
@@ -2084,6 +2207,182 @@ mod tests {
         pub static KEPT: Cell<Option<u64>> = const { Cell::new(None) };
         /// Forces each tile to build its own footprint index.
         pub static OWN: Cell<bool> = const { Cell::new(false) };
+        /// When set, oversized working buffers start filled with this word.
+        pub static RUBBISH: Cell<Option<u32>> = const { Cell::new(None) };
+    }
+
+    /// Simulates reuse after a larger tile when [`RUBBISH`] is set.
+    pub fn rubbish(gpu: &Engine, bytes: u64) -> Option<Buffer> {
+        let words = vec![RUBBISH.get()?; bytes as usize / 4 + 4096];
+        let contents = bytemuck::cast_slice(&words);
+        let usage = BufferUsages::STORAGE | BufferUsages::COPY_SRC | BufferUsages::COPY_DST;
+        let label = Some("Rubbish");
+        Some(
+            gpu.device()
+                .create_buffer_init(&util::BufferInitDescriptor {
+                    label,
+                    contents,
+                    usage,
+                }),
+        )
+    }
+
+    /// Alternating rows of rock gardens and pine glades, with a point on
+    /// their shared cover border.
+    fn two_biomes(library: &Library) -> (BlendedLand, DVec2) {
+        let biomes = ["rock_garden", "pine_glade"]
+            .map(|name| Arc::new(crate::BiomeRecipe::find(library, name).unwrap().biome));
+        let graph = procgena_terrain::RegionGraph::new(Default::default(), 11).unwrap();
+        let land = BlendedLand::new(graph, 11, Default::default(), move |key| {
+            Ok(biomes[key.0.y.rem_euclid(2) as usize].clone())
+        })
+        .unwrap();
+        let row = |p| land.cover_region_at(p).unwrap().0.y.rem_euclid(2);
+        let border = (0..2000)
+            .map(|i| DVec2::new(432., 4. * f64::from(i)))
+            .find(|&p| row(p) != row(p + DVec2::new(0., 4.)))
+            .unwrap();
+        (land, border)
+    }
+
+    #[test]
+    fn copies_grow_only_where_a_survey_gives_their_region_the_ground() {
+        let mut library = Library::new();
+        crate::register(&mut library);
+        library.register::<crate::BiomeFile>();
+        library.load_assets(&assets_dir()).unwrap();
+        let (land, border) = two_biomes(&library);
+
+        // Test both Biomes together, then leave the pine glades bare.
+        let source = land.clone();
+        let bare = land.with_biomes(move |key| {
+            let mut biome = (*source.biome(key)?).clone();
+            if key.0.y.rem_euclid(2) == 1 {
+                biome.ecotope_rules.clear();
+            }
+            Ok(Arc::new(biome))
+        });
+        for (land, regions) in [(&land, 2), (&bare, 1)] {
+            let area = PlacementArea::new(border, Vec2::splat(64.));
+            let input = PlacementInput::new(&procgena_core::FlatGround, area, 0);
+            let placed = land.place(input).unwrap();
+            let layers = placed.layers().iter();
+            let copies: Vec<_> = layers
+                .flat_map(|l| l.copies().iter().map(|c| (l.prefix.region, c.footprint)))
+                .collect();
+            let kinds: BTreeSet<_> = copies.iter().map(|&(region, _)| region).collect();
+            assert!(copies.len() > 500 && kinds.len() >= regions, "{kinds:?}");
+
+            // Check cover ownership at each copy's position.
+            let gpu = Engine::get().unwrap();
+            let blocks = PointBlocks {
+                origin: (border / 8.).floor() * 8.,
+                reach: 48.,
+                width: 8.,
+            };
+            let spots: Vec<_> = copies
+                .iter()
+                .map(|(_, disc)| disc.centre.relative_to(blocks.origin))
+                .map(|at| [at.x, at.y, 1., 1.])
+                .collect();
+            let count = spots.len() as u32;
+            let bytes = u64::from(count) * size_of::<AreaSample>() as u64;
+            let samples = gpu.output("Ground under copies", bytes);
+            let heights = gpu.output("Heights", u64::from(count) * u64::from(PROBES) * 8);
+            let memory = SurveyMemory {
+                samples: &samples,
+                heights: &heights,
+                lookups: &CoverLookups::default(),
+                owners: true,
+            };
+            let mut encoder = gpu.encoder();
+            let positions = gpu.upload("Copies", &spots).unwrap();
+            let terrain = gpu.terrain().unwrap();
+            let generator = terrain.as_ref().as_ref().unwrap();
+            generator
+                .sample_cover_points(&mut encoder, land, blocks, &positions, count, memory)
+                .unwrap();
+            let read = gpu.read(encoder, &[(&samples, 0, bytes)]).unwrap();
+            let samples: Vec<AreaSample> = bytemuck::pod_collect_to_vec(&read[0]);
+            for ((region, disc), sample) in copies.iter().zip(&samples) {
+                assert_eq!(sample.region_key().id(), *region, "{disc:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_earlier_tiles_leave_in_working_buffers_changes_no_copy() {
+        let mut library = Library::new();
+        crate::register(&mut library);
+        library.register::<crate::BiomeFile>();
+        library.load_assets(&assets_dir()).unwrap();
+        let (land, border) = two_biomes(&library);
+        let area = PlacementArea::new(border, Vec2::splat(40.));
+        let copies = |placed: EcotopePlacement| {
+            let layers = placed.layers().iter();
+            layers.map(|l| l.copies().to_vec()).collect::<Vec<_>>()
+        };
+
+        // Exercise flat, gridded and host-sampled ground with one Ecotope,
+        // then blended ground with two Biomes.
+        let floor: Arc<EcotopeRecipe> = library.resolve("pine_forest_floor").unwrap();
+        let rise = |p: DVec2| 0.1 * p.x as f32;
+        let half = DVec2::splat(200.);
+        let grid = HeightGrid::from_fn(area.centre - half, area.centre + half, 1.7, rise);
+        let place = || {
+            let grounds: [&dyn Ground; 3] = [&procgena_core::FlatGround, &grid, &rise];
+            let mut all = Vec::new();
+            for ground in grounds {
+                let input = PlacementInput::new(ground, area, 5);
+                all.push(copies(floor.ecotope.place(&input).unwrap()));
+            }
+            let input = PlacementInput::new(&procgena_core::FlatGround, area, 0);
+            all.push(copies(land.place(input).unwrap()));
+            all
+        };
+        let expected = place();
+        assert!(expected.iter().all(|layers| layers.concat().len() > 100));
+        let input = PlacementInput::new(&procgena_core::FlatGround, area, 0);
+        let placed = land.place(input).unwrap();
+        let grown = placed.layers().iter().filter(|l| !l.copies().is_empty());
+        let regions: BTreeSet<_> = grown.map(|l| l.prefix.region).collect();
+        assert!(regions.len() >= 2, "{regions:?}");
+
+        // Nonzero flags mimic occupied cells and active probes.
+        // The bit pattern for 1.0 also mimics full density.
+        for word in [1, 1_f32.to_bits(), u32::MAX] {
+            RUBBISH.set(Some(word));
+            let same = place() == expected;
+            TILES.set(Some(1));
+            let same_alone = place() == expected;
+            TILES.set(None);
+            RUBBISH.set(None);
+            assert!(same && same_alone, "{word:#x}");
+        }
+    }
+
+    #[test]
+    fn working_buffers_that_leave_no_room_for_a_tile_are_replaced() {
+        let gpu = Engine::get().unwrap();
+        let (large, small) = ([4096, 4096, 64, 64], [64, 64, 4096, 4096]);
+        let sizes = |s: &Scratch| s.buffers.each_ref().map(|b| b.as_ref().map(Buffer::size));
+        let mut scratch = Scratch::default();
+        scratch.space(&gpu, large);
+        assert_eq!(scratch.held, 8320);
+
+        // Replaced buffers count until GPU work finishes.
+        scratch.space(&gpu, small);
+        assert_eq!(scratch.held, 16_512);
+        scratch.settle(small, 16_384);
+        assert_eq!(sizes(&scratch), [Some(4096); 4]);
+        assert_eq!(scratch.held, 16_384);
+
+        // Force a fresh allocation by lowering the budget below current use.
+        scratch.settle(small, 16_383);
+        assert_eq!((sizes(&scratch), scratch.held), ([None; 4], 0));
+        scratch.space(&gpu, small);
+        assert_eq!(sizes(&scratch), small.map(Some));
+        assert_eq!(scratch.held, 8320);
     }
 
     #[test]

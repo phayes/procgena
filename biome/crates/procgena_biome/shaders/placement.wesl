@@ -37,8 +37,6 @@ struct Plan {
     node_step: i32,
     // The most candidates there is room for.
     capacity: u32,
-    // The region whose ground the layer grows on.
-    region: vec2i,
     // Offset from the barrier index origin to the tile origin.
     base: vec2i,
     // Largest disc radius and the first disc number this layer ignores.
@@ -46,7 +44,6 @@ struct Plan {
     seen: i32,
     // Number of validity flags after the densities, one per shared square.
     marks: u32,
-    pad: u32,
 }
 
 struct Species {
@@ -72,8 +69,8 @@ struct Species {
 struct Batch {
     requested: atomic<u32>,
     committed: atomic<u32>,
-    // Passes that ran in order, of candidates, qualify and commit. Fewer than
-    // three means that the GPU stopped early.
+    // Number of passes completed in order (candidates, number, qualify,
+    // commit). A count below four signals an interrupted batch.
     done: u32,
     kept: array<u32>,
 }
@@ -195,10 +192,18 @@ fn weighed() -> bool {
     return true;
 }
 
+// Reset probes before reusing the previous tile's buffers.
+@compute @workgroup_size(64)
+fn vacate(@builtin(global_invocation_id) gid: vec3u) {
+    if gid.x < arrayLength(&probes) { probes[gid.x] = vec4f(0.); }
+}
+
 @compute @workgroup_size(64)
 fn candidates(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
     if i == 0u && weighed() { batch.done = 1u; }
+    // Later passes read the entire last workgroup, including unused sites.
+    if i < arrayLength(&sites) { sites[i] = Site(); }
     if i >= count() { return; }
     // Nested quadtree representatives keep distant previews stable on pan.
     var cell = p.first + coords(i) * p.stride;
@@ -212,7 +217,6 @@ fn candidates(@builtin(global_invocation_id) gid: vec3u) {
     let rank = pcg(h ^ 0x1b56c4e9u) >> 8u;
     if rank >= p.chance { return; }
     let at = corner + vec2i(jitter(h ^ 0x68e31da4u), jitter(h ^ 0xb5297a4du));
-    let pos = vec2f(at) / 256.;
     if !inside_region(at) { return; }
     var draw = unit(h, 0x74387u) * p.total;
     var k = 0u;
@@ -227,14 +231,30 @@ fn candidates(@builtin(global_invocation_id) gid: vec3u) {
     let scale = entry.size.x + (entry.size.y - entry.size.x) * unit(hash, 0x532u);
     let extent = entry.radius * scale;
     let radius = i32(floor(extent * 256. + 0.5));
-    if blocked(at, radius) { return; }
+    sites[i] = Site(cell, at, rank, 0u, k + 1u, 0u, radius, entry.spacing, scale, extent);
+}
+
+// Assign a ground probe to each surviving candidate outside known footprints.
+@compute @workgroup_size(64)
+fn number(@builtin(global_invocation_id) gid: vec3u) {
+    let i = gid.x;
+    if i == 0u && batch.done == 1u { batch.done = 2u; }
+    if i >= count() || sites[i].species == 0u { return; }
+    let at = sites[i].at;
+    if blocked(at, sites[i].radius) {
+        sites[i].species = 0u;
+        return;
+    }
     // Compact the sparse probes. The lattice slot stays fixed for spacing,
     // and atomics never participate in random draws or ranks. The host sees
     // from the count when some had no room.
     let probe = atomicAdd(&batch.requested, 1u);
-    if probe >= p.capacity { return; }
-    sites[i] = Site(cell, at, rank, 0u, k + 1u, probe, radius, entry.spacing, scale, extent);
-    probes[probe] = vec4f(pos, 1., 1.);
+    if probe >= p.capacity {
+        sites[i].species = 0u;
+        return;
+    }
+    sites[i].probe = probe;
+    probes[probe] = vec4f(vec2f(at) / 256., 1., 1.);
 }
 
 // A regional overview follows the same two triangles as the displayed patch.
@@ -266,9 +286,7 @@ fn sample_point(i: u32) -> vec4f {
     if p.mode == 1u { return vec4f(0., 0., 0., probes[i].z); }
     if p.mode == 2u { return survey(pos) * vec4f(1., 1., 1., probes[i].z); }
     let s = terrain[i];
-    if any(s.region != p.region) || (s.flags & p.required) != p.required || (s.flags & p.excluded) != 0u {
-        return vec4f(0.);
-    }
+    if (s.flags & p.required) != p.required || (s.flags & p.excluded) != 0u { return vec4f(0.); }
     var density = select(0., p.weight, (p.accepted & (1u << s.landform)) != 0u);
     if p.pitch > 0u {
         // Probe positions are whole 1/256 m, so this conversion is exact.
@@ -287,7 +305,7 @@ fn sample_point(i: u32) -> vec4f {
 @compute @workgroup_size(64)
 fn qualify(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    if i == 0u && batch.done == 1u { batch.done = 2u; }
+    if i == 0u && batch.done == 2u { batch.done = 3u; }
     if i >= count() || sites[i].species == 0u { return; }
     let probe = sites[i].probe;
     let sample = sample_point(probe);
@@ -347,7 +365,7 @@ fn rotate(q: vec4f, v: vec3f) -> vec3f { return v + 2. * cross(q.xyz, cross(q.xy
 @compute @workgroup_size(64)
 fn commit(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    if i == 0u && batch.done == 2u { batch.done = 3u; }
+    if i == 0u && batch.done == 3u { batch.done = 4u; }
     if i >= count() || batch.kept[count() * p.last_round + i] == 0u || !in_rect(coords(i), p.emit) { return; }
     let site = sites[i];
     let corner = p.corner + (site.cell - p.first) * p.cell;

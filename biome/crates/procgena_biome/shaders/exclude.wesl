@@ -26,14 +26,13 @@ struct Bins {
 @group(0) @binding(2) var<storage, read_write> counts: array<u32>;
 @group(0) @binding(3) var<storage, read_write> source: array<Copy>;
 @group(0) @binding(4) var<storage, read_write> sites: array<Site>;
-@group(0) @binding(5) var<storage, read_write> probes: array<vec4f>;
 @group(0) @binding(6) var<storage, read_write> copies: array<Copy>;
 @group(0) @binding(7) var<storage, read_write> target_counts: array<u32>;
 
 @compute @workgroup_size(64)
 fn link(@builtin(global_invocation_id) id: vec3u) {
     let i = id.x;
-    if i == 0u && counts[2] == 3u { counts[2] = 4u; }
+    if i == 0u && counts[2] == 4u { counts[2] = 5u; }
     if i >= counts[1] || i >= arrayLength(&source) { return; }
     let bin = clamp((source[i].at - bins.corner) / bins.width, vec2i(0), bins.count - 1);
     let head = u32(bin.y * bins.count.x + bin.x);
@@ -75,7 +74,6 @@ fn exclude(@builtin(global_invocation_id) id: vec3u) {
     let site = sites[i];
     if site.species == 0u || !taken(site.at, site.radius, true) { return; }
     sites[i].species = 0u;
-    probes[site.probe].w = 0.;
 }
 
 // Makes the target's copies give way to those of an earlier layer with the

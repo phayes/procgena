@@ -85,7 +85,7 @@ settings:
   regions.warp.amplitude:
     label: Wiggle
     unit: m
-    description: "The furthest the ground's borders wander from straight lines. Most stay within a third of this. 0 keeps them straight. At most the Wiggle Length; above half of it, small patches of a region can break off."
+    description: "The furthest the ground's borders wander from straight lines. Most stay within a third of this. 0 keeps them straight. At most the Wiggle Length; above half of it, small patches of a region can break off. Plants and stones have borders of their own, which the World map shows and this doesn't move."
     range: [0, 5000]
     step: 10
   regions.warp.wavelength:

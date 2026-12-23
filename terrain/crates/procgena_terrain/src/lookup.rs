@@ -16,6 +16,7 @@ use std::fmt;
 use glam::{DMat2, DVec2, IVec2};
 
 use crate::calibration::NOISE_SLOPE_MAX;
+use crate::cover_map::CoverMap;
 use crate::elevation::ElevationOptions;
 use crate::field::{Band, Octave};
 use crate::graph::{ROW, RegionGraph, RegionKey};
@@ -103,15 +104,12 @@ pub struct CoverPatches {
     /// About how wide a patch of cover is where regions mix, in metres: 1
     /// to 4096.
     pub wavelength: f64,
-    /// Picks the region's pattern of patches. Give every region its own.
-    pub seed: u32,
 }
 
-/// A World whose regions each have cover of their own.
+/// Supplies cover settings and a cover map for a World.
 ///
-/// Near a border, every spot belongs to the cover of exactly one region.
-/// The regions take patches of ground, in proportion to the same shares that
-/// blend the ground, worked out over the cover's own width.
+/// Exactly one region supplies cover at each point. Near a border, a patch
+/// from a neighbour can replace the region shown on the [`cover_map`](Self::cover_map).
 pub trait CoverSource: BlendSource {
     /// Returns how region `key`'s cover mixes with its neighbours'.
     ///
@@ -120,12 +118,16 @@ pub trait CoverSource: BlendSource {
     /// Return an error if nothing can be determined for `key`.
     fn cover(&self, key: RegionKey) -> Result<CoverPatches, String>;
 
-    /// Returns an upper bound on [`CoverPatches::width`] across the World, in
-    /// metres. A tighter bound can speed up sampling, but any wider reach is
-    /// limited to this value.
-    fn max_cover(&self) -> f64 {
-        f64::INFINITY
-    }
+    /// Returns the World limit on [`CoverPatches::width`] in metres.
+    /// Wider patches have their reach capped at this distance.
+    ///
+    /// Keep the limit close to the largest reach in use. Each request reads
+    /// this much extra map on all sides and can fail if the area is too large.
+    fn max_cover(&self) -> f64;
+
+    /// Returns the cover map before patch mixing. Build it from this World's
+    /// [`graph`](BlendSource::graph).
+    fn cover_map(&self) -> &CoverMap;
 }
 
 /// An error while finding [`candidates`] for an area.

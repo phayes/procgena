@@ -134,19 +134,25 @@ impl Prepared {
 
 struct Land {
     survey: Arc<Survey>,
-    colours: [OnceLock<TextureView>; 3],
+    colours: [OnceLock<TextureView>; 4],
 }
 
 impl Land {
     fn paint(&self, d: &Device, q: &Queue, view: View) -> &TextureView {
-        let layer = if view.landforms {
+        let layer = if view.biomes {
+            3
+        } else if view.landforms {
             2
         } else {
             usize::from(view.coverage)
         };
         self.colours[layer].get_or_init(|| {
             let side = self.survey.side();
-            let pixels = self.survey.paint(view.coverage, view.landforms);
+            let pixels = if view.biomes {
+                self.survey.paint_biomes()
+            } else {
+                self.survey.paint(view.coverage, view.landforms)
+            };
             d.create_texture_with_data(
                 q,
                 &TextureDescriptor {
@@ -517,9 +523,10 @@ impl Scene {
                 terrain: terrain.expect("Biome terrain prepared before drawing"),
                 survey,
                 paint: land.paint(d, q, view),
-                borders: view.landforms || view.coverage,
+                // Follow cover borders, which can differ from terrain borders.
+                borders: view.is_mapped() && !view.biomes,
                 pick_id: self.groups.len() as u32 + 1,
-                canopy: if view.landforms || view.coverage || view.mode != 0 {
+                canopy: if view.is_mapped() || view.mode != 0 {
                     None
                 } else {
                     self.canopy.as_ref()
@@ -543,7 +550,7 @@ impl Scene {
         view: View,
         size: [u32; 2],
     ) -> Vec<Batch<'_>> {
-        if view.landforms || view.coverage {
+        if view.is_mapped() {
             Vec::new()
         } else {
             self.instance_batches(device, encoder, view, size)

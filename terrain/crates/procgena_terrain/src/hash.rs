@@ -94,6 +94,12 @@ pub(crate) const GRAPH_BORDER_WARP: &str = "terrain.graph.border_warp";
 pub(crate) const GRAPH_LOOKUP_WARP_X: &str = "terrain.graph.lookup_warp_x";
 /// Seed key for the z offset of a warped region lookup.
 pub(crate) const GRAPH_LOOKUP_WARP_Z: &str = "terrain.graph.lookup_warp_z";
+/// Chooses a side for each new point along a cover map border.
+pub(crate) const COVER_MAP_REFINE: &str = "terrain.cover_map.refine";
+/// Shapes patches where neighbouring regions mix cover.
+pub(crate) const COVER_MAP_EDGES: &str = "terrain.cover_map.edges";
+/// Breaks ties when several regions claim the same spot.
+pub(crate) const COVER_MAP_RANK: &str = "terrain.cover_map.rank";
 /// The gully cells' jitter. A fixed seed, the same in every world, so
 /// gullies match across borders whatever the neighbours' seeds.
 pub(crate) const GULLY_CELLS: &str = "terrain.gully.cells";
@@ -124,6 +130,9 @@ pub(crate) const KEYS: &[&str] = &[
     GRAPH_SITE_X,
     GRAPH_SITE_Z,
     GRAPH_BORDER_WARP,
+    COVER_MAP_REFINE,
+    COVER_MAP_EDGES,
+    COVER_MAP_RANK,
     GRAPH_LOOKUP_WARP_X,
     GRAPH_LOOKUP_WARP_Z,
     GULLY_CELLS,

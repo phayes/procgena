@@ -6,13 +6,14 @@
 > warp, homogeneous boundary elision, the equivalence signature and
 > per-edge Ecotope negotiation (§6.1 and related tests and milestones) give
 > way to [implicit region blending](implicit-region-blending.md)
-> ([IB](../ROADMAP.md#ib-implicit-region-blending)): every border is
-> warped, height and cover blend per point from the region sites, and
+> ([IB](../ROADMAP.md#ib-implicit-region-blending)): every ground border
+> is warped, height blends per point from the region sites, and
 > neighbours with equal settings blend to the same ground with no extra
-> work. Biome selection on the unwarped graph is unchanged. Since
-> 2026-12-22 a pin given as a point pins the region shown there, warped
-> borders included, not the unwarped one §6.1 proposes: the borders no
-> longer depend on any Biome, so there is no cycle to avoid.
+> work. Cover follows a map of its own, whose borders differ from the
+> ground's. Biome selection on the unwarped graph is unchanged. Since
+> 2026-12-22 a pin given as a point pins the region whose ground lies
+> there, warped borders included, not the unwarped one §6.1 proposes: the
+> borders no longer depend on any Biome, so there is no cycle to avoid.
 
 > **Since 2026-11-26** the new [ARCHITECTURE.md](../ARCHITECTURE.md) adopts this plan's direction (reconciliation A14, A15): separate continuity policies for region geometry, terrain height and Ecotope cover, and a bounded synchronous selector on the unwarped graph. See [W0 in the roadmap](../ROADMAP.md#w0-world-of-bare-land) for implementation status and decisions that supersede the proposals below.
 

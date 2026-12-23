@@ -2,13 +2,17 @@
 
 use glam::{DVec2, Vec2};
 use procgena_biome::{
-    Algorithm, BiomeFile, BiomeRecipe, BlendedLand, EcotopePlacement, PlacementArea, PlacementInput,
+    Algorithm, BiomeFile, BiomeRecipe, BlendedLand, EcotopePlacement, PlacementArea,
+    PlacementInput, SurveyGrid,
 };
 use procgena_core::{
     ChildKey, CopyAddress, FlatGround,
     placement::{Disc, lattice::to_fixed},
 };
-use procgena_terrain::{ElevationOptions, Landform, RegionGraph, RegionGraphOptions, RegionKey};
+use procgena_terrain::{
+    ElevationOptions, Landform, RegionGraph, RegionGraphOptions, RegionKey, cover_map::PAGE,
+    lookup::CoverSource,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -43,7 +47,13 @@ fn rows(names: [&str; 2], patch: f32) -> BlendedLand {
 /// A point on the border between a row of pine glades and one of rock
 /// gardens, near the World origin.
 fn border(land: &BlendedLand) -> DVec2 {
-    let kind = |z: f64| land.region_at(DVec2::new(0., z)).unwrap().0.y.rem_euclid(2);
+    border_at(land, 0.)
+}
+
+/// Like [`border`], offset by `x` metres along the world's x-axis.
+fn border_at(land: &BlendedLand, x: f64) -> DVec2 {
+    let region = |z: f64| land.cover_region_at(DVec2::new(x, z)).unwrap();
+    let kind = |z: f64| region(z).0.y.rem_euclid(2);
     let (mut near, mut far) = (0., 100.);
     while kind(far) == kind(0.) {
         far += 100.;
@@ -56,7 +66,7 @@ fn border(land: &BlendedLand) -> DVec2 {
             far = middle;
         }
     }
-    DVec2::new(0., far.floor())
+    DVec2::new(x, far.floor())
 }
 
 fn place(land: &BlendedLand, min: DVec2, max: DVec2) -> EcotopePlacement {
@@ -180,7 +190,7 @@ fn junction(land: &BlendedLand) -> DVec2 {
     let search = |centre: DVec2, half: i32, step: f64| {
         let corner = |x: i32, z: i32| {
             let at = centre + DVec2::new(x.into(), z.into()) * step;
-            land.region_at(at).unwrap()
+            land.cover_region_at(at).unwrap()
         };
         (-half..half)
             .flat_map(|z| (-half..half).map(move |x| (x, z)))
@@ -197,9 +207,108 @@ fn junction(land: &BlendedLand) -> DVec2 {
 
 #[test]
 fn a_blended_land_places_the_same_copies_whatever_the_request() {
+    // Cross both a region border and a cover map page boundary.
     let land = land(12.);
-    let min = border(&land) - DVec2::new(20., 24.);
-    assert_same_whatever_the_request(&land, min, 2);
+    let page = |p: DVec2| (land.cover_map().texel_at(p) / f64::from(PAGE)).floor();
+    let min = (0..200)
+        .map(|i| border_at(&land, 32. * f64::from(i)) - DVec2::new(20., 24.))
+        .find(|&min| page(min + DVec2::new(20., 32.)) != page(min + DVec2::new(44., 32.)))
+        .expect("a border where two pages meet");
+    let whole = assert_same_whatever_the_request(&land, min, 2);
+    let shared = land.clone().with_shared_ground();
+    assert!(copies(&place(&shared, min, min + 64.)) == whole);
+
+    // Vary both reach and patch size across Biomes.
+    let source = land.clone();
+    let uneven = land.with_biomes(move |key| {
+        let mut biome = (*source.biome(key)?).clone();
+        if key.0.y.rem_euclid(2) == 0 {
+            biome.borders.blend_metres = 60.;
+            biome.borders.patch_metres = 25.;
+        }
+        Ok(Arc::new(biome))
+    });
+    assert_same_whatever_the_request(&uneven, min, 2);
+}
+
+#[test]
+fn regions_near_looks_among_regions_of_any_size() {
+    let source = land(12.);
+    for size in [2000., 50_000.] {
+        let options = RegionGraphOptions {
+            size,
+            ..Default::default()
+        };
+        let graph = RegionGraph::new(options, SEED).unwrap();
+        let biomes = source.clone();
+        let land = BlendedLand::new(graph, SEED, ElevationOptions::default(), move |key| {
+            biomes.biome(key)
+        })
+        .unwrap();
+        let p = DVec2::new(700., -300.);
+        let near = land.regions_near(p, 50.).unwrap();
+        assert!(near.contains(&land.cover_region_at(p).unwrap()), "{size}");
+        assert!(land.regions_near(DVec2::ZERO, 1e6).is_err());
+        for radius in [-1., f64::NAN] {
+            assert!(land.regions_near(p, radius).is_err());
+        }
+    }
+}
+
+#[test]
+fn a_wider_search_finds_every_region_that_a_narrower_one_does() {
+    // Placement widens the search until the region list stabilises.
+    // Check that no region drops out, even at minimum reach.
+    let source = land(12.);
+    let land = source.clone().with_biomes(move |key| {
+        let mut biome = (*source.biome(key)?).clone();
+        biome.borders.blend_metres = [1., 30., 200.][key.0.x.rem_euclid(3) as usize];
+        Ok(Arc::new(biome))
+    });
+    let mut grew = 0;
+    for i in 0..400 {
+        let p = DVec2::new(f64::from(i % 20), f64::from(i / 20)) * 157. - 1500.;
+        let mut known: Vec<RegionKey> = Vec::new();
+        for radius in [0., 3., 20., 65., 79., 250.] {
+            let near = land.regions_near(p, radius).unwrap();
+            assert!(known.iter().all(|key| near.contains(key)), "{p} {radius}");
+            grew += usize::from(!known.is_empty() && near.len() > known.len());
+            known = near;
+        }
+    }
+    assert!(grew > 100, "{grew}");
+}
+
+#[test]
+fn cover_borders_leave_the_ground_as_it_is() {
+    let plain = land(12.);
+    let sample = |land: &BlendedLand| {
+        let survey = SurveyGrid::sample(land, border(&plain), 256., 65).unwrap();
+        survey.read().unwrap()
+    };
+
+    // Vary the cover blend while keeping terrain settings fixed.
+    let source = plain.clone();
+    let mixed = plain.with_biomes(move |key| {
+        let mut biome = (*source.biome(key)?).clone();
+        biome.borders.blend_metres = 150.;
+        biome.borders.patch_metres = 40.;
+        Ok(Arc::new(biome))
+    });
+    let mut changed = 0;
+    for (a, b) in sample(&mixed).iter().zip(&sample(&plain)) {
+        assert_eq!(a.height.to_bits(), b.height.to_bits());
+        assert_eq!(a.landform, b.landform);
+        changed += usize::from(a.region_key() != b.region_key());
+    }
+    assert!(changed > 100, "{changed}");
+
+    // Ground and cover borders can cross at different positions.
+    let apart = (0..400)
+        .map(|i| DVec2::new(f64::from(i % 20), f64::from(i / 20)) * 300. - 3000.)
+        .filter(|&p| plain.region_at(p) != plain.cover_region_at(p))
+        .count();
+    assert!(apart > 20, "{apart}");
 }
 
 #[test]
@@ -242,6 +351,36 @@ fn three_regions_of_one_biome_place_the_same_copies_whatever_the_request() {
             };
             assert!(!disc.overlaps(&bare(other)), "{a:?} {b:?}");
         }
+    }
+}
+
+#[test]
+fn requests_at_once_and_again_place_the_same_copies() {
+    // Vary the request size to change tile boundaries.
+    let land = &land(12.);
+    let border = border(land);
+    let areas: Vec<_> = (0..6)
+        .map(|i| {
+            (
+                border - 9. * f64::from(i) - 5.,
+                border + 7. * f64::from(i) + 5.,
+            )
+        })
+        .collect();
+    let expected: Vec<_> = areas
+        .iter()
+        .map(|&(min, max)| copies(&place(land, min, max)))
+        .collect();
+    assert!(expected.iter().flatten().count() > 1000);
+    for _ in 0..2 {
+        std::thread::scope(|scope| {
+            for (i, &(min, max)) in areas.iter().enumerate() {
+                let expected = &expected;
+                scope.spawn(move || {
+                    assert!(copies(&place(land, min, max)) == expected[i], "area {i}");
+                });
+            }
+        });
     }
 }
 
@@ -301,14 +440,10 @@ fn sharing_ground_between_requests_changes_no_copy() {
 
 #[test]
 fn a_bare_region_still_sees_the_wide_copies_of_its_neighbour() {
-    // Stones on wide cells in one row and nothing in the other, with straight
-    // borders that hardly mix.
+    // Alternate rows of large stone cells and bare ground with minimal
+    // mixing across borders.
     let source = land(12.);
-    let mut options = RegionGraphOptions::default();
-    options.warp.amplitude = 0.;
-    let graph = RegionGraph::new(options, SEED).unwrap();
-    let elevation = ElevationOptions::default();
-    let land = BlendedLand::new(graph, SEED, elevation, move |key| {
+    let land = source.clone().with_biomes(move |key| {
         let mut biome = (*source.biome(key)?).clone();
         biome.borders.blend_metres = 1.;
         if key.0.y.rem_euclid(2) == 0 {
@@ -328,26 +463,26 @@ fn a_bare_region_still_sees_the_wide_copies_of_its_neighbour() {
             }
         }
         Ok(Arc::new(biome))
-    })
-    .unwrap();
+    });
 
     // Small requests along the border, which own the corners of cells whose
     // stones can stand well outside them.
-    let size = DVec2::new(256., 96.);
-    let min = border(&land) - size * 0.5;
-    let whole = copies(&place(&land, min, min + size));
-    let mut pieces = BTreeMap::new();
     let mut unseen = 0;
-    for (x, z) in (0..12).flat_map(|z| (0..32).map(move |x| (x, z))) {
-        let first = min + 8. * DVec2::new(x.into(), z.into());
-        let piece = copies(&place(&land, first, first + 8.));
-        let near = land.regions_near(first + 4., 32_f64.sqrt()).unwrap();
-        let known = |a: &CopyAddress| near.contains(&RegionKey::from_id(a.prefix().region));
-        unseen += piece.keys().filter(|a| !known(a)).count();
-        add(&mut pieces, piece);
+    for i in 0..4 {
+        let min = border_at(&land, 300. * f64::from(i)) - 64.;
+        let whole = copies(&place(&land, min, min + 128.));
+        let mut pieces = BTreeMap::new();
+        for (x, z) in (0..16).flat_map(|z| (0..16).map(move |x| (x, z))) {
+            let first = min + 8. * DVec2::new(x.into(), z.into());
+            let piece = copies(&place(&land, first, first + 8.));
+            let near = land.regions_near(first + 4., 32_f64.sqrt()).unwrap();
+            let known = |a: &CopyAddress| near.contains(&RegionKey::from_id(a.prefix().region));
+            unseen += piece.keys().filter(|a| !known(a)).count();
+            add(&mut pieces, piece);
+        }
+        assert_eq!(pieces, whole);
     }
-    assert!(unseen > 0, "of {}", whole.len());
-    assert_eq!(pieces, whole);
+    assert!(unseen > 0);
 }
 
 #[test]
@@ -469,19 +604,9 @@ fn an_impossible_area_or_endless_dependencies_fail_at_once() {
         assert!(place(&source, size).is_err(), "{size}");
     }
 
-    // Borders that wander over thousands of regions.
-    let mut options = RegionGraphOptions::default();
-    options.warp.amplitude = 1e7;
-    options.warp.wavelength = 1e8;
-    let graph = RegionGraph::new(options, SEED).unwrap();
-    let biomes = source.clone();
-    let wild = BlendedLand::new(graph, SEED, ElevationOptions::default(), move |key| {
-        biomes.biome(key)
-    })
-    .unwrap();
-    let error = place(&wild, 16.).unwrap_err().to_string();
-    assert!(error.contains("Too many regions"), "{error}");
-    assert!(source.regions_near(DVec2::ZERO, f64::NAN).is_err());
+    // Exceed the search limit with thousands of regions.
+    let error = source.regions_near(DVec2::ZERO, 1e6).unwrap_err();
+    assert!(error.contains("too much of the cover map"), "{error}");
 
     // Every region brings a layer of its own priority with wide spacing.
     let land = source.clone().with_biomes(move |key| {
@@ -535,7 +660,7 @@ fn only_a_regions_own_biome_grows_away_from_its_borders() {
     let land = land(40.);
     // Halfway across a region along z lies far from both rows beside it.
     let home = border(&land) - DVec2::new(0., 850.);
-    let key = land.region_at(home).unwrap();
+    let key = land.cover_region_at(home).unwrap();
     let placed = place(&land, home - 16., home + 16.);
     let mut count = 0;
     for layer in placed.layers() {

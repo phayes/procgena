@@ -1,6 +1,6 @@
 import package::stencil::{PROBES, offset_at};
 import package::procgena_gradient::terrain_gradients;
-import package::patches::{Patch, patch_value};
+import package::patches::{Patch, patch_shift};
 import package::survey::Survey;
 import nibe_gpu::noise::split::split_from_parts_2d;
 import nibe_gpu::noise::gradient::{gradient_noise_cell, gradient_noise_cell_grad};
@@ -72,8 +72,6 @@ struct Block { origin: vec2f, tilt: f32, pad: f32 }
 @group(0) @binding(8) var<storage, read> reliefs: array<Relief>;
 @group(0) @binding(9) var<storage, read> lists: array<u32>;
 @group(0) @binding(10) var<storage, read> pairs: array<vec4f>;
-// Cover: a pattern for each listed candidate, in the order of the lists.
-@group(0) @binding(11) var<storage, read> patches: array<Patch>;
 @group(0) @binding(12) var<storage, read_write> survey: array<Survey>;
 
 fn band(b: Band, block: u32, p: vec2f, erosion: f32, ridge: bool) -> f32 {
@@ -349,15 +347,16 @@ fn within(site: u32) -> u32 {
 // The block and local position of a sample, before any probe offset.
 fn locate(site: u32) -> Spot {
     let xy = vec2u(site % field.stride, site / field.stride) + 7u;
-    var block = (xy.y / 8u) * field.blocks + xy.x / 8u;
-    var p = vec2f(xy % 8u) * field.step;
-    if field.extent>0. {
-        let position=positions[site].xy+field.extent*0.5;
-        let cell=min(vec2u(position/(8.*field.step)),vec2u(field.blocks-2u));
-        block=(cell.y+1u)*field.blocks+cell.x+1u;
-        p=position-vec2f(cell)*(8.*field.step);
-    }
-    return Spot(block, p);
+    if field.extent>0. { return place(positions[site].xy); }
+    return Spot((xy.y / 8u) * field.blocks + xy.x / 8u, vec2f(xy % 8u) * field.step);
+}
+
+// Convert a point in metres relative to the caller's block origin to a
+// block index and a position within that block.
+fn place(at: vec2f) -> Spot {
+    let position=at+field.extent*0.5;
+    let cell=min(vec2u(position/(8.*field.step)),vec2u(field.blocks-2u));
+    return Spot((cell.y+1u)*field.blocks+cell.x+1u, position-vec2f(cell)*(8.*field.step));
 }
 
 // Whether a caller's point is marked as unused, by a zero in its last float.
@@ -395,10 +394,8 @@ fn sample_field(@builtin(global_invocation_id) id: vec3u) {
     heights[id.x] = vec2f(e + (r.offset + h.x + h.y + h.z), e);
 }
 
-// Each block uses four words in `lists`. The first three give `first`,
-// `count` and `rows`. The fourth is where the block's patterns start in
-// `patches`, when sampling cover. Read `count` terrain indices
-// starting at `lists[first]`. Regions with the same terrain are consecutive.
+// Each block has a three-word header in `lists`. Read `count` terrain
+// indices from `lists[first]`, with equal terrain indices grouped together.
 //
 // One index covers a whole block of identical ground. Otherwise, read one row
 // per region starting at `pairs[rows]`. Each row gives the blend width and
@@ -415,7 +412,7 @@ const FARTHEST = 1.0e38;
 const DONE = 3.0e38;
 
 fn listed(block: u32) -> Listed {
-    let k = 4u * block;
+    let k = 3u * block;
     return Listed(lists[k], lists[k+1u], lists[k+2u]);
 }
 
@@ -556,29 +553,94 @@ fn sample_blended(@builtin(global_invocation_id) id: vec3u) {
     heights[id.x] = vec2f(e + blended(at.block, at.p), e);
 }
 
-// Give each surveyed position's cover to one region. Every region with a
-// share draws a value from its own patches, and the smallest −ln(value)/share
-// wins. A region wins in proportion to its share, however many compete, and
-// the patches make the winner the same over a stretch of ground.
-@compute @workgroup_size(WORKGROUP_SIZE)
-fn pick_regions(@builtin(global_invocation_id) id: vec3u) {
-    if id.x >= arrayLength(&survey) || unused(id.x) { return; }
-    let at = locate(within(id.x));
-    let list = listed(at.block);
-    let first = lists[4u*at.block + 3u];
-    var winner = 0u;
-    if list.count > 1u {
-        let q = attend(list, at.block, at.p);
-        var least = FARTHEST;
-        for (var i = 0u; i < list.count; i++) {
-            let share = share_of(list, i, q);
-            if share <= 0. { continue; }
-            let score = -log(patch_value(patches[first + i], at.p)) / share;
-            if score < least {
-                least = score;
-                winner = i;
-            }
-        }
+// Region key and patch group for a map texel. NOBODY means this region's
+// cover cannot reach any sample.
+struct MapRegion { key: vec2i, group: u32, pad: u32 }
+// Cover map window with regions in rank order. For a block-local point p
+// in metres, the texel offset from the block's cell is
+// fraction + across * p.x + down * p.y.
+struct CoverMap {
+    across: vec2f,
+    down: vec2f,
+    width: u32,
+    groups: u32,
+    regions: array<MapRegion>,
+}
+struct MapBlock { cell: vec2i, fraction: vec2f }
+// Patch pattern and reach in metres for one group in one block.
+struct Reach { shape: Patch, metres: f32, pad: f32 }
+const NOBODY = 0xffffffffu;
+@group(0) @binding(13) var<storage, read> cover_map: CoverMap;
+@group(0) @binding(14) var<storage, read> texels: array<u32>;
+@group(0) @binding(15) var<storage, read> map_blocks: array<MapBlock>;
+// Store all groups for each block together, in block order.
+@group(0) @binding(16) var<storage, read> reaches: array<Reach>;
+
+// Find the region at p before mixing. Must match CoverMap::owner in cover_map.rs.
+fn mapped(block: u32, p: vec2f) -> u32 {
+    let own = map_blocks[block];
+    let at = own.fraction + cover_map.across * p.x + cover_map.down * p.y;
+    let step = floor(at);
+    let f = at - step;
+    let cell = vec2u(own.cell + vec2i(step));
+    let first = cell.y * cover_map.width + cell.x;
+    let a = texels[first + 1u];
+    let b = texels[first + cover_map.width];
+    var c = texels[first];
+    var shares = vec3f(f.x, f.y, 1. - f.x - f.y);
+    if f.x + f.y > 1. {
+        c = texels[first + cover_map.width + 1u];
+        shares = vec3f(1. - f.y, 1. - f.x, f.x + f.y - 1.);
     }
-    survey[id.x].region = patches[first + winner].region;
+
+    // Sum the weights of texels belonging to the same region.
+    if a == b { return select(c, a, shares.x + shares.y > shares.z); }
+    if a == c { return select(b, a, shares.x + shares.z >= shares.y); }
+    if b == c { return select(a, b, shares.y + shares.z >= shares.x); }
+    if shares.z >= shares.x && shares.z >= shares.y { return c; }
+    return select(b, a, shares.x >= shares.y);
+}
+
+// Return the key of the region supplying cover. Each patch offsets the map
+// lookup. The lowest rank wins competing claims. Without a claim, use the
+// region at the original point.
+fn taker(at: Spot) -> vec2i {
+    var winner = NOBODY;
+    for (var g = 0u; g < cover_map.groups; g++) {
+        let reach = reaches[at.block * cover_map.groups + g];
+        let shifted = at.p + reach.metres * patch_shift(reach.shape, at.p);
+        let region = mapped(at.block, shifted);
+        if cover_map.regions[region].group == g { winner = min(winner, region); }
+    }
+    if winner == NOBODY { winner = mapped(at.block, at.p); }
+    return cover_map.regions[winner].key;
+}
+
+// Record one cover region per survey point.
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn pick_mapped(@builtin(global_invocation_id) id: vec3u) {
+    if id.x >= arrayLength(&survey) || unused(id.x) { return; }
+    survey[id.x].region = taker(locate(within(id.x)));
+}
+
+// Caller records span `stride` words each. Read x and z in units of 1/256 m
+// at offsets `at` and `at + 1`. Zero at offset `used` marks an unused record.
+struct Claim {
+    region: vec2i,
+    count: u32,
+    stride: u32,
+    at: u32,
+    used: u32,
+}
+@group(0) @binding(17) var<storage, read> claim: Claim;
+@group(0) @binding(18) var<storage, read_write> records: array<u32>;
+
+// Mark points belonging to another cover region as unused.
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn claim_mapped(@builtin(global_invocation_id) id: vec3u) {
+    if id.x >= claim.count { return; }
+    let first = id.x * claim.stride;
+    if records[first + claim.used] == 0u { return; }
+    let at = vec2i(vec2u(records[first + claim.at], records[first + claim.at + 1u]));
+    if any(taker(place(vec2f(at) / 256.)) != claim.region) { records[first + claim.used] = 0u; }
 }

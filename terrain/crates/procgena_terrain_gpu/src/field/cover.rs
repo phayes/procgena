@@ -1,19 +1,20 @@
 //! Survey a World's blended ground on the GPU and share its cover out among
 //! the regions, one region to each spot.
-use super::blended::{BLOCK_REACH, Blended, Lists, MAX_LISTED};
+use super::blended::{Layout, Lookup};
 use super::*;
 use procgena_terrain::{
     RegionKey,
-    lookup::{self, CoverPatches, CoverSource, LookupError, Warp},
+    lookup::{CoverPatches, CoverSource},
 };
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 /// Fine cells along the side of a coarse cell of a region's pattern. The fine
 /// ones roughen the edges of the patches.
 const FINENESS: f64 = 3.;
 
-/// A region's pattern of patches seen from one sample block. Matches
-/// `patches.wesl`.
+/// Patch pattern relative to one sample block. Must match `Patch` in `patches.wesl`.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Patch {
@@ -24,15 +25,15 @@ struct Patch {
     axis: [f32; 2],
     seed: u32,
     fineness: f32,
-    region: [i32; 2],
 }
 
 impl Patch {
-    fn new(key: RegionKey, cover: CoverPatches, origin: DVec2) -> Result<Self, String> {
-        // Turn every region's pattern its own way, so that the squares it is
-        // built from never line up with the World's axes or a neighbour's.
-        let angle = f64::from(cover.seed) / f64::from(u32::MAX) * std::f64::consts::TAU;
-        let axis = DVec2::from_angle(angle) / cover.wavelength;
+    /// Builds the pattern for the block at `origin` from `seed`.
+    /// Patches are roughly `wavelength` metres wide.
+    fn new(seed: u32, wavelength: f64, origin: DVec2) -> Result<Self, String> {
+        // Rotate the pattern per World to hide alignment with the world axes.
+        let angle = f64::from(seed) / f64::from(u32::MAX) * std::f64::consts::TAU;
+        let axis = DVec2::from_angle(angle) / wavelength;
         let at = DVec2::new(axis.dot(origin), axis.perp_dot(origin));
         let fine = at * FINENESS;
         if fine.abs().max_element() + 4096. >= f64::from(i32::MAX) {
@@ -49,37 +50,160 @@ impl Patch {
             fine_cell,
             fine_fraction,
             axis: axis.as_vec2().to_array(),
-            seed: cover.seed,
+            seed,
             fineness: FINENESS as f32,
-            region: key.0.to_array(),
         })
     }
 }
 
-/// Caches the cover settings of the regions one request looks up.
-struct Covers<'a> {
-    world: &'a dyn CoverSource,
-    known: HashMap<RegionKey, CoverPatches>,
+/// Checks that cover reach and patch size are within the supported ranges.
+fn check(cover: CoverPatches) -> Result<(), String> {
+    let least = f64::from(procgena_terrain::MIN_BLEND);
+    if !cover.width.is_finite() || cover.width < least {
+        return Err(format!(
+            "Cover must blend over a finite width of at least {least} m"
+        ));
+    }
+    if !(1.0..=4096.).contains(&cover.wavelength) {
+        return Err("Cover patches must be 1 to 4096 m wide".into());
+    }
+    Ok(())
 }
 
-impl Covers<'_> {
-    /// Returns the checked settings for `key`, loading them on first use.
-    fn get(&mut self, key: RegionKey) -> Result<CoverPatches, String> {
-        if let Some(&known) = self.known.get(&key) {
-            return Ok(known);
+/// GPU memory limit in bytes for each [`CoverLookups`] cache.
+const MOST_LOOKED_UP: u64 = 16 << 20;
+
+/// Caches nearby regions for surveys that use the same sample blocks.
+///
+/// Share one cache across [`Generator::sample_cover_points`] calls in a
+/// request. Use it with a single [`Generator`] and an unchanged World.
+/// Reusing it after switching either can return the previous World's ground.
+/// The cache retains up to 16 MiB of GPU memory until dropped.
+#[derive(Default)]
+pub struct CoverLookups(RefCell<Known<CoverLookup>>);
+
+/// Working storage for [`Generator::sample_cover_points`]. Supply three
+/// distinct buffers for input positions, samples and heights.
+///
+/// Reuse these buffers only after recording all commands that read the
+/// previous samples. Submit those commands before the next survey.
+#[derive(Clone, Copy)]
+pub struct SurveyMemory<'a> {
+    /// Output storage buffer with room for at least one [`AreaSample`] per point.
+    pub samples: &'a Buffer,
+    /// Temporary storage buffer of at least [`PROBES`](super::PROBES) × 8
+    /// bytes per point. Its contents after the survey are unspecified.
+    pub heights: &'a Buffer,
+    pub lookups: &'a CoverLookups,
+    /// Set to include the cover region at each point. Ignore sample region
+    /// fields when false.
+    pub owners: bool,
+}
+
+/// Describes your point records for [`Generator::claim_points`].
+/// Measure record size and field offsets in 32-bit words.
+#[derive(Clone, Copy)]
+pub struct ClaimRecords<'a> {
+    /// Shader-writable storage buffer containing the records.
+    pub buffer: &'a Buffer,
+    /// Number of records to process from the start of the buffer.
+    pub count: u32,
+    /// Words per record.
+    pub stride: u32,
+    /// Offset of two consecutive signed integers for x and z, measured
+    /// from the blocks' origin in units of 1/256 m.
+    pub at: u32,
+    /// Offset of the usage flag. Zero marks an unused record.
+    pub used: u32,
+}
+
+/// Record layout parameters. Must match `Claim` in `field.wesl`.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Claim {
+    region: [i32; 2],
+    count: u32,
+    stride: u32,
+    at: u32,
+    used: u32,
+}
+
+/// Cached lookups keyed by sample blocks.
+struct Known<T> {
+    lookups: HashMap<[u64; 5], Rc<T>>,
+    /// Total bytes held by cached lookups.
+    held: u64,
+}
+
+impl<T> Default for Known<T> {
+    fn default() -> Self {
+        Self {
+            lookups: HashMap::new(),
+            held: 0,
         }
-        let cover = self.world.cover(key)?;
-        let least = f64::from(procgena_terrain::MIN_BLEND);
-        if !cover.width.is_finite() || cover.width < least {
-            return Err(format!(
-                "Cover must blend over a finite width of at least {least} m"
-            ));
+    }
+}
+
+impl<T> Known<T> {
+    /// Caches a lookup of `size` bytes, clearing earlier entries if needed
+    /// to stay within [`MOST_LOOKED_UP`]. Skips oversized entries.
+    fn keep(&mut self, key: [u64; 5], found: &Rc<T>, size: u64) {
+        if size > MOST_LOOKED_UP {
+            return;
         }
-        if !(1.0..=4096.).contains(&cover.wavelength) {
-            return Err("Cover patches must be 1 to 4096 m wide".into());
+        if self.held + size > MOST_LOOKED_UP {
+            *self = Self::default();
         }
-        self.known.insert(key, cover);
-        Ok(cover)
+        self.held += size;
+        self.lookups.insert(key, found.clone());
+    }
+}
+
+impl CoverLookups {
+    /// Returns nearby regions for the blocks in `layout`, calling `look_up`
+    /// on a cache miss.
+    fn get(
+        &self,
+        layout: &Layout<'_>,
+        look_up: impl FnOnce() -> Result<CoverLookup, String>,
+    ) -> Result<Rc<CoverLookup>, String> {
+        let key = layout.blocks();
+        if let Some(known) = self.0.borrow().lookups.get(&key) {
+            return Ok(known.clone());
+        }
+        let found = Rc::new(look_up()?);
+        self.0.borrow_mut().keep(key, &found, found.size());
+        Ok(found)
+    }
+}
+
+/// Ground and cover data for regions near the lattice's sample blocks.
+struct CoverLookup {
+    ground: Lookup,
+    /// Settings for the local cover map window. See [`Mapped`].
+    map: Buffer,
+    texels: Buffer,
+    blocks: Buffer,
+    reaches: Buffer,
+}
+
+impl CoverLookup {
+    /// Total buffer size in bytes.
+    fn size(&self) -> u64 {
+        let cover = [&self.map, &self.texels, &self.blocks, &self.reaches];
+        self.ground.size() + cover.into_iter().map(Buffer::size).sum::<u64>()
+    }
+
+    /// Pairs cover ownership buffers with their bindings in `field.wesl`.
+    fn owners(&self) -> [(u32, &Buffer, u64); 5] {
+        [
+            (0, &self.ground.settings),
+            (13, &self.map),
+            (14, &self.texels),
+            (15, &self.blocks),
+            (16, &self.reaches),
+        ]
+        .map(|(binding, buffer)| (binding, buffer, buffer.size()))
     }
 }
 
@@ -120,20 +244,24 @@ impl Generator {
             survey: true,
             sites: None,
         };
-        self.survey_cover(encoder, lattice, world)
+        self.survey_cover(encoder, lattice, world, None)
     }
 
-    /// Surveys points of your own as
-    /// [`sample_cover_area`](Self::sample_cover_area) surveys a grid. Each
-    /// input is a storage `vec4f` holding x and z relative to the blocks'
-    /// origin in its first two floats. A zero in the last float marks a point
-    /// as unused: it costs next to nothing, and its sample means nothing. The
-    /// output keeps the input order.
+    /// Records a survey of `count` individual points with the same results
+    /// as [`sample_cover_area`](Self::sample_cover_area) at grid points.
+    /// Supply `positions` as a storage buffer of `vec4f` values. Put x and z
+    /// in metres relative to the blocks' origin in the first two floats.
+    /// Keep points within the reach of `blocks`. A zero last float skips
+    /// the point and leaves its sample undefined.
+    ///
+    /// The first `count` samples in `memory` follow input order. You can
+    /// reuse the buffers without clearing them.
     ///
     /// # Errors
     ///
-    /// As for [`sample_cover_area`](Self::sample_cover_area), and if the
-    /// blocks are misaligned or `positions` can't be read.
+    /// Returns the errors of [`sample_cover_area`](Self::sample_cover_area).
+    /// Also fails for misaligned blocks, unreadable `positions` or
+    /// undersized buffers in `memory`.
     pub fn sample_cover_points(
         &self,
         encoder: &mut CommandEncoder,
@@ -141,136 +269,310 @@ impl Generator {
         blocks: PointBlocks,
         positions: &Buffer,
         count: u32,
-    ) -> Result<Area, String> {
+        memory: SurveyMemory<'_>,
+    ) -> Result<(), String> {
         let lattice = blocks.lattice(&self.device, positions, count)?;
-        self.survey_cover(encoder, lattice, world)
+        self.survey_cover(encoder, lattice, world, Some(memory))?;
+        Ok(())
     }
 
-    fn survey_cover(
+    /// Records commands in `pass` to clear the usage flag of each point
+    /// outside `region`'s cover. Other records stay unchanged. Supply points
+    /// relative to the origin of `blocks` and within their reach. Use
+    /// `lookups` for this generator and World only.
+    /// Ownership agrees with [`sample_cover_points`](Self::sample_cover_points)
+    /// without the cost of a full survey.
+    ///
+    /// # Errors
+    ///
+    /// Shares the block and World errors of [`sample_cover_points`](Self::sample_cover_points).
+    /// Also fails if fields exceed the record stride or the records exceed
+    /// the storage buffer or device binding limit.
+    pub fn claim_points(
         &self,
-        encoder: &mut CommandEncoder,
-        lattice: Lattice<'_>,
+        pass: &mut wgpu::ComputePass<'_>,
         world: &dyn CoverSource,
-    ) -> Result<Area, String> {
-        let ground = self.blend_lattice(encoder, lattice, world)?;
+        blocks: PointBlocks,
+        region: RegionKey,
+        records: ClaimRecords<'_>,
+        lookups: &CoverLookups,
+    ) -> Result<(), String> {
+        // Validate field offsets and the full storage binding range.
+        let ClaimRecords {
+            buffer,
+            count,
+            stride,
+            at,
+            used,
+        } = records;
+        let words = u64::from(count) * u64::from(stride);
+        let bytes = words.saturating_mul(4);
+        if at.checked_add(1).is_none_or(|z| z >= stride)
+            || used >= stride
+            || buffer.size() < bytes
+            || bytes > self.device.limits().max_storage_buffer_binding_size
+            || !buffer.usage().contains(U::STORAGE)
+        {
+            return Err("Expected records of terrain points in a storage buffer".into());
+        }
+
+        // Use the same region lookup as a full survey of these blocks.
+        let layout = self.layout(blocks.around((buffer, count))?, world)?;
+        let lookup = lookups.get(&layout, || self.look_up_cover(&layout, world))?;
+        let d = &self.device;
+        let claim = Claim {
+            region: region.0.to_array(),
+            count,
+            stride,
+            at,
+            used,
+        };
+        let claim = upload(d, "claimed region", &[claim]);
+        let own = [(17, &claim, claim.size()), (18, buffer, bytes)];
+        self.k
+            .claim_mapped
+            .bind_sized(d, &[&lookup.owners()[..], &own].concat())
+            .run(pass, count.div_ceil(64));
+        Ok(())
+    }
+
+    /// Loads ground and cover data for the blocks in `layout`.
+    fn look_up_cover(
+        &self,
+        layout: &Layout<'_>,
+        world: &dyn CoverSource,
+    ) -> Result<CoverLookup, String> {
         let d = &self.device;
         let limits = d.limits();
         let limit = limits
             .max_storage_buffer_binding_size
             .min(limits.max_buffer_size);
-        let bytes = u64::from(ground.count) * size_of::<AreaSample>() as u64;
+        let ground = self.look_up(layout, world)?;
+        let mapped = Mapped::new(world, &ground.origins, layout.step(), limit)?;
+        Ok(CoverLookup {
+            ground,
+            map: upload(d, "cover map", &mapped.settings),
+            texels: upload(d, "cover map texels", &mapped.texels),
+            blocks: upload(d, "cover map blocks", &mapped.blocks),
+            reaches: upload(d, "cover map patches", &mapped.reaches),
+        })
+    }
+
+    /// Surveys `lattice`, allocating buffers if `memory` is absent.
+    fn survey_cover(
+        &self,
+        encoder: &mut CommandEncoder,
+        lattice: Lattice<'_>,
+        world: &dyn CoverSource,
+        memory: Option<SurveyMemory<'_>>,
+    ) -> Result<Area, String> {
+        let layout = self.layout(lattice, world)?;
+        let d = &self.device;
+        let limits = d.limits();
+        let limit = limits
+            .max_storage_buffer_binding_size
+            .min(limits.max_buffer_size);
+        let bytes = u64::from(layout.count) * size_of::<AreaSample>() as u64;
         if bytes > limit {
             return Err("Invalid or oversized terrain survey".into());
         }
+        let (samples, heights) = match memory {
+            Some(memory) => {
+                if memory.samples.size() < bytes || memory.heights.size() < layout.bytes() {
+                    return Err("The memory for a terrain survey is too small".into());
+                }
+                (memory.samples.clone(), Some(memory.heights))
+            }
+            None => (storage(d, "blended survey", bytes, U::COPY_SRC), None),
+        };
+        let look_up = || self.look_up_cover(&layout, world);
+        let lookup = match memory {
+            Some(memory) => memory.lookups.get(&layout, look_up)?,
+            None => Rc::new(look_up()?),
+        };
+        let ground = self.sample_layout(encoder, &layout, &lookup.ground, heights);
 
         // Label the ground, then hand each position to a region.
-        let samples = storage(d, "blended survey", bytes, U::COPY_SRC);
         let labels = planned::Settings::natural(&ground, world.scale());
-        let (lists, patches) = cover_lists(world, &ground, lattice.step, limit)?;
+        let owners = memory.is_none_or(|memory| memory.owners);
+        let pick = owners.then(|| {
+            let positions = &ground.positions;
+            let own = [(3, positions, positions.size()), (12, &samples, bytes)];
+            let all = [&lookup.owners()[..], &own].concat();
+            self.k.pick_mapped.bind_sized(d, &all)
+        });
         let groups = ground.count.div_ceil(64);
         let mut pass = encoder.begin_compute_pass(&Default::default());
+        let labels = upload(d, "label settings", &[labels]);
         self.k
             .survey_natural
-            .bind(
+            .bind_sized(
                 d,
                 &[
-                    (0, &upload(d, "label settings", &[labels])),
-                    (5, &ground.heights),
-                    (8, &samples),
+                    (0, &labels, labels.size()),
+                    (5, &ground.heights, layout.bytes()),
+                    (8, &samples, bytes),
                 ],
             )
             .run(&mut pass, groups);
-        self.k
-            .pick_regions
-            .bind(
-                d,
-                &[
-                    (0, &ground.settings),
-                    (1, &ground.octaves),
-                    (3, &ground.positions),
-                    (9, &upload(d, "cover regions", &lists.words)),
-                    (10, &upload(d, "cover widths and pairs", &lists.rows)),
-                    (11, &upload(d, "cover patches", &patches)),
-                    (12, &samples),
-                ],
-            )
-            .run(&mut pass, groups);
+        if let Some(pick) = pick {
+            pick.run(&mut pass, groups);
+        }
         drop(pass);
         Ok(Area { samples })
     }
 }
 
-/// Lists the regions whose cover can reach each sample block of `ground`,
-/// with the pattern of each. `step` is the sample spacing in metres and
-/// `limit` the size limit of a buffer in bytes.
-fn cover_lists(
-    world: &dyn CoverSource,
-    ground: &Blended,
-    step: f64,
-    limit: u64,
-) -> Result<(Lists, Vec<Patch>), String> {
-    let graph = world.graph();
-    let warp = Warp::new(world.seed(), &graph.options().warp).map_err(|e| e.to_string())?;
-    let reach = BLOCK_REACH * step + warp.amplitude();
-    let widest = world.max_cover().min(0.5 * graph.options().size);
-    if widest.is_nan() || widest < f64::from(procgena_terrain::MIN_BLEND) {
-        return Err("The widest cover of a world is narrower than any cover may be".into());
-    }
-    let most = lookup::most_candidates(graph, reach, widest);
-    if most.is_nan() || most > MAX_LISTED as f64 {
-        return Err(
-            "The samples are too far apart for the cover: a block of them spans too many regions"
-                .into(),
-        );
-    }
+/// Group marker for regions beyond cover reach of all samples.
+/// Must match `NOBODY` in `field.wesl`.
+const NOBODY: u32 = u32::MAX;
 
-    let mut covers = Covers {
-        world,
-        known: HashMap::new(),
-    };
-    let mut lists = Lists::new(ground.origins.len() as u32, limit);
-    let mut patches = Vec::new();
-    let columns = ground.columns as usize;
-    let edge = (ground.margin / SAMPLE_BLOCK) as usize;
-    let inside = |i: usize, blocks: usize| (edge..blocks - edge).contains(&i);
-    for (block, &origin) in ground.origins.iter().enumerate() {
-        // Only requested positions need lists of cover patches. Blocks in
-        // the margin supply heights for shape probes only.
-        let rows = ground.origins.len() / columns;
-        if !inside(block % columns, columns) || !inside(block / columns, rows) {
-            continue;
+/// Patch pattern and reach for regions sharing border settings in one
+/// sample block. Must match `Reach` in `field.wesl`.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Reach {
+    shape: Patch,
+    metres: f32,
+    pad: f32,
+}
+
+/// Map coordinates of a sample block's origin. Must match `MapBlock` in `field.wesl`.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct MapBlock {
+    cell: [i32; 2],
+    fraction: [f32; 2],
+}
+
+/// Cover map window for a single request.
+struct Mapped {
+    /// Packed words that must match `CoverMap` in `field.wesl`.
+    settings: Vec<u32>,
+    /// Index of each texel's region in the settings.
+    texels: Vec<u32>,
+    blocks: Vec<MapBlock>,
+    reaches: Vec<Reach>,
+}
+
+impl Mapped {
+    /// Reads the cover map around block origins `blocks` in `world`.
+    /// Pass sample spacing `step` in metres and per-buffer `limit` in bytes.
+    fn new(
+        world: &dyn CoverSource,
+        blocks: &[DVec2],
+        step: f64,
+        limit: u64,
+    ) -> Result<Self, String> {
+        let map = world.cover_map();
+
+        // Everywhere a sample can lie, and the regions with cover there.
+        let origins = || blocks.iter().copied();
+        let min = origins().reduce(DVec2::min).ok_or("No samples")?;
+        let max = origins().reduce(DVec2::max).ok_or("No samples")?;
+        let max = max + f64::from(SAMPLE_BLOCK) * step;
+        let near = map.cover_near(world, min, max)?;
+        near.iter().try_for_each(|&(_, cover)| check(cover))?;
+
+        // Regions with the same settings share their patches.
+        let mut groups: Vec<CoverPatches> = Vec::new();
+        let mut members = HashMap::new();
+        for (key, cover) in near {
+            let known = groups.iter().position(|&g| g == cover);
+            members.insert(key, known.unwrap_or(groups.len()) as u32);
+            if known.is_none() {
+                groups.push(cover);
+            }
         }
 
-        // Order by region key, so that the order never depends on the request.
-        let centre = origin + DVec2::splat(4. * step);
-        let mut listed = lookup::candidates(graph, centre, reach, widest, |key| {
-            covers.get(key).map(|c| c.width)
-        })
-        .map_err(|error| match error {
-            LookupError::OutOfRange => error.to_string(),
-            LookupError::Width(reason) => reason,
-        })?;
-        listed.sort_by_key(|c| c.key);
-
-        // Every region competes for itself, even beside one with the same
-        // Biome.
-        let first = patches.len() as u32;
-        for candidate in &listed {
-            patches.push(Patch::new(
-                candidate.key,
-                covers.get(candidate.key)?,
-                origin,
-            )?);
+        // Read the map as far as any patch can reach.
+        let furthest = groups.iter().map(|g| g.width).fold(0., f64::max);
+        let [low, high] = map
+            .texels(min, max, furthest)
+            .map_err(|error| error.to_string())?;
+        let size = (high - low + 1).as_u64vec2();
+        if size.element_product() * 4 > limit {
+            return Err("The samples span too much of the cover map".into());
         }
-        if patches.len() as u64 * size_of::<Patch>() as u64 > limit {
+        let window = map.window(low, high).map_err(|error| error.to_string())?;
+
+        // Number the regions by rank, which settles who wins a spot.
+        let mut keys: Vec<_> = window
+            .iter()
+            .copied()
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        keys.sort_by_key(|&key| (map.rank(key), key));
+        let numbers: HashMap<_, _> = keys.iter().copied().zip(0u32..).collect();
+        let texels = window.iter().map(|key| numbers[key]).collect();
+
+        // The settings, then every region.
+        let across = map.texel_at(DVec2::X).as_vec2();
+        let down = map.texel_at(DVec2::Y).as_vec2();
+        let mut settings: Vec<u32> = [across.x, across.y, down.x, down.y]
+            .map(f32::to_bits)
+            .into();
+        settings.extend([size.x as u32, groups.len() as u32]);
+        for key in &keys {
+            let group = members.get(key).copied().unwrap_or(NOBODY);
+            settings.extend([key.0.x as u32, key.0.y as u32, group, 0]);
+        }
+
+        let count = blocks.len() * groups.len();
+        if count as u64 * size_of::<Reach>() as u64 > limit {
             return Err("Cover patches exceed the storage limit".into());
         }
-        let listed = listed.into_iter().zip(0..).collect();
-        lists.block(block, origin, listed)?;
-        lists.words[4 * block + 3] = first;
+        let mut blocks = Vec::with_capacity(blocks.len());
+        let mut reaches = Vec::with_capacity(count);
+        for origin in origins() {
+            let at = map.texel_at(origin);
+            let cell = at.floor();
+            blocks.push(MapBlock {
+                cell: (cell.as_ivec2() - low).to_array(),
+                fraction: (at - cell).as_vec2().to_array(),
+            });
+            for &cover in &groups {
+                reaches.push(Reach {
+                    shape: Patch::new(map.edge_seed(), cover.wavelength, origin)?,
+                    metres: cover.width as f32,
+                    pad: 0.,
+                });
+            }
+        }
+        Ok(Self {
+            settings,
+            texels,
+            blocks,
+            reaches,
+        })
     }
-    if lists.rows.iter().flatten().any(|v| !v.is_finite()) {
-        return Err("Cover borders outside supported coordinate range".into());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lookups_kept_for_later_surveys_never_exceed_their_limit() {
+        let key = |i: u64| [i, 0, 0, 0, 0];
+        let third = MOST_LOOKED_UP / 3;
+        let mut known = Known::default();
+        for i in 0..3 {
+            known.keep(key(i), &Rc::new(i), third);
+        }
+        assert_eq!((known.lookups.len(), known.held), (3, 3 * third));
+
+        // An oversized entry leaves the cache unchanged.
+        let large = Rc::new(9);
+        known.keep(key(9), &large, MOST_LOOKED_UP + 1);
+        assert_eq!((known.lookups.len(), known.held), (3, 3 * third));
+        assert!(!known.lookups.contains_key(&key(9)));
+        assert_eq!(Rc::strong_count(&large), 1);
+
+        // An entry that fits only on its own evicts earlier entries.
+        known.keep(key(3), &Rc::new(3), MOST_LOOKED_UP);
+        assert_eq!((known.lookups.len(), known.held), (1, MOST_LOOKED_UP));
+        assert_eq!(*known.lookups[&key(3)], 3);
     }
-    Ok((lists, patches))
 }

@@ -5,15 +5,18 @@ mod builtin;
 
 use futures_lite::future::block_on;
 use glam::DVec2;
+use procgena_terrain::cover_map::CoverMap;
 use procgena_terrain::lookup::{self, BlendSource, Candidate, CoverPatches, CoverSource, Warp};
 use procgena_terrain::{
-    BorderWarp, ChunkKey, ElevationOptions, RegionGraph, RegionGraphOptions, RegionKey,
+    BorderWarp, ChunkKey, ElevationOptions, MIN_BLEND, RegionGraph, RegionGraphOptions, RegionKey,
     TerrainOptions,
 };
 use procgena_terrain_gpu::{
-    AreaSample, Captured, Chunk, Generator, Grid, Ground, PointBlocks, Source,
+    AreaSample, Captured, Chunk, ClaimRecords, CoverLookups, Generator, Grid, Ground, PROBES,
+    PointBlocks, Source, SurveyMemory,
 };
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use wgpu::{Buffer, BufferUsages as U, Device, Queue};
 
 const SEED: u32 = 2718;
@@ -963,17 +966,14 @@ fn requests_the_blend_cannot_serve_are_errors() {
     assert!(error.contains("beyond the regions"), "{error}");
 }
 
-/// How the cover of every region in these tests mixes with its neighbours'.
-#[derive(Clone, Copy)]
-struct Cover {
-    width: f64,
-    wavelength: f64,
-}
-
-/// A test World whose regions all mix their cover the same way.
+/// Test World with region-specific cover mixing.
 struct Covered<F> {
     world: World<F>,
-    cover: Cover,
+    /// Cover reach and patch size in metres.
+    cover: CoverPatches,
+    map: CoverMap,
+    /// Count of region cover requests.
+    asked: AtomicUsize,
 }
 
 impl<F: Fn(RegionKey) -> Result<TerrainOptions, String>> BlendSource for Covered<F> {
@@ -996,22 +996,62 @@ impl<F: Fn(RegionKey) -> Result<TerrainOptions, String>> BlendSource for Covered
 
 impl<F: Fn(RegionKey) -> Result<TerrainOptions, String>> CoverSource for Covered<F> {
     fn cover(&self, key: RegionKey) -> Result<CoverPatches, String> {
-        Ok(CoverPatches {
-            width: self.cover.width,
-            wavelength: self.cover.wavelength,
-            seed: procgena_terrain::region_local_seed(SEED, key.id()),
-        })
+        self.asked.fetch_add(1, Ordering::Relaxed);
+
+        // Give alternate regions smaller patches and one third of the reach.
+        let mut cover = self.cover;
+        if (key.0.x + key.0.y).rem_euclid(2) == 1 {
+            cover.width = (cover.width / 3.0).max(f64::from(MIN_BLEND));
+            cover.wavelength /= 2.0;
+        }
+        Ok(cover)
+    }
+
+    fn max_cover(&self) -> f64 {
+        self.cover.width
+    }
+
+    fn cover_map(&self) -> &CoverMap {
+        &self.map
     }
 }
 
 impl<F: Fn(RegionKey) -> Result<TerrainOptions, String>> Covered<F> {
-    /// Returns each region's share of the cover at world point `p`.
-    fn shares(&self, p: DVec2) -> Vec<(RegionKey, f64)> {
-        let at = p + self.world.warp().displacement(p);
-        let listed = listed(&self.world.graph, at, 0.0, |_| self.cover.width);
-        let weights = lookup::weights(&listed, at);
-        listed.iter().map(|c| c.key).zip(weights).collect()
+    /// Adds cover to `world` with maximum reach `width` and maximum patch
+    /// size `wavelength`, both in metres.
+    fn new(world: World<F>, width: f64, wavelength: f64) -> Self {
+        let map = CoverMap::new(&world.graph, SEED);
+        let cover = CoverPatches { width, wavelength };
+        Self {
+            world,
+            cover,
+            map,
+            asked: AtomicUsize::new(0),
+        }
     }
+
+    /// Finds a meeting point for `count` cover regions (up to three).
+    /// Panics if there is no match near the world origin.
+    fn meeting_point(&self, count: usize) -> DVec2 {
+        let (low, side) = (glam::IVec2::splat(-150), 300);
+        let window = self.map.window(low, low + side - 1).unwrap();
+        let side = side as usize;
+        let i = (0..window.len())
+            .filter(|i| i % side < side - 1 && i / side < side - 1)
+            .find(|&i| {
+                let corners = [window[i], window[i + 1], window[i + side]];
+                std::collections::HashSet::from(corners).len() == count
+            })
+            .unwrap();
+        let [across, down] = self.map.steps();
+        let texel = low + glam::IVec2::new((i % side) as i32, (i / side) as i32);
+        across * f64::from(texel.x) + down * f64::from(texel.y)
+    }
+}
+
+/// Builds a flat World with a maximum cover reach of `width` metres.
+fn flat_cover(width: f64) -> Covered<impl Fn(RegionKey) -> Result<TerrainOptions, String>> {
+    Covered::new(World::new(50.0, level_elevation(), terrace), width, 40.0)
 }
 
 /// Surveys a grid of `side` × `side` positions from `first`, `step` metres
@@ -1043,75 +1083,72 @@ fn survey_area(
     bytemuck::cast_slice(&read(d, q, area.samples())).to_vec()
 }
 
-#[test]
-#[ignore = "requires a compute adapter"]
-fn regions_take_ground_for_their_cover_in_proportion_to_their_shares() {
-    let gpu = setup();
-    // Small patches, so that many fit in the area and chance evens out.
-    let world = Covered {
-        world: World::new(50.0, level_elevation(), terrace),
-        cover: Cover {
-            width: 800.0,
-            wavelength: 8.0,
-        },
+/// Surveys `points` in `sample_cover_points` format using oversized buffers
+/// prefilled with unrelated data.
+fn survey_points(
+    (d, q, g): &Gpu,
+    world: &dyn CoverSource,
+    blocks: PointBlocks,
+    points: &[[f32; 4]],
+    lookups: &CoverLookups,
+) -> Vec<AreaSample> {
+    let buffer = |contents: &[u8]| {
+        let label = None;
+        let usage = U::STORAGE | U::COPY_SRC;
+        let init = wgpu::util::BufferInitDescriptor {
+            label,
+            contents,
+            usage,
+        };
+        wgpu::util::DeviceExt::create_buffer_init(d, &init)
     };
-    let (step, side) = (4.0, 512);
-    let first = world.world.junction_point().floor() - DVec2::splat(1024.0);
-    let samples = survey(&gpu, &world, first, step, side);
+    let used = |bytes: usize| buffer(&vec![0x3f; (points.len() + 100) * bytes]);
+    let samples = used(size_of::<AreaSample>());
+    let memory = SurveyMemory {
+        samples: &samples,
+        heights: &used(PROBES as usize * 8),
+        lookups,
+        owners: true,
+    };
 
-    // Compare the shares worked out on the CPU with how often each region
-    // wins, over all the ground where its share falls in the same tenth.
-    // Count junctions, where three regions compete, on their own.
-    let mut tenths = [[(0.0, 0.0, 0.0); 10]; 2];
-    for (i, sample) in samples.iter().enumerate() {
-        let at = DVec2::new((i as u32 % side).into(), (i as u32 / side).into());
-        let shares = world.shares(first + at * step);
-        let winner = sample.region_key();
-        let share = shares.iter().find(|(key, _)| *key == winner);
-        assert!(share.is_some_and(|(_, w)| *w > 0.0), "{winner:?} has none");
-        let competing = shares.iter().filter(|(_, w)| *w > 0.05).count();
-        for &(key, share) in shares.iter().filter(|(_, w)| *w > 0.0) {
-            let slot = &mut tenths[usize::from(competing > 2)][((share * 10.0) as usize).min(9)];
-            slot.0 += 1.0;
-            slot.1 += share;
-            slot.2 += f64::from(u8::from(key == winner));
-        }
-    }
-    let mut checked = [0; 2];
-    for (kind, tenths) in tenths.iter().enumerate() {
-        for &(count, share, won) in tenths.iter().filter(|t| t.0 > 8000.0) {
-            let (share, won) = (share / count, won / count);
-            assert!(
-                (share - won).abs() < 0.03,
-                "regions with {share:.3} of the cover win {won:.3} of the ground"
-            );
-            checked[kind] += 1;
-        }
-    }
-    assert!(checked[0] >= 8 && checked[1] >= 4, "{checked:?}");
+    let positions = buffer(bytemuck::cast_slice(points));
+    let count = points.len() as u32;
+    let mut enc = d.create_command_encoder(&Default::default());
+    g.sample_cover_points(&mut enc, world, blocks, &positions, count, memory)
+        .unwrap();
+    q.submit([enc.finish()]);
+    let read: Vec<AreaSample> = bytemuck::cast_slice(&read(d, q, &samples)).to_vec();
+
+    // Check that unused buffer space stays untouched.
+    let (surveyed, rest) = read.split_at(points.len());
+    assert!(
+        bytemuck::cast_slice::<_, u8>(rest)
+            .iter()
+            .all(|&b| b == 0x3f)
+    );
+    surveyed.to_vec()
 }
 
 #[test]
 #[ignore = "requires a compute adapter"]
 fn cover_comes_in_patches_and_only_from_the_region_away_from_borders() {
     let gpu = setup();
-    let world = Covered {
-        world: World::new(50.0, level_elevation(), terrace),
-        cover: Cover {
-            width: 300.0,
-            wavelength: 40.0,
-        },
-    };
+    let world = flat_cover(300.0);
 
-    // Well inside a region, all the ground is its own.
-    let key = RegionKey(glam::IVec2::ZERO);
-    let site = world.world.graph.site(key).floor();
-    let inside = survey(&gpu, &world, site - 64.0, 4.0, 32);
+    // Only the local region can supply cover beyond its neighbours' reach.
+    let (first, key) = (0..900)
+        .map(|i| DVec2::new(f64::from(i % 30), f64::from(i / 30)) * 100.0)
+        .find_map(|first| {
+            let near = world.map.cover_near(&world, first, first + 128.0).unwrap();
+            (near.len() == 1).then(|| (first, near[0].0))
+        })
+        .unwrap();
+    let inside = survey(&gpu, &world, first, 4.0, 32);
     assert!(inside.iter().all(|s| s.region_key() == key));
 
     // Along a border both regions appear, and samples a metre apart mostly
     // agree because the patches are far wider than that.
-    let (side, border) = (256, world.world.border_point().floor());
+    let (side, border) = (256, world.meeting_point(2).floor());
     let mixed = survey(&gpu, &world, border - 128.0, 1.0, side);
     let regions: std::collections::HashSet<_> = mixed.iter().map(|s| s.region).collect();
     assert!(regions.len() >= 2, "{regions:?}");
@@ -1128,22 +1165,36 @@ fn cover_comes_in_patches_and_only_from_the_region_away_from_borders() {
 #[ignore = "requires a compute adapter"]
 fn a_cover_survey_is_the_same_whichever_request_makes_it() {
     let gpu = setup();
-    let (d, q, g) = &gpu;
-    let recipes = ["plains", "mountains", "dunes"].map(builtin::options);
-    let world = Covered {
-        world: World::new(50.0, ElevationOptions::default(), move |key| {
-            Ok(recipes[kind(key)].clone())
-        }),
-        cover: Cover {
-            width: 300.0,
-            wavelength: 30.0,
-        },
-    };
+    for warp in WARPS {
+        assert_surveys_match(&gpu, warp);
+    }
+}
 
+/// Compares ground and cover at three-way junctions across small, large
+/// and point-by-point surveys.
+fn assert_surveys_match(gpu: &Gpu, warp: BorderWarp) {
+    let recipes = ["plains", "mountains", "dunes"].map(builtin::options);
+    let world = World::warped(warp, ElevationOptions::default(), move |key| {
+        Ok(recipes[kind(key)].clone())
+    });
+    let world = Covered::new(world, 300.0, 30.0);
+
+    // Test ground and cover junctions separately because their locations differ.
+    let covers = assert_surveys_match_around(gpu, &world, world.meeting_point(3));
+    assert!(covers.len() >= 2, "{covers:?}");
+    assert_surveys_match_around(gpu, &world, world.world.junction_point());
+}
+
+/// Compares surveys around `middle` and returns the regions supplying cover.
+fn assert_surveys_match_around(
+    gpu: &Gpu,
+    world: &dyn CoverSource,
+    middle: DVec2,
+) -> std::collections::HashSet<[i32; 2]> {
     // The same square in the corner of a wider area.
-    let first = world.world.junction_point().floor() - DVec2::splat(64.0);
-    let alone = survey(&gpu, &world, first, 1.0, 128);
-    let wide = survey(&gpu, &world, first - 256.0, 1.0, 384);
+    let first = middle.floor() - DVec2::splat(64.0);
+    let alone = survey(gpu, world, first, 1.0, 128);
+    let wide = survey(gpu, world, first - 256.0, 1.0, 384);
     for row in 0..128 {
         for column in 0..128 {
             let (a, b) = (
@@ -1153,12 +1204,11 @@ fn a_cover_survey_is_the_same_whichever_request_makes_it() {
             assert_eq!(bytemuck::bytes_of(&a), bytemuck::bytes_of(&b));
         }
     }
-    assert!(alone.iter().any(|s| s.region != alone[0].region));
 
     // The same points, relative to two origins and with different reaches.
     let origin = (first / 32.0).floor() * 32.0;
     // With `gaps`, every third point is marked as unused.
-    let points = |origin: DVec2, reach: f64, gaps: bool| {
+    let points = |lookups: &CoverLookups, origin: DVec2, reach: f64, gaps: bool| {
         let list: Vec<[f32; 4]> = (0..1000)
             .map(|i| {
                 let spot = DVec2::new(f64::from(i * 37 % 1009), f64::from(i * 71 % 1013)) / 8.0;
@@ -1167,63 +1217,102 @@ fn a_cover_survey_is_the_same_whichever_request_makes_it() {
                 [p.x as f32, p.y as f32, 1.0, used]
             })
             .collect();
-        let positions = wgpu::util::DeviceExt::create_buffer_init(
-            d,
-            &wgpu::util::BufferInitDescriptor {
-                label: None,
-                contents: bytemuck::cast_slice(&list),
-                usage: U::STORAGE,
-            },
-        );
         let blocks = PointBlocks {
             origin,
             reach,
             width: 32.0,
         };
-        let mut enc = d.create_command_encoder(&Default::default());
-        let area = g
-            .sample_cover_points(&mut enc, &world, blocks, &positions, 1000)
-            .unwrap();
-        q.submit([enc.finish()]);
-        read(d, q, area.samples())
+        survey_points(gpu, world, blocks, &list, lookups)
     };
-    let near = points(origin, 200.0, false);
-    let far = points(origin - 256.0, 500.0, false);
-    let sparse = points(origin, 200.0, true);
-    // Compare bits: a region key read as a float can be NaN.
-    assert_eq!(near.len(), 5000);
-    let bytes = |samples: &[[f32; 2]]| bytemuck::cast_slice::<_, u8>(samples).to_vec();
+    let shared = CoverLookups::default();
+    let near = points(&shared, origin, 200.0, false);
+    let far = points(&shared, origin - 256.0, 500.0, false);
+    let sparse = points(&shared, origin, 200.0, true);
+    let bytes = |samples: &[AreaSample]| bytemuck::cast_slice::<_, u8>(samples).to_vec();
     assert!(bytes(&near) == bytes(&far));
 
+    // Compare a reused cache against an empty one.
+    let again = points(&shared, origin, 200.0, false);
+    let fresh = points(&CoverLookups::default(), origin, 200.0, false);
+    assert!(bytes(&again) == bytes(&near) && bytes(&fresh) == bytes(&near));
+
     // Unused points leave the others as they were.
-    for (i, (a, b)) in near.chunks(5).zip(sparse.chunks(5)).enumerate() {
-        assert!(i % 3 == 0 || bytes(a) == bytes(b), "point {i}");
+    for (i, (a, b)) in near.iter().zip(&sparse).enumerate() {
+        assert!(i % 3 == 0 || bytes(&[*a]) == bytes(&[*b]), "point {i}");
     }
+    alone.iter().map(|s| s.region).collect()
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn surveys_in_the_same_blocks_look_up_their_regions_once() {
+    let gpu = setup();
+    let world = flat_cover(240.0);
+    let origin = (world.meeting_point(3) / 32.0).floor() * 32.0;
+    let blocks = PointBlocks {
+        origin,
+        reach: 100.0,
+        width: 32.0,
+    };
+    let points = |count: i32, turn: i32| -> Vec<[f32; 4]> {
+        (0..count)
+            .map(|i| [i * turn % 199, i * 71 % 197].map(|n| n as f32 - 98.0))
+            .map(|[x, z]| [x, z, 1.0, 1.0])
+            .collect()
+    };
+    let asked = || world.asked.load(Ordering::Relaxed);
+
+    // Vary the point count while keeping the same blocks.
+    let shared = CoverLookups::default();
+    survey_points(&gpu, &world, blocks, &points(500, 37), &shared);
+    let once = asked();
+    assert!(once > 0);
+    let others = [(1000, 41), (90, 43)].map(|(count, turn)| points(count, turn));
+    let reused = others
+        .each_ref()
+        .map(|points| survey_points(&gpu, &world, blocks, points, &shared));
+    assert_eq!(asked(), once);
+
+    for (points, reused) in others.iter().zip(&reused) {
+        let fresh = survey_points(&gpu, &world, blocks, points, &CoverLookups::default());
+        let bytes = bytemuck::cast_slice::<AreaSample, u8>;
+        assert!(bytes(&fresh) == bytes(reused));
+    }
+    assert!(asked() > once);
+
+    // Changing blocks should trigger a fresh lookup.
+    let once = asked();
+    let next = PointBlocks {
+        origin: origin + 32.0,
+        ..blocks
+    };
+    survey_points(&gpu, &world, next, &points(90, 37), &shared);
+    assert!(asked() > once);
 }
 
 #[test]
 #[ignore = "requires a compute adapter"]
 fn a_grid_is_surveyed_as_its_points_are_one_by_one() {
     let gpu = setup();
-    let (d, q, g) = &gpu;
     let recipes = ["plains", "mountains", "dunes"].map(builtin::options);
-    let world = Covered {
-        world: World::new(50.0, ElevationOptions::default(), move |key| {
-            Ok(recipes[kind(key)].clone())
-        }),
-        cover: Cover {
-            width: 300.0,
-            wavelength: 30.0,
-        },
-    };
+    let world = World::new(50.0, ElevationOptions::default(), move |key| {
+        Ok(recipes[kind(key)].clone())
+    });
+    let world = Covered::new(world, 300.0, 30.0);
 
-    // At these spacings, a 12 m offset spans exactly 48, 24, 12 or 3 grid
-    // steps, so all eight shape probes land on grid points.
+    // A 12 m offset spans 48, 24, 12 or 3 whole steps, keeping all eight
+    // shape probes on the grid. Check both ground and cover junctions.
     let [side, depth] = [120, 50];
     let mut forms = std::collections::HashSet::new();
-    for step in [0.25, 0.5, 1.0, 4.0] {
+    let mut covers = std::collections::HashSet::new();
+    let junctions = [world.world.junction_point(), world.meeting_point(3)];
+    let steps = [0.25, 0.5, 1.0, 4.0];
+    for (at, step) in junctions
+        .iter()
+        .flat_map(|&at| steps.map(|step| (at, step)))
+    {
         let width = 8.0 * step;
-        let middle = (world.world.junction_point() / width).round() * width;
+        let middle = (at / width).round() * width;
         // Align the grid's blocks with the point survey's blocks. The first
         // full block starts at the second sample on each axis.
         let first = middle - f64::from(side / 2 + 5) * step;
@@ -1236,25 +1325,12 @@ fn a_grid_is_surveyed_as_its_points_are_one_by_one() {
                 [p.x as f32, p.y as f32, 1.0, 1.0]
             })
             .collect();
-        let positions = wgpu::util::DeviceExt::create_buffer_init(
-            d,
-            &wgpu::util::BufferInitDescriptor {
-                label: None,
-                contents: bytemuck::cast_slice(&spots),
-                usage: U::STORAGE,
-            },
-        );
         let blocks = PointBlocks {
             origin: middle,
             reach: f64::from(side) * step,
             width,
         };
-        let mut enc = d.create_command_encoder(&Default::default());
-        let area = g
-            .sample_cover_points(&mut enc, &world, blocks, &positions, side * depth)
-            .unwrap();
-        q.submit([enc.finish()]);
-        let points: Vec<AreaSample> = bytemuck::cast_slice(&read(d, q, area.samples())).to_vec();
+        let points = survey_points(&gpu, &world, blocks, &spots, &CoverLookups::default());
 
         // Grid and point surveys can round heights differently. Near a
         // landform threshold, that can change the label.
@@ -1266,13 +1342,17 @@ fn a_grid_is_surveyed_as_its_points_are_one_by_one() {
             assert_eq!(a.region, b.region);
             differing += usize::from(a.landform != b.landform);
             forms.insert(a.landform);
+            covers.insert(a.region);
         }
         assert!(
             differing <= points.len() / 200,
             "{differing} labels differ at {step} m"
         );
     }
-    assert!(forms.len() >= 3, "{forms:?}");
+    assert!(
+        forms.len() >= 3 && covers.len() >= 3,
+        "{forms:?} {covers:?}"
+    );
 }
 
 #[test]
@@ -1282,16 +1362,11 @@ fn blended_ground_is_labelled_as_its_terrain_alone() {
 
     let gpu = setup();
     let mountains = builtin::options("mountains");
-    let world = Covered {
-        world: World::new(50.0, ElevationOptions::default(), {
-            let mountains = mountains.clone();
-            move |_| Ok(mountains.clone())
-        }),
-        cover: Cover {
-            width: 300.0,
-            wavelength: 30.0,
-        },
-    };
+    let world = World::new(50.0, ElevationOptions::default(), {
+        let mountains = mountains.clone();
+        move |_| Ok(mountains.clone())
+    });
+    let world = Covered::new(world, 300.0, 30.0);
     // Blended ground has no rivers, so compare it with the terrain's bare land.
     let mut options = mountains;
     options.default_seed = SEED;
@@ -1338,4 +1413,200 @@ fn blended_ground_is_labelled_as_its_terrain_alone() {
         "{differing} labels differ"
     );
     assert!(forms.len() >= 3, "{forms:?}");
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn cover_grows_only_where_its_region_is_listed() {
+    let gpu = setup();
+    let world = flat_cover(240.0);
+    let (mut near_borders, mut mixed) = (0, 0);
+    for (x, z) in [(-1, 0), (0, 0), (2, -3), (40, 17)] {
+        // Query each square of the kilometre-wide area independently.
+        let first = DVec2::new(f64::from(x), f64::from(z)) * 1024.0;
+        let samples = survey(&gpu, &world, first, 4.0, 256);
+        for square in 0..64 {
+            let corner = [square % 8, square / 8].map(|n| n * 32);
+            let min = first + DVec2::new(corner[0] as f64, corner[1] as f64) * 4.0;
+            let listed = world.map.cover_near(&world, min, min + 124.0).unwrap();
+            near_borders += usize::from(listed.len() > 1);
+            for i in 0..32 * 32 {
+                let at = (corner[1] + i / 32) * 256 + corner[0] + i % 32;
+                let key = samples[at].region_key();
+                assert!(listed.iter().any(|&(k, _)| k == key), "{key:?}");
+                let p = min + DVec2::new((i % 32) as f64, (i / 32) as f64) * 4.0;
+                mixed += usize::from(world.map.owner(p) != Ok(key));
+            }
+        }
+    }
+    assert!(near_borders > 20, "{near_borders} squares near a border");
+    assert!(mixed > 1000, "{mixed} samples in a neighbour's patches");
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn cover_that_hardly_mixes_follows_the_map() {
+    // Alternate between 3 m and 1 m of cover reach.
+    let gpu = setup();
+    let world = flat_cover(3.0);
+    let mut regions = std::collections::HashSet::new();
+    let mut taken = BTreeMap::new();
+    let mut check = |first: DVec2, step: f64| {
+        let samples = survey(&gpu, &world, first, step, 256);
+        let mut moved = 0;
+        for (i, sample) in samples.iter().enumerate() {
+            let p = first + DVec2::new((i % 256) as f64, (i / 256) as f64) * step;
+            let (key, winner) = (world.map.owner(p).unwrap(), sample.region_key());
+            regions.insert(key);
+            if winner == key {
+                continue;
+            }
+
+            // Allow 1 cm of rounding error when checking the owner's reach.
+            moved += 1;
+            let width = world.cover(winner).unwrap().width;
+            *taken.entry(width as u32).or_insert(0) += 1;
+            let mut around = (0..64 * 12).map(|n| {
+                let turn = DVec2::from_angle(f64::from(n % 64) * std::f64::consts::TAU / 64.0);
+                p + turn * (width + 0.01) * f64::from(n / 64 + 1) / 12.0
+            });
+            assert!(
+                around.any(|at| world.map.owner(at) == Ok(winner)),
+                "{p} is too far from {winner:?}"
+            );
+        }
+        moved
+    };
+
+    // Expect differences only in a narrow strip along borders.
+    let moved = check(DVec2::new(-1024.0, -512.0), 8.0);
+    assert!(moved < 256 * 256 / 200, "{moved} spots moved");
+
+    // Use the centre of a triangle with a different region at each vertex.
+    let [across, down] = world.map.steps();
+    let junction = world.meeting_point(3) + (across + down) / 3.0;
+    check((junction - 32.0).floor(), 0.25);
+    assert!(regions.len() >= 3, "{regions:?}");
+    assert!(taken[&1] > 10 && taken[&3] > 10, "{taken:?}");
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn cover_splits_a_tie_between_texels_as_the_map_does() {
+    // A 32 m spacing along x gives an exactly representable midpoint.
+    let mut world = World::new(50.0, level_elevation(), terrace);
+    let options = RegionGraphOptions {
+        size: 2048.0,
+        ..RegionGraphOptions::default()
+    };
+    world.graph = RegionGraph::new(options, SEED).unwrap();
+    let world = Covered::new(world, 1.0, 40.0);
+    assert_eq!(world.map.steps()[0], DVec2::new(32.0, 0.0));
+
+    // No patch claims these points. Check the map's tie-break with the
+    // third texel matching each endpoint in turn.
+    let gpu = setup();
+    for (x, third) in [(-9520.0, 1), (4944.0, 0)] {
+        let p = DVec2::new(x, 0.0);
+        let texel = world.map.texel_at(p);
+        assert_eq!(texel - texel.floor(), DVec2::new(0.5, 0.0));
+        let cell = texel.floor().as_ivec2();
+        let around = world.map.window(cell, cell + 1).unwrap();
+        assert!(around[0] != around[1] && around[2] == around[third]);
+
+        let samples = survey(&gpu, &world, p, 1.0, 8);
+        assert_eq!(world.map.owner(p), Ok(around[0]));
+        assert_eq!(samples[0].region_key(), around[0]);
+    }
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn claimed_points_are_those_a_survey_gives_the_region() {
+    let gpu = setup();
+    let (d, q, g) = &gpu;
+    let blocks = PointBlocks {
+        origin: DVec2::new(2048.0, -2048.0),
+        reach: 500.0,
+        width: 8.0,
+    };
+    let fixed: Vec<[i32; 2]> = (0..4096)
+        .map(|i| {
+            [
+                i * 7919 % 256_000 - 128_000,
+                i * 104_729 % 256_000 - 128_000,
+            ]
+        })
+        .collect();
+    let spots: Vec<[f32; 4]> = fixed
+        .iter()
+        .map(|&[x, z]| [x as f32 / 256.0, z as f32 / 256.0, 1.0, 1.0])
+        .collect();
+    let world = flat_cover(240.0);
+    let lookups = CoverLookups::default();
+    let surveyed = survey_points(&gpu, &world, blocks, &spots, &lookups);
+    let owners: Vec<_> = surveyed.iter().map(AreaSample::region_key).collect();
+    let mut regions = owners.clone();
+    regions.sort();
+    regions.dedup();
+    assert!(regions.len() > 1);
+
+    // Skip every third record and check that words surrounding the
+    // coordinates and usage flag stay unchanged.
+    let used = |i: usize| !i.is_multiple_of(3);
+    let records: Vec<[u32; 5]> = fixed
+        .iter()
+        .enumerate()
+        .map(|(i, &[x, z])| [77, 9 * u32::from(used(i)), x as u32, z as u32, 78])
+        .collect();
+    for &region in &regions {
+        let buffer = wgpu::util::DeviceExt::create_buffer_init(
+            d,
+            &wgpu::util::BufferInitDescriptor {
+                label: None,
+                contents: bytemuck::cast_slice(&records),
+                usage: U::STORAGE | U::COPY_SRC,
+            },
+        );
+        let claims = ClaimRecords {
+            buffer: &buffer,
+            count: records.len() as u32,
+            stride: 5,
+            at: 2,
+            used: 1,
+        };
+        let mut enc = d.create_command_encoder(&Default::default());
+        let mut pass = enc.begin_compute_pass(&Default::default());
+        g.claim_points(&mut pass, &world, blocks, region, claims, &lookups)
+            .unwrap();
+        drop(pass);
+        q.submit([enc.finish()]);
+
+        let mut expected = records.clone();
+        for (record, &owner) in expected.iter_mut().zip(&owners) {
+            if owner != region {
+                record[1] = 0;
+            }
+        }
+        let left = read(d, q, &buffer);
+        assert_eq!(
+            bytemuck::cast_slice::<_, u32>(&left),
+            expected.as_flattened()
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn cover_is_the_same_whatever_the_request() {
+    // Cross four cover map pages at the world origin.
+    let gpu = setup();
+    let world = flat_cover(240.0);
+    let wide = survey(&gpu, &world, DVec2::splat(-512.0), 2.0, 512);
+    let part = survey(&gpu, &world, DVec2::splat(-128.0), 2.0, 128);
+    for (i, sample) in part.iter().enumerate() {
+        let other = wide[(i / 128 + 192) * 512 + i % 128 + 192];
+        assert_eq!(bytemuck::bytes_of(sample), bytemuck::bytes_of(&other));
+    }
+    assert!(part.iter().any(|s| s.region != part[0].region));
 }

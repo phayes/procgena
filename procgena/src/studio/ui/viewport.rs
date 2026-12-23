@@ -114,12 +114,22 @@ impl Editor {
                     .changed()
                 {
                     self.view.landforms = false;
+                    self.view.biomes = false;
                 }
                 if ui
                     .toggle_value(&mut self.view.landforms, "Landforms")
                     .on_hover_text("Show terrain tags")
                     .changed()
                 {
+                    self.view.coverage = false;
+                    self.view.biomes = false;
+                }
+                if ui
+                    .toggle_value(&mut self.view.biomes, "Biomes")
+                    .on_hover_text("Show whose cover grows where: this Biome's in green")
+                    .changed()
+                {
+                    self.view.landforms = false;
                     self.view.coverage = false;
                 }
                 ui.weak("Neighbours");
@@ -230,8 +240,7 @@ impl Editor {
         if response.double_clicked() {
             self.view.fit();
         } else if response.clicked()
-            && !self.view.landforms
-            && !self.view.coverage
+            && !self.view.is_mapped()
             && !self.compare
             && let Some(at) = response.interact_pointer_pos()
         {

@@ -530,6 +530,8 @@ impl Editor {
                                 "Landforms".into()
                             } else if self.view.coverage {
                                 "Ecotope coverage".into()
+                            } else if self.view.biomes {
+                                "Biomes".into()
                             } else {
                                 preview
                                     .ecotope_status(displayed)

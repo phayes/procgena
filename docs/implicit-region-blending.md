@@ -20,15 +20,13 @@ What that means:
 - **Seamless by construction.** The ground is one function everywhere, so
   chunks, levels and regions can't disagree.
 - **More natural borders.** A noise warp of the sample point makes every
-  border irregular, and may fold regions into each other. Where two
-  recipes share a noise wavelength, mountains keep sharp ridges through
-  the blend, because we blend the recipes' settings, not finished
-  heights.
-- **Biomes flow into each other.** Plant cover blends over its own, wider
-  distance, in patches that follow the land, so crossing into another
-  Biome doesn't show a line.
-- **Clear ownership.** The World owns region geometry and hands out
-  distances to nearby borders. Terrain recipes set how far their ground
+  border irregular, and may fold regions into each other.
+- **Biomes flow into each other.** Plant cover has borders of its own,
+  which wander far more than the ground's, keep every region in one piece
+  and break up into patches, so crossing into another Biome doesn't show
+  a line (section 8).
+- **Clear ownership.** The World owns region geometry: the distances to
+  nearby borders, and the map the cover's borders follow. Terrain recipes set how far their ground
   blends; Biome recipes set how far their cover blends. Regions hold no
   settings.
 - **Less code.** The polyline warp, edge profiles, corner agreements,
@@ -71,17 +69,14 @@ Paths below are relative to the repository root.
   point with one low-frequency noise before looking up sites. Borders come
   out irregular, and both sides agree by construction because there is
   only one function.
-- **Blend settings, not finished heights, wherever the noise is shared.**
-  Recipes with the same wavelength on a band read the same World-seeded
-  noise there, so a blend of their layer amounts, erosion and mountain
-  thresholds is one noise evaluation, not one per recipe. That also
-  avoids the "sagging ridge" where two blended heights lose relief in
-  the middle. Recipes with different wavelengths are evaluated once each
+- **Blend finished heights.** Each distinct recipe with weight at a point
+  is evaluated once, and the heights are averaged by weight. Regions with
+  the same recipe count as one, so their ground is not blended at all
   (section 4).
 - **Recipes set their softness, not regions.** Terrain and Biome recipes
-  each set a blend width, so the ground and the plant cover blend over their own
-  distances from the same borders. Cover blends in patches, not as an
-  even band, so walking into another Biome feels natural.
+  each set a width, so the ground and the plant cover each mix over their
+  own distance. Cover follows borders of its own and mixes in patches, not
+  as an even band, so walking into another Biome feels natural.
 - **Cost is flat.** Inside a region it is the current noise stack and
   nothing else: the host has already found that only one region reaches
   the block. In a blend strip it adds the warp, a few pair distances and
@@ -129,12 +124,16 @@ octave table built on the host in `f64`, and the host builds each
 block's list of candidate sites the same way:
 
 1. Take the disc that holds every warped point `q` (section 2) the block
-   can ask about: its samples, plus the survey stencil's reach, plus the
-   largest warp displacement. Call its centre `c` and its radius `ρ`.
-2. Gather the sites within `D + 2ρ + 2·W_max` of `c`, where `D` is the
-   distance from `c` to its nearest site and `W_max` the largest blend
-   width in use. No other site can change a weight in the disc (see
-   "Why the radius is enough").
+   can ask about. On the ground the block is a disc: its samples, plus the
+   survey stencil's reach, `r` in all. The warp sends that disc's centre to
+   `c`, and every other point of it to within `ρ = r (1 + s)` of `c`, where
+   `s` bounds the warp's slope. A block so large that `r s` exceeds the
+   largest displacement `A` keeps its own centre and takes `ρ = r + A`.
+2. Gather the sites within `ρ + min(D + ρ, G) + 2·W_max` of `c`, where `D`
+   is the distance from `c` to its nearest site, `G` the furthest any point
+   can be from its nearest site, and `W_max` the largest blend width in
+   use. No other site can change a weight in the disc (see "Why the radius
+   is enough").
 3. Find the possible owners: the gathered sites `o` that no other site
    is nearer than over the whole disc, `t_ok(c) + ρ ≥ 0` for every other
    gathered site `k` (section 3 defines `t_ij` and the weights).
@@ -144,10 +143,11 @@ block's list of candidate sites the same way:
    disc, and a site with no weight changes no other weight (section 3).
    The test errs on the safe side: a kept site may still have no weight
    anywhere in the disc.
-5. Put the list in an order that depends on the block's regions alone,
-   and upload it with the bisector of each pair (section 5). The shader
-   adds and multiplies in list order, so an order that depended on what
-   else a request sampled would change the last bits of a shared point.
+5. Put the list in an order in which any two sites' places depend on
+   those two alone, and upload it with the bisector of each pair (section
+   5). The shader adds and multiplies in list order, so an order that
+   depended on what else was listed or sampled would change the last bits
+   of a shared point.
 
 Both tests are made in `f64` and leave a small margin, so that rounding
 in the shader's `f32` can never make a rejected site matter.
@@ -169,8 +169,9 @@ answer.
 from `q`, `−t_ij ≥ (d_i − d_j) / 2`, because the sites are at most
 `d_i + d_j` apart. So a site at `d_i ≥ d_min + 2·W_i` has no weight at
 `q`: it is more than its width past its border with the owner, and the
-owner is always gathered. Moving from `q` to `c` changes each distance
-by at most `ρ`.
+owner is always gathered. The owner is within `G` of `q`, and within
+`D + ρ`, since moving from `q` to `c` changes each distance by at most `ρ`.
+The same move adds the other `ρ`.
 
 The sites step 4 leaves out have no weight anywhere in the disc, and
 taking a weightless site away changes no other weight. So the weights
@@ -189,7 +190,7 @@ build refuses samples so far apart that a block of them could list more
 than 96 sites anywhere in the World. The rule reads the graph's
 settings, the warp, the widest blend and the spacing, never the place,
 so a spacing is served everywhere or nowhere: with regions 2 km wide,
-up to 256 m (chunk level 8). The usual chunk levels stop at 6, so
+up to 512 m (chunk level 9). The usual chunk levels stop at 6, so
 nothing needs more today. Coarser levels would need lists for cells
 finer than a block.
 
@@ -209,23 +210,25 @@ Biome.
 
 ### 2. Domain warp instead of border warp
 
-`q = p + A · warp(p / λ)`, where `warp` is a 2-D low-frequency noise (two
-octaves of the existing gradient noise is enough to start).
+`q = p + A · warp(p / λ)`, where `warp` is a 2-D low-frequency noise: a
+few octaves of the existing gradient noise, each half as strong as the one
+before. The World sets `A`, `λ` and the number of octaves
+(`regions.warp`). More octaves give borders finer detail.
 
 - **Only the region lookup reads `q`.** The relief noise is still
   evaluated at `p`. The warp moves where regions are, and never stretches
   or folds the terrain's own noise.
-- **The warp widens the host's search.** A block's disc grows by the
-  largest displacement the warp can make (`A` times the noise's bound).
-  A stronger warp therefore lengthens the candidate lists near borders,
-  and leaves fewer blocks with a single site and nothing to blend.
+- **The warp widens the host's search a little.** A block's disc grows with
+  the warp's slope, not with how far it moves the block (section 1). So a
+  fine block costs about the same at any strength, and only coarse blocks,
+  hundreds of metres across, list more sites under a strong warp.
 - **The warp's octaves sit in the block's octave table** with the
   bands', so `q` is worked out in block-local coordinates to the same
   precision as the relief noise.
-- **Crossing constraints carry over as bounds.** `warp.rs` limits
-  wavelength (`BorderWarp::wavelength` minimum) and steepness against the
-  chord, for future river and road crossings. Keep the same intent as
-  limits on `λ` and `A / λ`.
+- **The settings are bounded.** `λ` has a minimum, for future river and
+  road crossings, and `A` is at most `λ`: beyond that regions break up into
+  scattered patches. Stored borders also keep to 45° against the line
+  between their corners, whatever the World asks for.
 - The warp is part of the field, so `∇q` enters the gradient of the
   weights (see 6).
 
@@ -247,7 +250,7 @@ decides two things:
 Nothing in the height field needs `s < 1`. Heights stay continuous at any
 strength, because they are a continuous function of `p`. The limit only
 matters to the things that read region adjacency (below), and to strip
-width. Make `s` a validated World setting, not a fixed rule.
+width. So the strength is a World setting, bounded through `A / λ`.
 
 #### What reads region adjacency today
 
@@ -264,10 +267,9 @@ Looked up 2026-12-17:
 - **Ecotope cover between regions** (`procgena_biome`, `coverage.rs`, and
   `gpu/coverage.rs` and `gpu/placement.rs`) reads each region's warped
   boundary polygon and its edge list, and collects cover offers per
-  neighbouring edge. This is the one real dependency. The per-point
-  blend gives weight to regions with no edge between them (near a short
-  edge, and in the islands a fold makes), and there is no edge to
-  negotiate their cover on.
+  neighbouring edge. This is the one real dependency. A point near a
+  border can go to regions with no edge between them, and there is no
+  edge to negotiate their cover on.
 - **`RegionGraph::region_at`** assumes a warped border moves only between
   the two regions on it, and checks only the straight owner's
   neighbours. The host works owners out with the shader's formula instead
@@ -279,13 +281,12 @@ Looked up 2026-12-17:
 #### Relaxing the topology rule
 
 To allow `s ≥ 1` (folds and islands), the cover system has to stop
-depending on edges and polygons. It reads the same per-point blend
-instead: at each point, the regions with nonzero weight are the ones
-whose cover meets there, and their weights are the cover mix. That is
-the same idea as the height blend, and it removes the polygon and edge
-inputs from `procgena_biome` entirely. With that change a strong warp
+depending on edges and polygons. It works out the owner of each point
+instead, from a map the warp doesn't touch (section 8). That removes the
+polygon and edge inputs from `procgena_biome` entirely. With that change a
+strong warp
 costs two things: narrower strips, which `W` can offset, and longer
-candidate lists, because the warp moves points further (section 1).
+candidate lists for coarse blocks (section 2).
 
 Two ways to get organic shapes, which can be combined:
 
@@ -296,9 +297,10 @@ Two ways to get organic shapes, which can be combined:
   and islands where wanted, with their size and frequency as settings,
   without squeezing strips everywhere else.
 
-Decided: cover moves to the per-point blend as part of this work (section
-8), so neither the height nor cover needs a topology rule. Then pick `s`
-and inclusions by how they look.
+Decided: neither the height nor cover needs a topology rule, so `s` and
+inclusions are picked by how the ground looks. The user kept the ground's
+gentle default warp and gave the winding borders to the cover (decision
+17).
 
 **Warp (decided):** every border is warped, including borders between
 regions of the same Biome recipe. The World's selective edge warp
@@ -393,9 +395,9 @@ way the pictures or the numbers show:
 
 **Width (decided).** The width belongs to the recipe, never to the
 region: a region is only geometry and doesn't know whether it holds dunes
-or mountains. For height, `W_i` is the blend width of the terrain recipe
-in region `i`. For cover, it is the Biome recipe's cover width (section
-8). Two regions with different widths make a lopsided strip that is
+or mountains. `W_i` is the blend width of the terrain recipe in region
+`i`. Cover has a reach of its own (section 8). Two regions with different
+widths make a lopsided strip that is
 still 50/50 on the border itself. The old amplitude fade `F` (up to about
 450 m for mountains beside plains) and strip `W` from `cheap_borders.md`
 collapse into these widths.
@@ -444,63 +446,21 @@ group's weights summed, so neighbours that share a recipe count as one:
   a sample inside one terrain gets the same bits whether or not its
   block lists other terrains.
 - **Several groups:** evaluate each group's relief once and blend the
-  results by the group weights. This is continuous for any recipes, and
-  it is what gets built first.
+  results by the group weights. This is continuous for any recipes.
 
-Every built-in terrain recipe has its own wavelength on every band it
-uses (swells 650 to 1900 m, hills 70 to 380 m, mountains 205 to 930 m).
-So between different recipes each band really is a different noise
-field, and has to be evaluated once per recipe. Two refinements follow,
-each within one band. A recipe with a band switched off (its resolved
-amount is 0, as the mountains of plains are) adds nothing to that band
-and never forces a second evaluation of it: plains beside mountains
-evaluate the mountain band once.
+**Heights are blended, not settings (decided 2026-12-22).** Two different
+recipes are two noise fields, even where a band's wavelength is the same
+in both, and unrelated noises partly cancel when averaged. So a strip can
+be a little flatter than the ground on both sides of it. The user looked
+at this in Studio and accepted it: nothing corrects the contrast, and
+recipes that share a wavelength are not merged into one evaluation.
 
-**Recipes that share the band's wavelength** read the same World-seeded
-noise there, and are merged into one evaluation:
-
-- A band without erosion is a weighted sum of octaves, so it blends
-  exactly. Give each octave the coefficient
-  `Σ ŵ_i · amount_i · weight_ik / norm_i`, where an octave that recipe
-  `i` lacks has weight 0. That covers the band's `amount`, `roughness`
-  and octave count in one step. Swells are always such a band.
-- Hills with erosion are not a plain sum: each octave is damped by the
-  slope built up so far. Blending the coefficients and the `erosion`
-  gives one evaluation of a field in between. That approximates the
-  blend; it is not equal to it.
-- The ridges are not a plain sum either: the band is normalised before
-  the ridge height scales it, and the mask and a clamp come in between.
-  Blend each octave's `weight_ik / norm_i` by the shares
-  `ŵ_i |A_i| / Σ ŵ |A|`, where `A_i` is recipe `i`'s ridge height, and
-  scale the result by the blended height `Σ ŵ_i A_i`.
-- The mountain `threshold` and `erosion` are blended as
-  `P = Σ ŵ_i |A_i| P_i / Σ ŵ_i |A_i|`, where `A_i` is the resolved
-  amount of the layer in recipe `i`: the ridge height for the threshold,
-  the hills' height for erosion. Heights can be negative (a negative
-  ridge height cuts trenches), so the size is what counts. A recipe with
-  the layer switched off then does not pull the setting towards a value
-  it never uses, and where the sum below the line is 0 no recipe has the
-  layer and it is skipped. This is what keeps a ridge from sagging where
-  two mountain regions with different settings meet: one ridged field at
-  full contrast, not the average of two at reduced contrast.
-
-Never blend the wavelength itself. An interpolated wavelength slides the
-noise's phase and smears features across the strip.
-
-**Recipes with different wavelengths** lose contrast in the middle of a
-linear blend, because two unrelated noises partly cancel:
-
-- For the zero-mean part of swells and hills, blend with
-  `Σ ŵ_g n_g / sqrt(Σ ŵ_g²)`, and blend the mean linearly. Where the
-  noises are unrelated, this keeps the strip's contrast between the two
-  recipes' own, where a plain blend dips below both. There is one term
-  per distinct noise. For recipes merged because they share a
-  wavelength, `ŵ_g` is the sum of their weights and `n_g` their merged
-  noise divided by that sum. Squaring each recipe's weight separately
-  would count their shared noise twice, and the strip would bulge.
-- Mountains are neither zero-mean nor bell-shaped, so they stay linear:
-  one range fades out as the other fades in, and contrast does dip
-  between two different ranges.
+How much it shows was measured on four seeds, sampled every 2.5 m, as the
+RMS height of the relief finer than a 300 m box average. Of the pairs
+tried, only rolling hills beside dunes is flatter in the middle of the
+strip (2.9 m) than on both sides (4.8 m and 3.7 m). Hills beside badlands,
+hills beside mountains and badlands beside mountains all fall between
+their two sides.
 
 ### 5. Region data on the GPU
 
@@ -508,11 +468,9 @@ Replace the `Zone`, `Edge`, `Segment`, profile and `scales` buffers with:
 
 - per block, where its candidate sites and their pairs start, and how
   many there are;
-- per site in a list: its region's id, its region's `Relief` index, its
-  blend width (one for the ground and one for cover, where a list serves
-  both), and its site's offset from the block's origin, which the shader
-  uses only to put the sites in order of distance. The id breaks an exact
-  tie between two sites for the owner;
+- per site in a list: its region's `Relief` index, its blend width, and
+  its site's offset from the block's origin, which the shader uses only
+  to put the sites in order of distance;
 - per pair in a list: the bisector as a unit normal `n_ij` and an offset
   `b_ij`, worked out on the host in `f64` from the block's origin. The
   shader's `t_ij = n_ij · q + b_ij` then has no large numbers to cancel
@@ -529,8 +487,8 @@ one terrain or several, so that a terrain's ground is worked out by one
 piece of compiled code and comes out the same in both.
 
 Sites that hold one `Relief` sit together in a list, so the shader reads
-each terrain once. The groups are ordered by the smallest region id in
-each, and sites within a group by region id. Two regions hold one
+each terrain once. The groups are ordered by what their `Relief` holds,
+and sites within a group by region id. Two regions hold one
 `Relief` when their ground is the same, however their settings are
 written: a setting of a layer that is switched off does not count.
 
@@ -545,13 +503,8 @@ because each `t_ij` has a constant gradient, `n_ij`, before the warp:
   derivative.
 - `∇L_i` and `∇w_i` by the product rule, nearest site first, and `∇ŵ`
   by the quotient rule.
-- A linearly blended setting has gradient `Σ ∇ŵ_i · setting_i`. One
-  blended as `P = Σ ŵ_i |A_i| P_i / Σ ŵ_i |A_i|` (section 4) has
-  gradient `Σ |A_i| (P_i − P) ∇ŵ_i / Σ ŵ_i |A_i|`. A nonlinear setting's effect on
-  the height then needs the band's derivative with respect to that
-  setting. Where that is awkward (the mountain threshold mask), the
-  noise's own gradient is still available, and the result can be
-  compared against central differences in tests.
+- The blended height `Σ ŵ_i h_i` has gradient `Σ (ŵ_i ∇h_i + h_i ∇ŵ_i)`,
+  which can be compared against central differences in tests.
 
 ### 7. Region owner, labels and features
 
@@ -570,32 +523,43 @@ Decided: crossing between Biomes should feel natural, with no visible
 line, and the Ecotope cover does most of the work of hiding where one
 region ends.
 
-- **Its own widths.** Each Biome recipe sets a cover blend width, usually
-  wider than its terrain width, so the ground can change fairly quickly
-  while the plants fade over a longer stretch. The weights are section
-  3's, from the same distances `t_ij`, with the cover width in place of
-  the terrain width and the same cap at half the lattice spacing.
-- **Per point, not per edge.** At any point the regions with cover weight
-  there are the ones whose cover mixes. This replaces the edge and
-  polygon offers in `procgena_biome` (`coverage.rs`, `gpu/coverage.rs`,
-  `gpu/placement.rs`).
+- **Borders of its own (decided).** Cover follows a **cover map**, not the
+  ground's borders. The ground keeps its gentle borders and its smooth
+  blend, and the cover's borders wind far more. Some cover near a border
+  therefore grows on its neighbour's kind of ground.
+- **The map** (`procgena_terrain::cover_map`) is an endless grid of texels
+  about 32 m apart, fixed to the World, each naming one region. It starts
+  from the region graph's own lattice, one point per region, and halves
+  the spacing until it is fine enough. A new point always lies on the line
+  between two points of the coarser grid, and takes the region of one of
+  the two. A seeded draw chooses, leaning towards the side with more
+  points around it and the nearer site. Every new point therefore joins
+  ground its region already holds, and no step cuts that ground apart, so
+  **every region stays in one connected piece**. Between texels, a point
+  belongs to the region with the largest share of the triangle of texels
+  around it.
 - **Patchy, not averaged.** A smooth 50/50 mix reads as an even muddy
   band, which still shows the border. Instead, one region wins each spot.
-  Every region with weight `w_i` there draws a uniform number `U_i` from
-  a patch noise of its own, and the smallest `−ln(U_i) / w_i` wins. Each
-  region then wins its weight's share of the ground, with any number of
-  regions at a junction and in any order. The result is clumps of A
-  reaching into B and clearings of B inside A, as real ecotones look. The
-  reach and the patch size are Biome settings (`borders`).
+  A region takes a spot if the map shows that region at the spot moved by
+  a patch noise. The noise moves it up to the Biome's reach, and by much
+  the same amount over a patch. If several regions take a spot, a fixed
+  random ranking of the regions decides. If none does, it stays with the
+  region on the map. The result is clumps of A reaching into B and
+  clearings of B inside A, as real ecotones look. The reach and the patch
+  size are Biome settings (`borders`), and the reach is capped at half the
+  lattice spacing.
 - **Regions compete, not Biomes.** Two regions of one Biome have patches
   of their own too, because their seeds and so their copies differ.
+- **Claimed before sampling.** Whose cover takes a spot needs only the
+  map, never the ground. Placement therefore drops the candidates on other
+  regions' cover first, and samples the ground for the rest.
 - **Following the land** (not built). Let terrain measures (slope,
-  wetness, valley tags) shift the race, so the transition follows the
-  land: trees running down a gully, grass holding the dry ridge. Then it
-  no longer reads as a cell boundary at all.
-- **Deterministic.** The patch noise is seeded from the World seed and
-  the region, and evaluated in world space, so cover is the same from any
-  chunk and level, and independent of request order.
+  wetness, valley tags) shift the borders, so the transition follows the
+  land: trees running down a gully, grass holding the dry ridge.
+- **Deterministic.** The map and the patch noise are seeded from the World
+  seed and evaluated in world space, so cover is the same from any chunk
+  and level, and independent of request order. The host reads the part of
+  the map around a request and uploads it.
 - **Bounded.** Layers that share a priority are settled in one step
   across all the regions that grow them (ARCHITECTURE §6.3), so the
   ground a request has to look at doesn't grow with the regions near it.
@@ -607,22 +571,20 @@ The architecture already splits continuity three ways (ARCHITECTURE
 
 | Owner | Owns | Reads |
 |---|---|---|
-| **World** | Region geometry: sites, the domain warp, inclusions, the candidate sites of an area, and per point the owner id and the distance `t_ij` to the border between each pair of candidates | World seed, region graph settings |
-| **Terrain** (WorldTerrain) | Height blending: terrain widths `W_i`, the settings blend, the variance-preserving fallback | The World's `t_ij`, resolved terrain recipes |
-| **Biome** | Cover blending: cover widths, patch sizes, terrain-driven shifts | The World's `t_ij`, Biome recipes, terrain measures |
+| **World** | Region geometry: sites, the domain warp, inclusions, the candidate sites of an area, per point the owner id and the distance `t_ij` to the border between each pair of candidates, and the cover map | World seed, region graph settings |
+| **Terrain** (WorldTerrain) | Height blending, with terrain widths `W_i` | The World's `t_ij`, resolved terrain recipes |
+| **Biome** | Cover blending: how far cover reaches, patch sizes, terrain-driven shifts | The World's cover map, Biome recipes |
 
-The shared primitive is the World's lookup, and it hands out distances,
-not weights. Terrain and Biome each turn distances into weights with
-their own widths. Both start from the same sites and warp, so cover and
-ground always line up, while each keeps its own softness. A candidate
-list serves both when it is built with the larger of each site's two
-widths.
+The World's lookup hands out distances, not weights, and Terrain turns
+them into weights with its own widths. The cover map starts from the same
+sites and leans towards the nearer one, so the cover and the ground of a
+region lie in the same place, while their borders run differently.
 
 The World owns region geometry, but its code lives beside `graph.rs` in
 `procgena_terrain`. `procgena_world` sits above the Biome and GPU
-terrain crates, and both of those read the lookup, so the World's own
-crate cannot hold it. If the graph moves to a crate of its own later,
-the lookup moves with it.
+terrain crates, and both of those read the lookup and the cover map, so
+the World's own crate cannot hold them. If the graph moves to a crate of
+its own later, they move with it.
 
 ## What goes
 
@@ -674,7 +636,10 @@ each moved test and keep its intent.
 - **Warp bounds:** the measured largest warp slope stays under the
   setting `s`, over a dense sample. At `s < 1`, every region is one
   piece. At any strength, a region touches only regions whose cells
-  touch its own, and heights and cover stay continuous through folds.
+  touch its own, and heights stay continuous through folds.
+- **Cover in one piece:** on the cover map every region is one connected
+  piece, at any jitter. Cover near an area comes only from the regions
+  the map lists there, and a wider search never loses one.
 - **Continuity:** along lines that cross strips, junctions and changes
   of owner, the height step between neighbouring samples shrinks in
   proportion as the spacing is halved. A fixed limit, such as 1 mm
@@ -696,11 +661,7 @@ each moved test and keep its intent.
   of one recipe agrees only to the last binary place or two: two
   separately compiled programs may round the same sum differently.
 - **No sag:** two mountain regions with equal settings meet with no drop
-  in ridge contrast. Once the refinements of section 4 are in: two
-  mountain recipes that share a wavelength keep full ridge contrast
-  through the strip, and the measured variance of swells and hills
-  between two different recipes stays between the two recipes' own (a
-  test on the measured variance, plus a screenshot).
+  in ridge contrast.
 - **Gradients**, if analytic ones are added: they match central
   differences in strips and at junctions.
 - **Chunks agree:** the same world point sampled at the same spacing
@@ -717,14 +678,12 @@ each moved test and keep its intent.
 1. Candidate lists on the host, and the weights with the domain warp on
    the GPU, behind a new field path. Candidate and weight tests first.
 2. The height blend: the fast path, then one evaluation per distinct
-   recipe. After that, the two refinements of section 4: merging recipes
-   that share a wavelength, and the variance-preserving form.
+   recipe.
 3. Switch Studio and the chunk sources to the new path. Take before and
    after timings and screenshots, and tune the recipes' blend widths and
    the warp from them.
 4. Analytic gradients, only if something needs them by then.
-5. Move Ecotope cover between regions to the per-point blend in
-   `procgena_biome` (section 8), then raise `s`.
+5. Move Ecotope cover between regions to the cover map (section 8).
 6. Remove the old GPU border path, then the CPU border field as the CPU
    retirement allows.
 
@@ -736,8 +695,8 @@ each moved test and keep its intent.
    (section 3). Terrain and Biome each set their own.
 2. **Widths cap at half a region** (half the lattice spacing), clamped
    silently. A soft limit: jittered, warped borders hide it.
-3. **Topology rule relaxed.** Ecotope cover moves to the per-point blend
-   in this work (section 8), so a strong warp may fold regions.
+3. **Topology rule relaxed.** Ecotope cover stops reading borders and
+   polygons in this work (section 8), so a strong warp may fold regions.
 4. **Warp every border**, with no selective edge warp.
 5. **Every seed comes from the World seed.** No per-recipe seeds when a
    World is built. Studio previews recipes in a fixed preview World seed.
@@ -768,7 +727,7 @@ be changed without undoing the rest.
     in metres.
 11. **Wavelengths stay recipe settings**, not World settings, so
     different recipes are evaluated once each in a strip (section 4).
-    This is the answer least likely to stand: see "Still open".
+    Decision 16 leaves nothing to gain from fixing them for a World.
 
 ## Decided for generated Worlds (user, 2026-12-22)
 
@@ -781,28 +740,27 @@ be changed without undoing the rest.
 15. **The host works out owners** when it needs one, with the shader's
     formula. It can differ from the shader only within rounding of a
     border.
+16. **Terrains blend by their heights, as built.** No contrast correction,
+    and no merging of recipes that share a wavelength (section 4).
+17. **The ground's borders stay as they are:** the default warp (at most
+    50 m, over wiggles 400 m long) and the default 300 m blend.
+18. **Cover has borders of its own, which keep every region in one
+    piece** (section 8), chosen from pictures over the ground's borders,
+    wider patches along them, and strongly warped borders.
 
 ## Still open
 
-- **Widths and warp for the built-in recipes:** every built-in terrain
-  blends over the default 300 m (chosen by the user, 2026-12-21), whatever
-  the difference in height across the border, so ocean and mountain
-  recipes may want more. The default warp (at most 50 m, over wiggles
-  400 m long) leaves borders close to straight. Both are settings to tune
-  from pictures, not changes to the design.
-- **Wavelengths per World:** fixing each band's wavelength for a whole
-  World would let every blend evaluate each band once. It would also
-  take away what most sets the built-in terrains apart (dunes' hills are
-  70 m long, deep ocean's 380 m). Decision 11 keeps them per recipe
-  until the user says otherwise.
 - **Inclusions** are named in "Relaxing the topology rule" and in the
   ownership table, but nothing here says how they enter the weights.
   They are not part of the first build.
 - **Cover (section 8):**
-  - which Biome takes a spot where three or more have weight;
   - how spacing and exclusion work between two Biomes' copies, now that
     their patches interleave along a much longer line than an edge;
   - what becomes of `EcotopeRule::blend_metres`, a width per rule that
     exists today and accepts zero, beside one width per Biome;
-  - between steps 3 and 5 of the order of work, the ground follows the
-    new borders while cover still follows the old polygons.
+  - which region a position query means near a border, where the ground's
+    region and the cover's differ. `World::region_at`, `biome_at` and
+    point pins use the ground's, and Studio's World map shows the cover's;
+  - cover on ground that doesn't suit it: plants under water, and cover
+    that climbs a neighbour's mountains. Placement is the place to solve
+    both.

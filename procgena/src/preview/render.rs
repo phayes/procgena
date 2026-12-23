@@ -49,6 +49,8 @@ pub struct View {
     pub grid: bool,
     pub landforms: bool,
     pub coverage: bool,
+    /// Whether to colour the ground by the Biome supplying its cover.
+    pub biomes: bool,
     /// Detail policy for placed specimens. Dense cover has its own path.
     pub asset_lod: AssetLod,
     /// Whether to draw a 1.75 m person silhouette on the ground for scale.
@@ -76,10 +78,18 @@ impl Default for View {
             grid: true,
             landforms: false,
             coverage: false,
+            biomes: false,
             asset_lod: AssetLod::default(),
             figure: false,
             figure_at: None,
         }
+    }
+}
+
+impl View {
+    /// Whether the view shows a map with vegetation hidden.
+    pub fn is_mapped(&self) -> bool {
+        self.landforms || self.coverage || self.biomes
     }
 }
 

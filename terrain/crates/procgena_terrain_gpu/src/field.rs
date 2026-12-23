@@ -2,6 +2,7 @@ mod blended;
 mod cover;
 mod ground;
 mod planned;
+pub use cover::{ClaimRecords, CoverLookups, SurveyMemory};
 pub use ground::Ground;
 pub use planned::{Area, AreaSample, PROBES, PointBlocks};
 mod regions;

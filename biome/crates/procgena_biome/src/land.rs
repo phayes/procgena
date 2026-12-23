@@ -3,27 +3,22 @@
 use crate::ecotope::{check_area, halo};
 use crate::gpu::{SharedBlends, Surface};
 use crate::{
-    Biome, CachedFootprints, CoverageOffer, EcotopeError, EcotopePlacement, PlacementInput,
+    Biome, CachedFootprints, CoverBorders, CoverageOffer, EcotopeError, EcotopePlacement,
+    PlacementInput,
     coverage::{place_resolved, transitions},
 };
 use glam::DVec2;
-use procgena_core::{FlatGround, RegionId, region_seed};
+use procgena_core::FlatGround;
 use procgena_terrain::{
     ElevationOptions, RegionGraph, RegionKey, TerrainOptions, WorldScale,
-    lookup::{self, BlendSource, CoverPatches, CoverSource, LookupError, Warp},
+    cover_map::CoverMap,
+    lookup::{self, BlendSource, CoverPatches, CoverSource, Warp},
 };
 use std::sync::Arc;
-
-/// The seed key of the pattern of patches a region's cover grows in where it
-/// meets its neighbours.
-const PATCH_SEED_ROLE: &str = "biome.region.patches";
 
 /// The farthest a request looks beyond its area for copies that matter, in
 /// metres. Biomes that need more can't be placed together.
 const WIDEST_MARGIN: f64 = 4096.;
-
-/// The most regions one search may have to go through.
-const MOST_REGIONS: f64 = 65_536.;
 
 /// Looks up the Biome of a region.
 type Biomes = dyn Fn(RegionKey) -> Result<Arc<Biome>, String> + Send + Sync;
@@ -35,6 +30,9 @@ type Biomes = dyn Fn(RegionKey) -> Result<Arc<Biome>, String> + Send + Sync;
 /// changes in patches: near a border each spot belongs to one region, and
 /// only that region's Biome grows there. How far the two reach into each
 /// other is set by each Biome's [`borders`](Biome::borders).
+///
+/// Cover follows more irregular borders than terrain, so a neighbour's
+/// plants can grow on this region's ground.
 ///
 /// This ground has no rivers or roads, so no Ecotope rule sees any.
 #[derive(Clone)]
@@ -48,6 +46,8 @@ pub struct BlendedLand {
     /// Optional GPU cache of placement densities shared by this World and its
     /// clones.
     blends: Option<Arc<SharedBlends>>,
+    /// Cover regions before patch mixing.
+    map: Arc<CoverMap>,
 }
 
 impl BlendedLand {
@@ -66,6 +66,7 @@ impl BlendedLand {
     ) -> Result<Self, String> {
         Ok(Self {
             warp: Warp::new(seed, &graph.options().warp).map_err(|e| e.to_string())?,
+            map: Arc::new(CoverMap::new(&graph, seed)),
             graph: Arc::new(graph),
             seed,
             elevation,
@@ -141,34 +142,35 @@ impl BlendedLand {
         (self.biomes)(key)
     }
 
-    /// The region `p` lies in, or `None` beyond the graph. Near a border,
-    /// the cover there can belong to a neighbour.
+    /// Returns the ground region at `p`, or `None` outside the graph.
+    /// A neighbouring region may supply the cover there. See
+    /// [`cover_region_at`](Self::cover_region_at).
     pub fn region_at(&self, p: DVec2) -> Option<RegionKey> {
         lookup::region_on_ground(&self.graph, &self.warp, p)
     }
 
-    /// Every region whose cover could grow within `radius` metres of
-    /// `centre`, in order of their keys. Some may turn out to have none.
+    /// Returns the cover region at `p` before neighbours mix in patches,
+    /// or `None` outside the graph. Each region forms one connected area
+    /// on this map.
+    pub fn cover_region_at(&self, p: DVec2) -> Option<RegionKey> {
+        self.map.owner(p).ok()
+    }
+
+    /// Lists regions that could supply cover within `radius` metres of
+    /// `centre`, sorted by key. Some may supply no cover there.
     ///
     /// # Errors
     ///
-    /// If the radius is negative or takes in too many regions, the area lies
-    /// beyond the graph or a region has no valid Biome.
+    /// Fails if the radius is negative or NaN, the search is too large or
+    /// extends outside the graph, or a region lacks a valid Biome.
     pub fn regions_near(&self, centre: DVec2, radius: f64) -> Result<Vec<RegionKey>, String> {
-        let reach = radius + self.warp.amplitude();
-        let widest = self.max_cover();
-        let most = lookup::most_candidates(&self.graph, reach, widest);
-        if !(radius >= 0. && most <= MOST_REGIONS) {
-            return Err(format!("Too many regions within {radius:.0} m to look up"));
+        if radius.is_nan() || radius < 0. {
+            return Err(format!("Can't look up the regions within {radius} m"));
         }
-        let near = lookup::candidates(&self.graph, centre, reach, widest, |key| {
-            self.cover(key).map(|c| c.width)
-        });
-        match near {
-            Ok(near) => Ok(near.into_iter().map(|c| c.key).collect()),
-            Err(LookupError::Width(reason)) => Err(reason),
-            Err(error) => Err(error.to_string()),
-        }
+        let near = self
+            .map
+            .cover_near(self, centre - radius, centre + radius)?;
+        Ok(near.into_iter().map(|(key, _)| key).collect())
     }
 
     /// Places the cover of every Biome that grows in the area of `request`.
@@ -296,11 +298,17 @@ impl CoverSource for BlendedLand {
     fn cover(&self, key: RegionKey) -> Result<CoverPatches, String> {
         let borders = self.biome(key)?.borders;
         borders.validate()?;
-        let region: RegionId = key.id();
         Ok(CoverPatches {
             width: borders.blend_metres.into(),
             wavelength: borders.patch_metres.into(),
-            seed: region_seed(self.seed, PATCH_SEED_ROLE, region),
         })
+    }
+
+    fn max_cover(&self) -> f64 {
+        CoverBorders::MOST.into()
+    }
+
+    fn cover_map(&self) -> &CoverMap {
+        &self.map
     }
 }

@@ -603,6 +603,19 @@ impl Survey {
             .collect()
     }
 
+    /// Returns one RGBA colour per sample. Green marks cover from the
+    /// centre region and sand marks cover from its neighbours.
+    pub fn paint_biomes(&self) -> Vec<[u8; 4]> {
+        let colour = |&owner| {
+            if owner == self.region.key {
+                [85, 148, 99, 255]
+            } else {
+                [224, 185, 120, 255]
+            }
+        };
+        self.owners.iter().map(colour).collect()
+    }
+
     /// How many samples the survey has along each axis.
     pub fn side(&self) -> u32 {
         self.n as u32 + 1
@@ -721,6 +734,27 @@ fn coverage_tells_a_different_neighbour_from_the_centre_biome() {
     assert!(region.suits(&thinned));
     let wider = mixed.each(|b| b.borders.blend_metres += 50.);
     assert!(!region.suits(&wider));
+}
+
+#[test]
+fn the_biomes_picture_tells_the_centre_regions_cover_from_the_rest() {
+    let biomes = Biomes {
+        around: built_in("rock_garden").centre,
+        ..built_in("pine_glade")
+    };
+    let region = Region::new(&biomes).unwrap();
+    let survey = Survey::sample(region.clone(), &biomes, Window::default(), true).unwrap();
+    let picture = survey.paint_biomes();
+    let pixels = || picture.iter().zip(survey.owners.iter());
+    let own: std::collections::HashSet<_> = pixels()
+        .filter(|(_, owner)| **owner == region.key)
+        .map(|(colour, _)| *colour)
+        .collect();
+    let others: std::collections::HashSet<_> = pixels()
+        .filter(|(_, owner)| **owner != region.key)
+        .map(|(colour, _)| *colour)
+        .collect();
+    assert!(!own.is_empty() && !others.is_empty() && own.is_disjoint(&others));
 }
 
 #[test]

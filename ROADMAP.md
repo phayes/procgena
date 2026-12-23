@@ -907,13 +907,8 @@ algorithm may replace it):
   classes keep their rules. Seven new Terrain recipes and matching bare
   Biomes cover Desert, Dunes, Badlands, Tidal Flats, Islands, Shallow
   Ocean and Deep Ocean. The map displays assignments. Terrain previews
-  open separately.
-  A CPU timing probe on an M1 Max built 841 regions including the
-  viewport padding (38 × 33.4 km view, Archipelago, 5 candidates,
-  3 passes, 40 seeds). Median / p95 time was 27 / 35 ms with World
-  construction and 27 / 42 ms rebuilding on the same World. This
-  measures batched selection and outlines, excluding drawing. Moving
-  within the cached bounds reuses the patch.
+  open separately. Every new view draws a new picture from the cover
+  map in the background.
 
 ### Cover track
 
@@ -2664,37 +2659,52 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
     distances per point, after a domain warp of the point, with no
     polylines, profiles or corner pins.
   - Height blending per point, with each Terrain recipe's blend width
-    (capped at half the lattice spacing). Recipes that share a wavelength
-    blend their settings over one World-seeded noise; others are
-    evaluated once each.
+    (capped at half the lattice spacing). Each distinct recipe is
+    evaluated once and the heights are averaged by weight.
   - Every Terrain seed from the World seed; Studio previews in a fixed
     preview World seed.
-  - Ecotope cover blended per point in patches, with each Biome recipe's
-    cover width and patch size, replacing per-edge cover offers.
+  - Ecotope cover shared out per point in patches, along borders of its
+    own that keep every region in one piece, with each Biome recipe's
+    reach and patch size, replacing per-edge cover offers.
   - Removal of the polyline warp, edge profiles, corner agreements,
     selective edge warp and per-edge cover offers.
 - **Needs:** nothing new; GPU only.
-- **Done when:** heights and cover are continuous across every border
-  and junction, with no creases and no flat spot on a border; two
+- **Done when:** heights are continuous across every border and
+  junction, with no creases and no flat spot on a border; every region's
+  cover follows one connected piece of land; two
   regions have half each on their border wherever no third has a share;
   the fast path is exact for equal neighbours; border
   sampling cost no longer grows with border shape (measured); and the
   old border code is gone.
-- **Open:** blend widths and warp for the built-in recipes; band
-  wavelengths per World; inclusions; and the cover questions listed under
-  "Still open" in the design.
+- **Open:**
+  - inclusions, and the cover questions listed under "Still open" in the
+    design;
+  - plants under water: placement on the blended ground has no water
+    rule. To be solved in placement (user, 2026-12-22);
+  - cover that climbs mountains: near a border, a lowland Biome's cover
+    can grow on its neighbour's steep ground;
+  - faster placement: merging the GPU passes of a tile, and preparing
+    tiles on the CPU while the GPU works on earlier ones;
+  - on an RTX 3050 the rotations of a rock garden's copies differ in
+    their last bits from one run to the next. The cause isn't known.
 - **Decided by the user 2026-12-22,** for generated Worlds:
+  - Terrains keep blending by their heights, as built: no contrast
+    correction, and no merging of terrains that share a wavelength. The
+    design has what was measured (section 4). The ground's borders and
+    the 300 m blend stay as they are.
+  - Cover has winding borders of its own, which keep every region in one
+    piece (section 8 of the design).
   - Rivers and roads are parked. A World draws natural ground, whatever
     its recipes say about them, and their code stays in place, unused by
     Worlds, until [TF](#tf-terrain-features-as-proper-features) takes
     them up. A lone Terrain keeps its rivers and roads.
   - Weighted Worlds move their region sites a little off the lattice, by
     less than would change any region's six neighbours. Pins given as a
-    point follow the visible borders.
+    point follow the ground's borders.
   - The CPU height of a World goes with its stored borders, ahead of the
     rest of [TR](#tr-retire-the-cpu-terrain-height).
   - Left out: lists for cells finer than a sample block, since the usual
-    chunk levels stop at 6 and levels up to 8 can be sampled; and reading
+    chunk levels stop at 6 and levels up to 9 can be sampled; and reading
     region owners back from the GPU, since the host works them out with
     the same formula. Drawing further than that ([FF](#ff-the-far-field-drawn-to-the-horizon-later))
     would need the finer lists.
@@ -2702,8 +2712,8 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   pairs of sites, candidate sites built per block on the host). The
   terrain stream (`procgena_terrain_bevy`) draws generated Worlds from the
   blended ground, and every region lookup of a World (`region_at`,
-  `biome_at`, pins, Studio's World map and its clicks, `large_world`)
-  reads the same borders. `WorldTerrain` builds no land on the CPU; it
+  `biome_at`, pins, `large_world`) reads the same borders. Studio's World
+  map and its clicks show the regions of the cover. `WorldTerrain` builds no land on the CPU; it
   gives the regions, their outlines and their settings. Stored borders
   remain only for terrains joined by hand (`StitchedWorld`), which carry
   the tests of the parked rivers and roads. Built and tested:
@@ -2717,25 +2727,31 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
     same bits at chunk levels 0 to 6 whatever order they are built in;
   - `WorldTerrain` as a source for it, and the `blended_world` example,
     which writes shaded images of the default world's blended ground;
+  - a search for each block's regions that reaches only as far as the warp
+    moves that block, so a stronger warp costs little more, with a setting
+    for how fine the wiggles get (`regions.warp.octaves`) and the largest
+    shift limited to the length of the wiggles;
   - Studio's Terrain editor, which shows a region and its neighbours on
-    the blended ground, with outlines traced from the same lookup
-    (`lookup::outline`);
+    the blended ground. It traces borders on the ground itself, separate
+    patches included, and `--warp` tries a warp in the Terrain and Biome
+    editors;
   - uneven regions in weighted Worlds: a site jitter of at most 0.25
     (`MAX_LATTICE_JITTER`; the limit for six neighbours is 0.268), with
     Biomes still chosen at the unjittered lattice;
-  - the cover blend: one winning region per spot on the GPU
-    (`Generator::sample_cover_area`, `sample_cover_points`), used by
+  - the cover map (`procgena_terrain::cover_map`), and one winning region
+    per spot from it on the GPU (`Generator::sample_cover_area`,
+    `sample_cover_points`), used by
     [GP](#gp-gpu-placement-and-masks) stage 2 and Studio's Biome preview.
     That preview shows no rivers or roads until the blended ground has
-    them. Letting terrain measures shift the patches is not built.
+    them. Placement drops the candidates on other regions' cover before
+    it samples the ground (`claim_points`), and its tiles share working
+    buffers and region lookups. Letting terrain measures shift the
+    borders is not built.
 - **What the images showed, and show now:** the first weights had a
   flat shoulder at 50/50, which read as a terraced ribbon along every
   border between regions at very different heights. The weights were
   rebuilt without it (section 3 of the design): such a border is now one
-  smooth scarp. Still to tune from pictures: the built-in recipes all
-  blend over the default 300 m, and ocean and mountains may want more;
-  and borders barely wander at the default warp, 50 m at most over
-  wiggles 400 m long.
+  smooth scarp.
 - **Measured 2026-12-22.** The
   [`blended_borders` timing](terrain/crates/procgena_terrain_gpu/tests/performance.rs)
   on Apple M1 Max Metal, optimized test profile: median wall time in ms
@@ -2776,8 +2792,23 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   lattice once for each. At level 0 it runs from 1.6 times slower, on a
   border, to 1.9 times faster. Borders that wander 200 m rather
   than 0 cost the blend up to 1.4 times as much, most of it on the host,
-  which searches further for each block's regions; nothing there is
+  which searched further for each block's regions; nothing there is
   cached or shared between blocks yet.
+
+  The search has since been narrowed to where the warp sends each block.
+  Host and GPU together, median ms (and range) over seven rounds that
+  alternate the warps, each the median of seven warm runs, 64 chunks on a
+  border:
+
+  | Level | 50 m over 400 m | 1,600 m over 2,400 m | 2,400 m over 2,400 m |
+  |---|---:|---:|---:|
+  | 0 | 6.9 (6.4–7.6) | 6.5 (6.3–7.4) | 6.7 (6.5–6.8) |
+  | 4 | 14.1 (13.0–15.9) | 19.1 (18.0–20.8) | 23.7 (21.0–24.4) |
+  | 6 | 17.2 (16.7–19.1) | 52.3 (51.0–53.8) | 74.3 (72.8–76.2) |
+
+  The first has two octaves and the others four. A block at level 6 is
+  512 m across, so the strong warps list many more regions there; the 64
+  chunks cover a square 32 km wide.
 
   A whole cold view of the default world (4 km, 528 chunks,
   `load_timeline` in release, median of three after a warm-up) settles
@@ -2795,18 +2826,14 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   widens its strip where two regions' heights lie far apart, and the
   blend does not.
 - **Limits of what is built:** a block of samples may list at most 96
-  regions, so samples more than 256 m apart (chunk levels above 8, for
-  regions 2 km wide) are refused; a blend is at least 1 m wide; the
-  warp's steepness is not checked, so a large amplitude for its
-  wavelength can fold regions into patches.
-- **Next,** in order:
-  1. merge terrains that share a wavelength, and keep contrast between
-     those that don't (section 4 of the design);
-  2. settle the warp's strength and the ocean and mountain blend widths
-     from pictures, and check the warp's steepness;
-  3. remove the stored borders and the settings only they read. A World
-     already ignores `convergence.meeting`, `edges.stiffness`,
-     `edges.margin` and `regions.min_edge`.
+  regions, so samples more than 512 m apart (chunk levels above 9, for
+  regions 2 km wide) are refused; a blend is at least 1 m wide; a warp
+  whose amplitude is more than about half its wavelength can leave patches
+  of a region inside its neighbours, and `lookup::outline` traces such a
+  region's main border only.
+- **Next:** remove the stored borders and the settings only they read. A
+  World already ignores `convergence.meeting`, `edges.stiffness`,
+  `edges.margin` and `regions.min_edge`.
 
 #### TR: Retire the CPU terrain height
 

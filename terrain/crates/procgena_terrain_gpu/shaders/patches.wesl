@@ -1,11 +1,10 @@
-//! Smooth random patches, one independent pattern per region. Every value is
-//! as likely as any other between 0 and 1, so comparing two regions' values
-//! against their shares divides the ground in those shares.
+//! Smooth random patterns mix cover in patches along region borders.
+//! Values are uniformly distributed between 0 and 1.
 import package::procgena_gradient::terrain_hash;
 
-// A region's pattern seen from one block of samples. Cells count patches from
-// the World origin along the pattern's own axes. The fine cells roughen the
-// edges of the coarse ones. Matches Patch in field/cover.rs.
+// Patch pattern for one sample block. Cell coordinates start at the world
+// origin and follow the pattern's axes. Fine cells roughen the edges of
+// coarse cells. Must match Patch in field/cover.rs.
 public struct Patch {
     cell: vec2i,
     fraction: vec2f,
@@ -16,7 +15,6 @@ public struct Patch {
     seed: u32,
     // Fine cells along the side of a coarse cell.
     fineness: f32,
-    region: vec2i,
 }
 
 // How far the fine pattern moves the edge of a patch, in patch widths.
@@ -48,13 +46,22 @@ fn pattern(origin: vec2i, uv: vec2f, seed: u32) -> f32 {
     return even(near, far, t.y);
 }
 
-// The region's value at p, in metres from the block's origin.
-public fn patch_value(own: Patch, p: vec2f) -> f32 {
+// Convert p from block-local metres to patch coordinates, adding
+// irregularities along patch edges.
+fn patch_at(own: Patch, p: vec2f) -> vec2f {
     let along = vec2f(dot(own.axis, p), own.axis.x * p.y - own.axis.y * p.x);
     let fine = own.fine_fraction + along * own.fineness;
     let shift = vec2f(
         pattern(own.fine_cell, fine, own.seed ^ 0x5bd1e995u),
         pattern(own.fine_cell, fine, own.seed ^ 0x27d4eb2fu)) - 0.5;
-    let at = own.fraction + along + ROUGHNESS * shift;
-    return clamp(pattern(own.cell, at, own.seed), 1.e-6, 1. - 1.e-6);
+    return own.fraction + along + ROUGHNESS * shift;
+}
+
+// Return a nearly constant offset across each patch, with length at most 1.
+public fn patch_shift(own: Patch, p: vec2f) -> vec2f {
+    let at = patch_at(own, p);
+    let value = vec2f(
+        pattern(own.cell, at, own.seed),
+        pattern(own.cell, at, own.seed ^ 0x165667b1u));
+    return (2. * value - 1.) * 0.70710678;
 }

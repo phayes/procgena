@@ -139,8 +139,14 @@ with its rivers and roads. A World's blended ground has neither.
   request that asks about more than 65,536 regions is refused too, and
   so is one past the regions the graph can name, some two thousand
   million region spacings from the origin.
-- The result is natural ground only: no rivers, roads or labels yet. The
+- The result is natural ground only: no rivers, roads or labels. The
   field it returns builds chunks exactly as one from `sample` does.
+
+`sample_cover_area` and `sample_cover_points` survey the same ground with
+its slopes and landforms, and give each position's plants and stones to one
+region. Supply a `CoverSource`, which adds a `CoverMap` and each region's
+reach and patch size. `claim_points` finds the points one region's cover
+takes without sampling the ground there, which is much cheaper.
 
 To see it, write shaded relief images of the default world with the
 built-in recipes, 4 km square, for seeds 1 and 2:

@@ -265,6 +265,10 @@ in metres), and how fine the wiggles get, from 1 to 6. It must come in that
 order, and the first can't exceed the second or 5,000 m. A World sets its own under
 **Geography**.
 
+Plants and stones have borders of their own, which wander further than the
+ground's and keep each region in one piece. The World map shows those. In the
+Biome editor, turn on **Biomes** to see whose plants and stones grow where.
+
 The inspector controls elevation, erosion, swells, hills, mountains
 and borders. **Base elevation** (`base.elevation`) adds a signed offset
 in metres to this terrain’s local height. It leaves sea level and the

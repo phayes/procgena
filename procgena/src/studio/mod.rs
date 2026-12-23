@@ -251,6 +251,7 @@ impl Editor {
         self.view.fit();
         self.view.landforms = false;
         self.view.coverage = false;
+        self.view.biomes = false;
         self.view.focus = 0;
         self.view.isolate = false;
         // Positions in one recipe's frame mean nothing in another's.

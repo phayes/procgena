@@ -9,11 +9,11 @@ use std::collections::HashMap;
 
 /// Distance from the centre of an 8 × 8 block to its first sample, measured in
 /// sample steps.
-pub(super) const BLOCK_REACH: f64 = 4.0 * std::f64::consts::SQRT_2;
+const BLOCK_REACH: f64 = 4.0 * std::f64::consts::SQRT_2;
 
 /// Maximum number of candidates in one sample block. Keep this in sync with
 /// `MOST` in `field.wesl`.
-pub(super) const MAX_LISTED: usize = 96;
+const MAX_LISTED: usize = 96;
 
 /// Largest offset in grid steps used to measure how the ground bends.
 /// Beyond this limit, sample the eight surrounding heights separately
@@ -146,9 +146,9 @@ fn ground_key(bands: &[Band; 4], threshold: f32, base: &procgena_terrain::BaseOp
 
 /// Candidate data for all sample blocks, packed for `lists` and `pairs` in
 /// `field.wesl`.
-pub(super) struct Lists {
-    pub words: Vec<u32>,
-    pub rows: Vec<[f32; 4]>,
+struct Lists {
+    words: Vec<u32>,
+    rows: Vec<[f32; 4]>,
     /// Size limit in bytes for each buffer.
     limit: u64,
 }
@@ -156,7 +156,7 @@ pub(super) struct Lists {
 impl Lists {
     pub fn new(blocks: u32, limit: u64) -> Self {
         Self {
-            words: vec![0; 4 * blocks as usize],
+            words: vec![0; 3 * blocks as usize],
             rows: Vec::new(),
             limit,
         }
@@ -194,7 +194,7 @@ impl Lists {
         }
         if listed.is_empty() {
             let header = [self.words.len() as u32, 1, 0];
-            self.words[4 * block..4 * block + 3].copy_from_slice(&header);
+            self.words[3 * block..3 * block + 3].copy_from_slice(&header);
             self.words.push(whole);
             return Ok(());
         }
@@ -204,7 +204,7 @@ impl Lists {
             listed.len() as u32,
             self.rows.len() as u32,
         ];
-        self.words[4 * block..4 * block + 3].copy_from_slice(&header);
+        self.words[3 * block..3 * block + 3].copy_from_slice(&header);
         self.words
             .extend(listed.iter().map(|&(_, terrain)| terrain));
 
@@ -226,19 +226,83 @@ impl Lists {
     }
 }
 
+/// Regions and terrain data for each sample block. Any set of points in
+/// those blocks can reuse the lookup.
+pub(super) struct Lookup {
+    pub settings: Buffer,
+    octaves: Buffer,
+    blocks: Buffer,
+    reliefs: Buffer,
+    lists: Buffer,
+    rows: Buffer,
+    /// First sample of each block in world coordinates, in metres.
+    pub origins: Vec<DVec2>,
+}
+
+impl Lookup {
+    /// Total buffer size in bytes.
+    pub fn size(&self) -> u64 {
+        let buffers = [
+            &self.settings,
+            &self.octaves,
+            &self.blocks,
+            &self.reliefs,
+            &self.lists,
+            &self.rows,
+        ];
+        buffers.into_iter().map(Buffer::size).sum()
+    }
+}
+
+/// Sample positions and storage requirements including the grid margin.
+#[derive(Clone, Copy)]
+pub(super) struct Layout<'a> {
+    /// Sample lattice extended by the required margin.
+    lattice: Lattice<'a>,
+    /// Total height count, including probe samples.
+    len: u64,
+    /// Shape probe offset in metres, or zero for probes taken from the grid.
+    stencil: f64,
+    /// Maximum probe distance from a sample, in metres.
+    around: f64,
+    /// Extra samples on each side of the grid, as in [`Blended`].
+    pub margin: u32,
+    ring: u32,
+    pub count: u32,
+}
+
+impl Layout<'_> {
+    /// Sample spacing in metres.
+    pub fn step(&self) -> f64 {
+        self.lattice.step
+    }
+
+    /// Bytes required for all heights.
+    pub fn bytes(&self) -> u64 {
+        self.len * 8
+    }
+
+    /// Identifies the sample blocks independently of the point count.
+    pub fn blocks(&self) -> [u64; 5] {
+        let Lattice {
+            first,
+            step,
+            stride,
+            rows,
+            ..
+        } = self.lattice;
+        let [x, z, step] = [first.x, first.y, step].map(f64::to_bits);
+        [x, z, step, stride.into(), rows.into()]
+    }
+}
+
 /// Sampled ground, with the buffers that locate its samples.
 pub(super) struct Blended {
     /// Ground height and World elevation for each sample, followed by any
     /// separately sampled probes. When `ring` is nonzero, the grid includes
     /// the margin and supplies the shape probes. Only slope probes follow.
     pub heights: Buffer,
-    pub settings: Buffer,
-    pub octaves: Buffer,
     pub positions: Buffer,
-    /// World position of each sample block's first sample, in metres.
-    pub origins: Vec<DVec2>,
-    /// Number of sample blocks in each row along the x-axis.
-    pub columns: u32,
     /// Number of samples per row, including both margins.
     pub stride: u32,
     /// Number of extra samples on each side of the grid, rounded up to
@@ -317,6 +381,17 @@ impl Generator {
         lattice: Lattice<'_>,
         world: &dyn BlendSource,
     ) -> Result<Blended, String> {
+        let layout = self.layout(lattice, world)?;
+        let lookup = self.look_up(&layout, world)?;
+        Ok(self.sample_layout(encoder, &layout, &lookup, None))
+    }
+
+    /// Plans samples for `lattice` or returns an error if they exceed device limits.
+    pub(super) fn layout<'a>(
+        &self,
+        lattice: Lattice<'a>,
+        world: &dyn BlendSource,
+    ) -> Result<Layout<'a>, String> {
         let Lattice {
             first,
             step,
@@ -325,8 +400,7 @@ impl Generator {
             survey,
             sites,
         } = lattice;
-        let d = &self.device;
-        let limits = d.limits();
+        let limits = self.device.limits();
         let limit = limits
             .max_storage_buffer_binding_size
             .min(limits.max_buffer_size);
@@ -362,7 +436,7 @@ impl Generator {
 
         // Allow for probes sampled separately from the grid. If the grid
         // supplies the shape probes, only the slope probes need extra room.
-        let around = if ring.is_some() { SLOPE_STEP } else { stencil };
+        let around = if survey { stencil.max(SLOPE_STEP) } else { 0. };
         if !first.is_finite()
             || !(step as f32).is_normal()
             || step <= 0.
@@ -372,6 +446,50 @@ impl Generator {
         {
             return Err("Invalid or oversized terrain lattice".into());
         }
+        Ok(Layout {
+            lattice: Lattice {
+                first,
+                stride,
+                rows,
+                ..lattice
+            },
+            len,
+            stencil,
+            around,
+            margin,
+            ring: ring.unwrap_or(0),
+            count: count as u32,
+        })
+    }
+
+    /// Collects nearby regions for each sample block in `layout`.
+    pub(super) fn look_up(
+        &self,
+        layout: &Layout<'_>,
+        world: &dyn BlendSource,
+    ) -> Result<Lookup, String> {
+        let &Layout {
+            lattice,
+            stencil,
+            around,
+            margin,
+            ring,
+            count,
+            ..
+        } = layout;
+        let Lattice {
+            first,
+            step,
+            stride,
+            rows,
+            sites,
+            ..
+        } = lattice;
+        let d = &self.device;
+        let limits = d.limits();
+        let limit = limits
+            .max_storage_buffer_binding_size
+            .min(limits.max_buffer_size);
 
         // All regions share the underlying elevation and border warp.
         let e = world.elevation();
@@ -407,7 +525,7 @@ impl Generator {
 
         // Skip region lookups for whole blocks beyond the reach of any
         // probe. Rounding up the margin can add blocks in unknown regions.
-        let spare = margin - ring.unwrap_or(0);
+        let spare = margin - ring;
         let read = |block: u32, samples: u32| {
             let last = block * SAMPLE_BLOCK;
             last >= spare && (last + 1).saturating_sub(SAMPLE_BLOCK) < samples - spare
@@ -474,48 +592,67 @@ impl Generator {
                 0.
             },
             margin,
-            ring: ring.unwrap_or(0),
-            sites: if margin > 0 { count as u32 } else { 0 },
+            ring,
+            sites: if margin > 0 { count } else { 0 },
             zones: Zeroable::zeroed(),
             edges: Zeroable::zeroed(),
         };
         desc.blocks.extend_from_slice(&desc.bumps);
+        Ok(Lookup {
+            settings: upload(d, "field settings", &[params]),
+            octaves: upload(d, "octaves", &desc.transforms),
+            blocks: upload(d, "field origins and bumps", &desc.blocks),
+            reliefs: upload(d, "terrains", &terrains.reliefs),
+            lists: upload(d, "candidate regions", &lists.words),
+            rows: upload(d, "candidate widths and pairs", &lists.rows),
+            origins,
+        })
+    }
 
-        // Upload the block data and sample everything in one pass.
-        let origin = upload(d, "field origins and bumps", &desc.blocks);
-        let positions = sites.map_or(&origin, |(buffer, _)| buffer).clone();
-        let settings = upload(d, "field settings", &[params]);
-        let octaves = upload(d, "octaves", &desc.transforms);
-        let heights = storage(d, "blended terrain field", len * 8, U::COPY_SRC);
+    /// Records sampling commands for `layout` in `encoder`. Supply a `lookup`
+    /// with the same first sample, spacing and size. Results start at the
+    /// beginning of `heights`, or in a new buffer if omitted.
+    pub(super) fn sample_layout(
+        &self,
+        encoder: &mut CommandEncoder,
+        layout: &Layout<'_>,
+        lookup: &Lookup,
+        heights: Option<&Buffer>,
+    ) -> Blended {
+        let d = &self.device;
+        let bytes = layout.bytes();
+        let sites = layout.lattice.sites;
+        let positions = sites.map_or(&lookup.blocks, |(buffer, _)| buffer).clone();
+        let heights = match heights {
+            Some(heights) => heights.clone(),
+            None => storage(d, "blended terrain field", bytes, U::COPY_SRC),
+        };
+        let whole = |i: u32, buffer| (i, buffer, Buffer::size(buffer));
         let mut pass = encoder.begin_compute_pass(&Default::default());
         self.k
             .sample_blended
-            .bind(
+            .bind_sized(
                 d,
                 &[
-                    (0, &settings),
-                    (1, &octaves),
-                    (2, &origin),
-                    (3, &positions),
-                    (4, &heights),
-                    (8, &upload(d, "terrains", &terrains.reliefs)),
-                    (9, &upload(d, "candidate regions", &lists.words)),
-                    (10, &upload(d, "candidate widths and pairs", &lists.rows)),
+                    whole(0, &lookup.settings),
+                    whole(1, &lookup.octaves),
+                    whole(2, &lookup.blocks),
+                    whole(3, &positions),
+                    (4, &heights, bytes),
+                    whole(8, &lookup.reliefs),
+                    whole(9, &lookup.lists),
+                    whole(10, &lookup.rows),
                 ],
             )
-            .run(&mut pass, (len as u32).div_ceil(64));
-        Ok(Blended {
+            .run(&mut pass, (layout.len as u32).div_ceil(64));
+        Blended {
             heights,
-            settings,
-            octaves,
             positions,
-            origins,
-            columns: nx,
-            stride,
-            margin,
-            ring: ring.unwrap_or(0),
-            count: count as u32,
-        })
+            stride: layout.lattice.stride,
+            margin: layout.margin,
+            ring: layout.ring,
+            count: layout.count,
+        }
     }
 }
 

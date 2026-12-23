@@ -15,7 +15,8 @@ pub use classification::{
     TagMeasures, TerrainTags,
 };
 pub use field::{
-    Area, AreaSample, Border, Field, Grid, Ground, PROBES, PointBlocks, SAMPLE_BLOCK, Source,
+    Area, AreaSample, Border, ClaimRecords, CoverLookups, Field, Grid, Ground, PROBES, PointBlocks,
+    SAMPLE_BLOCK, Source, SurveyMemory,
 };
 pub use gpu::SHADERS;
 pub use mesh::{BuildProgress, Chunk, Hit, Info, PROFILE, Refinement, Report, Vertex};

@@ -84,10 +84,25 @@ fn plants_of_both_biomes_are_drawn_at_a_border() {
         let survey = Survey::sample(region.clone(), &biomes, Window::default(), false).unwrap();
         let survey = Arc::new(survey);
 
-        // Find where the border crosses a line from the World origin, which
-        // the region always holds.
-        let within = |x: f64| region.ground.region_at(DVec2::new(x, 0.)).unwrap() == region.key;
-        let (mut near, mut far) = (0., 10.);
+        // Colour the entire region by cover ownership.
+        if let Some(folder) = &folder {
+            let (side, name) = (survey.side(), format!("{inside}_in_{outside}_owners.png"));
+            let pixels = survey.paint_biomes();
+            let colour = image::ExtendedColorType::Rgba8;
+            let bytes = pixels.as_flattened();
+            image::save_buffer(folder.join(name), bytes, side, side, colour).unwrap();
+        }
+
+        // Follow a ray from the world origin until it enters the region's
+        // cover and then crosses its border.
+        let on_line = |x: f64| DVec2::new(x, 0.);
+        let within = |x| region.ground.cover_region_at(on_line(x)).unwrap() == region.key;
+        let mut near = 0.;
+        while !within(near) {
+            near += 10.;
+            assert!(near < region.span, "{pair}: no cover");
+        }
+        let mut far = near + 10.;
         while within(far) {
             (near, far) = (far, far + 10.);
             assert!(far < region.span, "{pair}: no border");
@@ -100,7 +115,7 @@ fn plants_of_both_biomes_are_drawn_at_a_border() {
                 far = middle;
             }
         }
-        let border = DVec2::new(near, 0.);
+        let border = on_line(near);
         let height = f64::from(region.height(border) - region.origin);
         let at = border - region.centre;
         let focus = (DVec3::new(at.x, height, at.y) / region.span).as_vec3();
@@ -209,13 +224,13 @@ fn plants_of_both_biomes_are_drawn_at_a_border() {
             };
             let seen = [None, Some(false), Some(true)].map(|hidden| differs(&draw(hidden)));
             eprintln!("{pair} {label}: pixels that differ {seen:?}");
-            assert_eq!(seen[0], 0, "{pair} {label}");
-            assert!(seen[1] > 100 && seen[2] > 100, "{pair} {label}: {seen:?}");
             if let Some(folder) = &folder {
                 let name = format!("{inside}_in_{outside}_{label}.png");
                 let colour = image::ExtendedColorType::Rgba8;
                 image::save_buffer(folder.join(name), &picture, size[0], size[1], colour).unwrap();
             }
+            assert_eq!(seen[0], 0, "{pair} {label}");
+            assert!(seen[1] > 100 && seen[2] > 100, "{pair} {label}: {seen:?}");
         }
     }
 }

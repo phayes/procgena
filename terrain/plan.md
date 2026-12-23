@@ -2260,10 +2260,9 @@ The worlds signed off on 2026-11-23 stay identical through steps 1 and 2.
 9. **Per-region variation.** With shared world noise a region cannot be
    rerolled alone. Is an optional seeded variation layer (fading out at
    edges) needed?
-10. **Calmer blended borders.** Mixing two uncorrelated fields lowers the
-    relief (about 0.71 times at equal weights). Accept it, or scale the
-    blend's variation back up where the fields are known to be
-    uncorrelated (different seeds or different wavelengths per layer)?
+10. ~~**Calmer blended borders.**~~ **Answered 2026-12-22:** accept that
+    mixing two uncorrelated fields lowers the relief. See section 4 of
+    [implicit region blending](../docs/implicit-region-blending.md).
 11. **`relief_blend` default and test coverage.** Default **answered
     2026-11-22: 0.5.** Test coverage, unless the user says otherwise:
     every configuration at 0.5, plus the seam and feature suites at 0

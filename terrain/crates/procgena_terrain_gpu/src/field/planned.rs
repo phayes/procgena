@@ -79,6 +79,19 @@ impl PointBlocks {
         positions: &'a Buffer,
         count: u32,
     ) -> Result<Lattice<'a>, String> {
+        let lattice = self.around((positions, count))?;
+        if positions.size() < u64::from(count) * 16
+            || !positions.usage().contains(U::STORAGE)
+            || positions.size() > device.limits().max_storage_buffer_binding_size
+        {
+            return Err("Expected terrain points in a readable vec4f storage buffer".into());
+        }
+        Ok(lattice)
+    }
+
+    /// Builds a lattice for `sites`, a buffer of any format paired with its
+    /// point count. Rejects misaligned blocks.
+    pub(super) fn around(self, sites: (&Buffer, u32)) -> Result<Lattice<'_>, String> {
         let Self {
             origin,
             reach,
@@ -98,19 +111,13 @@ impl PointBlocks {
                     .into(),
             );
         }
-        if positions.size() < u64::from(count) * 16
-            || !positions.usage().contains(U::STORAGE)
-            || positions.size() > device.limits().max_storage_buffer_binding_size
-        {
-            return Err("Expected terrain points in a readable vec4f storage buffer".into());
-        }
         Ok(Lattice {
             first: origin - blocks * block,
             step: block / f64::from(SAMPLE_BLOCK),
             stride: 2 * blocks as u32 * SAMPLE_BLOCK,
             rows: 2 * blocks as u32 * SAMPLE_BLOCK,
             survey: true,
-            sites: Some((positions, count)),
+            sites: Some(sites),
         })
     }
 }

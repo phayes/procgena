@@ -51,8 +51,11 @@ impl CoverBorders {
         patch_metres: 40.,
     };
 
+    /// Maximum reach and patch size, in metres.
+    pub(crate) const MOST: f32 = 1000.;
+
     pub(crate) fn validate(&self) -> Result<(), String> {
-        let range = 1.0..=1000.;
+        let range = 1.0..=Self::MOST;
         if !range.contains(&self.blend_metres) || !range.contains(&self.patch_metres) {
             return Err("borders: blend_metres and patch_metres must be from 1 to 1000".into());
         }

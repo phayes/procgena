@@ -1,6 +1,7 @@
 //! World authoring uses the production selector and region outlines. No
 //! height samples, feature plans or chunks are needed to draw this map.
 mod controls;
+mod cover;
 mod map;
 
 use super::*;

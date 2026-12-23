@@ -43,11 +43,24 @@ impl Kernel {
     }
 
     pub(crate) fn bind(&self, d: &Device, bindings: &[(u32, &Buffer)]) -> Dispatch {
+        let whole = bindings
+            .iter()
+            .map(|&(i, buffer)| (i, buffer, buffer.size()));
+        self.bind_sized(d, &whole.collect::<Vec<_>>())
+    }
+
+    /// Binds each buffer from its start up to the supplied byte count.
+    /// Shader array lengths reflect only the bound range.
+    pub(crate) fn bind_sized(&self, d: &Device, bindings: &[(u32, &Buffer, u64)]) -> Dispatch {
         let entries: Vec<_> = bindings
             .iter()
-            .map(|&(binding, buf)| wgpu::BindGroupEntry {
+            .map(|&(binding, buffer, bytes)| wgpu::BindGroupEntry {
                 binding,
-                resource: buf.as_entire_binding(),
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(bytes),
+                }),
             })
             .collect();
         let group = d.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -107,7 +120,8 @@ kernels!(
     carve,
     survey_labels,
     survey_natural,
-    pick_regions,
+    pick_mapped,
+    claim_mapped,
     capture_stream,
     contracts,
     gather,

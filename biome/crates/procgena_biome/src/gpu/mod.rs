@@ -38,6 +38,8 @@ pub fn set_placement_device(renderer: &Compute) {
 
 struct Kernels {
     layout: BindGroupLayout,
+    vacate: ComputePipeline,
+    number: ComputePipeline,
     placement: [ComputePipeline; 5],
     grid: Kernel,
     mask: Kernel,
@@ -116,6 +118,8 @@ impl Kernels {
         let module = shader(include_str!(concat!(env!("OUT_DIR"), "/placement.wgsl")));
         let placement = ["candidates", "qualify", "space_odd", "space_even", "commit"]
             .map(|name| kernel(&module, name, Some(&pipeline_layout)));
+        let [vacate, number] =
+            ["vacate", "number"].map(|name| kernel(&module, name, Some(&pipeline_layout)));
         let alone = |module: &ShaderModule, name: &str| {
             let pipeline = kernel(module, name, None);
             let layout = pipeline.get_bind_group_layout(0);
@@ -138,6 +142,8 @@ impl Kernels {
         }
         Ok(Self {
             layout,
+            vacate,
+            number,
             placement,
             grid,
             mask,
