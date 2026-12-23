@@ -110,9 +110,10 @@ impl GpuPlacement {
         self.area
     }
 
-    /// The device that the buffers belong to. No other device can use them.
-    pub fn device(&self) -> &wgpu::Device {
-        self.compute.device()
+    /// The GPU context that created these buffers. Use [`Compute::is_same`]
+    /// to check for a match before reusing them.
+    pub fn compute(&self) -> &Compute {
+        &self.compute
     }
 
     /// Reads the copies back from the GPU, in the order that
@@ -236,9 +237,10 @@ impl GpuLayer {
         self.gathered.buffer.as_ref()
     }
 
-    /// The device that the buffer belongs to. No other device can use it.
-    pub fn device(&self) -> &wgpu::Device {
-        &self.gathered.device
+    /// The GPU context that created this buffer. Use [`Compute::is_same`]
+    /// to check for a match before reusing it.
+    pub fn compute(&self) -> &Compute {
+        &self.gathered.compute
     }
 
     /// Which copies in the [`buffer`](Self::buffer) belong to each entry and

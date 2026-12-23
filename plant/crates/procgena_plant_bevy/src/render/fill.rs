@@ -17,6 +17,7 @@ use bevy::render::render_resource::{
     ShaderType, UniformBuffer,
 };
 use bevy::render::renderer::{RenderContext, RenderDevice, RenderQueue};
+use procgena_plant::Compute;
 
 use super::resources::{PlantShaders, PlantShared};
 use crate::covers::{CHUNK_SIZE, Fill, PlacedFill};
@@ -139,10 +140,13 @@ pub(crate) struct Filling {
 impl Filling {
     /// Replaces the work with that for `fills`. `headers` and `copies` are the
     /// words of the scene buffer that the fills' own offsets count from.
+    /// Skips fills unless their buffers belong to the current GPU context
+    /// (`compute`).
     pub(super) fn set(
         &mut self,
         fills: &[PlacedFill],
         (headers, copies): (u32, u32),
+        compute: Option<&Compute>,
         device: &RenderDevice,
         queue: &RenderQueue,
     ) {
@@ -151,10 +155,10 @@ impl Filling {
         for placed in fills {
             // Binding either of these is an error that stops the renderer.
             let source = &placed.fill.copies().source;
-            if source.device != *device.wgpu_device() {
+            if !compute.is_some_and(|compute| compute.is_same(&source.compute)) {
                 warn!(
-                    "procgena_plant: the placed copies of a PlantCover are on another GPU device \
-                     than the renderer's, so they aren't drawn"
+                    "procgena_plant: the placed copies of a PlantCover weren't placed with the \
+                     renderer's RenderCompute, so they aren't drawn"
                 );
                 continue;
             }
@@ -346,5 +350,98 @@ pub(crate) fn run_fills(
             encoder.copy_buffer_to_buffer(&work.bins, 4, &readback, 0, readback.size());
             filling.copied.push((work.fill, readback));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::MinimalPlugins;
+    use bevy::app::App;
+    use bevy::asset::{AssetApp, AssetPlugin};
+    use bevy::camera::visibility::InheritedVisibility;
+    use bevy::image::Image;
+    use bevy::mesh::Mesh;
+    use bevy::render::renderer::initialize_renderer;
+    use bevy::render::settings::{Backends, RenderResources, WgpuSettings};
+    use bevy::tasks::block_on;
+    use bevy::transform::components::GlobalTransform;
+    use procgena_core_bevy::instanced::PlacedBuffer;
+
+    use super::*;
+    use crate::covers::FieldTables;
+    use crate::{ClumpCopies, ClumpGroup, PlacedClumpBuffer, PlacedClumps, PlantCover};
+
+    /// Creates a fresh GPU device and queue for each simulated renderer.
+    fn open_renderer() -> (RenderDevice, RenderQueue) {
+        let RenderResources(device, queue, ..) = block_on(initialize_renderer(
+            Backends::all(),
+            None,
+            &WgpuSettings::default(),
+        ));
+        (device, queue)
+    }
+
+    #[test]
+    fn copies_of_an_earlier_renderer_are_not_sorted() {
+        // Place one copy with the first renderer.
+        let (device, queue) = open_renderer();
+        let old = Compute::new(device.wgpu_device(), &queue);
+        let buffer = old.device().create_buffer(&BufferDescriptor {
+            label: None,
+            size: PlacedBuffer::COPY_SIZE,
+            usage: BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        let copies = ClumpCopies::Placed(PlacedClumpBuffer {
+            source: PlacedBuffer {
+                compute: old.clone(),
+                buffer,
+            },
+            groups: [ClumpGroup {
+                copies: 0..1,
+                seed: 1,
+            }]
+            .into(),
+            largest: 1.0,
+            overhang: 0.0,
+        });
+
+        // Build the field tables for a cover containing that copy.
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_asset::<Mesh>()
+            .add_plugins(crate::covers::plugin);
+        app.world_mut().spawn((
+            PlantCover::default(),
+            PlacedClumps {
+                copies,
+                crowns: 1,
+                radius: 0.4,
+                tufts: 0.3,
+                tuft_size: 0.5,
+            },
+            GlobalTransform::default(),
+            InheritedVisibility::VISIBLE,
+        ));
+        app.update();
+        let tables = app.world().resource::<FieldTables>();
+        assert_eq!(tables.fills.len(), 1);
+
+        // Count the fills queued for sorting with this GPU context.
+        let sorted = |compute: Option<&Compute>, device: &RenderDevice, queue: &RenderQueue| {
+            let mut filling = Filling::default();
+            filling.set(&tables.fills, (0, 0), compute, device, queue);
+            filling.waiting.len()
+        };
+        assert_eq!(sorted(Some(&old), &device, &queue), 1);
+
+        // The devices compare equal in wgpu, but the new renderer must skip
+        // the old buffer.
+        let (new_device, new_queue) = open_renderer();
+        assert_eq!(new_device.wgpu_device(), device.wgpu_device());
+        let new = Compute::new(new_device.wgpu_device(), &new_queue);
+        assert_eq!(sorted(Some(&new), &new_device, &new_queue), 0);
+        assert_eq!(sorted(None, &new_device, &new_queue), 0);
     }
 }

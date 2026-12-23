@@ -82,6 +82,7 @@ fn placed(app: &App, copies: &[Copy]) -> ClumpCopies {
             contents: bytemuck::cast_slice(&words),
             usage: BufferUsages::STORAGE,
         });
+    let compute = app.world().resource::<procgena_core_bevy::RenderCompute>();
     let mut end = 0;
     let groups = GROUPS.map(|(count, seed)| {
         end += count;
@@ -92,7 +93,7 @@ fn placed(app: &App, copies: &[Copy]) -> ClumpCopies {
     });
     ClumpCopies::Placed(PlacedClumpBuffer {
         source: PlacedBuffer {
-            device: device.wgpu_device().clone(),
+            compute: (**compute).clone(),
             buffer: (*buffer).clone(),
         },
         groups: groups.into(),

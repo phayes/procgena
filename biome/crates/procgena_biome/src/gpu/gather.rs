@@ -41,8 +41,8 @@ pub(crate) struct Gathered {
     pub buffer: Option<Buffer>,
     /// The number of copies of each group.
     pub counts: Vec<u32>,
-    /// The device that made the buffer.
-    pub device: Device,
+    /// The GPU context that created this buffer.
+    pub compute: Compute,
 }
 
 /// The fixed spot nearest the centre of an area, which positions are kept
@@ -182,7 +182,7 @@ impl Gather {
             gathered.push(Gathered {
                 buffer: (next > 0).then(|| gpu.output("Copies of a layer", bytes)),
                 counts: layer.counts,
-                device: gpu.device().clone(),
+                compute: gpu.compute().clone(),
             });
         }
 
@@ -277,7 +277,7 @@ impl Engine {
         Ok(Gathered {
             buffer,
             counts,
-            device: self.device().clone(),
+            compute: self.compute().clone(),
         })
     }
 }

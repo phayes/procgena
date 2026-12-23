@@ -307,3 +307,52 @@ fn a_field_waits_for_its_mesh_to_load() {
         .unwrap();
     assert_eq!(update(&mut app).slots.len(), 1);
 }
+
+/// Installs a fresh GPU device and queue in `app` and returns the device.
+fn open_renderer(app: &mut App) -> bevy::render::renderer::RenderDevice {
+    use bevy::render::renderer::initialize_renderer;
+    use bevy::render::settings::{Backends, RenderResources, WgpuSettings};
+
+    let RenderResources(device, queue, ..) = bevy::tasks::block_on(initialize_renderer(
+        Backends::all(),
+        None,
+        &WgpuSettings::default(),
+    ));
+    app.insert_resource(device.clone()).insert_resource(queue);
+    device
+}
+
+#[test]
+fn a_mesh_is_baked_on_a_new_renderer() {
+    // Bake a field's ground on the first renderer.
+    let mut app = app();
+    let old = open_renderer(&mut app);
+    let hill = app
+        .world_mut()
+        .resource_mut::<Assets<Mesh>>()
+        .add(slope(Vec2::splat(32.0), 8.0));
+    spawn(
+        &mut app,
+        PlantGround::mesh(hill.clone()),
+        Transform::IDENTITY,
+    );
+    let before = update(&mut app);
+    assert!(before.heights.iter().any(|&h| h != HOLE));
+
+    // Halve the hill's height to trigger a fresh bake on the new renderer.
+    open_renderer(&mut app);
+    old.wgpu_device().destroy();
+    app.world_mut()
+        .resource_mut::<Assets<Mesh>>()
+        .insert(&hill, slope(Vec2::splat(32.0), 4.0))
+        .unwrap();
+    let after = update(&mut app);
+
+    // Check that the maximum height reflects the edited mesh.
+    let top = |tables: &FieldTables| {
+        let highs = tables.chunks.iter().map(|chunk| chunk.bounds.w);
+        highs.fold(f32::MIN, f32::max)
+    };
+    assert!((top(&before) - 8.0).abs() < 0.2, "{}", top(&before));
+    assert!((top(&after) - 4.0).abs() < 0.2, "{}", top(&after));
+}

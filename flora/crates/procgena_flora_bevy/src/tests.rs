@@ -247,14 +247,17 @@ fn spawn_options(app: &mut App, key: &str, options: FloraOptions) -> Entity {
 #[test]
 #[ignore = "requires a GPU"]
 fn gpu_copies_placed_on_the_gpu_can_be_promoted() {
-    use bevy::render::{render_resource::BufferUsages, renderer::RenderDevice};
+    use bevy::render::render_resource::BufferUsages;
     use procgena_core::CellId;
 
     // A batch of the last two of three copies in a buffer.
     let mut app = gpu_app();
     app.update();
-    let device = app.world().resource::<RenderDevice>().wgpu_device().clone();
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+    let compute = app
+        .world()
+        .resource::<procgena_core_bevy::RenderCompute>()
+        .clone();
+    let buffer = compute.device().create_buffer(&wgpu::BufferDescriptor {
         label: Some("Test copies"),
         size: 3 * PlacedBuffer::COPY_SIZE,
         usage: BufferUsages::STORAGE,
@@ -268,7 +271,7 @@ fn gpu_copies_placed_on_the_gpu_can_be_promoted() {
             options: options.clone(),
             copies: FloraCopies::Placed {
                 source: PlacedBuffer {
-                    device,
+                    compute: (*compute).clone(),
                     buffer: buffer.clone(),
                 },
                 copies: 1..3,

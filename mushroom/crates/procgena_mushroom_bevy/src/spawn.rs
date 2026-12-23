@@ -14,7 +14,6 @@ use bevy::camera::primitives::Aabb;
 use bevy::camera::visibility::VisibilityRange;
 use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
-use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
 use procgena_biome::{AssetOptions, Ecotope, GpuLayer, Mask, PlacementArea, PlacementInput};
@@ -24,7 +23,7 @@ use procgena_core_bevy::instanced::{
     InstanceBatch, InstancedCopies, InstancedCopy, InstancedPart, InstancedSlot, PartMesh,
     PlacedBuffer, PlacedCopies, PlacedGroup,
 };
-use procgena_core_bevy::{LoaderLibrary, LodQuality, visibility_range};
+use procgena_core_bevy::{LoaderLibrary, LodQuality, RenderCompute, visibility_range};
 use procgena_impostor_bevy::BakeSettings;
 use procgena_mushroom::gpu::Compute;
 use procgena_mushroom::{
@@ -568,9 +567,7 @@ enum Wanted {
 /// running or last finished build, and marks entities that are waiting.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub(crate) fn start_generation(
-    device: Option<Res<RenderDevice>>,
-    queue: Option<Res<RenderQueue>>,
-    mut compute: Local<Option<Compute>>,
+    compute: Option<Res<RenderCompute>>,
     mut commands: Commands,
     singles: Query<(Entity, &MushroomParams)>,
     attachments: Query<(Entity, &MushroomAttachmentParams, Option<&ChildOf>)>,
@@ -691,14 +688,9 @@ pub(crate) fn start_generation(
         };
         let known = Arc::new(known);
         let (task_input, task_known) = (input.clone(), known.clone());
-        let gpu = device.as_ref().zip(queue.as_ref()).map(|(device, queue)| {
-            compute
-                .get_or_insert_with(|| {
-                    let gpu = Compute::new(device.wgpu_device(), queue);
-                    procgena_biome::set_placement_device(&gpu);
-                    gpu
-                })
-                .clone()
+        let gpu = compute.as_ref().map(|compute| {
+            procgena_biome::set_placement_device(compute);
+            Compute::clone(compute)
         });
         let task = AsyncComputeTaskPool::get().spawn(async move {
             let gpu = gpu
@@ -904,7 +896,7 @@ fn build(gpu: &Compute, input: &Input, known: &KnownClusters) -> Result<Built, M
             }
             let placed = layer.buffer().map(|buffer| BuiltCopies {
                 source: PlacedBuffer {
-                    device: layer.device().clone(),
+                    compute: layer.compute().clone(),
                     buffer: buffer.clone(),
                 },
                 clusters,
@@ -1882,7 +1874,7 @@ ecotope:
         let InstancedCopies::Placed(copies) = &drawn.copies else {
             panic!("the mushrooms are listed on the CPU");
         };
-        assert_eq!(&copies.source.device, placed.device());
+        assert!(copies.source.compute.is_same(placed.compute()));
         assert_eq!(Some(&copies.source.buffer), layer.buffer());
 
         // Each variant's own cluster has a group for each of its members, over

@@ -18,6 +18,8 @@
 //!   `procgena_core_bevy::shaders::triplanar` (see [`TRIPLANAR_WESL`]).
 //! - [`AssetLibrary`] holds the one recipe library the asset plugins look
 //!   recipes and textures up in.
+//! - [`RenderCompute`] lets asset plugins generate and place assets on the
+//!   same GPU that Bevy uses to draw them.
 //! - [`texture`] loads the texture sets of a
 //!   [`TextureList`](procgena_core::texture::TextureList) into texture
 //!   arrays, one layer per set.
@@ -43,10 +45,12 @@
 //!     .run();
 //! ```
 
+mod compute;
 pub mod instanced;
 mod library;
 pub mod texture;
 
+pub use compute::RenderCompute;
 pub use library::{AssetLibrary, LoaderLibrary};
 
 use bevy::app::{App, Plugin};

@@ -9,15 +9,14 @@ use std::collections::HashMap;
 
 use bevy::asset::UntypedAssetId;
 use bevy::prelude::*;
-use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_core::chain::Step;
 use procgena_core::content_hash;
+use procgena_core_bevy::RenderCompute;
 use procgena_core_bevy::instanced::{InstancedPart, PartMesh};
 use procgena_impostor_bevy::{
     BakePart, BakeSettings, ImpostorKey, ImpostorQuad, ImpostorRequest, Impostors,
 };
-use procgena_specimen::gpu::Compute;
 
 use super::{PoolDefinitions, StonePool};
 use crate::material::{StoneMaterial, bake_copy};
@@ -52,8 +51,7 @@ pub(crate) fn bake_pool_impostors(
     settings: Res<SpawnSettings>,
     mut definitions: ResMut<PoolDefinitions>,
     mut state: ResMut<PoolImpostors>,
-    device: Option<Res<RenderDevice>>,
-    queue: Option<Res<RenderQueue>>,
+    compute: Option<Res<RenderCompute>>,
     impostors: Option<ResMut<Impostors>>,
     quad: Option<Res<ImpostorQuad>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -105,7 +103,7 @@ pub(crate) fn bake_pool_impostors(
                 if impostors.material(*key).is_some() {
                     *step = VariantImpostor::Baking(*key);
                 } else {
-                    let (Some(device), Some(queue)) = (device.as_ref(), queue.as_ref()) else {
+                    let Some(compute) = &compute else {
                         continue;
                     };
                     let Some(surfaces) = definitions.pools[id].game_surfaces.get() else {
@@ -118,7 +116,7 @@ pub(crate) fn bake_pool_impostors(
                         *step = VariantImpostor::Done;
                         continue;
                     };
-                    let gpu = Compute::new(device.wgpu_device(), queue);
+                    let gpu = RenderCompute::clone(compute);
                     let task = AsyncComputeTaskPool::get()
                         .spawn(async move { surface.read(&gpu).map(|mesh| stone_mesh(&mesh)) });
                     *step = VariantImpostor::Building(*key, task);
@@ -228,6 +226,7 @@ fn bake_request(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use procgena_specimen::gpu::Compute;
     use procgena_stone::{Mesher, Stone, StoneOptions};
 
     #[test]

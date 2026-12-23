@@ -29,7 +29,6 @@ use bevy::camera_controller::free_camera::{FreeCamera, FreeCameraPlugin};
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::render_resource::TextureFormat;
-use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
@@ -38,6 +37,7 @@ use procgena_clump_bevy::{
     ClumpFinished, ClumpGenerating, ClumpParams, ClumpPart, ClumpPlugin, ObjectTags,
 };
 use procgena_clump_bevy::{GpuClumpHost, GpuClumpPart};
+use procgena_core_bevy::RenderCompute;
 use procgena_flora::FloraRecipe;
 use procgena_flora_bevy::{FloraBatch, FloraCardRoot, FloraPlugin};
 use procgena_gpu::{Generator, Specimen};
@@ -297,19 +297,18 @@ fn controls(keys: Res<ButtonInput<KeyCode>>, mut viewer: ResMut<Viewer>) {
     }
 }
 
-/// Respawns the host and its clump whenever the viewer's choices change.
+/// Respawns the host and its clump when the viewer settings or GPU context
+/// change.
 fn show_host(
     mut commands: Commands,
     viewer: Res<Viewer>,
     library: Res<AssetLibrary>,
     shown: Query<Entity, With<Shown>>,
-    device: Res<RenderDevice>,
-    queue: Res<RenderQueue>,
-    mut compute: Local<Option<Compute>>,
+    compute: Res<RenderCompute>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    if !viewer.is_changed() {
+    if !viewer.is_changed() && !compute.is_changed() {
         return;
     }
     for entity in &shown {
@@ -340,7 +339,7 @@ fn show_host(
 
             // Use the same seed and detail as the visible batch. Keep the
             // attachment surface in GPU memory, including its draw count.
-            let gpu = compute.get_or_insert_with(|| Compute::new(device.wgpu_device(), &queue));
+            let gpu: &Compute = &compute;
             let mut encoder = gpu.device().create_command_encoder(&default());
             let mesh = gpu
                 .pipeline(Generator::new)

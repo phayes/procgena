@@ -5728,6 +5728,7 @@ dependencies = [
  "bevy",
  "image",
  "procgena_clump",
+ "procgena_core_bevy",
  "procgena_flora",
  "procgena_flora_bevy",
  "procgena_gpu",
@@ -5758,6 +5759,7 @@ dependencies = [
  "bevy",
  "naga 30.0.1",
  "procgena_core",
+ "procgena_specimen",
  "wesl",
  "wgpu",
 ]

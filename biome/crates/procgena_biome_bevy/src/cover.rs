@@ -110,7 +110,7 @@ mod tests {
             panic!("the copies are listed on the CPU");
         };
         let foliage = placed.layers().iter().find(|l| l.key() == layer.key());
-        assert_eq!(&drawn.source.device, placed.device());
+        assert!(drawn.source.compute.is_same(placed.compute()));
         assert_eq!(Some(&drawn.source.buffer), foliage.unwrap().buffer());
         let entry = &copies[0].entry;
         let mut variants: Vec<_> = copies.iter().map(|copy| copy.variant).collect();

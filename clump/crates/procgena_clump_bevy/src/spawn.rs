@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 
 use bevy::camera::visibility::VisibilityRange;
 use bevy::prelude::*;
-use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
 use procgena_clump::gpu::{GpuBuffer, GpuClumpPart, GpuTriangleList, GpuVertexFormat};
@@ -16,6 +15,7 @@ use procgena_clump::{
     BuildStats, Clump, ClumpError, ClumpMesh, ClumpOptions, ClumpRecipe, MaterialOptions,
     TextureSize, texture_set,
 };
+use procgena_core_bevy::RenderCompute;
 use procgena_specimen::gpu::Compute;
 use procgena_specimen::{GeneratedSpecimen, Specimen};
 
@@ -142,6 +142,10 @@ pub(crate) struct SpawnSettings {
 /// An immutable GPU triangle stream for growing child clumps. Replacing
 /// this component starts generation again. A GPU host takes precedence
 /// when the entity also has a [`GeneratedSpecimen`].
+///
+/// When [`RenderCompute`](procgena_core_bevy::RenderCompute) changes, insert
+/// a new host with buffers created in the new GPU context. The renderer
+/// can't use the old buffers.
 #[derive(Component, Clone)]
 pub struct GpuClumpHost(pub Arc<GpuTriangleList>);
 
@@ -315,9 +319,7 @@ pub(crate) fn start_generation(
         Has<ClumpGenerating>,
     )>,
     hosts: Query<(Option<&GeneratedSpecimen>, Option<&GpuClumpHost>)>,
-    device: Option<Res<RenderDevice>>,
-    queue: Option<Res<RenderQueue>>,
-    mut compute: Local<Option<Compute>>,
+    compute: Option<Res<RenderCompute>>,
     transforms: TransformHelper,
     parts: Query<(), With<ClumpPart>>,
 ) {
@@ -380,11 +382,7 @@ pub(crate) fn start_generation(
         // Build in the host's coordinates, with world directions and lengths.
         let options = host_options(&input);
         let task_specimen = input.specimen.clone();
-        let gpu = device.as_ref().zip(queue.as_ref()).map(|(device, queue)| {
-            compute
-                .get_or_insert_with(|| Compute::new(device.wgpu_device(), queue))
-                .clone()
-        });
+        let gpu = compute.as_ref().map(|compute| Compute::clone(compute));
         let task =
             AsyncComputeTaskPool::get().spawn(async move { grow(gpu, &task_specimen, &options) });
         commands
@@ -699,6 +697,7 @@ mod tests {
                 finished.0.push(event.result.clone());
             });
         procgena_texture_bevy::AssetLibrary::register::<ClumpRecipe>(&mut app);
+        RenderCompute::install(&mut app);
         app
     }
 
@@ -791,6 +790,43 @@ mod tests {
         app.update();
         assert_eq!(part_count(&mut app, clump), 0);
         assert!(!app.world().entity(clump).contains::<GeneratedSpecimen>());
+    }
+
+    /// Installs a fresh GPU device and queue in `app` and returns the device.
+    fn open_renderer(app: &mut App) -> bevy::render::renderer::RenderDevice {
+        use bevy::render::renderer::initialize_renderer;
+        use bevy::render::settings::{Backends, RenderResources, WgpuSettings};
+
+        let RenderResources(device, queue, ..) = block_on(initialize_renderer(
+            Backends::all(),
+            None,
+            &WgpuSettings::default(),
+        ));
+        app.insert_resource(device.clone()).insert_resource(queue);
+        device
+    }
+
+    #[test]
+    fn clumps_grow_on_a_new_renderer() {
+        // Grow a clump on the first renderer.
+        let mut app = clump_app();
+        let old = open_renderer(&mut app);
+        let (host, clump) = spawn_snow(&mut app, Transform::default());
+        app.world_mut().entity_mut(host).insert(ground());
+        update_until_finished(&mut app, clump);
+
+        // Destroy the old device so the next clump must grow on the new one.
+        open_renderer(&mut app);
+        old.wgpu_device().destroy();
+        let (host, clump) = spawn_snow(&mut app, Transform::default());
+        app.world_mut().entity_mut(host).insert(ground());
+        update_until_finished(&mut app, clump);
+
+        let finished = &app.world().resource::<Finished>().0;
+        assert_eq!(finished.len(), 2);
+        for result in finished {
+            assert!(result.is_ok(), "{result:?}");
+        }
     }
 
     #[test]

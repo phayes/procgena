@@ -8,11 +8,10 @@ use bevy::asset::io::Reader;
 use bevy::asset::{AssetLoader, LoadContext};
 use bevy::camera::visibility::VisibilityRange;
 use bevy::prelude::*;
-use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
 use procgena_core::{LodRange, PoolId, Quality, content_hash};
-use procgena_core_bevy::{LoaderLibrary, LodQuality, visibility_range};
+use procgena_core_bevy::{LoaderLibrary, LodQuality, RenderCompute, visibility_range};
 use procgena_impostor_bevy::BakeSettings;
 use procgena_specimen::gpu::Compute;
 use procgena_specimen::{GeneratedSpecimen, Specimen};
@@ -402,9 +401,7 @@ pub(crate) fn start_generation(
     mut commands: Commands,
     waiting: Query<(Entity, &StoneParams), AwaitingKey>,
     options_assets: Res<Assets<StoneRecipeAsset>>,
-    device: Option<Res<RenderDevice>>,
-    queue: Option<Res<RenderQueue>>,
-    mut compute: Local<Option<Compute>>,
+    compute: Option<Res<RenderCompute>>,
     mut cache: ResMut<StoneCache>,
 ) {
     for (entity, stone) in &waiting {
@@ -418,11 +415,7 @@ pub(crate) fn start_generation(
         let key = StoneKey::of(&options);
         cache.stones.entry(key.clone()).or_insert_with(|| {
             let task_options = options.clone();
-            let gpu = device.as_ref().zip(queue.as_ref()).map(|(device, queue)| {
-                compute
-                    .get_or_insert_with(|| Compute::new(device.wgpu_device(), queue))
-                    .clone()
-            });
+            let gpu = compute.as_ref().map(|compute| Compute::clone(compute));
             let task =
                 AsyncComputeTaskPool::get().spawn(async move { generate(gpu, &task_options) });
             Entry::Pending(task, options)
@@ -670,6 +663,7 @@ mod tests {
     /// Like [`spawn_app`], reading asset files as configured by `assets`.
     fn spawn_app_with(assets: AssetPlugin) -> App {
         let mut app = App::new();
+        RenderCompute::install(&mut app);
         procgena_core_bevy::AssetLibrary::register::<StoneRecipe>(&mut app);
         let library = procgena_core_bevy::AssetLibrary::loader_library(&mut app);
         app.add_plugins((MinimalPlugins, assets))
@@ -776,6 +770,42 @@ mod tests {
         update_until_finished(&mut app, stone);
         assert_eq!(part_lods(&mut app, stone), MESHES);
         assert_eq!(app.world().resource::<StoneCache>().stones.len(), 3);
+    }
+
+    /// Installs a fresh GPU device and queue in `app` and returns the device.
+    fn open_renderer(app: &mut App) -> bevy::render::renderer::RenderDevice {
+        use bevy::render::renderer::initialize_renderer;
+        use bevy::render::settings::{Backends, RenderResources, WgpuSettings};
+
+        let RenderResources(device, queue, ..) = block_on(initialize_renderer(
+            Backends::all(),
+            None,
+            &WgpuSettings::default(),
+        ));
+        app.insert_resource(device.clone()).insert_resource(queue);
+        device
+    }
+
+    #[test]
+    fn rocks_generate_on_a_new_renderer() {
+        // Generate a rock on the first renderer.
+        let mut app = spawn_app();
+        let old = open_renderer(&mut app);
+        let stone = app.world_mut().spawn(StoneParams::new(quick())).id();
+        update_until_finished(&mut app, stone);
+        assert_eq!(app.world().resource::<Finished>().0, [Ok(())]);
+
+        // Change the seed to force the new renderer to generate a rock
+        // instead of reusing the cached one.
+        open_renderer(&mut app);
+        old.wgpu_device().destroy();
+        let options = StoneOptions {
+            default_seed: 7,
+            ..quick()
+        };
+        let stone = app.world_mut().spawn(StoneParams::new(options)).id();
+        update_until_finished(&mut app, stone);
+        assert_eq!(app.world().resource::<Finished>().0, [Ok(()), Ok(())]);
     }
 
     #[test]
