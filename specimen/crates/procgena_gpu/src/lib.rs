@@ -19,6 +19,8 @@ const SHADER: &str = include_str!(concat!(env!("OUT_DIR"), "/generate.wgsl"));
 const PLANT_GROWTH: &str = include_str!(concat!(env!("OUT_DIR"), "/plant_growth.wgsl"));
 mod shaders;
 pub use shaders::kind_shaders;
+mod sprigs;
+pub use sprigs::{PlacedSprig, Placement, Sprigs};
 
 /// Three successive vertices make one triangle in metres. Part codes are
 /// family-local and instance is the ordinal within the original skeleton.
@@ -80,6 +82,9 @@ pub struct GpuMesh {
     /// in metres per unit (two `f32` values). A zero scale means no ground plane.
     pub bounds: wgpu::Buffer,
     pub materials: Materials,
+    /// Twigs and leaves stored separately from `vertices`. When present, draw
+    /// these sprigs as well as the main mesh to show the whole tree.
+    pub sprigs: Option<Sprigs>,
 }
 /// Local bounds, placement depth and triangle count of a generated mesh.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -91,7 +96,7 @@ pub struct Measured {
     /// Distance in metres to lower an instance at scale 1 when placing it on the ground.
     /// Zero for specimens without a resting plane. The bounds exclude this offset.
     pub embed: f32,
-    /// Number of triangles in the draw, excluding unused buffer capacity.
+    /// Total triangles drawn, counting each copy of a sprig and excluding unused space.
     pub triangles: u32,
 }
 
@@ -118,10 +123,13 @@ impl GpuMesh {
         done: impl FnOnce(Result<Measured, String>) + Send + 'static,
     ) {
         // For indirect draws, copy the actual vertex count after the bounds.
+        // The sprig draw commands come after the main mesh's vertex count.
         const BOUNDS: u64 = size_of::<Bounds>() as u64;
+        const DRAWS: u64 = BOUNDS + 4;
+        let draws = self.sprigs.as_ref().map(|s| &s.draws);
         let staging = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Specimen dimensions"),
-            size: BOUNDS + 4,
+            size: DRAWS + draws.map_or(0, wgpu::Buffer::size),
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
@@ -131,12 +139,15 @@ impl GpuMesh {
         if let Some(args) = &self.indirect {
             encoder.copy_buffer_to_buffer(args, 0, &staging, BOUNDS, 4);
         }
+        if let Some(draws) = draws {
+            encoder.copy_buffer_to_buffer(draws, 0, &staging, DRAWS, draws.size());
+        }
         encoder.map_buffer_on_submit(&staging.clone(), wgpu::MapMode::Read, .., move |result| {
             done(result.map_err(|e| e.to_string()).and_then(|()| {
                 let bytes = staging.get_mapped_range(..).map_err(|e| e.to_string())?;
                 let bounds: Bounds = bytemuck::pod_read_unaligned(&bytes[..BOUNDS as usize]);
                 let live = if indirect {
-                    bytemuck::pod_read_unaligned(&bytes[BOUNDS as usize..])
+                    bytemuck::pod_read_unaligned(&bytes[BOUNDS as usize..DRAWS as usize])
                 } else {
                     count
                 };
@@ -146,6 +157,8 @@ impl GpuMesh {
                             .into(),
                     );
                 }
+                let sprig_draws: Vec<[u32; 4]> =
+                    bytemuck::pod_collect_to_vec(&bytes[DRAWS as usize..]);
                 // The first three values encode the negatives of the minima. The last three
                 // encode the maxima.
                 let decode = |key: u32| {
@@ -156,21 +169,62 @@ impl GpuMesh {
                     min: std::array::from_fn(|i| -decode(bounds.extrema[i])),
                     max: std::array::from_fn(|i| decode(bounds.extrema[i + 3])),
                     embed: bounds.embed_depth * bounds.embed_scale,
-                    triangles: live / 3,
+                    triangles: live / 3 + sprigs::triangles(&sprig_draws),
                 })
             }));
         });
     }
 
-    /// Synchronous export path. The caller must submit generation first.
+    /// Returns the mesh vertices for export. Submit the generation commands first.
+    /// This call blocks until the GPU finishes copying the data.
+    ///
+    /// For trees with sprigs, the list starts with the main mesh and includes a
+    /// separate copy of the vertices for each placed sprig. Large trees can use
+    /// substantial memory.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the main mesh is empty or the GPU readback fails.
     pub fn read_vertices(
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Result<Vec<Vertex>, String> {
+        let (mut vertices, sprigs) = self.read_parts(device, queue)?;
+        sprigs::flatten(&sprigs, &mut vertices);
+        Ok(vertices)
+    }
+
+    /// Returns the vertices of the main mesh, then every kind of sprig with its
+    /// places on the tree. Use it to keep the sprigs as shared meshes. The second
+    /// list is empty for specimens without sprigs, and a kind that the tree doesn't
+    /// use has no placements.
+    ///
+    /// Submit the generation commands first. This call blocks until the GPU
+    /// finishes copying the data.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the main mesh is empty or the GPU readback fails.
+    pub fn read_parts(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Result<(Vec<Vertex>, Vec<PlacedSprig>), String> {
+        // Read back the main mesh and its vertex count before the optional sprig data.
+        let sprigs = self.sprigs.as_ref();
+        let extra = sprigs.map(|s| [&s.vertices, &s.placements, &s.draws]);
+        let mut size = self.vertices.size() + 4;
+        let extra = extra.map(|buffers| {
+            buffers.map(|buffer| {
+                let start = size;
+                size += buffer.size();
+                (buffer, start)
+            })
+        });
         let staging = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Specimen export"),
-            size: self.vertices.size() + 4,
+            size,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
@@ -178,6 +232,9 @@ impl GpuMesh {
         encoder.copy_buffer_to_buffer(&self.vertices, 0, &staging, 0, self.vertices.size());
         if let Some(args) = &self.indirect {
             encoder.copy_buffer_to_buffer(args, 0, &staging, self.vertices.size(), 4);
+        }
+        for (buffer, start) in extra.iter().flatten() {
+            encoder.copy_buffer_to_buffer(buffer, 0, &staging, *start, buffer.size());
         }
         queue.submit([encoder.finish()]);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -191,15 +248,25 @@ impl GpuMesh {
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;
         let bytes = staging.get_mapped_range(..).map_err(|e| e.to_string())?;
+        let part = |start: u64, size: u64| &bytes[start as usize..(start + size) as usize];
         let n = if self.indirect.is_some() {
-            u32::from_ne_bytes(bytes[bytes.len() - 4..].try_into().unwrap())
+            bytemuck::pod_read_unaligned(part(self.vertices.size(), 4))
         } else {
             self.vertex_count
         };
         if n == 0 {
             return Err("No surface was generated".into());
         }
-        Ok(bytemuck::cast_slice(&bytes[..n as usize * size_of::<Vertex>()]).to_vec())
+        let vertices = bytemuck::cast_slice(&bytes[..n as usize * size_of::<Vertex>()]).to_vec();
+        let sprigs = extra.map_or(vec![], |buffers| {
+            let [sprig, places, draws] = buffers.map(|(buffer, start)| part(start, buffer.size()));
+            sprigs::split(
+                &bytemuck::pod_collect_to_vec(sprig),
+                &bytemuck::pod_collect_to_vec(places),
+                &bytemuck::pod_collect_to_vec(draws),
+            )
+        });
+        Ok((vertices, sprigs))
     }
 }
 
@@ -498,6 +565,7 @@ impl Generator {
             indirect,
             bounds,
             materials: plan.materials,
+            sprigs: None,
         })
     }
 }

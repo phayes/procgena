@@ -1080,6 +1080,12 @@ to omit an unsupported v1 shader graph.
   unsupported sketches, seasonal edits, custom paint and shader graphs.
 - Measure cold generation, memory, transitions and overdraw on the mixed
   forest and a ground-cover control before changing default worlds.
+- Replace leaf cards with modelled leaves. The 309 field plants use modelled
+  leaves by default. The English oak can grow *sprigs* (`detail: sprigs`):
+  24 modelled twigs with leaves, placed many times over the crown. Only
+  Studio's specimen preview and file export draw them. Next is the Norway
+  spruce, then a comparison of both trees in LODlets. If sprigs do better
+  there, add them to Bevy, scenes, impostors and the other trees and shrubs.
 
 #### FL2: Plant classification and skeletal rigging
 
@@ -3931,6 +3937,17 @@ document is treated by its class:
     stands in for the base seed. Copies choose a slot by rendezvous
     hashing (`procgena_core::slot`) from their copy address; placement's
     shader still uses a modulo, which goes. One budget per pool.
+  - **Sprig seeds:** sprig `s` of a tree's set of sprigs is seeded with
+    `pcg2(seed_for(B, "core.sprig.seed"), s)`, straight from the base seed
+    and never from the tree's own specimen seed. Every variant of a recipe
+    then uses the same sprigs, byte for byte, so a set is grown, stored
+    and baked once and shared by all of them. A set is identified by the
+    settings that shape its sprigs plus the base seed, so recipes that
+    agree on those settings share one set too. The tree's specimen seed
+    still decides which sprig each shoot gets, and its turn, size and
+    tint. Today a fixed number in `flora_sprigs.wesl` stands in for the
+    base seed: sprigs don't vary with it, and each tree grows its own copy
+    of the set.
   - **Location draws** (terrain noise, Biome selection, placement
     jitter, rank, entry, scale and yaw): a hash of the World seed, a role
     key and the World cell or region id, with no seed chain. Placement
@@ -3941,8 +3958,12 @@ document is treated by its class:
     layer and entry child seeds) and §8.2's specimen seed from World seed,
     pool and slot; rewrite both when it is built. Today placed specimens
     are seeded from their Ecotope entry's seed (`variant_seed` in
-    `procgena_biome/src/ecotope/placement.rs`), so each Ecotope, entry and
-    region grows its own variants and bakes its own impostors.
+    `procgena_biome/src/ecotope/placement.rs`), so each Ecotope and entry
+    grows its own variants and bakes its own impostors. Regions with the
+    same Ecotope already share them.
+  - Done when, among the rest, a test grows trees of one recipe with
+    different specimen seeds and finds their sprig vertices byte-identical,
+    and finds different ones under another base seed.
   - Open: fruit chosen per host copy can't be baked exactly into one tree
     impostor (draw fruit apart from the tree, or bake representative
     fruit for distance); Flora cuts seeds to six digits, so two seeds can

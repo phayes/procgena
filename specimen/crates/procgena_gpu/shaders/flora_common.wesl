@@ -19,7 +19,7 @@ struct Settings {
     shoot_length:f32, variation:f32, leaf_fold:f32, leaf_cup:f32,
     leaf_twist:f32, leaf_curl:f32, lateral:f32, buds:f32,
     bark_scale:f32, twig_smooth:f32, bark_transition:f32, weathering:f32,
-    factor:f32, pad:array<f32,3>,
+    factor:f32, sprigs:u32, pad:array<u32,2>,
     leaf_colour:vec3f, tip_colour:vec3f, young:vec3f,
     surface_roots:f32, groove_scale:f32, groove_depth:f32, grain_lean:f32,
     scars:f32, bark_type:u32, frond_width:f32, frond_arch:f32,

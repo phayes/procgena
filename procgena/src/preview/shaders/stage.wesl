@@ -9,6 +9,7 @@ import package::maps::flip;
 import package::material::{Varyings, cutout, finish, pigment};
 import package::shadow::visibility;
 import package::light::surface_light;
+import package::sprig::{SprigPlacement, on_tree, tinted, turned};
 
 struct Mask {
     @builtin(position) clip: vec4f,
@@ -30,6 +31,23 @@ fn shadow_vertex(
     @location(5) uv: vec2f,
     @location(11) binding: vec2u,
 ) -> Mask {
+    return shadow_corner(t, p, part, mat, uv, binding);
+}
+
+@vertex
+fn sprig_shadow(
+    t: InstanceTransform,
+    s: SprigPlacement,
+    @location(0) p: vec3f,
+    @location(1) part: u32,
+    @location(4) mat: u32,
+    @location(5) uv: vec2f,
+    @location(11) binding: vec2u,
+) -> Mask {
+    return shadow_corner(t, on_tree(s, p), part, mat, uv, binding);
+}
+
+fn shadow_corner(t: InstanceTransform, p: vec3f, part: u32, mat: u32, uv: vec2f, binding: vec2u) -> Mask {
     let pos = frame(placed(t, p));
     return Mask(visible(camera.light * vec4f(pos, 1), semantic(part,binding)), flip(uv), mat, 0u, t.x.w, pos.y);
 }
@@ -51,6 +69,26 @@ fn pick_vertex(
     @location(6) instance: u32,
     @location(11) binding: vec2u,
 ) -> Mask {
+    return pick_corner(t, p, part, mat, uv, instance, binding);
+}
+
+@vertex
+fn sprig_pick(
+    t: InstanceTransform,
+    s: SprigPlacement,
+    @location(0) p: vec3f,
+    @location(1) part: u32,
+    @location(4) mat: u32,
+    @location(5) uv: vec2f,
+    @location(6) instance: u32,
+    @location(11) binding: vec2u,
+) -> Mask {
+    // A twig reports its shoot, and a leaf its own number.
+    let source = select(s.source.z, s.source.x + instance, mat == 2u);
+    return pick_corner(t, on_tree(s, p), part, mat, uv, source, vec2u(source, binding.y));
+}
+
+fn pick_corner(t: InstanceTransform, p: vec3f, part: u32, mat: u32, uv: vec2f, instance: u32, binding: vec2u) -> Mask {
     let pos = frame(placed(t, p));
     var clip = camera.view * vec4f(pos, 1);
     // Recenter the original viewport at the requested pixel and clip
@@ -81,6 +119,36 @@ fn model(
     @location(4) mat: u32,
     @location(5) uv: vec2f,
     @location(11) binding: vec2u,
+) -> Varyings {
+    return model_corner(i, t, p, part, n, colour, mat, uv, binding);
+}
+
+@vertex
+fn sprig_model(
+    @builtin(vertex_index) i: u32,
+    t: InstanceTransform,
+    s: SprigPlacement,
+    @location(0) p: vec3f,
+    @location(1) part: u32,
+    @location(2) n: vec3f,
+    @location(3) colour: vec3f,
+    @location(4) mat: u32,
+    @location(5) uv: vec2f,
+    @location(11) binding: vec2u,
+) -> Varyings {
+    return model_corner(i, t, on_tree(s, p), part, turned(s, n), tinted(s, mat, colour), mat, uv, binding);
+}
+
+fn model_corner(
+    i: u32,
+    t: InstanceTransform,
+    p: vec3f,
+    part: u32,
+    n: vec3f,
+    colour: vec3f,
+    mat: u32,
+    uv: vec2f,
+    binding: vec2u,
 ) -> Varyings {
     let pos = frame(placed(t, p));
     let kind = semantic(part,binding);

@@ -43,10 +43,19 @@ flora:
     detail: balanced
 ```
 
-TreeGen `detail` chooses the authored form of the plant. For a sword fern,
-`closeup` builds individual fronds and leaflets and reserves one atlas
-quadrant for their pigments. The lower mesh reuses the three projected
-views in that atlas. A card-only `balanced` recipe uses all four views.
+TreeGen `detail` chooses the authored form of the plant. Grasses, flowers,
+crops and ferns default to `closeup`, which builds every blade, petal and
+leaflet as geometry and reserves one atlas quadrant for their pigments.
+The lower mesh reuses the three projected views in that atlas. Set
+`detail: balanced` to draw the whole plant as crossed cards, which use all
+four views. Every other plant defaults to `balanced`. An imported TreeGen
+recipe that leaves out `detail` gets the same defaults.
+
+`detail: sprigs` draws a tree from sprigs: twigs with their leaves. A set
+of 24 is modelled once, with every leaf cut to its outline, and each of the
+tree's twigs shows one of them. It works for English Oak. Studio shows
+sprigs when you open the plant itself and writes them to its exports.
+Ecotopes, Biomes, Bevy and the lower mesh draw leaf cards.
 Procgena's `game_level` selects the first mesh in the distance chain.
 `full` reduces to `game`, and `game` reduces to `mobile`.
 

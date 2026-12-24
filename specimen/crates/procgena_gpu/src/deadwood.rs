@@ -48,5 +48,6 @@ pub fn encode(
         indirect: Some(preview.indirect),
         bounds: preview.bounds,
         materials: appearance.materials,
+        sprigs: None,
     })
 }

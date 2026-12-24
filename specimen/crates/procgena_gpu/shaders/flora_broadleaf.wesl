@@ -66,9 +66,7 @@ fn paint_leaves(pixel: vec2u) -> Texel {
     let variant = f32(quadrant);
     let u = fract(atlas.x * 2.0);
     let v = (fract(atlas.y * 2.0) - 0.021) / 0.958;
-    let sweep = select(-1.0, 1.0, tile.x == 1u);
-    let across = 2.0 * u - 1.0
-        + sin(v * PI) * (0.035 * sin(v * 4.0 + variant * 3.0) + bend * sweep * select(1.0,0.39,(p.traits&1u)!=0u && tile.x==0u));
+    let across = 2.0 * u - 1.0 + midrib_shift(v, variant, tile.x);
     let f = saturate((v - petiole) / blade_length);
     let x = abs(across);
     let side = sign(across);
@@ -78,17 +76,13 @@ fn paint_leaves(pixel: vec2u) -> Texel {
     var outline=blade_width.x;
     var lateral=blade_width.y;
     if p.oak!=0u {
-        let lobes=setting(p.leaf_lobes,select(4.0,5.0,p.oak==2u));
-        let depth=setting(p.lobe_depth,select(select(0.46,0.54,p.oak==3u),0.57,p.oak==2u));
-        outline=oak_outline(at,lobes,depth);
+        let lobes=oak_lobes();
+        outline=oak_outline(at,lobes.x,lobes.y);
         if p.english_oak!=0u {
             lateral=f-0.12*x+(0.17*side+0.083*variant+0.074*sin(16.0*f+variant))/ribs;
         }
     }
-    outline+=edge_offset(f*setting(p.leaf_teeth,12.0)+0.19*side);
-    outline*=1.0+p.taper*(f-0.5)+side*p.asymmetry*sin(PI*f);
-    if p.apex>0.0 {outline*=1.0-0.91*saturate((f-1.0+p.apex)*2.0/p.apex);}
-    outline=min(0.974,outline);
+    outline=trimmed(outline,f,side);
 
     let rib = exp(-x * 66.0);
     let flower = blooms && quadrant >= 2u;
@@ -216,18 +210,56 @@ fn paint_leaves(pixel: vec2u) -> Texel {
     );
 }
 
-// Half-width of an English Oak blade. The lobes turn towards the tip, and the
-// sinuses on opposite sides are offset without moving the midrib.
-fn oak_outline(at: Point, lobes: f32, depth: f32) -> f32 {
+// Offset of the central vein at height `v` in a leaf image in column 0 or 1.
+// Positive values shift it left. One unit is half the image width.
+fn midrib_shift(v: f32, variant: f32, column: u32) -> f32 {
+    let bend = setting(p.leaf_bend, 0.0);
+    let sweep = select(-1.0, 1.0, column == 1u);
+    return sin(v * PI) * (0.035 * sin(v * 4.0 + variant * 3.0) + bend * sweep * select(1.0,0.39,(p.traits&1u)!=0u && column==0u));
+}
+
+// Adjust the distance from the central vein to one edge at fraction `f` along the leaf.
+// The recipe controls the teeth, taper, asymmetry and sharpness of the tip.
+fn trimmed(width: f32, f: f32, side: f32) -> f32 {
+    var outline=width+edge_offset(f*setting(p.leaf_teeth,12.0)+0.19*side);
+    outline*=1.0+p.taper*(f-0.5)+side*p.asymmetry*sin(PI*f);
+    if p.apex>0.0 {outline*=1.0-0.91*saturate((f-1.0+p.apex)*2.0/p.apex);}
+    return min(0.974,outline);
+}
+
+// Number of rounded lobes per side and depth of the gaps between them (0 to 1).
+fn oak_lobes() -> vec2f {
+    return vec2f(
+        setting(p.leaf_lobes,select(4.0,5.0,p.oak==2u)),
+        setting(p.lobe_depth,select(select(0.46,0.54,p.oak==3u),0.57,p.oak==2u)),
+    );
+}
+
+// Position along the lobes on one edge. Whole numbers mark lobe centres,
+// and halfway points mark the deepest part of each gap.
+fn oak_phase(at: Point, lobes: f32) -> f32 {
     let f = at.f;
     let side = at.side;
     let variant = at.variant;
-    let phase = (f - select(0.12,0.182,p.oak==2u) * at.x) * lobes
+    return (f - select(0.12,0.182,p.oak==2u) * at.x) * lobes
         + 0.17 * side
         + 0.074 * sin(16.0 * f + variant)
         + 0.083 * variant
         + 0.053 * sin(f * 27.0 + 1.3 * side)
         + 0.036 * side * sin(f * 11.0 + variant);
+}
+
+// Distance from the central vein to the oak leaf edge. The lobes lean towards
+// the tip and the gaps on opposite sides are staggered.
+fn oak_outline(at: Point, lobes: f32, depth: f32) -> f32 {
+    return oak_width(at, oak_phase(at, lobes), depth);
+}
+
+// Returns the same width as `oak_outline` for a known position in the lobe pattern.
+fn oak_width(at: Point, phase: f32, depth: f32) -> f32 {
+    let f = at.f;
+    let side = at.side;
+    let variant = at.variant;
     let d = abs(phase - round(phase)) * 2.0;
     let wave = select(positive_pow(1.0 - d * d, 0.65),positive_pow(1.0-d,0.79)+0.176*sin(3.9*PI*d)*sin(PI*d),p.oak==2u);
     var outline = positive_pow(sin(f * PI), 0.43)

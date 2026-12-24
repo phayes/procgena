@@ -227,7 +227,8 @@ fn draw(
             continue;
         }
         let (job, life) = cache.entry((id, detail)).or_insert_with(|| {
-            let mut options = batch.options.clone();
+            // Each plant needs to fit in one mesh here, so use leaf cards for trees with sprigs.
+            let mut options = batch.options.without_sprigs();
             options.default_seed = procgena_flora::slot_seed(id.seed());
             let request = Request::new(
                 id,

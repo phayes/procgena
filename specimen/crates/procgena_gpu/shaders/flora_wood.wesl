@@ -244,7 +244,8 @@ fn wood(id:u32,lane:u32){
     let stem=level==0u;
     let distant=p.factor<0.03;
     let segments=axes[id].segments;
-    let visible=segments>0u && !(distant && level>=3u);
+    // Skip the shoot's wood when the sprig already includes the twig.
+    let visible=segments>0u && !(distant && level>=3u) && !(p.sprigs!=0u && level==3u);
     let root=p.grounded!=0u && id>=1u && id<=9u;
     let cols=select(ring_sides(axes[id].sides),trunk_cols(),id==0u);
     let rows=curve_segments(segments);

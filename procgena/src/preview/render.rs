@@ -6,7 +6,7 @@ use super::{
 };
 use bevy::math::Vec3;
 use glam::Vec3Swizzles;
-use procgena_gpu::{GpuMesh, Vertex};
+use procgena_gpu::{GpuMesh, Placement, Sprigs, Vertex};
 use voxel_pass::Packets;
 use wgpu::{util::DeviceExt, *};
 
@@ -419,6 +419,13 @@ struct SunKey {
 type Caster = (Buffer, Buffer, Buffer, std::ops::Range<u64>);
 
 impl Batch<'_> {
+    /// Returns the sprigs for a mesh draw. When the GPU determines the tree count,
+    /// use [`without_sprigs`](super::without_sprigs) before generating the mesh.
+    fn sprigs(&self) -> Option<&Sprigs> {
+        let sprigs = self.mesh.sprigs.as_ref();
+        debug_assert!(sprigs.is_none() || self.transforms.draw.is_none());
+        sprigs.filter(|_| matches!(self.draw, Draw::Mesh))
+    }
     fn is_resident_caster(&self) -> bool {
         self.cast_shadow && matches!(self.draw, Draw::Voxlets(_)) && self.transforms.resident
     }
@@ -464,11 +471,26 @@ pub struct Stage {
     floor_pick: RenderPipeline,
     figure: RenderPipeline,
     shade: RenderPipeline,
+    sprigs: SprigPipelines,
     shadow: TextureView,
     shadow_cache: Option<(SunKey, TextureView)>,
     #[cfg(test)]
     pub(super) shadow_rate: Option<f32>,
     sampler: Sampler,
+}
+
+/// Pipelines for casting sprig shadows, shading the leaves and twigs, and picking them.
+struct SprigPipelines {
+    cast: RenderPipeline,
+    shade: RenderPipeline,
+    pick: RenderPipeline,
+}
+
+/// Resources bound for each pass that draws this batch's sprigs.
+struct SprigGroups {
+    cast: Option<BindGroup>,
+    shade: BindGroup,
+    pick: Option<BindGroup>,
 }
 
 /// Size-dependent attachments are shared between draws of the same size.
@@ -596,18 +618,37 @@ impl Stage {
                 attributes: &vertex_attr_array![7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4],
             }),
         ];
+        // Each placement draws another sprig on the same tree. A zero stride keeps
+        // the tree's position, orientation and scale fixed across those placements.
+        let sprig_buffers = [
+            buffers[0].clone(),
+            buffers[1].clone().map(|layout| VertexBufferLayout {
+                array_stride: 0,
+                ..layout
+            }),
+            Some(VertexBufferLayout {
+                array_stride: size_of::<Placement>() as u64,
+                step_mode: VertexStepMode::Instance,
+                attributes: &vertex_attr_array![12=>Float32x4,13=>Float32x4,14=>Float32x4,15=>Uint32x3],
+            }),
+        ];
         let pipeline = |vertex: &str, fragment: Option<&str>| {
             let floor = vertex == "stage";
             let figure = vertex == "figure_vertex";
             let floor_pick = fragment == Some("floor_pick");
             let ground = vertex.starts_with("ground_");
-            let pick = matches!(vertex, "pick_vertex" | "card_selection" | "vox_selection")
-                || fragment == Some("ground_pick");
+            let sprig = vertex.starts_with("sprig_");
+            let pick = matches!(
+                vertex,
+                "pick_vertex" | "sprig_pick" | "card_selection" | "vox_selection"
+            ) || fragment == Some("ground_pick");
             let tile = vertex == "tile_model";
             let bake = vertex == "bake_model" || tile;
             let card = tile || matches!(vertex, "card_model" | "card_selection" | "card_cast");
-            let cast = matches!(vertex, "shadow_vertex" | "card_cast" | "vox_cast")
-                || fragment == Some("ground_mask");
+            let cast = matches!(
+                vertex,
+                "shadow_vertex" | "sprig_shadow" | "card_cast" | "vox_cast"
+            ) || fragment == Some("ground_mask");
             let volume = vertex.starts_with("vox_");
             let module = if volume {
                 &volumes
@@ -639,6 +680,8 @@ impl Stage {
                         &[]
                     } else if card || volume {
                         &buffers[1..]
+                    } else if sprig {
+                        &sprig_buffers
                     } else {
                         &buffers
                     },
@@ -737,6 +780,11 @@ impl Stage {
             floor_pick: pipeline("stage", Some("floor_pick")),
             figure: pipeline("figure_vertex", Some("figure_pixel")),
             shade: pipeline("model", Some("shade")),
+            sprigs: SprigPipelines {
+                cast: pipeline("sprig_shadow", Some("mask")),
+                shade: pipeline("sprig_model", Some("shade")),
+                pick: pipeline("sprig_pick", Some("id_at")),
+            },
             shadow: shadow_map(device, TextureUsages::COPY_DST | TextureUsages::COPY_SRC),
             shadow_cache: None,
             #[cfg(test)]
@@ -1067,6 +1115,7 @@ impl Stage {
             && self.packets.prepare(device, target.size, batches);
         let bins = self.packets.bins(tiled);
         let mut groups = Vec::with_capacity(count);
+        let mut sprig_groups = Vec::with_capacity(count);
         // The figure and the floor readback use the first camera record.
         let mut figure_group = None;
         let mut floor_pick_group = None;
@@ -1219,6 +1268,16 @@ impl Stage {
                 }),
                 (i == 0).then(|| group(&self.floor, &[0, 1, 2, 3])),
             ));
+            sprig_groups.push(batches.get(i).filter(|b| b.sprigs().is_some()).map(|b| {
+                let pipelines = &self.sprigs;
+                SprigGroups {
+                    cast: b.cast_shadow.then(|| group(&pipelines.cast, &[0, 1, 5, 7])),
+                    shade: group(&pipelines.shade, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+                    pick: pick
+                        .is_some()
+                        .then(|| group(&pipelines.pick, &[0, 1, 5, 7])),
+                }
+            }));
             if i == 0 {
                 figure_group = Some(group(&self.figure, &[0, 1]));
                 floor_pick_group = Some(group(&self.floor_pick, &[0, 1]));
@@ -1317,6 +1376,10 @@ impl Stage {
                 });
                 pass.set_bind_group(0, bindings.2.as_ref().unwrap(), &[]);
                 draw_mesh(&mut pass, batch);
+            }
+            for (batch, groups) in batches.iter().zip(&sprig_groups) {
+                let group = groups.as_ref().and_then(|g| g.pick.as_ref());
+                draw_sprigs(&mut pass, batch, &self.sprigs.pick, group);
             }
             drop(pass);
             // The ID and the floor point each read back into a buffer of
@@ -1471,6 +1534,10 @@ impl Stage {
                 pass.set_bind_group(0, group, &[]);
                 draw_mesh(&mut pass, batch);
             }
+            for (batch, groups) in batches.iter().zip(&sprig_groups) {
+                let group = groups.as_ref().and_then(|g| g.cast.as_ref());
+                draw_sprigs(&mut pass, batch, &self.sprigs.cast, group);
+            }
         }
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("Specimen stage"),
@@ -1505,6 +1572,10 @@ impl Stage {
             });
             pass.set_bind_group(0, &bindings.1, &[]);
             draw_mesh(&mut pass, batch);
+        }
+        for (batch, groups) in batches.iter().zip(&sprig_groups) {
+            let group = groups.as_ref().map(|g| &g.shade);
+            draw_sprigs(&mut pass, batch, &self.sprigs.shade, group);
         }
         // The figure is depth tested, so nearer specimens hide it.
         if camera.figure[3] > 0. {
@@ -1626,6 +1697,25 @@ fn draw_mesh(pass: &mut RenderPass<'_>, batch: &Batch<'_>) {
     } else {
         pass.set_vertex_buffer(1, batch.transforms.slice_from(0));
         pass.draw(0..mesh.vertex_count, 0..count);
+    }
+}
+
+/// Draws the sprigs on each tree in the batch. Skips the pass if the batch has
+/// no sprigs or the caller supplies no bind group.
+fn draw_sprigs(
+    pass: &mut RenderPass<'_>,
+    batch: &Batch<'_>,
+    pipeline: &RenderPipeline,
+    group: Option<&BindGroup>,
+) {
+    let (Some(sprigs), Some(group)) = (batch.sprigs(), group) else {
+        return;
+    };
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, group, &[]);
+    for tree in 0..batch.transforms.count() {
+        pass.set_vertex_buffer(1, batch.transforms.slice_from(tree));
+        sprigs.draw(pass, 2);
     }
 }
 

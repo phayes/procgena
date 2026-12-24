@@ -3,7 +3,7 @@
 use super::*;
 use crate::preview::View;
 use procgena_core::library::Entry;
-use procgena_flora::{choices, donor_keys, is_integer, profile};
+use procgena_flora::{choices, donor_keys, has_sprigs, is_integer, profile};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Tab {
@@ -657,7 +657,7 @@ pub(super) fn apply(next: &mut Specimen, key: &str, value: Value) {
         data[key] = value;
         return;
     }
-    if key == "detail" && value == "closeup" {
+    if key == "detail" && value != "balanced" {
         data["game_level"] = "full".into();
     }
     let r = &mut data["recipe"];
@@ -761,6 +761,9 @@ fn row(
         "shoots" => "Shoots per fork. Set to zero for the species default.",
         "bark_texture" => "Select a texture recipe or use the species bark settings",
         "leafCard" => "Generated foliage or an authored branch, leaf or twig card",
+        "detail" => {
+            "Balanced draws foliage as cut-out cards. Close-up adds geometry. Sprigs models every leaf."
+        }
         _ => &title,
     };
     cell(rect.left(), split)
@@ -852,6 +855,21 @@ fn row(
             "variant" | "habit" => info["catalogue"]["variants"].as_array().map(Vec::as_slice),
             "game_level" => Some(levels.as_slice()),
             _ => choices(key),
+        };
+        // Show `sprigs` in the detail menu only for species that support it.
+        let sprigs = next.value["recipe"]["species"]
+            .as_str()
+            .is_some_and(has_sprigs);
+        let details: Vec<_> = choices("detail")
+            .into_iter()
+            .flatten()
+            .filter(|v| sprigs || **v != "sprigs")
+            .cloned()
+            .collect();
+        let values = if key == "detail" {
+            Some(details.as_slice())
+        } else {
+            values
         };
         if let Some(values) = values {
             enum_picker(&mut field, &mut value, values);

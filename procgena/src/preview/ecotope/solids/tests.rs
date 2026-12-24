@@ -107,6 +107,7 @@ fn mesh(d: &Device, vertices: u32, grown: bool) -> GpuMesh {
         indirect: grown.then(args),
         bounds: buffer(BufferUsages::STORAGE, &[0; 8]),
         materials: Default::default(),
+        sprigs: None,
     }
 }
 

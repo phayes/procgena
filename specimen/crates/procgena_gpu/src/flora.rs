@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
 
 mod plants;
+mod sprigs;
 mod woody;
 
 pub(crate) const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
@@ -46,6 +47,7 @@ struct Request {
     extra: u32,
     fern: bool,
     plant: bool,
+    sprigs: bool,
     // Lower fern cards sample the same atlas as the full specimen.
     patch_atlas: bool,
 }
@@ -56,6 +58,7 @@ impl Request {
         if level != GameLevel::Full {
             recipe.detail = "balanced".into();
         }
+        let sprigs = recipe.uses_sprigs();
         let plant = plants::supports(&recipe);
         let fern = plant || !recipe.planes.is_empty();
         let mut p = growth_settings(&recipe);
@@ -94,6 +97,7 @@ impl Request {
             extra,
             fern,
             plant,
+            sprigs,
             patch_atlas: fern && o.recipe.detail == "closeup",
         })
     }
@@ -175,12 +179,10 @@ impl Request {
                 p.bark_transition,
                 p.weathering,
                 self.factor,
-                0.,
-                0.,
-                0.,
             ]
             .map(bits),
         );
+        data.extend([u32::from(self.sprigs), 0, 0]);
         for colour in [p.leaf_colour, p.tip_colour, p.young] {
             data.extend(colour.extend(0.).to_array().map(bits));
         }
@@ -272,7 +274,7 @@ impl Request {
             ];
         }
         let grid = |level: usize, rows: u64, cols: u64, extra: u64| {
-            if level == 3 && self.level == GameLevel::Mobile {
+            if level == 3 && (self.level == GameLevel::Mobile || self.sprigs) {
                 return 0;
             }
             let step = self.factor.sqrt();
@@ -455,6 +457,8 @@ impl Request {
             } else {
                 0
             };
+        // Exclude leaves from the main mesh when the sprig buffers already hold them.
+        let leaves = if self.sprigs { 0 } else { leaves };
         let foliage = if p.host["settings"]["shape"] == "pleated" && p.shape == "pleated" {
             let (ribs, rows) = match (self.level, p.close) {
                 (GameLevel::Full, true) => (96, 8),
@@ -531,6 +535,7 @@ pub struct Flora {
     pipeline_layout: PipelineLayout,
     modules: [OnceLock<ShaderModule>; 2],
     kernels: [OnceLock<ComputePipeline>; ENTRIES.len()],
+    sprigs: OnceLock<sprigs::Kernels>,
 }
 impl Flora {
     pub fn new(d: &Device) -> Self {
@@ -561,22 +566,25 @@ impl Flora {
             pipeline_layout,
             modules: Default::default(),
             kernels: Default::default(),
+            sprigs: OnceLock::new(),
         }
+    }
+
+    fn module(&self, d: &Device, plants: bool) -> &ShaderModule {
+        self.modules[plants as usize].get_or_init(|| {
+            let source = if plants { BOTANICAL } else { SOURCE };
+            d.create_shader_module(ShaderModuleDescriptor {
+                label: Some("Flora growth"),
+                source: ShaderSource::Wgsl(source.into()),
+            })
+        })
     }
 
     fn pipeline(&self, d: &Device, i: usize) -> &ComputePipeline {
         self.kernels[i].get_or_init(|| {
-            let plants = i >= FINISH_PLANTS;
-            let module = self.modules[plants as usize].get_or_init(|| {
-                let source = if plants { BOTANICAL } else { SOURCE };
-                d.create_shader_module(ShaderModuleDescriptor {
-                    label: Some("Flora growth"),
-                    source: ShaderSource::Wgsl(source.into()),
-                })
-            });
             d.create_compute_pipeline(&ComputePipelineDescriptor {
                 label: Some(ENTRIES[i]),
-                module,
+                module: self.module(d, i >= FINISH_PLANTS),
                 entry_point: Some(ENTRIES[i]),
                 layout: Some(&self.pipeline_layout),
                 compilation_options: Default::default(),
@@ -669,29 +677,52 @@ impl Flora {
             layout: &self.layout,
             entries: &entries,
         });
+        let sprigs = r.sprigs.then(|| sprigs::buffers(d, &r)).transpose()?;
         {
             let mut pass = e.begin_compute_pass(&Default::default());
-            pass.set_bind_group(0, &group, &[]);
-            let mut run = |i: usize, n: u32| {
+            let run = |pass: &mut ComputePass<'_>, i: usize, n: u32| {
                 pass.set_pipeline(self.pipeline(d, i));
+                pass.set_bind_group(0, &group, &[]);
                 pass.dispatch_workgroups(n, 1, 1);
             };
             if r.plant {
                 let info = procgena_flora::profile(&r.p.species).expect("validated plant profile");
                 let family = plants::family(info) as usize;
-                run(FINISH_PLANTS + family, r.axes);
+                run(&mut pass, FINISH_PLANTS + family, r.axes);
             } else if r.fern {
-                run(6, r.axes);
+                run(&mut pass, 6, r.axes);
             } else {
-                run(0, 1);
-                run(1, r.p.branches as u32);
-                run(2, 1);
-                run(8, 1);
-                run(3, r.axes);
-                run(4, r.axes.div_ceil(32));
-                run(5, 1);
+                run(&mut pass, 0, 1);
+                run(&mut pass, 1, r.p.branches as u32);
+                run(&mut pass, 2, 1);
+                run(&mut pass, 8, 1);
+                run(&mut pass, 3, r.axes);
+                if let Some(sprigs) = &sprigs {
+                    // Use the same outline for each modelled leaf and its painted image.
+                    let leaf = crate::flora_maps::settings(d, &o, None, true);
+                    let tree = sprigs::Tree {
+                        params: &params,
+                        axes: &axes,
+                        bounds: &bounds,
+                        density: &density,
+                        paint: &leaf,
+                    };
+                    let kernels = self.sprigs.get_or_init(|| sprigs::Kernels::new(d));
+                    let group = kernels.group(d, &tree, sprigs);
+                    let module = self.module(d, false);
+                    let mut grow = |step| kernels.run(d, module, &mut pass, &group, step, r.axes);
+                    grow(sprigs::Pass::Model);
+                    grow(sprigs::Pass::Arrange);
+                    run(&mut pass, 5, 1);
+                    let mut grow = |step| kernels.run(d, module, &mut pass, &group, step, r.axes);
+                    grow(sprigs::Pass::Settle);
+                } else {
+                    run(&mut pass, 4, r.axes.div_ceil(32));
+                    run(&mut pass, 5, 1);
+                }
             }
-            run(if r.plant { FINISH_PLANTS } else { 7 }, count.div_ceil(64));
+            let finish = if r.plant { FINISH_PLANTS } else { 7 };
+            run(&mut pass, finish, count.div_ceil(64));
         }
         let key = serde_json::to_string(&o).map_err(|e| e.to_string())?;
         let materials = Materials {
@@ -706,14 +737,21 @@ impl Flora {
                     format!("texture/{}", o.bark_texture)
                 }
             }),
-            leaf: (leaves > 0).then(|| {
+            leaf: (leaves > 0 || r.sprigs).then(|| {
                 if r.p.uses_card() {
                     format!("tree/leaves/{}-color-bc7.ktx2", r.p.leaf_card)
                 } else {
                     format!("flora/leaf/{key}")
                 }
             }),
-            cutoff: if r.p.uses_card() { 0.5 } else { 0.43 },
+            // The triangles follow the leaf edges, so the texture need not hide any pixels.
+            cutoff: if r.sprigs {
+                0.
+            } else if r.p.uses_card() {
+                0.5
+            } else {
+                0.43
+            },
             ..Default::default()
         };
         Ok(GpuMesh {
@@ -722,6 +760,7 @@ impl Flora {
             indirect: Some(args),
             bounds,
             materials,
+            sprigs,
         })
     }
 }

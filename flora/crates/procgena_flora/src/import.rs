@@ -10,6 +10,10 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
         .expect("embedded TreeGen profiles");
     // Extend the native editor's tree controls without changing the upstream data.
     data["options"]["branching"] = json!(["native", "continuation"]);
+    data["options"]["detail"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(crate::sprigs::DETAIL));
     data["profiles"]["Bigleaf Maple"]["settings"]["branching"] = json!("native");
     data["options"]["leafCard"] = json!(
         std::iter::once("native")
@@ -31,6 +35,10 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
                 .as_object_mut()
                 .unwrap()
                 .extend(native.as_object().unwrap().clone());
+        }
+        // Use `closeup` by default so grasses, flowers, crops and ferns have shaped leaves.
+        if profile["settings"]["planes"].is_string() {
+            profile["settings"]["detail"] = json!("closeup");
         }
         let family = profile["settings"]["asset"]
             .as_str()
@@ -65,7 +73,9 @@ pub fn species() -> impl Iterator<Item = &'static str> {
         .map(String::as_str)
 }
 
-/// TreeGen options for an enumerated control. Variant lists are species-specific.
+/// Returns the choices for a TreeGen setting such as `detail`, or `None` if the key
+/// has no list of choices. Variants depend on the species. Check [`has_sprigs`](crate::has_sprigs)
+/// before offering `sprigs` for a particular species.
 pub fn choices(key: &str) -> Option<&'static [Value]> {
     DATA["options"][key].as_array().map(Vec::as_slice)
 }
@@ -199,7 +209,7 @@ pub(super) fn validate(p: &Recipe) -> Result<(), String> {
             return Err(format!("Unsupported recipe.{key} = {v}"));
         }
     }
-    Ok(())
+    crate::sprigs::validate(p)
 }
 
 /// Read a TreeGen plant project or a sparse API recipe without touching the input file.

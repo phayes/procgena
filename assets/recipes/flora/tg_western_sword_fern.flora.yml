@@ -21,5 +21,4 @@ aliases:
 flora:
   default_seed: 83656
   recipe:
-    detail: closeup
     species: Western Sword Fern

@@ -1134,6 +1134,7 @@ fn biome_pick_and_shadow_survive_card_and_voxlet_fades() {
         vertex_count: 6,
         indirect: None,
         materials: Default::default(),
+        sprigs: None,
     };
     let atlas = stage.bake(&q, &d, &mut e, &mesh);
     assert_eq!(atlas.bytes(), 1_092_200); // Two RGBA8 targets, 25 views, 64 through 1 texel.
@@ -1493,6 +1494,7 @@ impl ShadowBench {
             vertex_count: triangles.len() as u32,
             indirect: None,
             materials: Default::default(),
+            sprigs: None,
         }
     }
 
@@ -1973,6 +1975,7 @@ fn impostor_pictures() {
             vertex_count: 6,
             indirect: None,
             materials: Default::default(),
+            sprigs: None,
         }
     };
 
@@ -2382,6 +2385,7 @@ fn ground_grid_is_in_metres() {
             vertex_count: 0,
             indirect: None,
             materials: Default::default(),
+            sprigs: None,
         };
         let batch = Batch {
             mesh: &mesh,

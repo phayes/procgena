@@ -50,6 +50,63 @@ fn native_defaults_and_sparse_imports_are_identical() {
 }
 
 #[test]
+fn small_plants_default_to_modelled_leaves() {
+    let mut modelled = 0;
+    for name in procgena_flora::species() {
+        let input = json!({ "species": name });
+        let recipe = import_treegen(&input.to_string()).unwrap().options.recipe;
+        let small = !recipe.planes.is_empty();
+        let expected = if small { "closeup" } else { "balanced" };
+        assert_eq!(recipe.detail, expected, "{name}");
+        modelled += usize::from(small);
+    }
+    assert_eq!(modelled, 309);
+
+    // An explicit `balanced` setting overrides the default and keeps leaf cards.
+    let cards = import_treegen(r#"{"species":"Lady Fern","detail":"balanced"}"#).unwrap();
+    assert_eq!(cards.options.recipe.detail, "balanced");
+}
+
+#[test]
+fn sprigs_are_refused_where_they_would_show_the_wrong_leaves() {
+    let read = |recipe: Value| import_treegen(&recipe.to_string());
+    let oak = read(json!({"species": "English Oak", "detail": "sprigs"}))
+        .unwrap()
+        .options;
+    assert!(oak.recipe.uses_sprigs());
+
+    // Turning off sprigs should restore the default oak and leave other settings alone.
+    let cards = read(json!({"species": "English Oak"})).unwrap().options;
+    assert_eq!(oak.without_sprigs(), cards);
+    assert_eq!(cards.without_sprigs(), cards);
+
+    for species in procgena_flora::species() {
+        let grown = read(json!({"species": species, "detail": "sprigs"}));
+        assert_eq!(
+            grown.is_ok(),
+            procgena_flora::has_sprigs(species),
+            "{species}"
+        );
+    }
+    for (key, value) in [
+        ("leafSource", json!("Salal")),
+        ("leafCard", json!("oak")),
+        ("leafForm", json!("cordate")),
+        ("leafForm", json!("bilobed")),
+        ("pinnae", json!(4)),
+        ("basalNotch", json!(0.3)),
+        ("splitTip", json!(0.46)),
+        ("organ", json!("fruit")),
+        ("branching", json!("continuation")),
+        ("habit", json!("snow")),
+    ] {
+        let error =
+            read(json!({"species": "English Oak", "detail": "sprigs", key: value})).unwrap_err();
+        assert!(error.contains(key), "{key}: {error}");
+    }
+}
+
+#[test]
 fn recipe_and_slot_seed_domains_are_separate() {
     let mut options = import_treegen(r#"{"species":"English Oak","seed":0}"#)
         .unwrap()

@@ -317,11 +317,11 @@ impl Scene {
                 // The GPU bakes from the full specimen once, independently
                 // of the current zoom or the optional intermediate mesh.
                 let library = stage.maps.library();
-                let source = if cover {
+                let source = super::without_sprigs(if cover {
                     item.clone()
                 } else {
                     super::viewed(&item)
-                };
+                });
                 let mesh = super::grow(generator, device, encoder, &source, library)?;
                 let lower = super::grow_lower(generator, device, encoder, &source, library)?;
                 let far = if cover {

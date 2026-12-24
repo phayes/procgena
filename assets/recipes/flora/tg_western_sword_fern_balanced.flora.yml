@@ -21,4 +21,5 @@ aliases:
 flora:
   default_seed: 83656
   recipe:
+    detail: balanced
     species: Western Sword Fern

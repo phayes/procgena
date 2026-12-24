@@ -101,6 +101,7 @@ impl Stones {
             indirect: Some(batch.draw_args),
             bounds,
             materials,
+            sprigs: None,
         })
     }
 }

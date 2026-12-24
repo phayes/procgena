@@ -656,6 +656,15 @@ fn viewed(spec: &Specimen) -> Specimen {
     spec
 }
 
+/// Switches sprigs to leaf cards so Ecotope and Biome previews can bake and draw
+/// the entire specimen as one mesh. Leaves other specimens unchanged.
+fn without_sprigs(mut spec: Specimen) -> Specimen {
+    if spec.kind == "flora" && spec.value["recipe"]["detail"] == "sprigs" {
+        Arc::make_mut(&mut spec.value)["recipe"]["detail"] = "balanced".into();
+    }
+    spec
+}
+
 /// What [`draw_picture`] draws with, all on one device.
 struct PictureTools<'a> {
     device: &'a wgpu::Device,

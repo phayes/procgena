@@ -423,6 +423,191 @@ fn flora_growth() {
 
 #[test]
 #[ignore = "requires a GPU"]
+fn oak_sprigs_follow_the_painted_leaves_and_fill_the_same_crown() {
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
+    let cards = Specimen::of(&recipe);
+    recipe.flora.recipe.detail = "sprigs".into();
+    let oak = Specimen::of(&recipe);
+    let grow = |spec: &Specimen, lower: bool| {
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let mesh = encode_any(&generator, &d, &mut encoder, spec, lower);
+        let (tx, rx) = std::sync::mpsc::channel();
+        mesh.measure(&d, &mut encoder, move |r| tx.send(r).unwrap());
+        q.submit([encoder.finish()]);
+        let vertices = mesh.read_vertices(&d, &q).unwrap();
+        (mesh, vertices, rx.try_recv().unwrap().unwrap())
+    };
+    let (mesh, vertices, measured) = grow(&oak, false);
+    let (_, card_vertices, card_size) = grow(&cards, false);
+
+    // Compare the reported bounds and triangle count with the complete tree mesh.
+    assert_eq!(measured.triangles as usize * 3, vertices.len());
+    for i in 0..3 {
+        let axis = vertices.iter().map(|v| v.position[i]);
+        let low = axis.clone().fold(f32::INFINITY, f32::min);
+        let high = axis.fold(f32::NEG_INFINITY, f32::max);
+        assert!((measured.min[i] - low).abs() < 1e-3);
+        assert!((measured.max[i] - high).abs() < 1e-3);
+        // Allow each dimension to differ from the tree with leaf cards by less than 40 cm.
+        assert!((measured.size()[i] - card_size.size()[i]).abs() < 0.4);
+    }
+    assert!(vertices.iter().all(|v| {
+        let values = [v.position, v.normal, v.colour];
+        values.as_flattened().iter().all(|x| x.is_finite())
+            && (glam::Vec3::from(v.normal).length() - 1.).abs() < 1e-3
+    }));
+
+    // Compare the leaf count with the card count. Only the two triangles of each
+    // leaf stalk touch the bottom of its painted image.
+    let cards = card_vertices.iter().filter(|v| v.part == 2).count() / 12;
+    let petioles = vertices.as_chunks::<3>().0.iter().filter(|t| {
+        let foot = |v: &Vertex| (v.uv[1] * 2.).fract() < 0.0211;
+        t[0].part == 2 && t.iter().any(foot)
+    });
+    let leaves = petioles.count() / 2;
+    let ratio = leaves as f64 / cards as f64;
+    assert!(
+        (0.9..1.1).contains(&ratio),
+        "{leaves} leaves, {cards} cards"
+    );
+
+    // No two leaves share a number, so a click tells them apart.
+    let numbers = vertices.iter().filter(|v| v.part == 2).map(|v| v.instance);
+    let numbers = numbers.collect::<std::collections::HashSet<_>>();
+    assert_eq!(numbers.len(), leaves);
+
+    // At reduced detail, the oak should still use leaf cards with transparent edges.
+    let (lower, ..) = grow(&oak, true);
+    assert!(lower.sprigs.is_none());
+    assert_eq!(lower.materials.cutoff, 0.43);
+
+    // Sprigs use no transparency mask. Check that most of the leaf surface falls
+    // inside the painted outline.
+    assert_eq!(mesh.materials.cutoff, 0.);
+    let maps = crate::flora_maps::Painter::default()
+        .readback(&d, &q, &recipe.flora, None, true)
+        .unwrap();
+    let size = maps.size as usize;
+    let alpha = |uv: glam::Vec2| {
+        let [x, y] = uv.to_array().map(|x| (x * size as f32) as usize);
+        maps.albedo[(y * size + x) * 4 + 3]
+    };
+    let (mut inside, mut total) = (0., 0.);
+    for t in vertices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter(|t| t[0].part == 2)
+    {
+        let [a, b, c] = t.map(|v| glam::Vec2::from(v.uv));
+        let area = (b - a).perp_dot(c - a).abs();
+        for [x, y] in [[0.33, 0.33], [0.1, 0.1], [0.8, 0.1], [0.1, 0.8]] {
+            total += area;
+            if alpha(a + (b - a) * x + (c - a) * y) > 127 {
+                inside += area;
+            }
+        }
+    }
+    let share = inside / total;
+    assert!(
+        share > 0.95,
+        "{share} of the leaves lies inside their outline"
+    );
+
+    // Compare the average area covered per leaf with the four painted leaves on the map.
+    // Divide `inside` by eight because each of four samples counts twice the triangle area.
+    let texels = maps.albedo.as_chunks::<4>().0;
+    let painted = texels.iter().filter(|texel| texel[3] > 127).count();
+    let painted = painted as f32 / (size * size) as f32 / 4.;
+    let filled = inside / 8. / leaves as f32 / painted;
+    assert!(filled > 0.93, "leaves fill {filled} of their outline");
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn trees_of_one_recipe_share_their_sprigs() {
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
+    recipe.flora.recipe.detail = "sprigs".into();
+    let read = |spec: &Specimen| {
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let mesh = encode_any(&generator, &d, &mut encoder, spec, false);
+        q.submit([encoder.finish()]);
+        mesh.read_parts(&d, &q).unwrap().1
+    };
+    let bytes = |sprigs: &[PlacedSprig]| -> Vec<Vec<u8>> {
+        let sprigs = sprigs.iter();
+        sprigs
+            .map(|s| bytemuck::cast_slice(&s.vertices).to_vec())
+            .collect()
+    };
+
+    // The seed changes where the sprigs stand, but not a byte of the sprigs.
+    let oak = Specimen::of(&recipe);
+    let first = read(&oak.seeded(1));
+    assert_eq!(first.len() as u32, Sprigs::KINDS);
+    for seed in [2, 334, 999_999] {
+        let other = read(&oak.seeded(seed));
+        assert!(bytes(&first) == bytes(&other), "seed {seed}");
+        let places = |sprigs: &[PlacedSprig]| -> Vec<Placement> {
+            sprigs.iter().flat_map(|s| s.placements.clone()).collect()
+        };
+        assert_ne!(places(&first), places(&other));
+    }
+
+    // Different leaf settings give different sprigs.
+    recipe.flora.recipe.leaf_lobes = Some(6.);
+    assert!(bytes(&first) != bytes(&read(&Specimen::of(&recipe))));
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn sprigs_fit_their_buffers_at_the_ends_of_their_settings() {
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    let default = crate::test_library::flora("tg_english_oak_full");
+    let grow = |change: fn(&mut procgena_flora::Recipe)| {
+        let mut recipe = (*default).clone();
+        recipe.flora.recipe.detail = "sprigs".into();
+        change(&mut recipe.flora.recipe);
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let mesh = generator.encode_flora(&d, &mut encoder, &Specimen::of(&recipe), None, false)?;
+        q.submit([encoder.finish()]);
+        mesh.read_parts(&d, &q)
+    };
+
+    // No kind is left out for want of room, and every shoot has a sprig.
+    let changes: [fn(&mut procgena_flora::Recipe); 4] = [
+        |r| (r.density, r.leaf_spacing, r.leaf_lobes) = (1.8, 0.55, Some(11.)),
+        |r| (r.branches, r.forks, r.shoots) = (56, 10, 12),
+        |r| r.leaf_lobes = Some(3.),
+        |r| r.density = 0.05,
+    ];
+    for (i, change) in changes.into_iter().enumerate() {
+        let (_, sprigs) = grow(change).unwrap();
+        assert!(sprigs.iter().all(|s| !s.vertices.is_empty()), "recipe {i}");
+        let places = sprigs.iter().flat_map(|s| &s.placements);
+        let mut shoots: Vec<_> = places.map(|place| place.shoot).collect();
+        let count = shoots.len();
+        shoots.sort_unstable();
+        shoots.dedup();
+        assert_eq!(shoots.len(), count, "recipe {i}");
+        assert!(count > 1000, "recipe {i}: {count}");
+    }
+
+    // A tree too large to export is refused.
+    let huge = |r: &mut procgena_flora::Recipe| {
+        (r.density, r.leaf_spacing, r.leaf_lobes) = (1.8, 0.55, Some(11.));
+        (r.branches, r.forks, r.shoots) = (56, 10, 12);
+    };
+    assert!(grow(huge).unwrap_err().contains("too much memory"));
+}
+
+#[test]
+#[ignore = "requires a GPU"]
 fn maple_stems_and_authored_branch_cards() {
     let (d, q) = device();
     let generator = Generator::new(&d);

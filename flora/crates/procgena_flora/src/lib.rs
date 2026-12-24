@@ -6,6 +6,7 @@ mod import;
 mod recipe;
 mod recipes;
 mod settings;
+mod sprigs;
 
 use procgena_core::{ContentHasher, GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,7 @@ pub use import::{
 pub use recipe::Recipe;
 pub use recipes::FloraRecipe;
 pub use settings::{Settings, growth_settings, leaf_donor};
+pub use sprigs::has_sprigs;
 
 pub const FLORA_META: &str = include_str!("flora.meta.yml");
 /// Source credits for bundled recipes and exported flora.
