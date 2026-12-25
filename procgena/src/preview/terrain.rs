@@ -16,6 +16,7 @@ pub(crate) use selection::TRIANGLE_CAP;
 mod tests;
 use super::{
     biome::Region,
+    eye::Eye,
     render::{DEPTH, FORMAT, Target, View},
 };
 use crate::recipes;
@@ -38,6 +39,9 @@ pub struct TerrainView {
     pub provisional: bool,
     // A Biome keeps the finest visible cut the terrain budget permits.
     biome: bool,
+    // The perspective camera of a Biome, and the world position it counts from.
+    // Without one, the camera sees parallel rays.
+    eye: Option<(Eye, Vec3)>,
     pub swap: bool,
     pub extent: u8,
     pub mode: usize,
@@ -88,6 +92,7 @@ impl Default for TerrainView {
         Self {
             provisional: false,
             biome: false,
+            eye: None,
             swap: false,
             extent: Self::REGION,
             mode: 0,
@@ -145,7 +150,7 @@ impl TerrainView {
 
     // Match View::uniform. The pivot holds the Biome's fixed world origin
     // and scale, while pan in the asset viewer is in short-side units.
-    fn biome(view: View, size: [u32; 2], region: &Region) -> Self {
+    fn biome(view: View, eye: Option<Eye>, size: [u32; 2], region: &Region) -> Self {
         let dim = Vec2::from_array(size.map(|n| n.max(1) as f32));
         let mut terrain = Self {
             yaw: view.yaw,
@@ -154,6 +159,7 @@ impl TerrainView {
             pan: Vec2::from_array(view.pan) * (0.5 * dim.min_element()) / dim,
             warp: region.ground.graph().options().warp,
             biome: true,
+            eye: eye.map(|eye| (eye, region.anchor())),
             ..Self::default()
         };
         let scale = terrain.span() as f32 / (1.44 * region.span as f32);
@@ -598,10 +604,11 @@ impl Stage {
         preview: &super::Preview,
         now: Instant,
         size: [u32; 2],
-        region: Option<&Arc<Region>>,
+        land: Option<(&Arc<Region>, Option<Eye>)>,
     ) -> Result<bool, String> {
-        let (view, key) = if let Some(region) = region {
-            let view = TerrainView::biome(preview.view, size, region);
+        let region = land.map(|(region, _)| region);
+        let (view, key) = if let Some((region, eye)) = land {
+            let view = TerrainView::biome(preview.view, eye, size, region);
             (view, view.biome_key(region))
         } else {
             (preview.terrain, preview.terrain_key())
@@ -801,26 +808,28 @@ impl Stage {
         encoder: &mut CommandEncoder,
         region: &Arc<Region>,
     ) -> Result<Scene, String> {
-        let view = TerrainView::biome(View::default(), [1; 2], region);
+        let view = TerrainView::biome(View::default(), None, [1; 2], region);
         self.build(d, encoder, view, view.biome_key(region))
     }
 
     // A stationary camera must still advance the worker. A completed
     // offscreen batch need not redraw the assets or rebuild their atlases.
+    // Without a perspective camera, the tiles are for parallel rays.
     pub fn prepare_biome(
         &mut self,
         d: &Device,
         q: &Queue,
         preview: &super::Preview,
-        region: &Arc<Region>,
+        (region, eye): (&Arc<Region>, Option<Eye>),
         size: [u32; 2],
         target: TextureId,
     ) -> Result<bool, String> {
         let mut encoder = d.create_command_encoder(&Default::default());
-        if self.update(d, &mut encoder, preview, Instant::now(), size, Some(region))? {
+        let land = Some((region, eye));
+        if self.update(d, &mut encoder, preview, Instant::now(), size, land)? {
             q.submit([encoder.finish()]);
         }
-        let stamp = (TerrainView::biome(preview.view, size, region), target);
+        let stamp = (TerrainView::biome(preview.view, eye, size, region), target);
         let changed = self.drawn != Some(stamp);
         self.drawn = Some(stamp);
         Ok(changed)

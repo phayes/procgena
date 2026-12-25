@@ -88,7 +88,8 @@ the Ecotope. Unsaved edits to it show once they are saved.
 Trees, shrubs, stones, dead wood and mushrooms in this preview are drawn
 with LODlets. Up close you see every modelled leaf. Further away Studio
 draws fewer triangles, then replaces leaves and thin branches with small
-cubes about two pixels wide. Trunks, stones and logs stay triangles.
+cubes about two pixels wide. Trunks turn into cubes only much further away.
+Stones and logs stay triangles.
 
 - **Quality** in the viewport bar chooses High (default), Medium or Low.
   Lower settings use coarser shapes, so the view draws faster.
@@ -163,18 +164,26 @@ same horizontal positions. Ecotopes sample the ground for root heights,
 terrain tags and coverage weights. These samples also supply the ground
 tint for subpixel plants. Dense cover is sampled as you move closer.
 
-**Asset LOD** in the viewport bar controls point placements in the
-Biome preview. The longest side of the scaled specimen in
-screen pixels chooses the representation. A large tree and a small rock
-at the same distance can therefore draw at different detail.
+**Asset LOD** in the viewport bar controls how trees, shrubs, stones, dead
+wood and mushrooms are drawn in the Biome preview.
 
 | Setting | Moving away from the specimen |
 | --- | --- |
-| Three levels (default) | Full mesh to reduced mesh over 240–176 px, then to a card over 88–56 px |
+| LODlets (default) | Gradually fewer triangles, then small cubes for plants, as in the Ecotope preview |
+| Three levels | Full mesh to reduced mesh over 240–176 px, then to a card over 88–56 px |
 | Two levels | Full mesh directly to a card over 128–96 px |
 
-Specimens without a reduced mesh, including stones, use the two-level
-transition with either setting. Both settings share the same bake.
+With LODlets, the Biome is shown in perspective, and the **Quality** and
+**Show detail levels** settings work as they do for an
+[Ecotope](#edit-an-ecotope). Studio prepares the same saved models, so the
+first view of a Biome can take a few minutes to reach full detail. Trees far
+from the middle of a close view have no shadows.
+
+The other two settings have no perspective. They go by the longest side of
+the scaled specimen in screen pixels, so a large tree and a small rock at
+the same distance can draw at different detail. Specimens without a reduced
+mesh, including stones, use the two-level transition with either of them.
+Both share the same bake.
 Each point placement keeps its own position and selection label.
 Colour, picking and shadows use complementary pixels in each fade.
 There is no shared triangle or draw quota for point placements.
@@ -636,7 +645,7 @@ the project directory and `PROCGENA_BIOME` to a project recipe key.
 Without either variable the check uses the built-in `pine_glade`.
 An optional existing directory in `PROCGENA_BIOME_IMAGES` receives four
 PNG files. The two middle views share a camera for comparing the two
-**Asset LOD** settings.
+**Asset LOD** settings that use cards.
 
 ```sh
 PROCGENA_PROJECT="$HOME/Documents/procgena/default" \
@@ -650,3 +659,18 @@ which representations draw. It also checks the scene's chunk index: every
 point instance belongs to one 128 m chunk, in the order of its group's
 buffer, every chunk has bounds, and the whole region shows all that each
 chunk owns.
+
+### Look at a Biome drawn with LODlets
+
+This check draws a whole Biome as Studio does, clicks on it and times its
+frames, still and turning, at each **Quality** and without placed assets. It
+takes the same `PROCGENA_PROJECT` and `PROCGENA_BIOME`. `PROCGENA_ZOOMS` lists
+the views, and is `1 4 16 64` by default. An existing directory in
+`PROCGENA_SCENE_IMAGES` receives pictures of each view: with models, with their
+levels of detail coloured, and with cards. The first run also bakes any models
+that aren't saved yet, which can take several minutes.
+
+```sh
+PROCGENA_BIOME=pine_glade PROCGENA_ZOOMS="1 16" PROCGENA_SCENE_IMAGES="$TMPDIR" \
+cargo test --locked -p procgena biomes_are_drawn_with_models -- --ignored --nocapture
+```

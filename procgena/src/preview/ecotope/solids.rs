@@ -69,11 +69,15 @@ struct Look {
     count: u32,
     args: u32,
     pad: [u32; 3],
+    eye: [f32; 4],
 }
 
 /// How a frame sees a scene, in metres and pixels.
 #[derive(Clone, Copy)]
 pub struct Sight {
+    /// Where a perspective camera stands, and the distance at which the pixels
+    /// of a [`Choice`] and the edge of the viewport hold. Zero for parallel rays.
+    pub eye: [f32; 4],
     /// The view's right axis, and how far the view is panned along it.
     pub right: [f32; 4],
     /// The view's up axis, and how far the view is panned against it.
@@ -298,6 +302,7 @@ impl Solids {
                 count,
                 args: 8 * i as u32,
                 pad: [0; 3],
+                eye: sight.eye,
             };
             let look = device.create_buffer_init(&util::BufferInitDescriptor {
                 label: Some("View of solid copies"),

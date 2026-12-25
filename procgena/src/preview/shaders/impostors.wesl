@@ -5,6 +5,7 @@
 import package::camera::{
     camera, decode, frame, picked_pixel, pixels_per_metre, recentred, toward_eye,
 };
+import package::canopy::canopy_share;
 import package::impostor::layout::{view_basis, view_cell, view_direction};
 import package::instance::{InstanceTransform, dither, placed, transition};
 import package::light::illumination;
@@ -215,7 +216,7 @@ fn lit_card(v: Card) -> CardPixel {
     // Alpha-to-coverage retains partial leaf coverage on the stage MSAA target.
     let alpha = saturate(s.coverage * (1.0 + 0.28 * v.size_lod.y));
     let light = illumination(s.normal, sunlit(v, s));
-    return CardPixel(vec4f(tint * light, alpha * (1.0 - camera.lod.y)), card_depth(v, s.offset));
+    return CardPixel(vec4f(tint * light, alpha * (1.0 - canopy_share(v.world))), card_depth(v, s.offset));
 }
 
 @fragment

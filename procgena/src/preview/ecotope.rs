@@ -15,11 +15,13 @@ mod tests;
 use super::Subject;
 use super::atlas::{Atlas, Canopy};
 use super::biome::{Biomes, Region, Survey, Window};
+use super::eye::Eye;
 use super::lodlets::{Model, Models, Placed};
 use super::render::Transforms;
 use super::render::{Batch, Draw, Frame, Ground, Stage, View};
 use super::tiles::{Copies, Instances, Seating, Tiles};
-use glam::{DVec2, Mat4, Vec2};
+use glam::{DVec2, Mat4, Vec2, Vec3};
+use lod::Wanted;
 use procgena_biome::{EcotopePlacement, PlacementArea};
 use procgena_core::library::Library;
 use procgena_gpu::{Generator, GpuMesh, Specimen};
@@ -244,6 +246,17 @@ struct Group {
     /// No copy has a larger scale.
     max_scale: f32,
     transforms: Transforms,
+}
+
+impl Group {
+    /// The transform of every copy, given those of all of the scene's solids.
+    /// The last element is 0 for a copy that isn't shown.
+    fn copies<'a>(&'a self, seated: &'a [[f32; 16]]) -> &'a [[f32; 16]] {
+        let rows = self.rows.as_ref();
+        rows.map_or(&self.placements, |rows| {
+            &seated[rows.start as usize..rows.end as usize]
+        })
+    }
 }
 
 pub(super) struct Scene {
@@ -471,7 +484,7 @@ impl Scene {
 
     /// Whether a tree in the scene names a bark texture, which shapes its
     /// trunk: the scene must be grown again when that texture changes.
-    pub fn names_bark(&self) -> bool {
+    fn names_bark(&self) -> bool {
         self.groups.iter().any(|group| {
             let item = &group.variant.item;
             item.kind == "flora"
@@ -479,6 +492,13 @@ impl Scene {
                     .as_str()
                     .is_some_and(|s| !s.is_empty())
         })
+    }
+
+    /// Whether changing a project texture makes the scene out of date, so that it
+    /// must be uploaded again. [`refresh_bakes`](Self::refresh_bakes) is enough
+    /// for any other.
+    pub fn keeps_textures(&self) -> bool {
+        self.names_bark() || self.groups.iter().any(|g| g.variant.model.get().is_some())
     }
 
     pub fn refresh_bakes(
@@ -536,6 +556,7 @@ impl Scene {
                 terrain: terrain.expect("Biome terrain prepared before drawing"),
                 survey,
                 paint: land.paint(d, q, view),
+                beyond: land.paint(d, q, view),
                 // Follow cover borders, which can differ from terrain borders.
                 borders: view.is_mapped() && !view.biomes,
                 pick_id: self.groups.len() as u32 + 1,
@@ -545,6 +566,7 @@ impl Scene {
                     self.canopy.as_ref()
                 },
             }),
+            eye: None,
         }
     }
 
@@ -566,8 +588,19 @@ impl Scene {
         Ok(())
     }
 
-    /// The copies whose models are ready to draw.
-    pub fn objects(&self) -> Vec<Placed> {
+    /// The transforms of the solid copies in the order of their rows, seated on
+    /// the ground of `survey`.
+    fn seated(&self, survey: Option<&Survey>) -> Vec<[f32; 16]> {
+        let tiles = self.tiles.as_ref().zip(survey);
+        tiles.map_or_else(Vec::new, |(tiles, survey)| {
+            tiles.seated(&self.seating, survey)
+        })
+    }
+
+    /// The copies whose models are ready to draw. Those of a Biome stand on the
+    /// ground of `survey`, which must be of the same region.
+    pub fn objects(&self, survey: Option<&Survey>) -> Vec<Placed> {
+        let seated = self.seated(survey);
         let mut objects = Vec::new();
         for (group, pick_id) in self.groups.iter().zip(1..) {
             let v = &group.variant;
@@ -576,7 +609,8 @@ impl Scene {
             let (Some(geometry), Some(model)) = (geometry, model) else {
                 continue;
             };
-            objects.extend(group.placements.iter().zip(0..).map(|(m, copy)| {
+            let copies = group.copies(&seated).iter().zip(0..);
+            objects.extend(copies.filter(|(m, _)| m[15] != 0.).map(|(m, copy)| {
                 let mut transform = Mat4::from_cols_array(m);
                 transform.w_axis.y -= geometry.embed * transform.y_axis.truncate().length();
                 Placed {
@@ -634,10 +668,20 @@ impl Scene {
         size: [u32; 2],
     ) -> Vec<Batch<'_>> {
         if view.is_mapped() {
-            Vec::new()
-        } else {
-            self.instance_batches(device, encoder, view, size, true)
+            return Vec::new();
         }
+        let wanted = Wanted {
+            cover: true,
+            assets: true,
+            modelled: true,
+        };
+        self.instance_batches(device, encoder, self.sight(view), size, wanted)
+    }
+
+    /// The view with its perspective camera, which only an Ecotope has here. A
+    /// Biome has one in a [`Panorama`].
+    fn sight(&self, view: View) -> (View, Option<Eye>) {
+        (view, self.ground.is_none().then(|| Eye::free(view)))
     }
 
     /// The same without the copies whose models are ready, which
@@ -650,7 +694,147 @@ impl Scene {
         view: View,
         size: [u32; 2],
     ) -> Vec<Batch<'_>> {
-        self.instance_batches(device, encoder, view, size, false)
+        let wanted = Wanted {
+            cover: true,
+            assets: true,
+            modelled: false,
+        };
+        self.instance_batches(device, encoder, self.sight(view), size, wanted)
+    }
+}
+
+/// A Biome in perspective, with models for its placed assets.
+///
+/// The assets and the canopy come from a scene of the whole region, which can
+/// be in view up to the horizon. The other scene adds separate cover and finer
+/// ground around the point that the camera looks at.
+#[derive(Clone, Copy)]
+pub(super) struct Panorama<'a> {
+    pub region: &'a Scene,
+    /// Can be the same scene.
+    pub close: &'a Scene,
+    pub eye: Eye,
+}
+
+impl<'a> Panorama<'a> {
+    /// Returns what to draw besides the [objects](Self::objects), with commands
+    /// in `encoder` that must run before the draws. The batches of one call hold
+    /// until the next. List the objects afterwards, or a copy whose model becomes
+    /// ready in between is missing from both.
+    ///
+    /// With `pick`, a point from 0 to 1 across and down the picture, also returns
+    /// the meshes of the objects that could be there.
+    pub fn batches(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        view: View,
+        size: [u32; 2],
+        pick: Option<[f32; 2]>,
+    ) -> Vec<Batch<'a>> {
+        if view.is_mapped() {
+            return Vec::new();
+        }
+        let sight = (view, Some(self.eye));
+        let assets = Wanted {
+            cover: false,
+            assets: true,
+            modelled: false,
+        };
+        let cover = Wanted {
+            cover: true,
+            assets: false,
+            modelled: false,
+        };
+
+        // Clicks need every group to have a number of its own.
+        let (region, close) = (self.region, self.close);
+        let mut batches = region.instance_batches(device, encoder, sight, size, assets);
+        let first = region.groups.len() as u32;
+        let cover = close.instance_batches(device, encoder, sight, size, cover);
+        batches.extend(cover.into_iter().map(|batch| Batch {
+            pick_id: batch.pick_id + first,
+            ..batch
+        }));
+        if let Some(at) = pick {
+            let ray = self.eye.ray(super::render::screen(at, size));
+            batches.extend(self.along(device, ray));
+        }
+        batches
+    }
+
+    /// The meshes of the objects whose bounds a ray from the camera meets.
+    fn along(&self, device: &Device, ray: Vec3) -> Vec<Batch<'a>> {
+        let seated = self.region.seated(self.survey());
+        let groups = self.region.groups.iter().zip(1..);
+        let hits = groups.filter_map(|(group, pick_id)| {
+            let variant = &group.variant;
+            variant.model.get()?.ready()?;
+            let reach = variant.geometry.get().copied().flatten()?.reach;
+            let is_near = |m: &&[f32; 16]| {
+                let from = Vec3::from_slice(&m[12..]) - self.eye.at;
+                let closest = ray * from.dot(ray).max(0.);
+                m[15] != 0. && from.distance(closest) <= reach * lod::scale(m)
+            };
+            let copies = group.copies(&seated).iter().filter(is_near);
+            let copies: Vec<_> = copies.copied().collect();
+            (!copies.is_empty()).then(|| Batch {
+                pick_id,
+                cast_shadow: false,
+                mesh: &variant.mesh,
+                draw: Draw::Mesh,
+                transforms: buffer(device, &copies).into(),
+            })
+        });
+        hits.collect()
+    }
+
+    /// The ground that everything stands on.
+    pub fn survey(&self) -> Option<&'a Survey> {
+        self.close.survey().map(|survey| &**survey)
+    }
+
+    /// The placed assets of the whole region whose models are ready to draw.
+    pub fn objects(&self) -> Vec<Placed> {
+        self.region.objects(self.survey())
+    }
+
+    /// What each number that a click returns stands for, from 1. The ground
+    /// comes last and isn't listed.
+    pub fn labels(&self) -> Vec<String> {
+        [&self.region.labels[..], &self.close.labels].concat()
+    }
+
+    /// # Panics
+    ///
+    /// If the scenes have no ground, or `terrain` is `None`.
+    pub fn frame(
+        &self,
+        d: &Device,
+        q: &Queue,
+        view: View,
+        terrain: Option<&'a super::terrain::Scene>,
+    ) -> Frame<'a> {
+        let whole = self.region.frame(d, q, view, terrain);
+        let mut frame = self.close.frame(d, q, view, terrain);
+        let Frame::Biome {
+            ground: Some(ground),
+            eye,
+            ..
+        } = &mut frame
+        else {
+            panic!("a panorama without ground");
+        };
+        *eye = Some(self.eye);
+        ground.pick_id += self.region.groups.len() as u32;
+        if let Frame::Biome {
+            ground: Some(whole),
+            ..
+        } = whole
+        {
+            (ground.beyond, ground.canopy) = (whole.paint, whole.canopy);
+        }
+        frame
     }
 }
 

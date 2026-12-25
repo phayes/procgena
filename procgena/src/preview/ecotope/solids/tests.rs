@@ -146,7 +146,7 @@ fn each_copy_gets_the_levels_the_host_would_pick() {
         pitch: 0.9,
         ..Default::default()
     };
-    let [right, up, _] = view.axes();
+    let [right, up, back] = view.axes();
     let edge = [9., 7.];
     let (full, lower) = (mesh(&d, 300, true), mesh(&d, 90, false));
     let (pixels, diagonal) = (100., 0.5);
@@ -162,10 +162,19 @@ fn each_copy_gets_the_levels_the_host_would_pick() {
         lower: (route == Route::Reduced).then_some(&lower),
     });
 
-    // Choose for a second view too, which must replace all of the first.
+    // Choose for more views too, which must replace all of the first. The last is
+    // in perspective, from among the copies.
     let mut faded = 0;
-    for (view, pan) in [[1.5, -2.5], [-9.5, 6.]].into_iter().enumerate() {
+    let distance = 14.;
+    let among = 14. * back;
+    let views = [
+        ([1.5, -2.5], None),
+        ([-9.5, 6.], None),
+        ([0., 0.], Some(among)),
+    ];
+    for (view, (pan, eye)) in views.into_iter().enumerate() {
         let sight = Sight {
+            eye: eye.map_or([0.; 4], |at: Vec3| at.extend(distance).to_array()),
             right: right.extend(pan[0]).to_array(),
             up: up.extend(pan[1]).to_array(),
             edge,
@@ -184,14 +193,18 @@ fn each_copy_gets_the_levels_the_host_would_pick() {
             // Pick the levels on the host.
             let mut want = Split::default();
             for m in &copies[rows.start as usize..rows.end as usize] {
-                let root = Vec3::from_slice(&m[12..]);
-                let across = root.dot(right) + pan[0];
-                let down = pan[1] - root.dot(up);
+                let root = Vec3::from_slice(&m[12..]) - eye.unwrap_or(Vec3::ZERO);
                 let scale = Vec3::from_slice(m).length();
-                let seen = across.abs() <= edge[0] + diagonal * scale
-                    && down.abs() <= edge[1] + diagonal * scale;
+                let reach = diagonal * scale;
+                let ahead = -root.dot(back);
+                let larger = eye.map_or(1., |_| distance / ahead.max(0.02 * distance));
+                let across = larger * (root.dot(right) + pan[0]);
+                let down = larger * (pan[1] - root.dot(up));
+                let seen = across.abs() <= edge[0] + reach * larger
+                    && down.abs() <= edge[1] + reach * larger
+                    && (eye.is_none() || ahead >= -reach);
                 if m[15] != 0. && seen {
-                    want.asset(*m, pixels * scale, *route);
+                    want.asset(*m, pixels * scale * larger, *route);
                 }
             }
 

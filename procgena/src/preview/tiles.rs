@@ -714,15 +714,9 @@ impl Tiles {
     }
 
     /// Returns what the GPU fills the rows of `seating` with, apart from rounding of the
-    /// heights. Pass the `survey` it was made for. The last element of a transform is 0 if the
-    /// copy lies outside the window.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "only the chunk index reads transforms on the host"
-        )
-    )]
+    /// heights. Pass the `survey` it was made for, or a closer one of the same region for finer
+    /// ground there. The last element of a transform is 0 if the copy lies outside the window
+    /// of `seating`.
     pub fn seated(&self, seating: &Seating, survey: &Survey) -> Vec<[f32; 16]> {
         let mut rows = Vec::with_capacity(seating.rows as usize);
         for (i, run) in seating.runs.iter().enumerate() {

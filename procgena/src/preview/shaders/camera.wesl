@@ -18,7 +18,8 @@ struct Camera {
     stem: vec4f,
     // One-based scene label, shadow span (Biome only), billboard, scene width in metres.
     entry: vec4f,
-    // Pixels per metre, canopy fraction, shadow texels per metre, shadow cutoff in pixels.
+    // Pixels per metre, 1 if canopy tiles can replace what is drawn or else 0,
+    // shadow texels per metre, shadow cutoff in pixels.
     lod: vec4f,
     // West and north in local metres, span, and texels per metre.
     tile: vec4f,
@@ -32,6 +33,10 @@ struct Camera {
     // The clip-space w at which `lod.x` holds, and a number from 0 to 1 that
     // shifts dither patterns, different in every frame that gets averaged.
     lens: vec4f,
+    // The square in which a Biome's cover is drawn one by one: its centre in X
+    // and Z and half its size, in metres. The last value is 1 if canopy tiles
+    // continue the cover outside.
+    cover: vec4f,
 }
 @group(0) @binding(0)
 var<uniform> camera: Camera;
@@ -88,10 +93,15 @@ fn toward_eye(p: vec3f) -> vec3f {
     return normalize(camera.position.xyz - p * camera.position.w);
 }
 
+// Returns how many pixels one metre covers at `p`, in stage coordinates.
+fn magnification(p: vec3f) -> f32 {
+    let clip = camera.view * vec4f(p, 1);
+    return camera.lod.x * camera.lens.x / max(clip.w, 1e-6);
+}
+
 // Returns how many pixels one metre covers at `p`, a position in metres.
 fn pixels_per_metre(p: vec3f) -> f32 {
-    let clip = camera.view * vec4f(frame(p), 1);
-    return camera.lod.x * camera.lens.x / max(clip.w, 1e-6);
+    return magnification(frame(p));
 }
 
 // Moves a point in clip space so that the picked pixel fills the whole view.

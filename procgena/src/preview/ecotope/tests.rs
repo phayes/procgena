@@ -2,8 +2,8 @@
 //! Choose a tree near the middle for repeatable, matched cameras.
 use super::*;
 use crate::preview::{
-    Preview,
-    render::{AssetLod, Target},
+    Preview, lodlets,
+    render::{AssetLod, Pick, Target},
     terrain,
 };
 use futures_lite::future::block_on;
@@ -163,7 +163,7 @@ fn plants_of_both_biomes_are_drawn_at_a_border() {
             q.submit([encoder.finish()]);
             loop {
                 ground
-                    .prepare_biome(&d, &q, &preview, &region, size, id)
+                    .prepare_biome(&d, &q, &preview, (&region, None), size, id)
                     .unwrap();
                 d.poll(PollType::Poll).unwrap();
                 if !ground.active() {
@@ -304,6 +304,285 @@ fn measure_publishing() {
                 upload.0, upload.1, frame.0
             );
         }
+    }
+}
+
+/// Draws a whole Biome as Studio does, checks clicks, and times its frames.
+/// `PROCGENA_PROJECT` and `PROCGENA_BIOME` pick another Biome, `PROCGENA_ZOOMS`
+/// the views, and `PROCGENA_SCENE_IMAGES` a folder to save the pictures in,
+/// beside those with cards instead of models.
+#[test]
+#[ignore = "requires a GPU and full regional placement"]
+fn biomes_are_drawn_with_models() {
+    let folder = std::env::var_os("PROCGENA_SCENE_IMAGES").map(PathBuf::from);
+    let zooms = std::env::var("PROCGENA_ZOOMS").unwrap_or_else(|_| "1 4 16 64".into());
+    let root = std::env::var_os("PROCGENA_PROJECT").map(PathBuf::from);
+    let name = std::env::var("PROCGENA_BIOME").unwrap_or_else(|_| "pine_glade".into());
+    let mut library = crate::studio::StudioLibrary::open(root.as_deref());
+    let kind = crate::recipes::BIOME;
+    let spec = library
+        .open_key(kind, &name, root.is_none())
+        .current
+        .clone();
+
+    // Place the whole region, and wait for its models.
+    let subject = Subject::alone(spec);
+    let biomes = subject.biomes().unwrap();
+    let region = Region::new(&biomes).unwrap();
+    let tiles = Arc::new(Tiles::populate(&biomes, &region, &AtomicBool::new(false)).unwrap());
+    let survey = Survey::sample(region.clone(), &biomes, Window::default(), false).unwrap();
+    let survey = Arc::new(survey);
+    let (d, q) = lodlets::tests::device();
+    let mut stage = Stage::new(&d);
+    stage.maps.set_library(library.core());
+    let generator = Arc::new(Generator::new(&d));
+    let mut viewer = lodlets::Viewer::new(&d, &q, generator.clone());
+    let upload = |stage: &mut Stage, survey, previous| {
+        let data = Prepared::regional(&biomes, survey, false, Some(tiles.clone())).unwrap();
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let upload = Upload {
+            device: &d,
+            queue: &q,
+            stage,
+            encoder: &mut encoder,
+            generator: &generator,
+        };
+        let scene = Scene::upload(upload, &subject, previous, data).unwrap();
+        q.submit([encoder.finish()]);
+        scene
+    };
+    let overview = upload(&mut stage, survey.clone(), None);
+    overview
+        .request_models(&mut viewer.models, library.core())
+        .unwrap();
+    let mut loaded = false;
+    while overview.bakes().0 > 0 || overview.measuring() || stage.maps.waiting() {
+        d.poll(PollType::Poll).unwrap();
+        let (fresh, error) = stage.maps.poll(&d, &q);
+        assert_eq!(error, None);
+        loaded |= fresh;
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(overview.bakes().1, Vec::<&str>::new());
+    if loaded {
+        let mut encoder = d.create_command_encoder(&Default::default());
+        overview.refresh_bakes(&d, &q, &mut encoder, &mut stage, None);
+        q.submit([encoder.finish()]);
+    }
+
+    let size = [1600, 900];
+    viewer.resize(&d, size);
+    let target = Target::new(&d, size);
+    let output = crate::preview::tests::readable_output(&d, size);
+    let colour = output.create_view(&Default::default());
+    let id = bevy::render::render_resource::Texture::from(output.clone()).id();
+    let mut ground = terrain::Stage::new(&d, &q).unwrap();
+    let mut preview = Preview::new(&mut Default::default(), &mut Default::default());
+    for zoom in zooms.split_whitespace() {
+        let zoom: f32 = zoom.parse().unwrap();
+        let still = View {
+            zoom,
+            pitch: 0.6,
+            ..Default::default()
+        };
+        preview.view = still;
+
+        // Prepare the cover and ground of the view.
+        let window = region.window(still, size);
+        let fine = (window != Window::default()).then(|| {
+            let survey = survey.clone().refine(&biomes, window).unwrap();
+            upload(&mut stage, survey, Some(&overview))
+        });
+        let close = fine.as_ref().unwrap_or(&overview);
+        let survey = close.survey().unwrap();
+        d.poll(PollType::wait_indefinitely()).unwrap();
+        let prepare = |ground: &mut terrain::Stage, eye| loop {
+            let land = (&region, eye);
+            ground
+                .prepare_biome(&d, &q, &preview, land, size, id)
+                .unwrap();
+            d.poll(PollType::Poll).unwrap();
+            if !ground.active() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(4));
+        };
+        prepare(&mut ground, Some(survey.eye(still)));
+
+        // List every object.
+        let panorama = |view| Panorama {
+            region: &overview,
+            close,
+            eye: survey.eye(view),
+        };
+        let start = Instant::now();
+        let objects = panorama(still).objects();
+        let seated = start.elapsed();
+        viewer.show(&objects);
+        eprintln!(
+            "{name} {zoom}×: {} objects seated in {seated:.0?}, listed in {:.0?}",
+            objects.len(),
+            start.elapsed() - seated,
+        );
+
+        let mut render = |viewer: &mut lodlets::Viewer, view: View, pick: Option<Pick>| {
+            let begin = Instant::now();
+            let all = panorama(view);
+            let mut encoder = d.create_command_encoder(&Default::default());
+            let picked = pick.as_ref().map(|pick| pick.at);
+            let batches = all.batches(&d, &mut encoder, view, size, picked);
+            let frame = all.frame(&d, &q, view, ground.scene());
+            let gpu = (&d, &q);
+            stage
+                .draw_scene(
+                    gpu,
+                    &mut encoder,
+                    &batches,
+                    viewer,
+                    &colour,
+                    view,
+                    pick,
+                    frame,
+                )
+                .unwrap();
+            q.submit([encoder.finish()]);
+            let cpu = begin.elapsed();
+            d.poll(PollType::wait_indefinitely()).unwrap();
+            let times = [cpu, begin.elapsed()];
+            (times, viewer.settled(), viewer.counts(), viewer.drawn())
+        };
+
+        let mut draw = |view, pick| render(&mut viewer, view, pick);
+
+        // Let voxels load and shadows get ready first.
+        let start = Instant::now();
+        while !draw(still, None).1 && start.elapsed().as_secs() < 30 {}
+        let read = || lodlets::tests::read(&d, &q, &output);
+        let save = |label: &str| {
+            if let Some(folder) = &folder {
+                let path = folder.join(format!("{name}_{zoom}_{label}.png"));
+                read().save(path).unwrap();
+            }
+        };
+        save("models");
+        let plain = read();
+
+        // Colouring the levels of detail shows which pixels are models. Look for
+        // some where that also holds for all pixels around them.
+        let levels = View {
+            paint: true,
+            ..still
+        };
+        while !draw(levels, None).1 {}
+        save("levels");
+        let painted = read();
+        let differs = |x: u32, y: u32| {
+            let [a, b] = [&plain, &painted].map(|picture| picture.get_pixel(x, y).0);
+            a.iter().zip(b).any(|(&a, b)| a.abs_diff(b) > 40)
+        };
+        let is_covered = |&(x, y): &(u32, u32)| {
+            let around = (x - 1..=x + 1).flat_map(|x| (y - 1..=y + 1).map(move |y| (x, y)));
+            around.into_iter().all(|(x, y)| differs(x, y))
+        };
+        let pixels = (1..size[1] - 1).flat_map(|y| (1..size[0] - 1).map(move |x| (x, y)));
+        let models: Vec<_> = pixels.filter(is_covered).collect();
+        while !draw(still, None).1 {}
+
+        // Every click finds something, on the ground where it lands. Those on
+        // models find one, apart from a few that slip between leaves.
+        let labels = panorama(still).labels();
+        let mut found = std::collections::BTreeSet::new();
+        let mut click = |at: [f32; 2]| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let done = Box::new(move |id, ground| tx.send((id, ground)).unwrap());
+            draw(still, Some(Pick { at, done }));
+            let (id, point) = rx.try_recv().unwrap();
+            assert!(id as usize <= labels.len() + 1);
+            assert_eq!(id == 0, point.is_none(), "{id} {point:?} at {at:?}");
+            found.insert(id);
+            id
+        };
+        for i in 0..24 {
+            click([(i % 6) as f32 / 6. + 0.08, (i / 6) as f32 / 8. + 0.45]);
+        }
+        let is_model = |id: u32| (1..=overview.groups.len() as u32).contains(&id);
+        let targets = models.iter().step_by((models.len() / 24).max(1));
+        let (mut tried, mut hits) = (0, 0);
+        for &(x, y) in targets {
+            let at = [(x, size[0]), (y, size[1])].map(|(i, n)| (i as f32 + 0.5) / n as f32);
+            tried += 1;
+            hits += usize::from(is_model(click(at)));
+        }
+        eprintln!(
+            "  clicks find {found:?}; {hits} of {tried} on the {} pixels of models hit one",
+            models.len()
+        );
+        assert!(4 * hits >= 3 * tried);
+
+        let mut draw = |view| draw(view, None);
+        let median = |mut times: Vec<[Duration; 2]>| {
+            [0, 1].map(|i| {
+                times.sort_by_key(|own| own[i]);
+                times[times.len() / 2][i]
+            })
+        };
+        let rest = median((0..31).map(|_| draw(still).0).collect());
+        let turning = (1..32).map(|i| View {
+            yaw: still.yaw + 0.01 * i as f32,
+            ..still
+        });
+        let turning = median(turning.map(|view| draw(view).0).collect());
+        let (_, _, counts, drawn) = draw(still);
+
+        let drawn = drawn.unwrap();
+        eprintln!(
+            "  {zoom}×: CPU and whole frame {rest:.1?} still, {turning:.1?} turning; \
+             {:.1} M triangles, voxels {:?}, {counts:?}",
+            drawn.meshlets.triangles as f32 * 1e-6,
+            drawn.voxels,
+        );
+
+        // Compare the qualities, and the same view without objects.
+        use crate::preview::Quality;
+        for quality in [Quality::High, Quality::Medium, Quality::Low] {
+            let view = View { quality, ..still };
+            let start = Instant::now();
+            while !draw(view).1 && start.elapsed().as_secs() < 30 {}
+            save(&format!("{quality:?}"));
+            let [_, whole] = median((0..21).map(|_| draw(view).0).collect());
+            let drawn = draw(view).3.unwrap();
+            eprintln!("  {quality:?}: whole frame {whole:.1?}; {drawn:?}");
+        }
+        viewer.show(&[]);
+        let mut empty = || render(&mut viewer, still, None);
+        for _ in 0..8 {
+            empty();
+        }
+        let [_, whole] = median((0..21).map(|_| empty().0).collect());
+        eprintln!("  without objects: whole frame {whole:.1?}");
+
+        // Draw the same view with cards.
+        let view = View {
+            asset_lod: AssetLod::Reduced,
+            ..still
+        };
+        prepare(&mut ground, None);
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let batches = close.batches(&d, &mut encoder, view, size);
+        let frame = close.frame(&d, &q, view, ground.scene());
+        stage.draw_batches(
+            &q,
+            &d,
+            &mut encoder,
+            &batches,
+            &target,
+            &colour,
+            view,
+            None,
+            frame,
+        );
+        q.submit([encoder.finish()]);
+        save("cards");
     }
 }
 
@@ -463,7 +742,7 @@ fn biome_assets_draw_at_every_level() {
         let deadline = Instant::now() + Duration::from_secs(90);
         loop {
             ground
-                .prepare_biome(&d, &q, &preview, &region, size, id)
+                .prepare_biome(&d, &q, &preview, (&region, None), size, id)
                 .unwrap();
             // Drive the terrain diagnostics callbacks that Bevy normally
             // polls each frame, including when no draw was submitted.

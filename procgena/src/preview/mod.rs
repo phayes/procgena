@@ -5,6 +5,7 @@ mod biome;
 pub(crate) use biome::rule_colour;
 mod ecotope;
 mod export;
+mod eye;
 mod lodlets;
 mod maps;
 mod render;
@@ -118,6 +119,7 @@ struct Feedback {
     region_area: Option<f64>,
     pivot: Option<Vec3>,
     refining: bool,
+    smoothing: bool,
     baking: usize,
     dimensions: Option<(Specimen, ([f32; 3], u32))>,
     pick: Option<(Subject, [f32; 2], u64)>,
@@ -245,12 +247,19 @@ impl Preview {
     pub fn ready(&self, pic: &Picture) -> bool {
         self.feedback.lock().unwrap().ready.get(&pic.handle.id()) == Some(&pic.specimen)
     }
-    /// Whether the open Biome or Ecotope will still look better if you wait.
+    /// Whether more of the open Biome's or Ecotope's ground and plants are on
+    /// their way. Doesn't count models that are [`baking`](Self::baking).
     pub fn refining(&self) -> bool {
         self.feedback.lock().unwrap().refining
     }
-    /// How many of the open Ecotope's models are still baking. Simpler shapes
-    /// stand in for them.
+    /// Whether the open Biome or Ecotope looks as good as it will get. False
+    /// for a moment whenever the view moves, until its edges are smooth again.
+    pub fn settled(&self) -> bool {
+        let feedback = self.feedback.lock().unwrap();
+        !feedback.refining && !feedback.smoothing && feedback.baking == 0
+    }
+    /// How many of the open Biome's or Ecotope's models are still baking.
+    /// Simpler shapes stand in for them.
     pub fn baking(&self) -> usize {
         self.feedback.lock().unwrap().baking
     }
@@ -593,6 +602,24 @@ impl Refinement {
     }
 }
 
+/// What the list of objects in a scene depends on.
+struct Listed {
+    /// What was ready to draw of the scene.
+    progress: Vec<ecotope::Progress>,
+    /// The ground of a Biome.
+    survey: Option<Arc<biome::Survey>>,
+    /// Whether a map hides them all.
+    mapped: bool,
+}
+
+impl PartialEq for Listed {
+    fn eq(&self, other: &Self) -> bool {
+        let address = |own: &Self| own.survey.as_ref().map(Arc::as_ptr);
+        address(self) == address(other)
+            && (self.mapped, &self.progress) == (other.mapped, &other.progress)
+    }
+}
+
 #[derive(Resource)]
 struct Renderer {
     refined: Option<ecotope::Scene>,
@@ -602,10 +629,10 @@ struct Renderer {
     terrain: Option<terrain::Stage>,
     generator: Arc<Generator>,
     stage: Stage,
-    /// Draws the open Ecotope.
+    /// Draws the open Ecotope or Biome.
     viewer: Viewer,
-    /// What was ready to draw of it in the last frame.
-    progress: Vec<ecotope::Progress>,
+    /// What the viewer's objects were listed from.
+    listed: Option<Listed>,
     /// Why some of its models failed, as reported to the user.
     failed: Vec<String>,
     target: Option<Target>,
@@ -626,7 +653,7 @@ fn init(mut commands: Commands, device: Res<RenderDevice>, queue: Res<RenderQueu
         job: None,
         population: None,
         viewer: Viewer::new(device, &queue, generator.clone()),
-        progress: vec![],
+        listed: None,
         failed: vec![],
         generator,
         stage: Stage::new(device),
@@ -930,12 +957,12 @@ impl Renderer {
         }
         if changed {
             // A tree's trunk is shaped by its bark texture: grow it again.
-            // Models keep their textures, so an Ecotope needs new ones.
+            // Baked models keep their textures too.
             self.mesh = None;
             if self
                 .overview
                 .as_ref()
-                .is_some_and(|scene| scene.survey().is_none() || scene.names_bark())
+                .is_some_and(|scene| scene.survey().is_none() || scene.keeps_textures())
             {
                 self.overview = None;
                 self.refined = None;
@@ -1001,19 +1028,26 @@ impl Renderer {
             // population is still being resolved in the background.
             let populated = Refinement::poll(&mut self.population);
             let mut finished = Refinement::poll(&mut self.job);
-            // An Ecotope gets smoother over several frames, and shows each model
-            // once it is baked.
-            let patch = spec.kind == ECOTOPE;
-            let progressed = patch
-                && self
-                    .overview
-                    .as_ref()
-                    .is_some_and(|scene| scene.progress() != self.progress);
-            if patch {
+            // A scene with models gets smoother over several frames, and shows each
+            // model once it is baked.
+            let modelled = spec.kind == ECOTOPE
+                || spec.kind == BIOME && preview.view.asset_lod == AssetLod::Models;
+            let progressed = modelled
+                && self.overview.as_ref().is_some_and(|scene| {
+                    let listed = self.listed.as_ref().map(|listed| &listed.progress);
+                    listed != Some(&scene.progress())
+                });
+            if modelled {
                 self.viewer.resize(device, size);
+            } else {
+                // Forget the models of the last scene.
+                self.viewer.show(&[]);
+                self.listed = None;
+                let mut feedback = preview.feedback.lock().unwrap();
+                (feedback.baking, feedback.smoothing) = (0, false);
             }
             let redraw = self.drawn.as_ref() != Some(&stamp)
-                || patch && (progressed || !self.viewer.settled())
+                || modelled && (progressed || !self.viewer.settled())
                 || request.is_some()
                 || finished.is_some()
                 || populated.is_some();
@@ -1021,9 +1055,10 @@ impl Renderer {
                 spec.kind == BIOME && self.terrain.as_ref().is_some_and(terrain::Stage::active);
             if redraw || advancing {
                 let mut encoder = device.create_command_encoder(&default());
-                if !patch && self.target.as_ref().is_none_or(|t| t.size != size) {
+                if !modelled && self.target.as_ref().is_none_or(|t| t.size != size) {
                     self.target = Some(Target::new(device, size));
                 }
+                let picked = request.as_ref().map(|(_, at, _)| *at);
                 let pick = request.map(|(s, at, generation)| {
                     let feedback = preview.feedback.clone();
                     render::Pick {
@@ -1077,15 +1112,7 @@ impl Renderer {
                                 stage: &mut self.stage,
                             },
                         )?);
-                        if patch {
-                            let scene = self.overview.as_ref().unwrap();
-                            let library = self.stage.maps.library();
-                            let models = &mut self.viewer.models;
-                            if let Err(error) = scene.request_models(models, library) {
-                                return Err(self.give_up(preview, subject, error));
-                            }
-                            self.viewer.refresh();
-                        }
+                        self.listed = None;
                     }
                     if let Some((job, result)) = populated
                         && job.subject == subject
@@ -1103,11 +1130,27 @@ impl Renderer {
                         )?);
                         self.job = None;
                         finished = None;
+                        self.listed = None;
+                    }
+                    if modelled && self.listed.is_none() {
+                        let scene = self.overview.as_ref().unwrap();
+                        let library = self.stage.maps.library();
+                        let models = &mut self.viewer.models;
+                        if let Err(error) = scene.request_models(models, library) {
+                            return Err(self.give_up(preview, subject, error));
+                        }
                     }
                     let overview = self.overview.as_ref().unwrap();
                     let mut scene = overview;
                     let mut refining = false;
                     if let Some(survey) = overview.survey() {
+                        // Look at the finest ground so far.
+                        let window = survey.region.window(preview.view, size);
+                        let fine = self.refined.as_ref();
+                        let fine = fine.filter(|s| s.window().covers(window));
+                        let ground = fine.and_then(|s| s.survey()).unwrap_or(survey);
+                        let eye = modelled.then(|| ground.eye(preview.view));
+
                         // Advance the same region even on idle frames. Only
                         // rerun asset LOD when the visible tiles change.
                         let terrain = self.terrain.as_mut().unwrap();
@@ -1116,7 +1159,7 @@ impl Renderer {
                                 device,
                                 queue,
                                 preview,
-                                &survey.region,
+                                (&survey.region, eye),
                                 size,
                                 image.texture.id(),
                             )
@@ -1127,6 +1170,9 @@ impl Renderer {
                         if !redraw && !changed && terrain.active() {
                             return self.draw_thumbnails(preview, images, device, queue);
                         }
+                        if changed {
+                            self.viewer.refresh();
+                        }
                         refining = terrain.active();
                         if overview.tiles.is_none() && self.population.is_none() {
                             self.population = Some(Refinement::start(
@@ -1136,7 +1182,6 @@ impl Renderer {
                                 None,
                             ));
                         }
-                        let window = survey.region.window(preview.view, size);
                         if window != default() {
                             if let Some((job, result)) = finished
                                 && job.subject == subject
@@ -1187,51 +1232,77 @@ impl Renderer {
                     let pivot = scene
                         .survey()
                         .map(|survey| survey.hit(preview.view, Vec2::ZERO));
+                    let panorama = scene.survey().filter(|_| modelled);
+                    let panorama = panorama.map(|survey| ecotope::Panorama {
+                        region: overview,
+                        close: scene,
+                        eye: survey.eye(preview.view),
+                    });
                     {
+                        let labels = match &panorama {
+                            Some(panorama) => panorama.labels(),
+                            None => scene.labels.clone(),
+                        };
                         let mut feedback = preview.feedback.lock().unwrap();
                         feedback.pivot = pivot;
                         feedback.region_area = scene.region().map(|r| r.km2);
-                        feedback.ecotope =
-                            Some((subject.clone(), scene.instances, scene.labels.clone()));
+                        feedback.ecotope = Some((subject.clone(), scene.instances, labels));
                         feedback.failure = None;
-                        // An Ecotope reports below, once this frame is drawn.
-                        feedback.refining = refining || self.population.is_some() || patch;
+                        // A scene with models reports below, once this frame is drawn.
+                        refining |= self.population.is_some();
+                        feedback.refining = refining;
+                        feedback.smoothing = modelled;
                     }
-                    if patch {
+                    if modelled {
                         // Start the picture afresh when something new appears. Check
                         // before listing what to draw, so nothing goes unnoticed.
-                        let progress = scene.progress();
-                        if progress != self.progress {
-                            self.progress = progress;
+                        let view = preview.view;
+                        let listed = Listed {
+                            progress: overview.progress(),
+                            survey: scene.survey().cloned(),
+                            mapped: view.is_mapped(),
+                        };
+                        let batches = match (&panorama, picked) {
+                            (Some(all), _) => all.batches(device, &mut encoder, view, size, picked),
+                            (None, Some(_)) => scene.batches(device, &mut encoder, view, size),
+                            (None, None) => {
+                                scene.batches_without_models(device, &mut encoder, view, size)
+                            }
+                        };
+                        if self.listed.as_ref() != Some(&listed) {
+                            let objects = match &panorama {
+                                _ if listed.mapped => vec![],
+                                Some(panorama) => panorama.objects(),
+                                None => scene.objects(None),
+                            };
+                            self.viewer.show(&objects);
                             self.viewer.refresh();
+                            self.listed = Some(listed);
                         }
-                        let batches = match &pick {
-                            Some(_) => scene.batches(device, &mut encoder, preview.view, size),
-                            None => scene.batches_without_models(
-                                device,
-                                &mut encoder,
-                                preview.view,
-                                size,
-                            ),
+                        let terrain = self.terrain.as_ref().and_then(terrain::Stage::scene);
+                        let frame = match &panorama {
+                            Some(panorama) => panorama.frame(device, queue, view, terrain),
+                            None => scene.frame(device, queue, view, None),
                         };
                         let drawn = self.stage.draw_scene(
                             (device, queue),
                             &mut encoder,
                             &batches,
-                            (&mut self.viewer, &scene.objects()),
+                            &mut self.viewer,
                             &image.texture_view,
-                            preview.view,
+                            view,
                             pick,
+                            frame,
                         );
                         if let Err(error) = drawn {
                             return Err(self.give_up(preview, subject, error));
                         }
 
                         // Report how far the models are, and each failure once.
-                        let (baking, failed) = scene.bakes();
+                        let (baking, failed) = overview.bakes();
                         let mut feedback = preview.feedback.lock().unwrap();
                         feedback.baking = baking;
-                        feedback.refining = baking > 0 || !self.viewer.settled();
+                        feedback.smoothing = !self.viewer.settled();
                         if failed != self.failed {
                             self.failed = failed.iter().map(|error| error.to_string()).collect();
                             if let Some(error) = failed.last() {
@@ -1241,6 +1312,8 @@ impl Renderer {
                     } else {
                         let batches = scene.batches(device, &mut encoder, preview.view, size);
                         let terrain = self.terrain.as_ref().and_then(terrain::Stage::scene);
+                        let mut frame = scene.frame(device, queue, preview.view, terrain);
+                        frame.surround(overview.frame(device, queue, preview.view, terrain));
                         self.stage.draw_batches(
                             queue,
                             device,
@@ -1250,7 +1323,7 @@ impl Renderer {
                             &image.texture_view,
                             preview.view,
                             pick,
-                            scene.frame(device, queue, preview.view, terrain),
+                            frame,
                         );
                     }
                 } else {

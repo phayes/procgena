@@ -104,6 +104,9 @@ struct Look {
     count: u32,
     // The first word of the draws of both meshes in `draws`.
     args: u32,
+    // Where a perspective camera stands, and the distance at which the sizes
+    // above hold. Zero for parallel rays.
+    eye: vec4f,
 }
 
 @group(0) @binding(5) var<uniform> look: Look;
@@ -147,17 +150,29 @@ fn choose(@builtin(global_invocation_id) id: vec3u) {
     hidden[3].w = 0.;
 
     // Leave room for the entire specimen beyond each viewport edge.
-    let root = copy[3].xyz;
-    let p = vec2f(dot(root, look.right.xyz) + look.right.w,
+    let root = copy[3].xyz - look.eye.xyz;
+    var p = vec2f(dot(root, look.right.xyz) + look.right.w,
         look.up.w - dot(root, look.up.xyz));
     let scale = length(copy[0].xyz);
-    if copy[3].w == 0. || any(abs(p) > look.edge + look.diagonal * scale) {
+    let reach = look.diagonal * scale;
+
+    // In perspective, things closer to the camera are larger. Measure copies
+    // around the camera as if they were in front of it.
+    var larger = 1.;
+    var behind = false;
+    if look.eye.w > 0. {
+        let ahead = dot(root, cross(look.up.xyz, look.right.xyz));
+        larger = look.eye.w / max(ahead, 0.02 * look.eye.w);
+        behind = ahead < -reach;
+        p *= larger;
+    }
+    if copy[3].w == 0. || behind || any(abs(p) > look.edge + reach * larger) {
         distant[row] = hidden;
         return;
     }
 
     // Close to the camera, the full mesh replaces the simplified one.
-    let pixels = look.pixels * scale;
+    let pixels = look.pixels * scale * larger;
     if look.reduced != 0u && pixels > 176. {
         let weight = smooth_step((pixels - 176.) / 64.);
         if weight < 1. { draw_lower(copy, -weight); }

@@ -326,13 +326,14 @@ struct Backdrop {
     @builtin(frag_depth) depth: f32,
 }
 
-// The same, but the floor hides what is below it.
+// The same, but a flat floor hides what is below it.
 @fragment
 fn solid_backdrop(@builtin(position) pixel: vec4f) -> Backdrop {
     let ndc = screen_position(pixel);
     let floor = floor_point(ndc);
     let clip = camera.view * vec4f(floor.p, 1);
-    let depth = select(0.0, saturate(clip.z / clip.w), floor.slope > 0.01);
+    let has_floor = camera.entry.y == 0.0 && floor.slope > 0.01;
+    let depth = select(0.0, saturate(clip.z / clip.w), has_floor);
     return Backdrop(backdrop_colour(ndc), depth);
 }
 

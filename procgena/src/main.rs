@@ -73,7 +73,7 @@ fn main() -> AppExit {
                     || (matches!(
                         preview.main.specimen.kind,
                         recipes::BIOME | recipes::ECOTOPE
-                    ) && preview.refining());
+                    ) && !preview.settled());
                 // Give egui time to upload newly used glyphs in the footer.
                 if *frames >= 51 && capture_frame.is_none() && (!pending || elapsed.as_secs() >= 90)
                 {

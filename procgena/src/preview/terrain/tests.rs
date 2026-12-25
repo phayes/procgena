@@ -1111,7 +1111,8 @@ impl Stage {
         let mut tick = |stage: &mut Stage, p: &Preview| {
             now += Duration::from_millis(160);
             let mut e = d.create_command_encoder(&Default::default());
-            if stage.update(d, &mut e, p, now, size, Some(region)).unwrap() {
+            let land = Some((region, None));
+            if stage.update(d, &mut e, p, now, size, land).unwrap() {
                 q.submit([e.finish()]);
                 d.poll(PollType::wait_indefinitely()).unwrap();
             } else if stage.active() {

@@ -12,7 +12,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use wgpu::{util::DeviceExt, *};
 
 /// The widest a branch may be at its base, as a share of the plant's height,
-/// for voxels to replace it at a distance. Thicker ones stay triangles.
+/// for voxels to replace it at the same distance as leaves. Thicker ones stay
+/// triangles until they are much further away.
 const THIN: f32 = 0.01;
 
 /// The most voxels in the finest grid around a specimen. LODlets allows 2^26,
@@ -56,6 +57,16 @@ impl Textures {
     }
 }
 
+/// When voxels replace triangles.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Voxels {
+    /// At a moderate distance, for leaves and thin branches.
+    Early,
+    /// Only far away, for trunks and thick branches.
+    Late,
+    Never,
+}
+
 /// Triangles that look and behave alike.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Class {
@@ -63,8 +74,7 @@ struct Class {
     /// The botanical class of leaves, flowers and fruit, which a sprig tints
     /// differently.
     kind: u32,
-    /// Whether voxels replace them at a distance.
-    voxels: bool,
+    voxels: Voxels,
 }
 
 /// One mesh of a plant and everywhere it stands on it.
@@ -123,7 +133,12 @@ fn divide(family: &str, main: Vec<Corner>, sprigs: Vec<PlacedSprig>) -> Vec<Piec
         Class {
             material: v.material,
             kind: if leaf { own.kind } else { 0 },
-            voxels: leaf || sprig || branch || family == "plant",
+            voxels: match family {
+                _ if leaf || sprig || branch => Voxels::Early,
+                "plant" => Voxels::Early,
+                "flora" => Voxels::Late,
+                _ => Voxels::Never,
+            },
         }
     };
     let split = |vertices: &[Corner], sprig: bool| {
@@ -225,11 +240,16 @@ fn vertices(triangles: &[[Corner; 3]], flip: bool) -> Vec<Vertex> {
     out
 }
 
-/// The size in metres of a box around every copy of the pieces that voxels
-/// replace at a distance. Zero if there are none.
+/// The size in metres of a box around every copy of the pieces that turn into
+/// voxels first. Zero if none ever do.
 fn extent(pieces: &[Piece]) -> Vec3 {
+    let first = pieces.iter().map(|piece| piece.class.voxels).min();
+    let Some(first) = first.filter(|&first| first != Voxels::Never) else {
+        return Vec3::ZERO;
+    };
+
     let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
-    for piece in pieces.iter().filter(|piece| piece.class.voxels) {
+    for piece in pieces.iter().filter(|piece| piece.class.voxels == first) {
         let corners = piece.triangles.as_flattened().iter();
         let points = corners.map(|v| Vec3::from(v.position));
         let own = points.fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(a, b), p| {
@@ -250,8 +270,8 @@ fn extent(pieces: &[Piece]) -> Vec3 {
     (high - low).max(Vec3::ZERO)
 }
 
-/// How to bake a specimen whose voxels fill a box of `size` metres. Pass zero
-/// for one without voxels.
+/// How to bake a specimen, from the size of its crown in metres. Pass what
+/// [`extent`] returns.
 fn config(size: Vec3) -> ModelConfig {
     // Start with voxels 2.5 cm wide for a crown of 12 m, or as fine as LODlets
     // allows if the crown is also that wide. Double their size up to about a
@@ -261,11 +281,11 @@ fn config(size: Vec3) -> ModelConfig {
     let finest = (longest / 480.).max((volume / MOST_VOXELS).cbrt());
     let sizes = std::iter::successors(Some(finest), |edge| Some(2. * edge));
     let edges = sizes.take_while(|edge| *edge < longest / 7.).collect();
-    let policy = |uses, solid| TagPolicy {
+    let policy = |uses, solid, switch| TagPolicy {
         uses: Some(uses),
         solid: Some(solid),
-        // Small triangles take far longer to draw than voxels two pixels wide.
-        switch: Some(2.),
+        // How many pixels wide the smallest voxels are when they take over.
+        switch: Some(switch),
         // Separate leaves and needles can only get fewer, not simpler, so
         // enlarge those that remain.
         grow: solid.then_some(0.9),
@@ -279,9 +299,13 @@ fn config(size: Vec3) -> ModelConfig {
             ..Default::default()
         },
         tags: [
-            ("Leaves", policy(Use::Both, true)),
-            ("Twigs", policy(Use::Both, false)),
-            ("Solid", policy(Use::Meshlets, false)),
+            // Small triangles take far longer to draw than voxels two pixels wide.
+            ("Leaves", policy(Use::Both, true, 2.)),
+            ("Twigs", policy(Use::Both, false, 2.)),
+            // Bark looks pale and speckled as voxels until it's only a few
+            // pixels wide.
+            ("Trunks", policy(Use::Both, false, 0.25)),
+            ("Solid", policy(Use::Meshlets, false, 1.)),
         ]
         .map(|(tag, policy)| (tag.to_owned(), policy))
         .into(),
@@ -325,10 +349,11 @@ pub fn bake(
             _ => None,
         };
         let [color_texture, normal_texture] = slot.map_or([None; 2], |i| textures.slots[i]);
-        let tag = match class {
-            Class { material: LEAF, .. } => "Leaves",
-            Class { voxels: true, .. } => "Twigs",
-            _ => "Solid",
+        let tag = match class.voxels {
+            _ if class.material == LEAF => "Leaves",
+            Voxels::Early => "Twigs",
+            Voxels::Late => "Trunks",
+            Voxels::Never => "Solid",
         };
         Material {
             name: Some(class.material.to_string()),

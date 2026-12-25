@@ -4,7 +4,10 @@ use super::{
     Far, Group, Scene,
     solids::{Choice, Chosen, Sight},
 };
-use crate::preview::render::{AssetLod, Batch, Draw, SHADOW_PIXELS, Transforms, View};
+use crate::preview::{
+    eye::Eye,
+    render::{AssetLod, Batch, Draw, SHADOW_PIXELS, Transforms, View},
+};
 use glam::{Vec2, Vec3};
 use std::collections::BTreeMap;
 use wgpu::{BufferDescriptor, BufferUsages, CommandEncoder, Device};
@@ -154,6 +157,17 @@ pub(super) struct Split {
     pub lower: Vec<Matrix>,
 }
 
+/// Which copies of a scene to list.
+#[derive(Clone, Copy)]
+pub(super) struct Wanted {
+    /// Dense ground cover.
+    pub cover: bool,
+    /// Placed assets, such as trees and stones.
+    pub assets: bool,
+    /// Whether those include the ones whose models are ready.
+    pub modelled: bool,
+}
+
 /// The lower mesh is optional. A specimen without one takes the same
 /// direct route in both automatic modes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -165,7 +179,7 @@ pub(super) enum Route {
 impl Route {
     fn new(mode: AssetLod, has_lower: bool) -> Self {
         match mode {
-            AssetLod::Reduced if has_lower => Self::Reduced,
+            AssetLod::Models | AssetLod::Reduced if has_lower => Self::Reduced,
             _ => Self::Direct,
         }
     }
@@ -218,18 +232,17 @@ impl Split {
 
 impl Group {
     /// Returns a batch that draws every instance in this group at distant detail.
-    /// Pass the group's zero-based `index` in the scene for picking and the
-    /// screen scale `ppm` in pixels per metre to determine whether the group
-    /// casts shadows.
-    fn batch(&self, index: usize, ppm: f32) -> Batch<'_> {
+    /// Pass the group's zero-based `index` in the scene for picking. `most`
+    /// takes the reach of the largest copy, and returns how many pixels a metre
+    /// of it can cover, which decides whether the group casts shadows.
+    fn batch(&self, index: usize, most: impl Fn(f32) -> f32) -> Batch<'_> {
+        let casts = |geo: Geometry| {
+            let pixels = most(geo.reach * self.max_scale);
+            geo.size.length() * self.max_scale * pixels >= SHADOW_PIXELS
+        };
+        let geometry = self.variant.geometry.get().copied().flatten();
         Batch {
-            cast_shadow: self
-                .variant
-                .geometry
-                .get()
-                .copied()
-                .flatten()
-                .is_some_and(|geo| geo.size.length() * self.max_scale * ppm >= SHADOW_PIXELS),
+            cast_shadow: geometry.is_some_and(casts),
             pick_id: index as u32 + 1,
             mesh: &self.variant.mesh,
             transforms: self.transforms.clone(),
@@ -272,23 +285,23 @@ impl Scene {
         (meshes, triangles)
     }
 
-    /// Returns meshes and cards for the copies in view. Without `modelled`,
-    /// leaves out those whose models are ready.
+    /// Returns meshes and cards for the `wanted` copies in view. Pass the
+    /// perspective camera, or `None` for the parallel rays of `view`.
     pub(super) fn instance_batches(
         &self,
         device: &Device,
         encoder: &mut CommandEncoder,
-        view: View,
+        (view, eye): (View, Option<Eye>),
         size: [u32; 2],
-        modelled: bool,
+        wanted: Wanted,
     ) -> Vec<Batch<'_>> {
         // A model can become ready at any time, so check only once.
         let is_ready = |g: &Group| g.variant.model.get().is_some_and(|m| m.ready().is_some());
-        let left_out: Vec<bool> = self
-            .groups
-            .iter()
-            .map(|g| !modelled && is_ready(g))
-            .collect();
+        let is_wanted = |g: &Group| match g.variant.far {
+            Far::Cover(_) => wanted.cover,
+            Far::Asset(_) => wanted.assets && (wanted.modelled || !is_ready(g)),
+        };
+        let left_out: Vec<bool> = self.groups.iter().map(|g| !is_wanted(g)).collect();
 
         // Measure visibility from the centre of each preview. The Biome
         // camera aims at the origin and the flat Ecotope camera aims above
@@ -297,22 +310,41 @@ impl Scene {
             Some(region) => (region.span as f32, Vec3::ZERO, true),
             None => (super::WIDTH, Vec3::Y * super::FLAT_CENTRE, false),
         };
+        // In perspective, these pixels per metre hold for the point that the
+        // camera looks at.
         let viewport = size[0].min(size[1]).max(1) as f32;
-        let half = span * 0.72 / view.zoom;
-        let ppm = viewport / (2. * half);
-        let [right, up, eye] = view.axes();
-        let pan = Vec2::from_array(view.pan) * half;
+        let (ppm, axes) = match eye {
+            Some(eye) => (eye.pixels(size) / eye.distance(), eye.axes()),
+            None => (viewport * view.zoom / (1.44 * span), view.axes()),
+        };
+        let [right, up, back] = axes;
+        let half = viewport / (2. * ppm);
+        let pan = match eye {
+            Some(_) => Vec2::ZERO,
+            None => Vec2::from_array(view.pan) * half,
+        };
         let edge = Vec2::new(size[0] as f32, size[1] as f32) / (2. * ppm);
-        // In perspective, things closer than the point it looks at are larger.
-        let distance = self.ground.is_none().then(|| view.standoff() * span);
-        let magnified = |p: Vec2, framed: Vec3, reach: f32| match distance {
-            None => Some((p, 1.)),
-            Some(distance) => {
-                let ahead = distance - (framed - view.focus() * span).dot(eye);
-                // Measure copies around the camera as if they were in front of it.
-                let larger = distance / ahead.max(0.02 * distance);
-                (ahead > -reach).then_some((p * larger, larger))
-            }
+        // Returns where the root of a copy is in the view, and how much larger
+        // things look there. `None` if all of it is behind the camera.
+        let seen = |framed: Vec3, reach: f32| {
+            let from = framed - eye.map_or(Vec3::ZERO, |eye| eye.at);
+            let p = Vec2::new(from.dot(right), -from.dot(up)) + pan;
+            let Some(eye) = eye else {
+                return Some((p, 1.));
+            };
+            // Measure copies around the camera as if they were in front of it.
+            let (ahead, distance) = (-from.dot(back), eye.distance());
+            let larger = distance / ahead.max(0.02 * distance);
+            (ahead > -reach).then_some((p * larger, larger))
+        };
+        // Returns the most pixels that a metre of a copy can cover anywhere.
+        let ground = eye.map(|eye| {
+            let nearest = self.survey().map_or(0., |survey| survey.nearest(eye.at));
+            (nearest, eye.distance() * eye.stretch(size))
+        });
+        let most = |reach: f32| match ground {
+            Some((nearest, distance)) => ppm * distance / (nearest - reach).max(0.02 * distance),
+            None => ppm,
         };
         let mut candidates = Vec::new();
         let mut choices = Vec::new();
@@ -328,10 +360,10 @@ impl Scene {
             };
             let geometry = g.variant.geometry.get().copied().flatten();
             let Some(geo) = geometry.filter(|s| {
+                let ppm = most(s.reach * g.max_scale);
                 let pixels = s.size.max_element() * g.max_scale * ppm;
                 match route {
-                    // Copies near a perspective camera can be larger.
-                    Some(route) => distance.is_some() || pixels > route.start(),
+                    Some(route) => pixels > route.start(),
                     None => (!fades || pixels > FADE_START) && s.triangles <= COVER_TRIANGLES,
                 }
             }) else {
@@ -362,10 +394,8 @@ impl Scene {
             let mut split = Split::default();
             for (index, m) in g.placements.iter().enumerate() {
                 let root = Vec3::from_slice(&m[12..]);
-                let framed = root - centre;
-                let p = Vec2::new(framed.dot(right), -framed.dot(up)) + pan;
                 let scale = scale(m);
-                let Some((p, larger)) = magnified(p, framed, diagonal * scale) else {
+                let Some((p, larger)) = seen(root - centre, diagonal * scale) else {
                     continue;
                 };
                 // Leave room for the entire specimen beyond each viewport edge.
@@ -407,6 +437,7 @@ impl Scene {
             splits.push(Some(split));
         }
         let sight = Sight {
+            eye: eye.map_or([0.; 4], |eye| eye.at.extend(eye.distance()).to_array()),
             right: right.extend(pan.x).to_array(),
             up: up.extend(pan.y).to_array(),
             edge: edge.to_array(),
@@ -463,7 +494,7 @@ impl Scene {
                 continue;
             }
             let Some(split) = split else {
-                batches.push(g.batch(i, ppm));
+                batches.push(g.batch(i, most));
                 continue;
             };
             for (copies, draw, mesh) in [

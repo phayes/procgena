@@ -1,8 +1,9 @@
 //! Region and all its refinements use one fixed world-to-camera transform.
 //! Only the density of samples and the visible working set change.
+use super::eye::Eye;
 use super::render::View;
 use super::terrain::{Outline, outline, regions};
-use glam::{DVec2, Vec2, Vec3};
+use glam::{DVec2, Vec2, Vec3, Vec3Swizzles};
 use procgena_biome::{
     Biome, BlendedLand, EcotopePlacement, EcotopeRule, PlacementArea, PlacementInput,
     SurveyCoverage, SurveyGrid,
@@ -560,6 +561,84 @@ impl Survey {
         self.region.hit_on(view, screen, |p| self.height(p))
     }
 
+    /// The perspective camera that shows what the parallel camera of `view` has
+    /// in its middle, from above the ground.
+    pub fn eye(&self, view: View) -> Eye {
+        let span = self.region.span as f32;
+        let eye = Eye::new(view, span, span * self.hit(view, Vec2::ZERO));
+        eye.above(self.ground_at(eye.at.xz()).y)
+    }
+
+    /// Where a ray first meets the ground of the region from above, or `None` if
+    /// it misses. Positions are as in [`ground_at`](Self::ground_at), and `ray`
+    /// has a length of 1.
+    pub fn along(&self, start: Vec3, ray: Vec3) -> Option<Vec3> {
+        // Find the part of the ray above the region.
+        let half = Vec2::splat(0.5 * self.region.span as f32);
+        let (from, way) = (start.xz(), ray.xz());
+        let steep = way.abs().cmplt(Vec2::splat(1e-6));
+        if (steep & from.abs().cmpgt(half)).any() {
+            return None;
+        }
+        let ends = [-half, half].map(|edge| (edge - from) / way);
+        let enter = Vec2::select(steep, Vec2::NEG_INFINITY, ends[0].min(ends[1]));
+        let leave = Vec2::select(steep, Vec2::INFINITY, ends[0].max(ends[1]));
+        // No view is as far away as this.
+        let last = leave.min_element().min(100. * half.x);
+
+        let above = |far: f32| {
+            let point = start + far * ray;
+            point.y - self.ground_at(point.xz()).y
+        };
+
+        // Step further the higher the ray is above the ground.
+        let mut near = enter.max_element().max(0.);
+        if near > last || above(near) <= 0. {
+            return None;
+        }
+        let mut far = near;
+        loop {
+            let gap = above(far);
+            if gap <= 0. {
+                break;
+            }
+            if far == last {
+                return None;
+            }
+            near = far;
+            far = (far + (0.4 * gap).max(0.1 + 0.002 * far)).min(last);
+        }
+
+        // Narrow down the last step.
+        for _ in 0..20 {
+            let middle = 0.5 * (near + far);
+            if above(middle) > 0. {
+                near = middle;
+            } else {
+                far = middle;
+            }
+        }
+        Some(start + far * ray)
+    }
+
+    /// A lower bound for the distance from `at` to the ground of this survey, in
+    /// metres and above 0. Positions are as in [`ground_at`](Self::ground_at).
+    pub fn nearest(&self, at: Vec3) -> f32 {
+        let cell = (self.span / self.n as f64) as f32;
+        let corner = (self.centre - self.region.centre - 0.5 * self.span).as_vec2();
+        let rows = self.points.chunks_exact(self.n + 1).zip(0u16..);
+        let points = rows.flat_map(|(row, z)| {
+            row.iter().zip(0u16..).map(move |(point, x)| {
+                let xz = corner + cell * Vec2::new(x.into(), z.into());
+                Vec3::new(xz.x, point.height - self.region.origin, xz.y)
+            })
+        });
+        let nearest = points.map(|point| point.distance_squared(at));
+        let nearest = nearest.fold(f32::INFINITY, f32::min).sqrt();
+        // Ground between the samples can be closer.
+        (nearest - cell).max(0.05 * nearest).max(0.01)
+    }
+
     /// Returns the ground point at `xz`, in the metres a Biome's specimens
     /// are placed in: x and z from the region's centre, and the height
     /// above the region's origin. Heights come from this survey's samples,
@@ -787,6 +866,52 @@ fn orbit_and_refinement_keep_an_off_centre_terrain_point_under_the_camera() {
     view.fit();
     assert_eq!(region.window(view, size), Window::default());
 }
+#[test]
+fn rays_from_the_perspective_camera_find_the_ground_they_show() {
+    let biomes = built_in("pine_glade");
+    let region = Region::new(&biomes).unwrap();
+    let survey = Survey::sample(region.clone(), &biomes, Window::default(), false).unwrap();
+    let half = 0.5 * region.span as f32;
+    let height = |point: Vec3| point.y - survey.ground_at(point.xz()).y;
+
+    for (zoom, pitch) in [(0.25, 0.6), (1., 1.05), (16., 0.3), (200., 1.54)] {
+        let view = View {
+            zoom,
+            pitch,
+            ..Default::default()
+        };
+        let eye = survey.eye(view);
+        assert!(height(eye.at) > 0.);
+
+        // The middle of the picture shows the ground, unless a hill hides it.
+        let middle = survey.along(eye.at, eye.ray(Vec2::ZERO)).unwrap();
+        assert!(eye.at.distance(middle) < eye.distance() + 0.01 * half);
+        for screen in [
+            Vec2::new(-0.3, 0.2),
+            Vec2::new(0.6, 0.9),
+            Vec2::new(0.1, -0.4),
+        ] {
+            let ray = eye.ray(screen);
+            let Some(point) = survey.along(eye.at, ray) else {
+                continue;
+            };
+            let far = eye.at.distance(point);
+            assert!(height(point).abs() < 1e-3 * far, "{zoom}: {point}");
+            assert!((eye.at + far * ray).distance(point) < 1e-3 * far);
+            assert!(point.xz().abs().max_element() <= half * 1.001);
+            assert!(survey.nearest(eye.at) <= far);
+        }
+    }
+
+    // Other rays miss.
+    let above = Vec3::new(0., 2. * half, 0.);
+    let beside = Vec3::new(3. * half, half, 0.);
+    assert!(survey.along(above, Vec3::Y).is_none());
+    assert!(survey.along(above, Vec3::NEG_Y).is_some());
+    assert!(survey.along(beside, Vec3::X).is_none());
+    assert!(survey.along(beside, Vec3::NEG_Y).is_none());
+}
+
 #[test]
 #[ignore = "benchmarks Biome window sampling"]
 fn measure_biome_panning() {

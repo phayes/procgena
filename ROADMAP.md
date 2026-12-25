@@ -1083,9 +1083,9 @@ to omit an unsupported v1 shader graph.
   leaves by default. The leafy trees and shrubs that the built-in Ecotopes use
   grow *sprigs* (`detail: sprigs`): modelled twigs, small branches, flowers
   and fruit, placed many times over the crown. [flora/README.md](flora/README.md)
-  lists them. Studio's specimen preview, its Ecotope viewer (with LODlets)
-  and file export draw them. Next, draw them in the Biome viewer. Then
-  add them to Bevy, impostors and the other trees and shrubs.
+  lists them. Studio's specimen preview, its Ecotope and Biome viewers (with
+  LODlets) and file export draw them. Next, add them to Bevy, impostors and
+  the other trees and shrubs.
 
 #### FL2: Plant classification and skeletal rigging
 
@@ -1724,11 +1724,11 @@ over.
 
 #### FF: The far field, drawn to the horizon (later)
 
-**Studio Biome and Ecotope previews.** Ecotopes draw point placements with
-LODlets, at three quality settings. Biomes draw them as full meshes, a
-reduced mesh when available, then 25-view cards. Those transitions are
-based on projected size and shared across drawing, picking and shadows.
-Next, LODlets replaces them there too. Dense cover has its own mesh allocation, 25-view cards and
+**Studio Biome and Ecotope previews.** Both draw point placements with
+LODlets, at three quality settings. Biomes can still draw them as full
+meshes, a reduced mesh when available, then 25-view cards. Next, compare the
+two and delete the older one. Also open: shadows beyond the refined window,
+and frame times for dense regions. Dense cover has its own mesh allocation, 25-view cards and
 top-down coverage tiles. Biomes use the Terrain viewer’s GPU
 field, refinement worker, resident meshes and joins. They refine toward
 1 m sampling even at region scale and keep the finest visible detail

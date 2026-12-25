@@ -427,6 +427,7 @@ fn recipe_burial_lowers_visible_and_pickable_surfaces() {
         centre: Vec3::ZERO,
         scale: 1.,
         ground: None,
+        eye: None,
     };
     for card in [None, Some(&atlas)] {
         batch.draw = card.map_or(Draw::Mesh, Draw::Card);
@@ -1219,6 +1220,7 @@ fn biome_pick_and_shadow_survive_card_fades() {
         centre: Vec3::ZERO,
         scale: 1.,
         ground: None,
+        eye: None,
     };
     let receiver = Mat4::from_translation(Vec3::Z * -1.5) * Mat4::from_scale(Vec3::splat(5.));
     let mut picks = Vec::new();
@@ -1578,6 +1580,7 @@ impl ShadowBench {
             centre: glam::Vec3::ZERO,
             scale: 1.,
             ground: None,
+            eye: None,
         };
         self.stage.draw_batches(
             &self.q,
@@ -2066,6 +2069,7 @@ fn impostor_pictures() {
                 centre: Vec3::ZERO,
                 scale: 1.,
                 ground: None,
+                eye: None,
             },
         );
         e.copy_texture_to_buffer(

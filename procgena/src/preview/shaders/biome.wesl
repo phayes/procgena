@@ -18,6 +18,9 @@ struct GroundTile {
 }
 @group(1) @binding(0) var<uniform> ground: GroundTile;
 
+// Paint for the whole region, for ground outside the survey.
+@group(0) @binding(10) var beyond: texture_2d<f32>;
+
 struct Land {
     @builtin(position) clip: vec4f,
     @location(0) local: vec3f,
@@ -71,16 +74,26 @@ fn ground_pick(v: Land) -> @location(0) u32 {
     return u32(ground.anchor.w);
 }
 
+// Reads a paint texture, whose outer samples lie on the edges of its square.
+fn painted(paint: texture_2d<f32>, uv: vec2f) -> vec3f {
+    let dim = vec2f(textureDimensions(paint));
+    let texel = (uv * (dim - 1.) + 0.5) / dim;
+    return textureSampleLevel(paint, repeat_sampler, texel, 0.).rgb;
+}
+
 @fragment
 fn ground_colour(v: Land) -> @location(0) vec4f {
     let px = v.bary / max(fwidth(v.bary), vec3f(0.00001));
     let dx = dpdx(v.local.xz);
     let dy = dpdy(v.local.xz);
     clip_region(v.local.xz);
-    let uv = saturate((v.local.xz - ground.paint.xy) / ground.paint.z + 0.5);
-    let dim = vec2f(textureDimensions(surface));
-    let texel = (uv * (dim - 1.) + 0.5) / dim;
-    var albedo = textureSampleLevel(surface, repeat_sampler, texel, 0.).rgb;
+    let uv = (v.local.xz - ground.paint.xy) / ground.paint.z + 0.5;
+    var albedo: vec3f;
+    if all(uv == saturate(uv)) {
+        albedo = painted(surface, uv);
+    } else {
+        albedo = painted(beyond, saturate(0.5 * v.local.xz / ground.paint.w + 0.5));
+    }
     let mode = camera.settings.z;
     if mode == 1. { albedo = vec3f(0.64, 0.57, 0.48); }
     if mode == 2. { albedo = vec3f(0.15, 0.44, 0.6); }
@@ -90,7 +103,7 @@ fn ground_colour(v: Land) -> @location(0) vec4f {
     if mode == 3. {
         colour = mix(vec3f(0.019), colour, smoothstep(0.25, 1.13, min(px.x, min(px.y, px.z))));
     }
-    if camera.lod.y > 0. { colour = canopy_colour(v.local.xz, colour); }
+    colour = canopy_colour(v.local, colour);
     if ground.outline.w > 0. {
         let p = v.local.xz + ground.anchor.xz - ground.outline.xy;
         colour = draw_borders(colour, p, ground.outline.z, dx, dy);

@@ -1,21 +1,24 @@
 //! Draws the models of a scene, and averages its frames into a smooth picture.
 use super::bakes::{Model, Models};
 use crate::preview::{
-    ecotope::{FLAT_CENTRE, WIDTH},
+    eye::Eye,
     render::{DEPTH, FORMAT, Quality, SHADOW_SIZE, Sample, View},
 };
 use ::lodlets::{
     ViewQuality,
     draw::{
-        Bindings, Camera, Formats, FrameSettings, FrameView, HandoffMode, Loader, Look, Material,
-        Object, ObjectId, Pattern, PreviousUniform, Program, Programs, Renderer, ShadowProgram,
-        Streaming, Targets, Totals, ViewId, ViewUniform, VoxelProgram, seed,
+        self, Bindings, Camera, Counts, Formats, FrameSettings, FrameView, HandoffMode, Loader,
+        Look, Material, Object, ObjectId, Pattern, PreviousUniform, Program, Programs, Renderer,
+        ShadowProgram, Streaming, Targets, Totals, ViewId, ViewUniform, VoxelProgram, seed,
     },
 };
 use bevy::math::Vec3;
-use glam::{Mat4, UVec2, Vec2};
+use glam::{DMat4, Mat4, UVec2, Vec2};
 use procgena_gpu::Generator;
-use std::sync::Arc;
+use std::{
+    collections::{BTreeSet, HashSet},
+    sync::Arc,
+};
 use wgpu::{util::DeviceExt, *};
 
 /// What a scene is lit in, before it is averaged.
@@ -51,19 +54,40 @@ pub struct Placed {
     pub transform: Mat4,
 }
 
+/// What the shadows of a scene depend on, apart from its objects. The camera
+/// only decides how detailed the models that cast them are.
+#[derive(Clone, Copy, PartialEq)]
+struct Cast {
+    sun: (DMat4, Mat4),
+    quality: Quality,
+    /// How many sizes of voxels had been loaded.
+    loaded: u64,
+}
+
 /// Draws one picture of a scene, frame after frame.
 pub struct Viewer {
     pub models: Models,
     /// When parts that can turn into voxels do so. By default, once they are
-    /// far enough from the camera.
+    /// far enough from the camera. Call [`show`](Self::show) after changing it.
     pub mode: HandoffMode,
     loader: Arc<Loader>,
     renderer: Renderer,
+    /// Everything to draw.
+    scene: draw::Scene,
+    /// The models in `scene`, which refers to them by their place here. A place
+    /// is empty once nothing uses it.
+    shown: Vec<Option<Arc<Model>>>,
+    /// See [`pick_ids`](Self::pick_ids).
+    pick_ids: BTreeSet<u32>,
     images: Images,
     /// The camera, then the shadow map.
     views: Buffer,
     previous: Buffer,
-    /// Adds stored shadows to the shadow map.
+    /// The shadows of the models alone, kept while only the camera moves.
+    cast: Texture,
+    /// What those were drawn for. `None` if they are out of date.
+    cast_for: Option<Cast>,
+    /// Adds the shadows of the models to the shadow map.
     shadowing: RenderPipeline,
     lighting: RenderPipeline,
     averaging: RenderPipeline,
@@ -73,7 +97,7 @@ pub struct Viewer {
     /// Counts the frames since the picture last changed.
     still: u32,
     /// What the last frame showed. `None` before the first.
-    last: Option<View>,
+    last: Option<(View, Option<Eye>)>,
     /// The camera of the last frame, and its matrix from the stage to clip space.
     seen: Option<(Camera, Mat4)>,
     /// Whether some voxels were still loading in the last frame.
@@ -82,6 +106,8 @@ pub struct Viewer {
     loaded: u64,
     /// How much a recent frame drew.
     drawn: Option<Totals>,
+    /// How much work the last frame was.
+    counts: Counts,
 }
 
 impl Viewer {
@@ -155,9 +181,28 @@ impl Viewer {
             mode: HandoffMode::Auto,
             loader,
             renderer: Renderer::default(),
+            scene: draw::Scene::default(),
+            shown: vec![],
+            pick_ids: BTreeSet::new(),
             images: Images::new(device, [1, 1]),
             views: uniform(2 * u64::from(VIEW)),
             previous: uniform(size_of::<PreviousUniform>() as u64),
+            cast: device.create_texture(&TextureDescriptor {
+                label: Some("Shadows of models"),
+                size: Extent3d {
+                    width: SHADOW_SIZE,
+                    height: SHADOW_SIZE,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: TextureDimension::D2,
+                format: DEPTH,
+                usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            }),
+            cast_for: None,
             shadowing: whole_view(device, SHADOWS_WGSL, "add", &[], Some(nearest)),
             lighting: whole_view(device, LIT_WGSL, "light", &[COLOUR], None),
             averaging: whole_view(device, AVERAGE_WGSL, "average", &[COLOUR, FORMAT], None),
@@ -173,6 +218,7 @@ impl Viewer {
             loading: false,
             loaded: 0,
             drawn: None,
+            counts: Counts::default(),
         }
     }
 
@@ -184,6 +230,83 @@ impl Viewer {
     )]
     pub fn drawn(&self) -> Option<Totals> {
         self.drawn
+    }
+
+    /// How much work the last frame was, such as how many objects the CPU
+    /// handled one by one.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "only tests report how much a scene draws")
+    )]
+    pub fn counts(&self) -> Counts {
+        self.counts
+    }
+
+    /// The groups that have objects, by [`Placed::pick_id`].
+    pub fn pick_ids(&self) -> &BTreeSet<u32> {
+        &self.pick_ids
+    }
+
+    /// Draws these objects from now on, and none of the earlier ones. Leaves
+    /// out those whose model isn't ready, so call this again once it is.
+    ///
+    /// Drawing the same objects again needs no other call. Call
+    /// [`refresh`](Self::refresh) too if the picture changes.
+    pub fn show(&mut self, objects: &[Placed]) {
+        let mut kept = HashSet::with_capacity(objects.len());
+        let mut used = vec![false; self.shown.len()];
+        self.pick_ids.clear();
+        for object in objects {
+            let Some(ready) = object.model.ready() else {
+                continue;
+            };
+
+            // Models keep their place for as long as something uses them.
+            let same = |own: &Option<Arc<Model>>| {
+                own.as_ref()
+                    .is_some_and(|own| Arc::ptr_eq(own, &object.model))
+            };
+            let look = self.shown.iter().position(same).unwrap_or_else(|| {
+                self.shown.push(Some(object.model.clone()));
+                used.push(false);
+                self.shown.len() - 1
+            });
+            used[look] = true;
+
+            let id = u64::from(object.pick_id) << 32 | u64::from(object.copy);
+            kept.insert(ObjectId(id));
+            self.pick_ids.insert(object.pick_id);
+            self.scene.insert(Object {
+                id: ObjectId(id),
+                look: Some(look),
+                world: object.transform,
+                mode: self.mode,
+                seed: seed(id),
+                shadows: true,
+                error_scale: 1.,
+                voxel_scale: 1.,
+                reach: 0.,
+                strength: 0.,
+                // Read by `transmission` in shaders/lodlets/meshlets.wesl and
+                // `stored` in voxels.wesl.
+                custom: [ready.transmission, ready.roughness].map(f32::to_bits),
+            });
+        }
+
+        // Forget objects and models that are gone.
+        let all = self.scene.iter().map(|(_, own)| own.object.id);
+        let gone: Vec<_> = all.filter(|id| !kept.contains(id)).collect();
+        for id in gone {
+            self.scene.remove(id);
+        }
+        for (own, used) in self.shown.iter_mut().zip(used) {
+            if !used {
+                *own = None;
+            }
+        }
+        if self.scene.is_empty() {
+            self.shown.clear();
+        }
     }
 
     pub fn size(&self) -> [u32; 2] {
@@ -209,8 +332,9 @@ impl Viewer {
         self.last.is_some() && self.still >= SETTLED && !self.loading
     }
 
-    /// Starts a frame, and returns which part of each pixel it shows.
-    pub fn advance(&mut self, view: View) -> Sample {
+    /// Starts a frame, and returns which part of each pixel it shows. Pass the
+    /// view and its perspective camera.
+    pub fn advance(&mut self, view: (View, Option<Eye>)) -> Sample {
         self.still = match self.last.replace(view) {
             Some(last) if last == view => self.still + 1,
             _ => 0,
@@ -226,7 +350,8 @@ impl Viewer {
     }
 
     /// Draws the models without light, and their shadows on `shadow`, which
-    /// keeps what is on it already.
+    /// keeps what is on it already. The stage's origin is at `origin` in the
+    /// scene, and `sun` is what [`View::sunlight`] returns for the shadow map.
     ///
     /// # Errors
     ///
@@ -236,8 +361,8 @@ impl Viewer {
         (device, queue): (&Device, &Queue),
         encoder: &mut CommandEncoder,
         (view, sample): (View, Sample),
-        objects: &[Placed],
-        shadow: &TextureView,
+        (eye, origin): (Eye, Vec3),
+        (sun, shadow): ((DMat4, Mat4), &TextureView),
     ) -> Result<(), String> {
         self.images.clear(encoder);
 
@@ -257,71 +382,54 @@ impl Viewer {
         }
 
         // Describe the camera and the shadow map, in metres.
-        let origin = Vec3::Y * FLAT_CENTRE;
         let size = UVec2::from(self.images.size);
-        let (from_world, lens) = view.perspective(self.images.size, WIDTH, origin);
+        let (from_world, lens) = eye.camera(self.images.size, origin);
         let shifted = Mat4::from_translation(sample.shift.extend(0.)) * lens;
         let camera = Camera {
             clip_from_world: lens * from_world.as_mat4(),
             ..Camera::new(from_world, shifted, size)
         };
-        let (from_world, lens) = view.sunlight(WIDTH, origin);
-        let sun = Camera::shadow(from_world, lens, UVec2::splat(SHADOW_SIZE));
+        let cast_for = Cast {
+            sun,
+            quality: view.quality,
+            loaded: self.loaded,
+        };
+        let sun = Camera::shadow(sun.0, sun.1, UVec2::splat(SHADOW_SIZE));
         let last = self.seen.map_or(camera, |(camera, _)| camera);
         let views = [ViewUniform::new(&camera), ViewUniform::new(&sun)];
         queue.write_buffer(&self.views, 0, bytemuck::cast_slice(&views));
         let previous = PreviousUniform::new(&last);
         queue.write_buffer(&self.previous, 0, bytemuck::bytes_of(&previous));
-        let (from_stage, lens) = view.perspective(self.images.size, 1., Vec3::ZERO);
-        let before = self.seen.replace((camera, lens * from_stage.as_mat4()));
+        let from_stage = eye.stage(self.images.size);
+        let before = self.seen.replace((camera, from_stage));
         self.images.before = before.map(|(_, clip)| clip);
 
-        let Some(pipelines) = self.loader.pipelines().filter(|_| !objects.is_empty()) else {
+        // Shadows barely change with the camera, so draw them again only once it
+        // stops, or if anything else changes.
+        if self.scene.pending() {
+            self.cast_for = None;
+        }
+        self.scene.advance();
+        let casts = self.cast_for != Some(cast_for) || self.still == 1;
+        let Some(pipelines) = self.loader.pipelines().filter(|_| !self.scene.is_empty()) else {
             return Ok(());
         };
 
         // List every model once, with the shaders of its meshes.
-        let mut looks: Vec<Look> = vec![];
-        let mut listed = vec![];
-        let mut placed = Vec::with_capacity(objects.len());
-        for object in objects {
-            let Some(ready) = object.model.ready() else {
-                continue;
-            };
-            let own = Arc::as_ptr(&object.model);
-            let look = listed.iter().position(|other| *other == own);
-            let look = look.unwrap_or_else(|| {
-                // Debug colours come from the plain shader.
-                let shaders = ready.shaders.iter().map(|shader| {
-                    let shader = shader.as_ref().filter(|_| !view.paint);
-                    Material::Shader(shader.unwrap_or(&pipelines.meshlets.matte).clone())
-                });
-                looks.push(Look {
-                    model: ready.model.clone(),
-                    materials: shaders.collect(),
-                    version: 0,
-                });
-                listed.push(own);
-                looks.len() - 1
+        let looks = self.shown.iter().map(|model| {
+            let ready = model.as_ref()?.ready()?;
+            // Debug colours come from the plain shader.
+            let shaders = ready.shaders.iter().map(|shader| {
+                let shader = shader.as_ref().filter(|_| !view.paint);
+                Material::Shader(shader.unwrap_or(&pipelines.meshlets.matte).clone())
             });
-            let id = u64::from(object.pick_id) << 32 | u64::from(object.copy);
-            placed.push(Object {
-                id: ObjectId(id),
-                look,
-                world: object.transform,
-                previous: object.transform,
-                mode: self.mode,
-                seed: seed(id),
-                shadows: true,
-                error_scale: 1.,
-                voxel_scale: 1.,
-                reach: 0.,
-                strength: 0.,
-                // Read by `transmission` in shaders/lodlets/meshlets.wesl and
-                // `stored` in voxels.wesl.
-                custom: [ready.transmission, ready.roughness].map(f32::to_bits),
-            });
-        }
+            Some(Look {
+                model: ready.model.clone(),
+                materials: shaders.collect(),
+                version: 0,
+            })
+        });
+        let looks = looks.collect();
 
         let quality = match view.quality {
             Quality::High => ViewQuality::HIGH,
@@ -333,20 +441,24 @@ impl Viewer {
             sharpness: 0.,
             skip_hidden: true,
             paint: view.paint,
-            store_shadows: true,
+            store_shadows: false,
+            crowds: true,
+            // More passes only help where trees stand about ten deep.
+            voxel_passes: 1,
             list_bytes: 64 << 20,
         };
         let camera = FrameView {
             pattern: Pattern::Frame(self.frame),
             ..FrameView::new(ViewId([0, 0, 0]), camera)
         };
+        let views = [camera, FrameView::new(ViewId([1, 0, 0]), sun)];
         let depth = &self.images.depth_copy.create_view(&Default::default());
         let frame = self.renderer.prepare(
             (device, queue),
             pipelines,
-            &[camera, FrameView::new(ViewId([1, 0, 0]), sun)],
+            &views[..1 + usize::from(casts)],
             &settings,
-            (looks, &placed),
+            (looks, &self.scene),
             Targets {
                 view: &self.views,
                 previous: &self.previous,
@@ -354,32 +466,34 @@ impl Viewer {
             },
         );
         let mut frame = frame.map_err(|error| format!("{error:#}"))?;
+        self.counts = frame.counts();
 
+        let cast = &self.cast.create_view(&Default::default());
+        if casts {
+            drop(cast_onto(encoder, cast, LoadOp::Clear(0.)));
+            self.cast_for = Some(cast_for);
+        }
         let bindings = Bindings {
             offsets: [0, 0],
-            lights: &[VIEW],
+            lights: &[VIEW][..usize::from(casts)],
             materials: None,
         };
         let canvas = Canvas {
             images: &self.images,
-            shadow,
+            shadow: cast,
         };
         let gpu = (device, &**pipelines);
         self.renderer
             .record(gpu, encoder, &mut frame, (bindings, true), &canvas);
 
-        // Models never move, so LODlets draws most of their shadows only once.
-        for (_, layer) in frame.layers() {
-            let stored = [BindingResource::TextureView(&layer.depth)];
-            let layout = self.shadowing.get_bind_group_layout(0);
-            let stored = bind(device, &layout, stored.into_iter());
-            let mut pass = ::lodlets::draw::Canvas::begin(&canvas, encoder, 1);
-            let [x, y, width, height] = layer.scissor;
-            pass.set_scissor_rect(x, y, width, height);
-            pass.set_pipeline(&self.shadowing);
-            pass.set_bind_group(0, &stored, &[]);
-            pass.draw(0..3, 0..1);
-        }
+        // Add the shadows to those of everything else.
+        let stored = [BindingResource::TextureView(cast)];
+        let layout = self.shadowing.get_bind_group_layout(0);
+        let stored = bind(device, &layout, stored.into_iter());
+        let mut pass = cast_onto(encoder, shadow, LoadOp::Load);
+        pass.set_pipeline(&self.shadowing);
+        pass.set_bind_group(0, &stored, &[]);
+        pass.draw(0..3, 0..1);
         Ok(())
     }
 
@@ -575,16 +689,25 @@ impl ::lodlets::draw::Canvas for Canvas<'_> {
         if view == 0 {
             return self.images.store(encoder, false);
         }
-        encoder.begin_render_pass(&RenderPassDescriptor {
-            label: Some("Cast the shadows of models"),
-            depth_stencil_attachment: Some(depth(self.shadow, LoadOp::Load)),
-            ..Default::default()
-        })
+        cast_onto(encoder, self.shadow, LoadOp::Load)
     }
 
     fn copy_depth(&self, encoder: &mut CommandEncoder) {
         self.images.copy_depth(encoder);
     }
+}
+
+/// Starts a pass that casts shadows on a shadow map.
+fn cast_onto<'e>(
+    encoder: &'e mut CommandEncoder,
+    shadow: &TextureView,
+    load: LoadOp<f32>,
+) -> RenderPass<'e> {
+    encoder.begin_render_pass(&RenderPassDescriptor {
+        label: Some("Cast the shadows of models"),
+        depth_stencil_attachment: Some(depth(shadow, load)),
+        ..Default::default()
+    })
 }
 
 fn onto(view: &TextureView, load: LoadOp<Color>) -> RenderPassColorAttachment<'_> {

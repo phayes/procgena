@@ -2,7 +2,7 @@
 //! tile reports travel back from the GPU. All cut decisions use those reports.
 use super::{ChunkKey, Grid, TerrainView};
 use bevy::math::FloatOrd;
-use glam::{I64Vec2, Vec2};
+use glam::{BVec3, I64Vec2, Mat4, Vec2, Vec3, Vec4, Vec4Swizzles};
 use procgena_terrain_gpu::{Refinement, Report};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -132,9 +132,101 @@ pub struct Label {
     pub cached: u32,
 }
 
+pub(super) struct Camera {
+    lens: Lens,
+    // Draw all detail that is ready, whether or not the view needs it.
+    finest: bool,
+}
+
+enum Lens {
+    Parallel(Parallel),
+    Perspective(Perspective),
+}
+
+impl Camera {
+    pub fn new(view: TerrainView, size: [u32; 2], grid: Grid, range: [f32; 2]) -> Self {
+        let lens = match view.eye {
+            Some((eye, origin)) => Lens::Perspective(Perspective {
+                clip: eye.clip(size),
+                at: eye.at,
+                origin,
+                pixels: eye.pixels(size),
+            }),
+            None => Lens::Parallel(Parallel::new(view, size, grid, range)),
+        };
+        Self {
+            lens,
+            finest: view.biome,
+        }
+    }
+
+    // The smallest comes first.
+    fn priority(&self, key: ChunkKey, fp: Footprint) -> [FloatOrd; 2] {
+        match &self.lens {
+            Lens::Parallel(lens) => lens.priority(fp),
+            // Refine the tile whose cells look largest, wherever it is in the picture.
+            Lens::Perspective(_) => {
+                let cell = fp.pixels * key.step() as f32;
+                [-cell, fp.centre.length_squared()].map(FloatOrd)
+            }
+        }
+    }
+
+    fn project(&self, key: ChunkKey, r: Report) -> Footprint {
+        match &self.lens {
+            Lens::Parallel(lens) => lens.project(key, r),
+            Lens::Perspective(lens) => lens.project(key, r),
+        }
+    }
+}
+
+struct Perspective {
+    clip: Mat4,
+    at: Vec3,
+    // The world position that `clip` and `at` count from.
+    origin: Vec3,
+    // How many pixels a metre covers at a distance of one metre.
+    pixels: f32,
+}
+
+impl Perspective {
+    fn project(&self, key: ChunkKey, r: Report) -> Footprint {
+        let corner = key.min_corner().as_vec2();
+        let low = Vec3::new(corner.x, r.min_height, corner.y) - self.origin;
+        let high = low
+            + Vec3::new(
+                key.size() as f32,
+                r.max_height - r.min_height,
+                key.size() as f32,
+            );
+
+        // A box is out of view if all its corners are beyond the same edge. This
+        // also holds for corners behind the camera.
+        let corners = [0, 1, 2, 3, 4, 5, 6, 7].map(|i| {
+            let far = BVec3::new(i & 1 != 0, i & 2 != 0, i & 4 != 0);
+            self.clip * Vec3::select(far, high, low).extend(1.)
+        });
+        let beyond = |outside: fn(Vec4) -> bool| corners.into_iter().all(outside);
+        let hidden = beyond(|c| c.x > GUARD * c.w)
+            || beyond(|c| c.x < -GUARD * c.w)
+            || beyond(|c| c.y > GUARD * c.w)
+            || beyond(|c| c.y < -GUARD * c.w)
+            || beyond(|c| c.w <= 0.);
+
+        let middle = self.clip * (0.5 * (low + high)).extend(1.);
+        let nearest = self.at.distance(self.at.clamp(low, high)).max(0.1);
+        Footprint {
+            centre: middle.xy() / middle.w.max(0.1),
+            visible: !hidden,
+            pixels: self.pixels / nearest,
+            ..Default::default()
+        }
+    }
+}
+
 // Match project_point in shaders/terrain.wesl. The base extent's frame, colour
 // range and shadow origin stay fixed as individual meshes are replaced.
-pub(super) struct Camera {
+struct Parallel {
     right: Vec2,
     up: Vec2,
     elevation: f32,
@@ -142,12 +234,11 @@ pub(super) struct Camera {
     height: f32,
     scale: Vec2,
     pixels: f32,
-    finest: bool,
     pan: Vec2,
 }
 
-impl Camera {
-    pub fn new(view: TerrainView, size: [u32; 2], grid: Grid, range: [f32; 2]) -> Self {
+impl Parallel {
+    fn new(view: TerrainView, size: [u32; 2], grid: Grid, range: [f32; 2]) -> Self {
         let half =
             Vec2::new(grid.width as f32, grid.depth as f32) * (0.5 * grid.first.size() as f32);
         let centre = grid.first.min_corner().as_vec2() + half;
@@ -190,7 +281,6 @@ impl Camera {
             up,
             elevation: cb,
             pixels: pixels * 0.5,
-            finest: view.biome,
             scale: Vec2::splat(pixels) / dim,
             focus,
             height,
@@ -217,20 +307,27 @@ impl Camera {
             self.up.abs().element_sum() * half
                 + (r.max_height - r.min_height) * 0.5 * self.elevation.abs(),
         ) * self.scale;
-        Footprint { centre, extent }
+        Footprint {
+            centre,
+            extent,
+            visible: (centre.abs() - extent).max_element() <= GUARD,
+            pixels: self.pixels,
+        }
     }
 }
 
-#[derive(Clone, Copy)]
+// Tiles this far from the middle of the view still count as visible, where 1 is
+// its edge. Leaves a thin band for edge joins and roundoff.
+const GUARD: f32 = 1.025;
+
+#[derive(Clone, Copy, Default)]
 struct Footprint {
     centre: Vec2,
+    // Only known for a parallel camera.
     extent: Vec2,
-}
-impl Footprint {
-    fn visible(self) -> bool {
-        // Leave a thin guard band for edge joins and roundoff.
-        (self.centre.abs() - self.extent).max_element() <= 1.025
-    }
+    visible: bool,
+    // How many pixels a metre covers at most.
+    pixels: f32,
 }
 
 pub(super) struct Selection<'a> {
@@ -260,20 +357,20 @@ impl Selection<'_> {
             .unwrap()
     }
 
-    fn wants(&self, key: ChunkKey) -> bool {
+    fn wants(&self, key: ChunkKey, fp: Footprint) -> bool {
         let threshold = if self.previous.contains(&key) {
             MERGE_PX
         } else {
             SPLIT_PX
         };
-        key.level > 0 && self.camera.pixels * key.step() as f32 > threshold
+        key.level > 0 && fp.pixels * key.step() as f32 > threshold
     }
 
     fn draw(&self, leaves: &BTreeSet<ChunkKey>) -> Draw {
         let mut draw = Draw::default();
         for &key in leaves {
             let r = self.reports[&key];
-            let visible = self.camera.project(key, r).visible();
+            let visible = self.camera.project(key, r).visible;
             if visible {
                 draw.faces += r.faces;
                 draw.tiles.push(key);
@@ -296,7 +393,7 @@ impl Selection<'_> {
                             coarse: other,
                             side: side as u32,
                         };
-                        if visible || self.camera.project(other, self.reports[&other]).visible() {
+                        if visible || self.camera.project(other, self.reports[&other]).visible {
                             draw.joins.push(join);
                             draw.faces += JOIN_FACES;
                         } else {
@@ -322,11 +419,11 @@ impl Selection<'_> {
         let candidate = |key| {
             // Biomes keep prefetched detail drawn at every zoom. Both
             // viewers give visible demand priority over background work.
-            if !(self.camera.finest || self.wants(key)) || !self.ready(key) {
+            let fp = self.camera.project(key, self.reports[&key]);
+            if !(self.camera.finest || self.wants(key, fp)) || !self.ready(key) {
                 return None;
             }
-            let fp = self.camera.project(key, self.reports[&key]);
-            fp.visible().then(|| (self.camera.priority(fp), key))
+            fp.visible.then(|| (self.camera.priority(key, fp), key))
         };
         let mut queue = leaves
             .iter()
@@ -343,7 +440,7 @@ impl Selection<'_> {
                 .iter()
                 .filter_map(|&child| {
                     let r = self.reports[&child];
-                    self.camera.project(child, r).visible().then_some(r.faces)
+                    self.camera.project(child, r).visible.then_some(r.faces)
                 })
                 .sum::<u32>();
             leaves.remove(&key);
@@ -388,8 +485,8 @@ impl Selection<'_> {
             if key.level == 0 || self.failed.contains(&key) {
                 continue;
             }
-            let priority = self.camera.priority(fp);
-            if self.wants(key) && !ready && plan.draw.faces < cap {
+            let priority = self.camera.priority(key, fp);
+            if self.wants(key, fp) && !ready && plan.draw.faces < cap {
                 demand.push((priority, key));
             }
             ahead.push((priority, key));
@@ -413,6 +510,7 @@ impl Selection<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::preview::eye::Eye;
     use bytemuck::Zeroable;
 
     fn roots() -> Grid {
@@ -612,6 +710,48 @@ mod tests {
                 .parents()
                 .all(|p| (-1..=0).contains(&p.x) || (-1..=0).contains(&p.z))
         );
+    }
+
+    #[test]
+    fn perspective_shows_the_tiles_in_front_and_refines_the_coarsest_looking() {
+        let eye = Eye {
+            at: Vec3::new(0., 100., 0.),
+            focus: Vec3::new(0., 0., -300.),
+            width: 1.,
+        };
+        let view = TerrainView {
+            eye: Some((eye, Vec3::ZERO)),
+            ..Default::default()
+        };
+        let size = [1600, 900];
+        let camera = Camera::new(view, size, roots(), [0., 0.]);
+        let look = |x, z, level| {
+            let key = ChunkKey::new(x, z, level);
+            let fp = camera.project(key, report(100));
+            (fp, camera.priority(key, fp))
+        };
+
+        // A tile is in view if any part of it is, even if every corner is outside.
+        let clip = eye.clip(size);
+        for level in 0..8 {
+            for (x, z) in (-4..4).flat_map(|x| (-4..4).map(move |z| (x, z))) {
+                let key = ChunkKey::new(x, z, level);
+                let (corner, side) = (key.min_corner().as_vec2(), key.size() as f32);
+                let mut parts = (0..=16).flat_map(|i| (0..=16).map(move |j| (i, j)));
+                let seen = parts.any(|(i, j)| {
+                    let xz = corner + side * Vec2::new(i as f32, j as f32) / 16.;
+                    let at = clip * Vec4::new(xz.x, 0., xz.y, 1.);
+                    at.w > 0. && at.x.abs() <= at.w && at.y.abs() <= at.w
+                });
+                assert!(!seen || look(x, z, level).0.visible, "{key:?}");
+            }
+        }
+        assert!(!look(0, 3, 6).0.visible, "behind the camera");
+
+        // Closer tiles come first, but not before larger cells that are little
+        // further away.
+        assert!(look(0, -1, 4).1 < look(0, -8, 4).1);
+        assert!(look(0, -1, 5).1 < look(0, -1, 2).1);
     }
 
     #[test]

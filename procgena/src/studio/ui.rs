@@ -541,6 +541,7 @@ impl Editor {
                                 "{km:.2} km²   ·   {:.1}×   ·   {layer}",
                                 self.view.zoom
                             ));
+                            baking(ui, preview);
                         }
                     } else if self.is_patch() {
                         if let Some((instances, names)) = preview.ecotope_status(displayed) {
@@ -548,11 +549,7 @@ impl Editor {
                                 "24 × 24 m   ·   {instances} instances   ·   {} specimens",
                                 names.len()
                             ));
-                            let baking = preview.baking();
-                            if baking > 0 {
-                                ui.weak(format!("·   Preparing {baking} detailed models…"))
-                                    .on_hover_text("Simpler shapes stand in until each is ready.");
-                            }
+                            baking(ui, preview);
                         }
                     } else if terrain {
                         terrain::status(
@@ -653,6 +650,15 @@ impl Editor {
             .inner;
         self.modal(ctx, preview);
         size
+    }
+}
+
+/// Says in the status bar how many detailed models the open scene waits for.
+fn baking(ui: &mut Ui, preview: &Preview) {
+    let baking = preview.baking();
+    if baking > 0 {
+        ui.weak(format!("·   Preparing {baking} detailed models…"))
+            .on_hover_text("Simpler shapes stand in until each is ready.");
     }
 }
 

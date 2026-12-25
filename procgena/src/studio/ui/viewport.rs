@@ -103,10 +103,13 @@ impl Editor {
 
     fn asset_controls(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
-            // An Ecotope's detailed models have no colours per part and no wires.
-            let ecotope = self.library.current().current.kind == crate::recipes::ECOTOPE;
+            // A scene's detailed models have no colours per part and no wires.
+            let kind = self.library.current().current.kind;
+            let biome = kind == crate::recipes::BIOME;
+            let modelled = kind == crate::recipes::ECOTOPE
+                || biome && self.view.asset_lod == crate::preview::AssetLod::Models;
             let modes = ["Shaded", "Clay", "Parts", "Wire"];
-            let modes = if ecotope { &modes[..2] } else { &modes[..] };
+            let modes = if modelled { &modes[..2] } else { &modes[..] };
             if self.view.mode >= modes.len() {
                 self.view.mode = 0;
             }
@@ -114,7 +117,7 @@ impl Editor {
                 ui.selectable_value(&mut self.view.mode, i, label);
             }
             ui.separator();
-            if self.library.current().current.kind == crate::recipes::BIOME {
+            if biome {
                 if ui
                     .toggle_value(&mut self.view.coverage, "Coverage")
                     .on_hover_text("Show blended Ecotope weights")
@@ -155,7 +158,7 @@ impl Editor {
                 ui.add(Slider::new(&mut self.view.power, 0.0..=2.0));
                 ui.checkbox(&mut self.view.paper, "Light backdrop");
                 ui.checkbox(&mut self.view.grid, "Ground grid");
-                if ecotope {
+                if modelled {
                     ui.checkbox(&mut self.view.paint, "Show detail levels")
                         .on_hover_text("Colour placed assets by how they are drawn: triangles in orange, voxels in blue.");
                 }
@@ -189,10 +192,11 @@ impl Editor {
                 }
             }
             // Choose how placed assets transition in scene previews.
-            if ecotope {
-                self.quality(ui);
-            } else if self.library.current().current.kind == crate::recipes::BIOME {
+            if biome {
                 self.asset_lod(ui);
+            }
+            if modelled {
+                self.quality(ui);
             }
         });
     }
@@ -216,6 +220,7 @@ impl Editor {
     fn asset_lod(&mut self, ui: &mut Ui) {
         use crate::preview::AssetLod;
         let label = match self.view.asset_lod {
+            AssetLod::Models => "LODlets",
             AssetLod::Direct => "Two levels",
             AssetLod::Reduced => "Three levels",
         };
@@ -225,6 +230,7 @@ impl Editor {
             .width(110.)
             .show_ui(ui, |ui| {
                 for (mode, name) in [
+                    (AssetLod::Models, "LODlets"),
                     (AssetLod::Reduced, "Full / Reduced / Card"),
                     (AssetLod::Direct, "Full / Card"),
                 ] {
@@ -232,7 +238,7 @@ impl Editor {
                 }
             })
             .response
-            .on_hover_text("Choose by projected size. Assets without a reduced mesh go directly from full geometry to a card. Terrain and ground cover keep their own detail settings.");
+            .on_hover_text("How trees, stones and other placed assets get simpler as they get smaller on screen. LODlets does this bit by bit, and shows the Biome in perspective. The others switch between whole meshes and a card, without perspective. Terrain and ground cover keep their own detail settings.");
     }
 
     fn asset_canvas(&mut self, ui: &mut Ui, preview: &Preview, response: &Response) {

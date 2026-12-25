@@ -7,7 +7,7 @@ use crate::preview::{
     ecotope::{Prepared, Scene, Upload},
     grow,
     maps::Maps,
-    render::{Pick, Quality, Stage, View},
+    render::{Frame, Pick, Quality, Stage, View},
     viewed,
 };
 use crate::recipes::{self, ECOTOPE};
@@ -26,7 +26,7 @@ use wgpu::*;
 
 /// A device with everything the adapter offers, such as ray tracing for faster
 /// bakes, as Bevy gives Studio.
-fn device() -> (Device, Queue) {
+pub fn device() -> (Device, Queue) {
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let options = DeviceDescriptor {
@@ -119,9 +119,10 @@ impl Shoot {
         self.viewer.resize(d, size);
         self.viewer.refresh();
         let objects = match content {
-            Content::Models => self.scene.objects(),
+            Content::Models => self.scene.objects(None),
             _ => vec![],
         };
+        self.viewer.show(&objects);
         let (tx, rx) = channel();
         let mut pick = pick.map(|at| Pick {
             at,
@@ -144,10 +145,11 @@ impl Shoot {
                 (d, q),
                 &mut encoder,
                 &batches,
-                (&mut self.viewer, &objects),
+                &mut self.viewer,
                 &output.create_view(&Default::default()),
                 view,
                 pick.take(),
+                Frame::Ecotope,
             );
             drawn.unwrap();
             q.submit([encoder.finish()]);
@@ -170,7 +172,7 @@ impl Shoot {
 }
 
 /// Reads a picture back.
-fn read(d: &Device, q: &Queue, texture: &Texture) -> RgbaImage {
+pub fn read(d: &Device, q: &Queue, texture: &Texture) -> RgbaImage {
     let (width, height) = (texture.width(), texture.height());
     let row = (4 * width).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
     let buffer = d.create_buffer(&BufferDescriptor {
@@ -308,7 +310,12 @@ fn ecotopes_are_drawn_with_models() {
         }
 
         // Some clicks on what the picture shows land on models.
-        let modelled: BTreeSet<u32> = shoot.scene.objects().iter().map(|o| o.pick_id).collect();
+        let modelled: BTreeSet<u32> = shoot
+            .scene
+            .objects(None)
+            .iter()
+            .map(|o| o.pick_id)
+            .collect();
         let size = [320, 240];
         let (empty, _) = shoot.draw(size, whole, None, Content::Nothing);
         let (picture, _) = shoot.draw(size, whole, None, Content::Models);

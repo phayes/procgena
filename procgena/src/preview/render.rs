@@ -1,16 +1,17 @@
 use super::{
     atlas::{self, Atlas},
     biome::Survey,
-    lodlets::{self, Placed, Viewer},
+    eye::Eye,
+    lodlets::{self, Viewer},
     terrain,
 };
 use bevy::math::Vec3;
-use glam::{
-    Mat4, Vec2, Vec3Swizzles,
-    camera::rh::proj::directx::{orthographic, perspective_infinite_reverse},
-};
+use glam::{Mat4, Vec2, Vec3Swizzles, camera::rh::proj::directx::orthographic};
 use procgena_gpu::{GpuMesh, Placement, Sprigs, Vertex};
-use std::collections::BTreeSet;
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Mutex,
+};
 use wgpu::{util::DeviceExt, *};
 
 // Fade in card shadows once the specimen diagonal covers this many
@@ -18,11 +19,6 @@ use wgpu::{util::DeviceExt, *};
 pub(super) const SHADOW_PIXELS: f32 = 10.;
 const LIGHT_HALF: f32 = 0.91;
 const SUN_PITCH: f32 = 0.87;
-/// Tangent of half the angle that an Ecotope's camera sees across the shorter
-/// side of the view, which is 45 degrees.
-pub(super) const LENS: f32 = std::f32::consts::SQRT_2 - 1.;
-/// Nothing closer to an Ecotope's camera than this many metres is drawn.
-const NEAR: f32 = 0.05;
 pub(super) const SHADOW_SIZE: u32 = 1536;
 pub const FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
 pub(super) const DEPTH: TextureFormat = TextureFormat::Depth32Float;
@@ -35,13 +31,16 @@ pub(super) const IMPOSTORS_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/
 /// The stage's shader for a Biome's ground.
 pub(super) const BIOME_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/biome.wgsl"));
 
-/// How placed assets change as they get smaller on screen.
+/// How a Biome's placed assets change as they get smaller on screen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AssetLod {
+    /// Triangles that merge bit by bit, then voxels, seen in perspective. A
+    /// drawing of single meshes takes this as [`Reduced`](Self::Reduced).
+    #[default]
+    Models,
     /// The full mesh, then a card.
     Direct,
     /// The full mesh, the simplified mesh if the asset has one, then a card.
-    #[default]
     Reduced,
 }
 
@@ -150,6 +149,7 @@ struct Camera {
     figure: [f32; 4],
     position: [f32; 4],
     lens: [f32; 4],
+    cover: [f32; 4],
 }
 
 impl Camera {
@@ -210,40 +210,10 @@ impl View {
         (up * self.pan[1] - right * self.pan[0]) * self.half()
     }
 
-    /// How far an Ecotope's camera stands from [`focus`](Self::focus), in
-    /// stage units.
-    pub(super) fn standoff(self) -> f32 {
-        self.half() / LENS
-    }
-
-    /// The perspective camera of an Ecotope. Returns the matrix into the
-    /// camera's own space, then the one from there into clip space.
+    /// The camera that draws the shadow map. Returns the matrix into its own
+    /// space, then the one from there into clip space.
     ///
-    /// The first takes positions of which `scale` make one stage unit, and
-    /// in which the stage's origin is at `origin`.
-    pub(super) fn perspective(
-        self,
-        [w, h]: [u32; 2],
-        scale: f32,
-        origin: Vec3,
-    ) -> (glam::DMat4, Mat4) {
-        let distance = self.standoff();
-        let focus = origin + scale * self.focus();
-        let eye = focus + scale * distance * direction(self.yaw, self.pitch);
-        let view =
-            glam::dcamera::rh::view::look_at_mat4(eye.as_dvec3(), focus.as_dvec3(), glam::DVec3::Y);
-        // Stay in front of the point it looks at, however close that is.
-        let near = (NEAR / super::ecotope::WIDTH).min(0.1 * distance);
-        let (w, h) = (w as f32, h as f32);
-        let angle = 2. * (LENS * h / w.min(h)).atan();
-        (
-            view,
-            perspective_infinite_reverse(angle, w / h, scale * near),
-        )
-    }
-
-    /// The camera that draws the shadow map of an Ecotope or specimen. See
-    /// [`perspective`](Self::perspective) for what it takes and returns.
+    /// The map covers a square around `origin`, about 1.8 times `scale` wide.
     pub(super) fn sunlight(self, scale: f32, origin: Vec3) -> (glam::DMat4, Mat4) {
         let eye = origin + 3. * scale * direction(self.sun, SUN_PITCH);
         let view = glam::dcamera::rh::view::look_at_mat4(
@@ -258,12 +228,11 @@ impl View {
     }
 
     fn uniform(self, [w, h]: [u32; 2], at: [f32; 2], frame: Frame<'_>, sample: Sample) -> Camera {
-        let eye = direction(self.yaw, self.pitch);
+        let own = frame.eye(self);
+        let eye = own.map_or(direction(self.yaw, self.pitch), |own| own.axes()[2]);
         let sun = direction(self.sun, SUN_PITCH);
-        let scene = matches!(frame, Frame::Ecotope);
-        let (view, distance) = if scene {
-            let (view, lens) = self.perspective([w, h], 1., Vec3::ZERO);
-            (lens * view.as_mat4(), self.standoff())
+        let (view, distance) = if let Some(own) = own {
+            (own.stage([w, h]), own.distance() / own.width)
         } else {
             let (w, h) = (w as f32, h as f32);
             let half = self.half();
@@ -277,11 +246,7 @@ impl View {
             (lens * view, 1.)
         };
         let view = Mat4::from_translation(sample.shift.extend(0.)) * view;
-        let position = if scene {
-            (self.focus() + distance * eye).extend(1.)
-        } else {
-            eye.extend(0.)
-        };
+        let position = own.map_or(eye.extend(0.), |own| (own.at / own.width).extend(1.));
         let (w, h) = (w as f32, h as f32);
         let (light, lens) = self.sunlight(1., Vec3::ZERO);
         let light = lens * light.as_mat4();
@@ -332,10 +297,33 @@ pub struct Ground<'a> {
     pub terrain: &'a terrain::Scene,
     pub survey: &'a Survey,
     pub paint: &'a TextureView,
+    /// Paints the ground outside the survey, and must cover the whole region if
+    /// any of that is in view. See [`Frame::surround`].
+    pub beyond: &'a TextureView,
     pub canopy: Option<&'a atlas::Canopy>,
     /// Whether to draw the borders between regions.
     pub borders: bool,
     pub pick_id: u32,
+}
+
+impl Ground<'_> {
+    /// `cover` in shaders/camera.wesl: the centre and half the size in metres of
+    /// the square in which cover is drawn one by one. The last value is 1 if the
+    /// canopy tiles continue it outside.
+    fn cover(&self) -> [f32; 4] {
+        let survey = self.survey;
+        let centre = (survey.centre - survey.region.centre).as_vec2();
+        let continues = self.canopy.is_some() && survey.span < survey.region.span;
+        let half = 0.5 * survey.span as f32;
+        [centre.x, centre.y, half, f32::from(continues)]
+    }
+}
+
+/// Converts a place from 0 to 1 across and down the picture to its offset from
+/// the middle, right and down, as a share of half the picture's shorter side.
+pub(super) fn screen(at: [f32; 2], size: [u32; 2]) -> Vec2 {
+    let size = Vec2::from(size.map(|v| v as f32));
+    (Vec2::from(at) * 2. - 1.) * size / size.min_element()
 }
 
 #[derive(Clone, Copy)]
@@ -347,7 +335,51 @@ pub enum Frame<'a> {
         centre: Vec3,
         scale: f32,
         ground: Option<Ground<'a>>,
+        /// The perspective camera. Without one, the camera sees parallel rays.
+        eye: Option<Eye>,
     },
+}
+
+impl<'a> Frame<'a> {
+    /// Paints the ground outside a Biome's close window like that of `whole`, a
+    /// frame of its entire region. Changes nothing else.
+    pub fn surround(&mut self, whole: Frame<'a>) {
+        if let Self::Biome {
+            ground: Some(ground),
+            ..
+        } = self
+            && let Self::Biome {
+                ground: Some(whole),
+                ..
+            } = whole
+        {
+            ground.beyond = whole.paint;
+        }
+    }
+
+    /// The perspective camera that shows the frame, or `None` for parallel rays.
+    fn eye(self, view: View) -> Option<Eye> {
+        match self {
+            Self::Specimen => None,
+            Self::Ecotope => Some(Eye::free(view)),
+            Self::Biome { eye, .. } => eye,
+        }
+    }
+
+    /// Where the shadow map is: its scale and centre in metres, as
+    /// [`View::sunlight`] takes them, from the origin of the stage.
+    fn lit(self) -> (f32, Vec3) {
+        match self {
+            Self::Specimen => (1., Vec3::ZERO),
+            Self::Ecotope => (super::ecotope::WIDTH, Vec3::ZERO),
+            Self::Biome {
+                span,
+                centre,
+                scale,
+                ..
+            } => (span * scale, span * centre),
+        }
+    }
 }
 
 /// Reads part of a buffer back once the submitted work is done.
@@ -510,7 +542,10 @@ impl Batch<'_> {
 }
 
 pub struct Stage {
+    /// By [`GroundMode`]. The colours are for a [`Target`].
     ground: [GroundPass; 3],
+    /// The colours for a [`Viewer`].
+    ground_averaged: GroundPass,
     identity: Buffer,
     baker: RenderPipeline,
     solids: std::sync::OnceLock<std::sync::Arc<super::ecotope::solids::Kernels>>,
@@ -553,7 +588,7 @@ enum Canvas<'a> {
     Target(&'a Target),
     /// One sample per pixel, averaged with those of earlier frames. Draws the
     /// objects as well.
-    Viewer(&'a mut Viewer, &'a [Placed]),
+    Viewer(&'a mut Viewer),
 }
 
 /// Resources bound for each pass that draws this batch's sprigs.
@@ -802,12 +837,16 @@ impl Stage {
             meshes: make("model", Some("shade"), averaged),
             sprigs: make("sprig_model", Some("shade"), averaged),
         };
+        let ground = |fragment, averaged| GroundPass {
+            mesh: make("ground_mesh", Some(fragment), averaged),
+            join: make("ground_join", Some(fragment), averaged),
+            field: make("ground_field", Some(fragment), averaged),
+            tiles: Default::default(),
+        };
         Self {
-            ground: ["ground_colour", "ground_mask", "ground_pick"].map(|fragment| GroundPass {
-                mesh: pipeline("ground_mesh", Some(fragment)),
-                join: pipeline("ground_join", Some(fragment)),
-                field: pipeline("ground_field", Some(fragment)),
-            }),
+            ground: ["ground_colour", "ground_mask", "ground_pick"]
+                .map(|fragment| ground(fragment, false)),
+            ground_averaged: ground("ground_colour", true),
             composite: pipeline("tile_model", Some("tile_pixel")),
             baker: pipeline("bake_model", Some("bake_pixel")),
             select_card: pipeline("card_selection", Some("pick_card")),
@@ -1086,28 +1125,33 @@ impl Stage {
         .expect("a target draws no models");
     }
 
-    /// Draws the next frame of an Ecotope with its LODlets models, and averages
-    /// it with earlier ones. Call this again until [`Viewer::settled`] for a
-    /// smooth picture.
+    /// Draws the next frame of an Ecotope or Biome with its LODlets models, and
+    /// averages it with earlier ones. Call this again until [`Viewer::settled`]
+    /// for a smooth picture.
     ///
-    /// A batch whose group also has objects only serves to pick them.
+    /// A batch whose group also has objects in `viewer` only serves to pick them.
     ///
     /// # Errors
     ///
     /// When there are more objects than the device can draw.
+    ///
+    /// # Panics
+    ///
+    /// If `frame` has no perspective camera.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_scene(
         &mut self,
         gpu: (&Device, &Queue),
         encoder: &mut CommandEncoder,
         batches: &[Batch<'_>],
-        (viewer, objects): (&mut Viewer, &[Placed]),
+        viewer: &mut Viewer,
         output: &TextureView,
         view: View,
         pick: Option<Pick>,
+        frame: Frame<'_>,
     ) -> Result<(), String> {
-        let canvas = (Canvas::Viewer(viewer, objects), output);
-        self.draw_on(gpu, encoder, batches, canvas, view, pick, Frame::Ecotope)
+        let canvas = (Canvas::Viewer(viewer), output);
+        self.draw_on(gpu, encoder, batches, canvas, view, pick, frame)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1128,34 +1172,45 @@ impl Stage {
         };
         let (size, sample) = match &mut canvas {
             Canvas::Target(target) => (target.size, Sample::default()),
-            Canvas::Viewer(viewer, _) => (viewer.size(), viewer.advance(view)),
+            Canvas::Viewer(viewer) => (viewer.size(), viewer.advance((view, frame.eye(view)))),
         };
         let shading = &self.shading[usize::from(matches!(canvas, Canvas::Viewer(..)))];
         // Models replace the batches of the same group, except for picking.
         let modelled: BTreeSet<u32> = match &canvas {
             Canvas::Target(_) => BTreeSet::new(),
-            Canvas::Viewer(_, objects) => objects.iter().map(|o| o.pick_id).collect(),
+            Canvas::Viewer(viewer) => viewer.pick_ids().clone(),
         };
         let shown = |batch: &Batch<'_>| !modelled.contains(&batch.pick_id);
         // Use each view's pixels per metre to size impostors separately
         // on screen and in the shadow map.
-        let scene = match frame {
-            Frame::Biome { span, scale, .. } => Some((span, scale)),
-            Frame::Ecotope => Some((super::ecotope::WIDTH, 1.)),
-            Frame::Specimen => None,
+        let eye = frame.eye(view);
+        let pixels = match (frame, eye) {
+            (_, Some(eye)) => eye.pixels(size) / eye.distance(),
+            (Frame::Biome { span, .. }, None) => {
+                size[0].min(size[1]) as f32 * view.zoom / (1.44 * span)
+            }
+            _ => 0.,
         };
-        let (pixels, shadow_texels) = scene.map_or((0., 0.), |(span, scale)| {
-            (
-                size[0].min(size[1]) as f32 * view.zoom / (1.44 * span),
-                self.shadow.texture().width() as f32 / (2. * LIGHT_HALF * span * scale),
-            )
-        });
+        let shadow_texels = match frame {
+            Frame::Specimen => 0.,
+            _ => self.shadow.texture().width() as f32 / (2. * LIGHT_HALF * frame.lit().0),
+        };
         let ground = match frame {
             Frame::Biome { ground, .. } => ground,
             _ => None,
         };
+        // Skip cover that the canopy tiles replace everywhere in the view.
         let canopy = ground.and_then(|g| g.canopy);
-        let fraction = canopy.map_or(0., |c| c.fraction(pixels, view.pitch));
+        let replaced = ground.zip(canopy).is_some_and(|(land, canopy)| {
+            let (pixels, pitch) = match eye {
+                Some(eye) => {
+                    let largest = eye.stretch(size) / land.survey.nearest(eye.at);
+                    (eye.pixels(size) * largest, eye.lowest_pitch(size))
+                }
+                None => (pixels, view.pitch),
+            };
+            canopy.fraction(pixels, pitch) == 1.
+        });
         let fallback = procgena_gpu::Materials::default();
         // The floor still needs a camera in an empty Ecotope. Bind only
         // one aligned record at a time, even when the full buffer exceeds
@@ -1185,10 +1240,11 @@ impl Stage {
                 // click it stands at the centre of the view.
                 camera.figure = match ground {
                     Some(land) if view.figure => {
-                        let xz = view.figure_at.map_or_else(
-                            || (land.survey.hit(view, glam::Vec2::ZERO) * span).xz(),
-                            glam::Vec2::from,
-                        );
+                        let middle = || match eye {
+                            Some(eye) => eye.focus.xz(),
+                            None => (land.survey.hit(view, Vec2::ZERO) * span).xz(),
+                        };
+                        let xz = view.figure_at.map_or_else(middle, Vec2::from);
                         land.survey.ground_at(xz).extend(1.).to_array()
                     }
                     _ => [0.; 4],
@@ -1198,15 +1254,20 @@ impl Stage {
         // A Biome's click lands on its terrain, found on the CPU. The flat
         // floors are found on the GPU in the pick pass below.
         let biome_click = match (frame, &pick) {
-            (Frame::Biome { span, .. }, Some(pick)) => ground.map(|land| {
-                let [w, h] = size.map(|v| v as f32);
-                let screen = (Vec2::from(pick.at) * 2. - 1.) * Vec2::new(w, h) / w.min(h);
-                (land.survey.hit(view, screen) * span).xz().to_array()
+            (Frame::Biome { span, .. }, Some(pick)) => ground.and_then(|land| {
+                let screen = screen(pick.at, size);
+                let point = match eye {
+                    Some(eye) => land.survey.along(eye.at, eye.ray(screen))?,
+                    None => land.survey.hit(view, screen) * span,
+                };
+                Some(point.xz().to_array())
             }),
             _ => None,
         };
-        camera.lod = [pixels, fraction, shadow_texels, SHADOW_PIXELS];
+        let has_canopy = f32::from(canopy.is_some());
+        camera.lod = [pixels, has_canopy, shadow_texels, SHADOW_PIXELS];
         camera.tile = canopy.map_or([0.; 4], |c| c.grid);
+        camera.cover = ground.map_or([0.; 4], |land| land.cover());
         mapped
             .slice(ground_record as usize..)
             .copy_from_slice(bytemuck::bytes_of(&camera));
@@ -1226,7 +1287,7 @@ impl Stage {
             camera.lod[1] = if matches!(draw, Draw::Asset(_)) {
                 0.
             } else {
-                fraction
+                has_canopy
             };
             let card = draw.card();
             let leaf = card
@@ -1338,13 +1399,14 @@ impl Stage {
             if i == 0 {
                 figure_group = Some(group(&shading.figure, &[0, 1]));
                 floor_pick_group = Some(group(&self.floor_pick, &[0, 1]));
-                if let Canvas::Viewer(viewer, _) = &canvas {
+                if let Canvas::Viewer(viewer) = &canvas {
                     light_group = Some(group(viewer.lighting(), &[0, 2, 3]));
                 }
             }
         }
         drop(mapped);
         cameras.unmap();
+        let averaged = matches!(canvas, Canvas::Viewer(..));
         let draw_ground = |pass: &mut RenderPass<'_>, kind: GroundMode| {
             let Some(land) = ground else { return };
             let entries = [
@@ -1384,13 +1446,21 @@ impl Stage {
                     binding: 7,
                     resource: BindingResource::Sampler(&self.repeat),
                 },
+                BindGroupEntry {
+                    binding: 10,
+                    resource: BindingResource::TextureView(land.beyond),
+                },
             ];
             let material = if kind == GroundMode::Colour {
                 &entries[..]
             } else {
                 &entries[..1]
             };
-            self.ground[kind as usize].draw(device, pass, kind, land, material);
+            let passes = match (kind, averaged) {
+                (GroundMode::Colour, true) => &self.ground_averaged,
+                _ => &self.ground[kind as usize],
+            };
+            passes.draw(device, pass, kind, land, material);
         };
         fn depth(view: &TextureView) -> RenderPassDepthStencilAttachment<'_> {
             RenderPassDepthStencilAttachment {
@@ -1565,9 +1635,24 @@ impl Stage {
                 depth_stencil_attachment: Some(depth(&target.depth)),
                 ..Default::default()
             }),
-            Canvas::Viewer(viewer, objects) => {
+            Canvas::Viewer(viewer) => {
                 let gpu = (device, queue);
-                viewer.record(gpu, encoder, (view, sample), objects, &self.shadow)?;
+                let eye = eye.expect("scenes with models are shown in perspective");
+                // Objects count metres from the ground of an Ecotope, but its
+                // stage has its origin higher up.
+                let origin = match frame {
+                    Frame::Ecotope => Vec3::Y * super::ecotope::FLAT_CENTRE,
+                    _ => Vec3::ZERO,
+                };
+                let (scale, centre) = frame.lit();
+                let sun = view.sunlight(scale, origin + centre);
+                viewer.record(
+                    gpu,
+                    encoder,
+                    (view, sample),
+                    (eye, origin),
+                    (sun, &self.shadow),
+                )?;
                 viewer.begin(device, encoder, light_group.as_ref().unwrap())
             }
         };
@@ -1576,7 +1661,7 @@ impl Stage {
         pass.draw(0..3, 0..1);
         draw_ground(&mut pass, GroundMode::Colour);
         for (batch, bindings) in batches.iter().zip(&groups) {
-            if !shown(batch) || fraction == 1. && matches!(batch.draw, Draw::Card(_)) {
+            if !shown(batch) || replaced && matches!(batch.draw, Draw::Card(_)) {
                 continue;
             }
             pass.set_pipeline(match batch.draw {
@@ -1597,7 +1682,7 @@ impl Stage {
             pass.draw(0..4, 0..1);
         }
         drop(pass);
-        if let Canvas::Viewer(viewer, _) = canvas {
+        if let Canvas::Viewer(viewer) = canvas {
             viewer.finish(device, encoder, sample, output);
         }
         Ok(())
@@ -1692,9 +1777,24 @@ struct GroundPass {
     mesh: RenderPipeline,
     join: RenderPipeline,
     field: RenderPipeline,
+    /// The tiles of the last draw, which the next one mostly draws again.
+    tiles: Mutex<HashMap<GroundTile, BindGroup>>,
+}
+
+/// What the bind group of a tile is made from.
+#[derive(PartialEq, Eq, Hash)]
+struct GroundTile {
+    /// The bits of `GroundTile` in shaders/biome.wesl.
+    params: [[u32; 4]; 5],
+    geometry: [Buffer; 2],
+    outlines: Buffer,
 }
 
 impl GroundPass {
+    #[expect(
+        clippy::mutable_key_type,
+        reason = "a buffer's hash only depends on which buffer it is"
+    )]
     fn draw(
         &self,
         d: &Device,
@@ -1708,6 +1808,8 @@ impl GroundPass {
         let anchor = survey.region.anchor();
         let centre = (survey.centre - survey.region.centre).as_vec2();
         let mut materials: [Option<BindGroup>; 3] = Default::default();
+        let mut last = self.tiles.lock().unwrap();
+        let mut drawn = HashMap::with_capacity(last.len());
         scene.tiles(kind == GroundMode::Shadow, false, |tile| {
             let (pipeline, slot) = if tile.indirect.is_some() {
                 (&self.mesh, 0)
@@ -1747,42 +1849,51 @@ impl GroundPass {
                     f32::from(land.borders),
                 ],
             ];
-            let uniform = d.create_buffer_init(&util::BufferInitDescriptor {
-                label: Some("Biome tile"),
-                contents: bytemuck::cast_slice(&params),
-                usage: BufferUsages::UNIFORM,
-            });
-            let mut entries = vec![BindGroupEntry {
-                binding: 0,
-                resource: uniform.as_entire_binding(),
-            }];
-            // Only the visible ground shows borders.
-            if kind == GroundMode::Colour {
-                entries.push(BindGroupEntry {
-                    binding: 7,
-                    resource: scene.outlines.as_entire_binding(),
+            let make = || {
+                let uniform = d.create_buffer_init(&util::BufferInitDescriptor {
+                    label: Some("Biome tile"),
+                    contents: bytemuck::cast_slice(&params),
+                    usage: BufferUsages::UNIFORM,
                 });
-            }
-            // The provisional height range only serves Terrain's altitude palette.
-            entries.extend(
-                tile.buffers
-                    .into_iter()
-                    .filter(|(binding, _)| *binding != 12)
-                    .map(|(binding, b)| BindGroupEntry {
-                        binding,
-                        resource: b.as_entire_binding(),
-                    }),
-            );
-            let geometry = d.create_bind_group(&BindGroupDescriptor {
-                label: Some("Biome terrain"),
-                layout: &pipeline.get_bind_group_layout(1),
-                entries: &entries,
-            });
+                let mut entries = vec![BindGroupEntry {
+                    binding: 0,
+                    resource: uniform.as_entire_binding(),
+                }];
+                // Only the visible ground shows borders.
+                if kind == GroundMode::Colour {
+                    entries.push(BindGroupEntry {
+                        binding: 7,
+                        resource: scene.outlines.as_entire_binding(),
+                    });
+                }
+                // The provisional height range only serves Terrain's altitude palette.
+                let buffers = tile.buffers.into_iter();
+                let buffers = buffers.filter(|(binding, _)| *binding != 12);
+                entries.extend(buffers.map(|(binding, b)| BindGroupEntry {
+                    binding,
+                    resource: b.as_entire_binding(),
+                }));
+                d.create_bind_group(&BindGroupDescriptor {
+                    label: Some("Biome terrain"),
+                    layout: &pipeline.get_bind_group_layout(1),
+                    entries: &entries,
+                })
+            };
+
+            // Making a bind group takes far longer than drawing with it.
+            let own = GroundTile {
+                params: params.map(|row| row.map(f32::to_bits)),
+                geometry: tile.buffers.map(|(_, buffer)| buffer.clone()),
+                outlines: scene.outlines.clone(),
+            };
+            let geometry = last.remove(&own).unwrap_or_else(make);
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &*group, &[]);
             pass.set_bind_group(1, &geometry, &[]);
             tile.draw(pass);
+            drawn.insert(own, geometry);
         });
+        *last = drawn;
     }
 }
 

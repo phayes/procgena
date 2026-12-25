@@ -3,7 +3,7 @@
 mod bakes;
 mod model;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 mod viewer;
 pub use bakes::{Model, Models};
 pub use viewer::{COLOUR, Placed, Viewer};
