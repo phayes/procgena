@@ -54,7 +54,9 @@ cargo run -p procgena -- assets check   # list what is missing or unused
 cargo run -p procgena -- assets prune   # delete what is unused
 ```
 
-These leave `derived/impostors/` and `derived/textures/` alone.
+These leave `derived/impostors/`, `derived/textures/` and `derived/models/`
+alone. Studio saves the detailed models of its Ecotope viewer in
+`derived/models/`, and deletes the least recently used beyond 4 GB.
 Generated textures are saved in `derived/textures/` by the Bevy asset
 crates the first time they paint a built-in texture, as one BC7 KTX2 file
 per map named `<key>-<size>-<orm|orh>`, and read back from there

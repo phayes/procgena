@@ -1,18 +1,29 @@
 use super::{
     atlas::{self, Atlas},
     biome::Survey,
+    lodlets::{self, Placed, Viewer},
     terrain,
 };
 use bevy::math::Vec3;
-use glam::Vec3Swizzles;
+use glam::{
+    Mat4, Vec2, Vec3Swizzles,
+    camera::rh::proj::directx::{orthographic, perspective_infinite_reverse},
+};
 use procgena_gpu::{GpuMesh, Placement, Sprigs, Vertex};
+use std::collections::BTreeSet;
 use wgpu::{util::DeviceExt, *};
 
 // Fade in card shadows once the specimen diagonal covers this many
 // screen pixels. Small cover still draws in the colour and pick passes.
 pub(super) const SHADOW_PIXELS: f32 = 10.;
 const LIGHT_HALF: f32 = 0.91;
-const SHADOW_SIZE: u32 = 1536;
+const SUN_PITCH: f32 = 0.87;
+/// Tangent of half the angle that an Ecotope's camera sees across the shorter
+/// side of the view, which is 45 degrees.
+pub(super) const LENS: f32 = std::f32::consts::SQRT_2 - 1.;
+/// Nothing closer to an Ecotope's camera than this many metres is drawn.
+const NEAR: f32 = 0.05;
+pub(super) const SHADOW_SIZE: u32 = 1536;
 pub const FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
 pub(super) const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 /// The one-pixel target that reads back the clicked point on a flat floor.
@@ -34,6 +45,15 @@ pub enum AssetLod {
     Reduced,
 }
 
+/// How much detail placed assets keep as they get smaller on screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Quality {
+    #[default]
+    High,
+    Medium,
+    Low,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub struct View {
     pub yaw: f32,
@@ -53,6 +73,11 @@ pub struct View {
     pub biomes: bool,
     /// Detail policy for placed specimens. Dense cover has its own path.
     pub asset_lod: AssetLod,
+    /// Detail of an Ecotope's placed assets.
+    pub quality: Quality,
+    /// Whether to colour an Ecotope's placed assets by how they are drawn:
+    /// triangles in orange and voxels in blue.
+    pub paint: bool,
     /// Whether to draw a 1.75 m person silhouette on the ground for scale.
     pub figure: bool,
     /// Where the silhouette stands: ground X and Z in metres, in the same
@@ -80,6 +105,8 @@ impl Default for View {
             coverage: false,
             biomes: false,
             asset_lod: AssetLod::default(),
+            quality: Quality::default(),
+            paint: false,
             figure: false,
             figure_at: None,
         }
@@ -121,6 +148,8 @@ struct Camera {
     lod: [f32; 4],
     tile: [f32; 4],
     figure: [f32; 4],
+    position: [f32; 4],
+    lens: [f32; 4],
 }
 
 impl Camera {
@@ -169,43 +198,105 @@ impl View {
         self.zoom = zoom;
     }
 
-    fn uniform(self, [w, h]: [u32; 2], at: [f32; 2], frame: Frame<'_>) -> Camera {
+    /// Half the length of the view's shorter side, measured at the point it
+    /// looks at. In stage units, like everything else here.
+    pub(super) fn half(self) -> f32 {
+        0.72 / self.zoom
+    }
+
+    /// The point that an Ecotope's camera looks at, in stage units.
+    pub(super) fn focus(self) -> Vec3 {
+        let [right, up, _] = self.axes();
+        (up * self.pan[1] - right * self.pan[0]) * self.half()
+    }
+
+    /// How far an Ecotope's camera stands from [`focus`](Self::focus), in
+    /// stage units.
+    pub(super) fn standoff(self) -> f32 {
+        self.half() / LENS
+    }
+
+    /// The perspective camera of an Ecotope. Returns the matrix into the
+    /// camera's own space, then the one from there into clip space.
+    ///
+    /// The first takes positions of which `scale` make one stage unit, and
+    /// in which the stage's origin is at `origin`.
+    pub(super) fn perspective(
+        self,
+        [w, h]: [u32; 2],
+        scale: f32,
+        origin: Vec3,
+    ) -> (glam::DMat4, Mat4) {
+        let distance = self.standoff();
+        let focus = origin + scale * self.focus();
+        let eye = focus + scale * distance * direction(self.yaw, self.pitch);
+        let view =
+            glam::dcamera::rh::view::look_at_mat4(eye.as_dvec3(), focus.as_dvec3(), glam::DVec3::Y);
+        // Stay in front of the point it looks at, however close that is.
+        let near = (NEAR / super::ecotope::WIDTH).min(0.1 * distance);
         let (w, h) = (w as f32, h as f32);
+        let angle = 2. * (LENS * h / w.min(h)).atan();
+        (
+            view,
+            perspective_infinite_reverse(angle, w / h, scale * near),
+        )
+    }
+
+    /// The camera that draws the shadow map of an Ecotope or specimen. See
+    /// [`perspective`](Self::perspective) for what it takes and returns.
+    pub(super) fn sunlight(self, scale: f32, origin: Vec3) -> (glam::DMat4, Mat4) {
+        let eye = origin + 3. * scale * direction(self.sun, SUN_PITCH);
+        let view = glam::dcamera::rh::view::look_at_mat4(
+            eye.as_dvec3(),
+            origin.as_dvec3(),
+            glam::DVec3::Y,
+        );
+        // Swapping the near and far distances reverses the depth.
+        let half = scale * LIGHT_HALF;
+        let lens = orthographic(-half, half, -half, half, 6. * scale, 0.1 * scale);
+        (view, lens)
+    }
+
+    fn uniform(self, [w, h]: [u32; 2], at: [f32; 2], frame: Frame<'_>, sample: Sample) -> Camera {
         let eye = direction(self.yaw, self.pitch);
-        let sun = direction(self.sun, 0.87);
-        let half = 0.72 / self.zoom;
-        let x = half * w / w.min(h);
-        let y = half * h / w.min(h);
-        let dx = self.pan[0] * half;
-        let dy = self.pan[1] * half;
-        let view = glam::camera::rh::proj::directx::orthographic(
-            -x - dx,
-            x - dx,
-            -y + dy,
-            y + dy,
-            0.1,
-            6.,
-        ) * glam::camera::rh::view::look_at_mat4(eye * 3., Vec3::ZERO, Vec3::Y);
-        let light = glam::camera::rh::proj::directx::orthographic(
-            -LIGHT_HALF,
-            LIGHT_HALF,
-            -LIGHT_HALF,
-            LIGHT_HALF,
-            0.1,
-            6.,
-        ) * glam::camera::rh::view::look_at_mat4(sun * 3., Vec3::ZERO, Vec3::Y);
+        let sun = direction(self.sun, SUN_PITCH);
+        let scene = matches!(frame, Frame::Ecotope);
+        let (view, distance) = if scene {
+            let (view, lens) = self.perspective([w, h], 1., Vec3::ZERO);
+            (lens * view.as_mat4(), self.standoff())
+        } else {
+            let (w, h) = (w as f32, h as f32);
+            let half = self.half();
+            let x = half * w / w.min(h);
+            let y = half * h / w.min(h);
+            let dx = self.pan[0] * half;
+            let dy = self.pan[1] * half;
+            // Swapping the near and far distances reverses the depth.
+            let lens = orthographic(-x - dx, x - dx, -y + dy, y + dy, 6., 0.1);
+            let view = glam::camera::rh::view::look_at_mat4(eye * 3., Vec3::ZERO, Vec3::Y);
+            (lens * view, 1.)
+        };
+        let view = Mat4::from_translation(sample.shift.extend(0.)) * view;
+        let position = if scene {
+            (self.focus() + distance * eye).extend(1.)
+        } else {
+            eye.extend(0.)
+        };
+        let (w, h) = (w as f32, h as f32);
+        let (light, lens) = self.sunlight(1., Vec3::ZERO);
+        let light = lens * light.as_mat4();
         // Fit the shadow map to the sampled terrain so the depth bias and
         // texel size shrink with the visible area without moving the eye.
         let light = if let Frame::Biome { centre, scale, .. } = frame {
-            light
-                * glam::Mat4::from_scale(Vec3::splat(scale.recip()))
-                * glam::Mat4::from_translation(-centre)
+            light * Mat4::from_scale(Vec3::splat(scale.recip())) * Mat4::from_translation(-centre)
         } else {
             light
         };
         Camera {
             view: view.to_cols_array_2d(),
-            inverse_view: view.inverse().to_cols_array_2d(),
+            inverse_view: view.as_dmat4().inverse().as_mat4().to_cols_array_2d(),
+            position: position.to_array(),
+            lens: [distance, sample.phase, 0., 0.],
             light: light.to_cols_array_2d(),
             eye: eye.extend(f32::from(self.paper)).to_array(),
             sun: sun.extend(self.power).to_array(),
@@ -224,6 +315,16 @@ impl View {
             ..bytemuck::Zeroable::zeroed()
         }
     }
+}
+
+/// Which part of every pixel a frame shows, for frames that get averaged. The
+/// default is the middle.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Sample {
+    /// How far to move the picture, in clip space.
+    pub shift: Vec2,
+    /// Changes the patterns of partly covered pixels. From 0 to 1.
+    pub phase: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -416,7 +517,6 @@ pub struct Stage {
     composite: RenderPipeline,
     views: Buffer,
     downsample: RenderPipeline,
-    cards: RenderPipeline,
     select_card: RenderPipeline,
     empty_bounds: Buffer,
     cast: RenderPipeline,
@@ -424,20 +524,36 @@ pub struct Stage {
     pick: RenderPipeline,
     pub(super) maps: super::maps::Maps,
     repeat: Sampler,
-    floor: RenderPipeline,
     floor_pick: RenderPipeline,
-    figure: RenderPipeline,
-    shade: RenderPipeline,
+    /// For a [`Target`], then for a [`Viewer`].
+    shading: [Shading; 2],
     sprigs: SprigPipelines,
     shadow: TextureView,
     sampler: Sampler,
 }
 
-/// Pipelines for casting sprig shadows, shading the leaves and twigs, and picking them.
+/// Pipelines that draw what the camera sees.
+struct Shading {
+    cards: RenderPipeline,
+    floor: RenderPipeline,
+    figure: RenderPipeline,
+    meshes: RenderPipeline,
+    sprigs: RenderPipeline,
+}
+
+/// Pipelines for casting the shadows of sprigs and picking them.
 struct SprigPipelines {
     cast: RenderPipeline,
-    shade: RenderPipeline,
     pick: RenderPipeline,
+}
+
+/// What a scene is drawn on.
+enum Canvas<'a> {
+    /// Four samples per pixel, all in one frame.
+    Target(&'a Target),
+    /// One sample per pixel, averaged with those of earlier frames. Draws the
+    /// objects as well.
+    Viewer(&'a mut Viewer, &'a [Placed]),
 }
 
 /// Resources bound for each pass that draws this batch's sprigs.
@@ -587,7 +703,7 @@ impl Stage {
                 attributes: &vertex_attr_array![12=>Float32x4,13=>Float32x4,14=>Float32x4,15=>Uint32x3],
             }),
         ];
-        let pipeline = |vertex: &str, fragment: Option<&str>| {
+        let make = |vertex: &str, fragment: Option<&str>, averaged: bool| {
             let floor = vertex == "stage";
             let figure = vertex == "figure_vertex";
             let floor_pick = fragment == Some("floor_pick");
@@ -613,6 +729,8 @@ impl Stage {
                     TextureFormat::R32Uint
                 } else if floor_pick {
                     FLOOR_PICK
+                } else if averaged {
+                    lodlets::COLOUR
                 } else {
                     FORMAT
                 }
@@ -657,23 +775,32 @@ impl Stage {
                 },
                 depth_stencil: Some(DepthStencilState {
                     format: DEPTH,
-                    depth_write_enabled: Some(!floor),
-                    depth_compare: Some(CompareFunction::LessEqual),
+                    depth_write_enabled: Some(!floor || averaged),
+                    // Depth is reversed: 1 is nearest, and 0 is infinitely far.
+                    depth_compare: Some(CompareFunction::GreaterEqual),
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
                 multisample: MultisampleState {
-                    count: if pick || cast || tile || floor_pick {
+                    count: if pick || cast || tile || floor_pick || averaged {
                         1
                     } else {
                         4
                     },
-                    alpha_to_coverage_enabled: vertex == "card_model" || figure,
+                    alpha_to_coverage_enabled: !averaged && (vertex == "card_model" || figure),
                     ..Default::default()
                 },
                 multiview_mask: None,
                 cache: None,
             })
+        };
+        let pipeline = |vertex, fragment| make(vertex, fragment, false);
+        let shading = |averaged, [cards, floor, figure]: [&str; 3]| Shading {
+            cards: make("card_model", Some(cards), averaged),
+            floor: make("stage", Some(floor), averaged),
+            figure: make("figure_vertex", Some(figure), averaged),
+            meshes: make("model", Some("shade"), averaged),
+            sprigs: make("sprig_model", Some("shade"), averaged),
         };
         Self {
             ground: ["ground_colour", "ground_mask", "ground_pick"].map(|fragment| GroundPass {
@@ -683,7 +810,6 @@ impl Stage {
             }),
             composite: pipeline("tile_model", Some("tile_pixel")),
             baker: pipeline("bake_model", Some("bake_pixel")),
-            cards: pipeline("card_model", Some("shade_card")),
             select_card: pipeline("card_selection", Some("pick_card")),
             downsample: atlas::downsample(device),
             views: super::ecotope::buffer(
@@ -719,18 +845,21 @@ impl Stage {
                 mipmap_filter: MipmapFilterMode::Linear,
                 ..Default::default()
             }),
-            floor: pipeline("stage", Some("backdrop")),
             floor_pick: pipeline("stage", Some("floor_pick")),
-            figure: pipeline("figure_vertex", Some("figure_pixel")),
-            shade: pipeline("model", Some("shade")),
+            shading: [
+                shading(false, ["shade_card", "backdrop", "figure_pixel"]),
+                shading(
+                    true,
+                    ["shade_card_dithered", "solid_backdrop", "figure_dithered"],
+                ),
+            ],
             sprigs: SprigPipelines {
                 cast: pipeline("sprig_shadow", Some("mask")),
-                shade: pipeline("sprig_model", Some("shade")),
                 pick: pipeline("sprig_pick", Some("id_at")),
             },
             shadow: shadow_map(device),
             sampler: device.create_sampler(&SamplerDescriptor {
-                compare: Some(CompareFunction::LessEqual),
+                compare: Some(CompareFunction::GreaterEqual),
                 min_filter: FilterMode::Linear,
                 mag_filter: FilterMode::Linear,
                 ..Default::default()
@@ -815,7 +944,9 @@ impl Stage {
 
     fn bake_group(&mut self, queue: &Queue, device: &Device, mesh: &GpuMesh) -> BindGroup {
         let maps = &mesh.materials;
-        let mut camera = View::default().uniform([atlas::VIEW; 2], [0.; 2], Frame::Specimen);
+        let size = [atlas::VIEW; 2];
+        let view = View::default();
+        let mut camera = view.uniform(size, [0.; 2], Frame::Specimen, Sample::default());
         camera.material(maps);
         let camera = device.create_buffer_init(&util::BufferInitDescriptor {
             label: Some("Specimen materials"),
@@ -877,7 +1008,8 @@ impl Stage {
         canopy: &atlas::Canopy,
         batches: &[Batch<'_>],
     ) {
-        let mut camera = View::default().uniform([1, 1], [0.; 2], Frame::Specimen);
+        let view = View::default();
+        let mut camera = view.uniform([1, 1], [0.; 2], Frame::Specimen, Sample::default());
         camera.material(&Default::default());
         camera.lod[0] = canopy.grid[3];
         camera.tile = canopy.grid;
@@ -927,6 +1059,7 @@ impl Stage {
             });
     }
 
+    /// Draws a scene in a single frame, without LODlets models.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_batches(
         &mut self,
@@ -940,6 +1073,70 @@ impl Stage {
         pick: Option<Pick>,
         frame: Frame<'_>,
     ) {
+        let canvas = Canvas::Target(target);
+        self.draw_on(
+            (device, queue),
+            encoder,
+            batches,
+            (canvas, output),
+            view,
+            pick,
+            frame,
+        )
+        .expect("a target draws no models");
+    }
+
+    /// Draws the next frame of an Ecotope with its LODlets models, and averages
+    /// it with earlier ones. Call this again until [`Viewer::settled`] for a
+    /// smooth picture.
+    ///
+    /// A batch whose group also has objects only serves to pick them.
+    ///
+    /// # Errors
+    ///
+    /// When there are more objects than the device can draw.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_scene(
+        &mut self,
+        gpu: (&Device, &Queue),
+        encoder: &mut CommandEncoder,
+        batches: &[Batch<'_>],
+        (viewer, objects): (&mut Viewer, &[Placed]),
+        output: &TextureView,
+        view: View,
+        pick: Option<Pick>,
+    ) -> Result<(), String> {
+        let canvas = (Canvas::Viewer(viewer, objects), output);
+        self.draw_on(gpu, encoder, batches, canvas, view, pick, Frame::Ecotope)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_on(
+        &mut self,
+        (device, queue): (&Device, &Queue),
+        encoder: &mut CommandEncoder,
+        batches: &[Batch<'_>],
+        (mut canvas, output): (Canvas<'_>, &TextureView),
+        view: View,
+        pick: Option<Pick>,
+        frame: Frame<'_>,
+    ) -> Result<(), String> {
+        // Clay would hide the colours of the detail levels.
+        let view = match (&canvas, view.paint) {
+            (Canvas::Viewer(..), true) => View { mode: 0, ..view },
+            _ => view,
+        };
+        let (size, sample) = match &mut canvas {
+            Canvas::Target(target) => (target.size, Sample::default()),
+            Canvas::Viewer(viewer, _) => (viewer.size(), viewer.advance(view)),
+        };
+        let shading = &self.shading[usize::from(matches!(canvas, Canvas::Viewer(..)))];
+        // Models replace the batches of the same group, except for picking.
+        let modelled: BTreeSet<u32> = match &canvas {
+            Canvas::Target(_) => BTreeSet::new(),
+            Canvas::Viewer(_, objects) => objects.iter().map(|o| o.pick_id).collect(),
+        };
+        let shown = |batch: &Batch<'_>| !modelled.contains(&batch.pick_id);
         // Use each view's pixels per metre to size impostors separately
         // on screen and in the shadow map.
         let scene = match frame {
@@ -949,7 +1146,7 @@ impl Stage {
         };
         let (pixels, shadow_texels) = scene.map_or((0., 0.), |(span, scale)| {
             (
-                target.size[0].min(target.size[1]) as f32 * view.zoom / (1.44 * span),
+                size[0].min(size[1]) as f32 * view.zoom / (1.44 * span),
                 self.shadow.texture().width() as f32 / (2. * LIGHT_HALF * span * scale),
             )
         });
@@ -976,7 +1173,8 @@ impl Stage {
             mapped_at_creation: true,
         });
         let mut mapped = cameras.get_mapped_range_mut(..).unwrap();
-        let mut camera = view.uniform(target.size, pick.as_ref().map_or([0.; 2], |p| p.at), frame);
+        let at = pick.as_ref().map_or([0.; 2], |p| p.at);
+        let mut camera = view.uniform(size, at, frame, sample);
         match frame {
             Frame::Specimen => {}
             Frame::Ecotope => camera.entry[3] = super::ecotope::WIDTH,
@@ -1001,9 +1199,8 @@ impl Stage {
         // floors are found on the GPU in the pick pass below.
         let biome_click = match (frame, &pick) {
             (Frame::Biome { span, .. }, Some(pick)) => ground.map(|land| {
-                let [w, h] = target.size.map(|v| v as f32);
-                let screen =
-                    (glam::Vec2::from(pick.at) * 2. - 1.) * glam::Vec2::new(w, h) / w.min(h);
+                let [w, h] = size.map(|v| v as f32);
+                let screen = (Vec2::from(pick.at) * 2. - 1.) * Vec2::new(w, h) / w.min(h);
                 (land.survey.hit(view, screen) * span).xz().to_array()
             }),
             _ => None,
@@ -1018,6 +1215,7 @@ impl Stage {
         // The figure and the floor readback use the first camera record.
         let mut figure_group = None;
         let mut floor_pick_group = None;
+        let mut light_group = None;
         for i in 0..count {
             let mesh = batches.get(i).map(|b| b.mesh);
             let maps = mesh.map_or(&fallback, |m| &m.materials);
@@ -1104,7 +1302,7 @@ impl Stage {
                 })
             };
             groups.push((
-                if !batches.get(i).is_some_and(|b| b.cast_shadow) {
+                if !batches.get(i).is_some_and(|b| b.cast_shadow && shown(b)) {
                     None
                 } else if card.is_none() {
                     Some(group(&self.cast, &[0, 1, 5, 7]))
@@ -1114,9 +1312,9 @@ impl Stage {
                     None
                 },
                 if card.is_some() {
-                    group(&self.cards, &[0, 1, 2, 3, 5, 6, 7])
+                    group(&shading.cards, &[0, 1, 2, 3, 5, 6, 7])
                 } else {
-                    group(&self.shade, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+                    group(&shading.meshes, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
                 },
                 pick.as_ref().map(|_| {
                     if card.is_some() {
@@ -1125,21 +1323,24 @@ impl Stage {
                         group(&self.pick, &[0, 1, 5, 7])
                     }
                 }),
-                (i == 0).then(|| group(&self.floor, &[0, 1, 2, 3])),
+                (i == 0).then(|| group(&shading.floor, &[0, 1, 2, 3])),
             ));
             sprig_groups.push(batches.get(i).filter(|b| b.sprigs().is_some()).map(|b| {
                 let pipelines = &self.sprigs;
                 SprigGroups {
                     cast: b.cast_shadow.then(|| group(&pipelines.cast, &[0, 1, 5, 7])),
-                    shade: group(&pipelines.shade, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+                    shade: group(&shading.sprigs, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
                     pick: pick
                         .is_some()
                         .then(|| group(&pipelines.pick, &[0, 1, 5, 7])),
                 }
             }));
             if i == 0 {
-                figure_group = Some(group(&self.figure, &[0, 1]));
+                figure_group = Some(group(&shading.figure, &[0, 1]));
                 floor_pick_group = Some(group(&self.floor_pick, &[0, 1]));
+                if let Canvas::Viewer(viewer, _) = &canvas {
+                    light_group = Some(group(viewer.lighting(), &[0, 2, 3]));
+                }
             }
         }
         drop(mapped);
@@ -1195,7 +1396,7 @@ impl Stage {
             RenderPassDepthStencilAttachment {
                 view,
                 depth_ops: Some(Operations {
-                    load: LoadOp::Clear(1.),
+                    load: LoadOp::Clear(0.),
                     store: StoreOp::Store,
                 }),
                 stencil_ops: None,
@@ -1348,45 +1549,58 @@ impl Stage {
                 draw_sprigs(&mut pass, batch, &self.sprigs.cast, group);
             }
         }
-        let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
-            label: Some("Specimen stage"),
-            color_attachments: &[Some(RenderPassColorAttachment {
-                view: &target.colour,
-                depth_slice: None,
-                resolve_target: Some(output),
-                ops: Operations {
-                    load: LoadOp::Clear(Color::TRANSPARENT),
-                    store: StoreOp::Discard,
-                },
-            })],
-            depth_stencil_attachment: Some(depth(&target.depth)),
-            ..Default::default()
-        });
-        pass.set_pipeline(&self.floor);
+        // Draw and light the models, whose shadows also fall on what follows.
+        let mut pass = match &mut canvas {
+            Canvas::Target(target) => encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("Specimen stage"),
+                color_attachments: &[Some(RenderPassColorAttachment {
+                    view: &target.colour,
+                    depth_slice: None,
+                    resolve_target: Some(output),
+                    ops: Operations {
+                        load: LoadOp::Clear(Color::TRANSPARENT),
+                        store: StoreOp::Discard,
+                    },
+                })],
+                depth_stencil_attachment: Some(depth(&target.depth)),
+                ..Default::default()
+            }),
+            Canvas::Viewer(viewer, objects) => {
+                let gpu = (device, queue);
+                viewer.record(gpu, encoder, (view, sample), objects, &self.shadow)?;
+                viewer.begin(device, encoder, light_group.as_ref().unwrap())
+            }
+        };
+        pass.set_pipeline(&shading.floor);
         pass.set_bind_group(0, groups[0].3.as_ref().unwrap(), &[]);
         pass.draw(0..3, 0..1);
         draw_ground(&mut pass, GroundMode::Colour);
         for (batch, bindings) in batches.iter().zip(&groups) {
-            if fraction == 1. && matches!(batch.draw, Draw::Card(_)) {
+            if !shown(batch) || fraction == 1. && matches!(batch.draw, Draw::Card(_)) {
                 continue;
             }
             pass.set_pipeline(match batch.draw {
-                Draw::Card(_) | Draw::Asset(_) => &self.cards,
-                Draw::Mesh => &self.shade,
+                Draw::Card(_) | Draw::Asset(_) => &shading.cards,
+                Draw::Mesh => &shading.meshes,
             });
             pass.set_bind_group(0, &bindings.1, &[]);
             draw_mesh(&mut pass, batch);
         }
         for (batch, groups) in batches.iter().zip(&sprig_groups) {
             let group = groups.as_ref().map(|g| &g.shade);
-            draw_sprigs(&mut pass, batch, &self.sprigs.shade, group);
+            draw_sprigs(&mut pass, batch, &shading.sprigs, group);
         }
         // The figure is depth tested, so nearer specimens hide it.
         if camera.figure[3] > 0. {
-            pass.set_pipeline(&self.figure);
+            pass.set_pipeline(&shading.figure);
             pass.set_bind_group(0, figure_group.as_ref().unwrap(), &[]);
             pass.draw(0..4, 0..1);
         }
+        drop(pass);
+        if let Canvas::Viewer(viewer, _) = canvas {
+            viewer.finish(device, encoder, sample, output);
+        }
+        Ok(())
     }
 }
 

@@ -103,7 +103,14 @@ impl Editor {
 
     fn asset_controls(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
-            for (i, label) in ["Shaded", "Clay", "Parts", "Wire"].into_iter().enumerate() {
+            // An Ecotope's detailed models have no colours per part and no wires.
+            let ecotope = self.library.current().current.kind == crate::recipes::ECOTOPE;
+            let modes = ["Shaded", "Clay", "Parts", "Wire"];
+            let modes = if ecotope { &modes[..2] } else { &modes[..] };
+            if self.view.mode >= modes.len() {
+                self.view.mode = 0;
+            }
+            for (i, &label) in modes.iter().enumerate() {
                 ui.selectable_value(&mut self.view.mode, i, label);
             }
             ui.separator();
@@ -148,6 +155,10 @@ impl Editor {
                 ui.add(Slider::new(&mut self.view.power, 0.0..=2.0));
                 ui.checkbox(&mut self.view.paper, "Light backdrop");
                 ui.checkbox(&mut self.view.grid, "Ground grid");
+                if ecotope {
+                    ui.checkbox(&mut self.view.paint, "Show detail levels")
+                        .on_hover_text("Colour placed assets by how they are drawn: triangles in orange, voxels in blue.");
+                }
             });
             ui.toggle_value(&mut self.view.figure, "Person")
                 .on_hover_text("Show a 1.75 m person for scale. Click bare ground to move them.");
@@ -178,11 +189,28 @@ impl Editor {
                 }
             }
             // Choose how placed assets transition in scene previews.
-            let kind = self.library.current().current.kind;
-            if kind == crate::recipes::ECOTOPE || kind == crate::recipes::BIOME {
+            if ecotope {
+                self.quality(ui);
+            } else if self.library.current().current.kind == crate::recipes::BIOME {
                 self.asset_lod(ui);
             }
         });
+    }
+
+    fn quality(&mut self, ui: &mut Ui) {
+        use crate::preview::Quality;
+        ui.weak("Quality");
+        ComboBox::from_id_salt("quality")
+            .selected_text(format!("{:?}", self.view.quality))
+            .width(80.)
+            .show_ui(ui, |ui| {
+                for quality in [Quality::High, Quality::Medium, Quality::Low] {
+                    let label = format!("{quality:?}");
+                    ui.selectable_value(&mut self.view.quality, quality, label);
+                }
+            })
+            .response
+            .on_hover_text("How much detail trees, stones and other placed assets keep. Lower settings draw faster. Ground cover doesn't change.");
     }
 
     fn asset_lod(&mut self, ui: &mut Ui) {

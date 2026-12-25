@@ -1,14 +1,18 @@
 // Draws specimen meshes into the stage: their shadows, picking and colour,
 // and the backdrop behind them.
 
-import package::camera::{camera, clip_ground, decode, frame, grounded, picked_pixel, unframe};
+import package::camera::{
+    camera, clip_ground, decode, frame, grounded, picked_pixel, recentred, toward_eye, unframe,
+};
 import package::figure::{figure_corner, figure_coverage, figure_ink};
 import package::grid::grid_lines;
-import package::instance::{InstanceTransform, placed, semantic, transform, transition, visible};
+import package::instance::{
+    InstanceTransform, dither, placed, semantic, transform, transition, visible,
+};
 import package::maps::flip;
 import package::material::{Varyings, cutout, finish, pigment};
 import package::shadow::visibility;
-import package::light::surface_light;
+import package::light::{Substance, surface_light};
 import package::sprig::{SprigPlacement, on_tree, tinted, turned};
 
 struct Mask {
@@ -90,10 +94,7 @@ fn sprig_pick(
 
 fn pick_corner(t: InstanceTransform, p: vec3f, part: u32, mat: u32, uv: vec2f, instance: u32, binding: vec2u) -> Mask {
     let pos = frame(placed(t, p));
-    var clip = camera.view * vec4f(pos, 1);
-    // Recenter the original viewport at the requested pixel and clip
-    // everything but that one pixel. Retain the original depth range.
-    clip = vec4f((clip.xy - camera.selection.zw) * camera.settings.xy, clip.zw);
+    let clip = recentred(camera.view * vec4f(pos, 1));
     let kind = semantic(part,binding);
     let source = select(instance, binding.x, binding.y >> 24u != 0u);
     let id = select((kind << 24u) | (source & 0xffffffu), u32(camera.entry.x), camera.entry.x > 0.0);
@@ -203,7 +204,8 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
     }
     let bark = camera.surface.x < 0.0 && v.material != 2u;
     let transmission = select(camera.stem.w, 0.0, bark);
-    var c = surface_light(v.p, n, albedo, surface_detail.rough, transmission);
+    let substance = Substance(albedo, surface_detail.rough, camera.surface.w, transmission);
+    var c = surface_light(v.p, n, substance);
     let focus = u32(abs(camera.selection.y));
     if focus != 0u && (focus & (1u << v.part)) == 0u {
         c = mix(c, vec3f(dot(c, vec3f(0.26, 0.64, 0.10))), 0.65) * 0.52;
@@ -221,13 +223,28 @@ fn floor_metres() -> f32 {
     return select(-decode(1u), 0.0, grounded());
 }
 
-// Returns the point on the flat floor, in stage coordinates, that the
-// screen position `ndc` (-1 to 1, y up) shows. Seen from below or level
-// with the floor, the point lies far off.
-fn floor_point(ndc: vec2f) -> vec3f {
-    let origin = (camera.inverse_view * vec4f(ndc, 0.0, 1)).xyz;
+struct FloorPoint {
+    // In stage coordinates.
+    p: vec3f,
+    // The sine of the angle at which the camera looks down onto it. 0 or less
+    // if the camera doesn't see the floor there.
+    slope: f32,
+}
+
+// Returns the point on the flat floor that the screen position `ndc` (-1 to
+// 1, y up) shows. The point means nothing if its `slope` is 0 or less.
+fn floor_point(ndc: vec2f) -> FloorPoint {
+    // Any point on the ray will do. One further from a perspective camera gives
+    // its direction more exactly.
+    let depth = select(1.0, 0.01, camera.position.w > 0.0);
+    let on_ray = camera.inverse_view * vec4f(ndc, depth, 1);
+    let origin = on_ray.xyz / on_ray.w;
+    let eye = toward_eye(origin);
     let floor_y = frame(vec3f(0, floor_metres(), 0)).y;
-    return origin - camera.eye.xyz * ((origin.y - floor_y) / max(0.01, camera.eye.y));
+    // From under the floor, a perspective camera's rays only meet it behind the camera.
+    let under = camera.position.w > 0.0 && camera.position.y <= floor_y;
+    let slope = select(eye.y, 0.0, under);
+    return FloorPoint(origin - eye * ((origin.y - floor_y) / max(0.01, eye.y)), slope);
 }
 
 // Writes the clicked point on the flat floor into a one-pixel target:
@@ -235,8 +252,9 @@ fn floor_point(ndc: vec2f) -> vec3f {
 // there and 0 if not.
 @fragment
 fn floor_pick() -> @location(0) vec4f {
-    let metres = unframe(floor_point(camera.selection.zw));
-    return vec4f(metres.x, metres.z, f32(camera.eye.y > 0.01), 0);
+    let floor = floor_point(camera.selection.zw);
+    let metres = unframe(floor.p);
+    return vec4f(metres.x, metres.z, f32(floor.slope > 0.01), 0);
 }
 
 struct FigureCard {
@@ -281,15 +299,44 @@ fn figure_pixel(v: FigureCard) -> @location(0) vec4f {
     return vec4f(figure_ink(camera.eye.w), coverage);
 }
 
+// The same for a target with one sample per pixel.
+@fragment
+fn figure_dithered(v: FigureCard) -> @location(0) vec4f {
+    if figure_coverage(v.card) <= dither(v.clip.xy) { discard; }
+    return vec4f(figure_ink(camera.eye.w), 1);
+}
+
 @vertex
 fn stage(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-    return vec4f(array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3))[i], 0.999, 1);
+    return vec4f(array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3))[i], 0, 1);
+}
+
+// Returns the screen position of a pixel, from -1 to 1 with y up.
+fn screen_position(pixel: vec4f) -> vec2f {
+    return pixel.xy / camera.settings.xy * vec2f(2, -2) + vec2f(-1, 1);
 }
 
 @fragment
 fn backdrop(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
-    let uv = pixel.xy / camera.settings.xy;
-    let ndc = uv * vec2f(2, -2) + vec2f(-1, 1);
+    return backdrop_colour(screen_position(pixel));
+}
+
+struct Backdrop {
+    @location(0) colour: vec4f,
+    @builtin(frag_depth) depth: f32,
+}
+
+// The same, but the floor hides what is below it.
+@fragment
+fn solid_backdrop(@builtin(position) pixel: vec4f) -> Backdrop {
+    let ndc = screen_position(pixel);
+    let floor = floor_point(ndc);
+    let clip = camera.view * vec4f(floor.p, 1);
+    let depth = select(0.0, saturate(clip.z / clip.w), floor.slope > 0.01);
+    return Backdrop(backdrop_colour(ndc), depth);
+}
+
+fn backdrop_colour(ndc: vec2f) -> vec4f {
     let glow = exp(-1.7 * dot(ndc, ndc));
     let dark = vec3f(0.035, 0.052, 0.062) + vec3f(0.086, 0.107, 0.113) * glow;
     let paper = vec3f(0.64, 0.65, 0.58) + vec3f(0.2, 0.19, 0.19) * glow;
@@ -298,9 +345,10 @@ fn backdrop(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     if camera.entry.y > 0.0 {
         return vec4f(c, 1);
     }
-    let p = floor_point(ndc);
+    let floor = floor_point(ndc);
+    let p = floor.p;
     let r = length(p.xz);
-    if camera.entry.w > 0.0 && max(abs(p.x), abs(p.z)) <= 0.5 && camera.eye.y > 0.0 {
+    if camera.entry.w > 0.0 && max(abs(p.x), abs(p.z)) <= 0.5 && floor.slope > 0.0 {
         c = vec3f(0.19, 0.205, 0.16);
     }
     // Measure from the ground origin so the main lines mark whole metres at
@@ -311,7 +359,7 @@ fn backdrop(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
         grid_lines(metres, 1.0, vec2f(3.0, 6.0)),
         0.45 * grid_lines(metres, 0.1, vec2f(8.0, 16.0)),
     );
-    let fade = smoothstep(0.03, 0.28, camera.eye.y);
+    let fade = smoothstep(0.03, 0.28, floor.slope);
     let ao = 0.27 * exp(-12.0 * r * r);
     let cast_shadow = 1.0 - visibility(p, 0.012);
     c *= 1.0 + fade * (line * camera.settings.w * exp(-r * r) * 0.32 - ao - cast_shadow * 0.42);

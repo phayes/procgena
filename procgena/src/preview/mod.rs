@@ -5,6 +5,7 @@ mod biome;
 pub(crate) use biome::rule_colour;
 mod ecotope;
 mod export;
+mod lodlets;
 mod maps;
 mod render;
 mod saved;
@@ -25,10 +26,11 @@ use bevy::render::{
     texture::GpuImage,
 };
 use bevy_egui::{EguiTextureHandle, EguiUserTextures, egui::TextureId};
+use lodlets::Viewer;
 use procgena_core::library::Library;
 use procgena_gpu::{Generator, GpuMesh, Specimen};
 use procgena_terrain::BorderWarp;
-pub use render::{AssetLod, View};
+pub use render::{AssetLod, Quality, View};
 use render::{Stage, Target};
 use std::{
     collections::HashMap,
@@ -116,6 +118,7 @@ struct Feedback {
     region_area: Option<f64>,
     pivot: Option<Vec3>,
     refining: bool,
+    baking: usize,
     dimensions: Option<(Specimen, ([f32; 3], u32))>,
     pick: Option<(Subject, [f32; 2], u64)>,
     picked: Option<(Subject, u32, Option<[f32; 2]>)>,
@@ -242,8 +245,14 @@ impl Preview {
     pub fn ready(&self, pic: &Picture) -> bool {
         self.feedback.lock().unwrap().ready.get(&pic.handle.id()) == Some(&pic.specimen)
     }
+    /// Whether the open Biome or Ecotope will still look better if you wait.
     pub fn refining(&self) -> bool {
         self.feedback.lock().unwrap().refining
+    }
+    /// How many of the open Ecotope's models are still baking. Simpler shapes
+    /// stand in for them.
+    pub fn baking(&self) -> usize {
+        self.feedback.lock().unwrap().baking
     }
     pub fn pivot(&self) -> Option<Vec3> {
         self.feedback.lock().unwrap().pivot
@@ -591,8 +600,14 @@ struct Renderer {
     job: Option<Refinement>,
     population: Option<Refinement>,
     terrain: Option<terrain::Stage>,
-    generator: Generator,
+    generator: Arc<Generator>,
     stage: Stage,
+    /// Draws the open Ecotope.
+    viewer: Viewer,
+    /// What was ready to draw of it in the last frame.
+    progress: Vec<ecotope::Progress>,
+    /// Why some of its models failed, as reported to the user.
+    failed: Vec<String>,
     target: Option<Target>,
     tile: Target,
     mesh: Option<(Specimen, GpuMesh)>,
@@ -603,13 +618,17 @@ struct Renderer {
 fn init(mut commands: Commands, device: Res<RenderDevice>, queue: Res<RenderQueue>) {
     let device = device.wgpu_device();
     procgena_biome::set_placement_device(&procgena_biome::Compute::new(device, &queue));
+    let generator = Arc::new(Generator::new(device));
     commands.insert_resource(Renderer {
         terrain: None,
         refined: None,
         overview: None,
         job: None,
         population: None,
-        generator: Generator::new(device),
+        viewer: Viewer::new(device, &queue, generator.clone()),
+        progress: vec![],
+        failed: vec![],
+        generator,
         stage: Stage::new(device),
         target: None,
         tile: Target::new(device, [PICTURE, PICTURE]),
@@ -911,11 +930,12 @@ impl Renderer {
         }
         if changed {
             // A tree's trunk is shaped by its bark texture: grow it again.
+            // Models keep their textures, so an Ecotope needs new ones.
             self.mesh = None;
             if self
                 .overview
                 .as_ref()
-                .is_some_and(ecotope::Scene::names_bark)
+                .is_some_and(|scene| scene.survey().is_none() || scene.names_bark())
             {
                 self.overview = None;
                 self.refined = None;
@@ -923,6 +943,7 @@ impl Renderer {
         }
         if changed || loaded {
             self.drawn = None;
+            self.viewer.refresh();
             self.thumbnails.retain(|_, s| s.kind == TERRAIN);
             // Refresh both representation types when cutouts or surfaces change.
             if let Some(scene) = &self.overview {
@@ -980,7 +1001,19 @@ impl Renderer {
             // population is still being resolved in the background.
             let populated = Refinement::poll(&mut self.population);
             let mut finished = Refinement::poll(&mut self.job);
+            // An Ecotope gets smoother over several frames, and shows each model
+            // once it is baked.
+            let patch = spec.kind == ECOTOPE;
+            let progressed = patch
+                && self
+                    .overview
+                    .as_ref()
+                    .is_some_and(|scene| scene.progress() != self.progress);
+            if patch {
+                self.viewer.resize(device, size);
+            }
             let redraw = self.drawn.as_ref() != Some(&stamp)
+                || patch && (progressed || !self.viewer.settled())
                 || request.is_some()
                 || finished.is_some()
                 || populated.is_some();
@@ -988,7 +1021,7 @@ impl Renderer {
                 spec.kind == BIOME && self.terrain.as_ref().is_some_and(terrain::Stage::active);
             if redraw || advancing {
                 let mut encoder = device.create_command_encoder(&default());
-                if self.target.as_ref().is_none_or(|t| t.size != size) {
+                if !patch && self.target.as_ref().is_none_or(|t| t.size != size) {
                     self.target = Some(Target::new(device, size));
                 }
                 let pick = request.map(|(s, at, generation)| {
@@ -1044,6 +1077,15 @@ impl Renderer {
                                 stage: &mut self.stage,
                             },
                         )?);
+                        if patch {
+                            let scene = self.overview.as_ref().unwrap();
+                            let library = self.stage.maps.library();
+                            let models = &mut self.viewer.models;
+                            if let Err(error) = scene.request_models(models, library) {
+                                return Err(self.give_up(preview, subject, error));
+                            }
+                            self.viewer.refresh();
+                        }
                     }
                     if let Some((job, result)) = populated
                         && job.subject == subject
@@ -1152,21 +1194,65 @@ impl Renderer {
                         feedback.ecotope =
                             Some((subject.clone(), scene.instances, scene.labels.clone()));
                         feedback.failure = None;
-                        feedback.refining = refining || self.population.is_some();
+                        // An Ecotope reports below, once this frame is drawn.
+                        feedback.refining = refining || self.population.is_some() || patch;
                     }
-                    let batches = scene.batches(device, &mut encoder, preview.view, size);
-                    let terrain = self.terrain.as_ref().and_then(terrain::Stage::scene);
-                    self.stage.draw_batches(
-                        queue,
-                        device,
-                        &mut encoder,
-                        &batches,
-                        self.target.as_ref().unwrap(),
-                        &image.texture_view,
-                        preview.view,
-                        pick,
-                        scene.frame(device, queue, preview.view, terrain),
-                    );
+                    if patch {
+                        // Start the picture afresh when something new appears. Check
+                        // before listing what to draw, so nothing goes unnoticed.
+                        let progress = scene.progress();
+                        if progress != self.progress {
+                            self.progress = progress;
+                            self.viewer.refresh();
+                        }
+                        let batches = match &pick {
+                            Some(_) => scene.batches(device, &mut encoder, preview.view, size),
+                            None => scene.batches_without_models(
+                                device,
+                                &mut encoder,
+                                preview.view,
+                                size,
+                            ),
+                        };
+                        let drawn = self.stage.draw_scene(
+                            (device, queue),
+                            &mut encoder,
+                            &batches,
+                            (&mut self.viewer, &scene.objects()),
+                            &image.texture_view,
+                            preview.view,
+                            pick,
+                        );
+                        if let Err(error) = drawn {
+                            return Err(self.give_up(preview, subject, error));
+                        }
+
+                        // Report how far the models are, and each failure once.
+                        let (baking, failed) = scene.bakes();
+                        let mut feedback = preview.feedback.lock().unwrap();
+                        feedback.baking = baking;
+                        feedback.refining = baking > 0 || !self.viewer.settled();
+                        if failed != self.failed {
+                            self.failed = failed.iter().map(|error| error.to_string()).collect();
+                            if let Some(error) = failed.last() {
+                                feedback.note = Some(format!("Model unavailable · {error}"));
+                            }
+                        }
+                    } else {
+                        let batches = scene.batches(device, &mut encoder, preview.view, size);
+                        let terrain = self.terrain.as_ref().and_then(terrain::Stage::scene);
+                        self.stage.draw_batches(
+                            queue,
+                            device,
+                            &mut encoder,
+                            &batches,
+                            self.target.as_ref().unwrap(),
+                            &image.texture_view,
+                            preview.view,
+                            pick,
+                            scene.frame(device, queue, preview.view, terrain),
+                        );
+                    }
                 } else {
                     if self.mesh.as_ref().is_none_or(|m| &m.0 != spec) {
                         let library = self.stage.maps.library();
@@ -1215,22 +1301,27 @@ impl Renderer {
                     );
                 }
                 if let Err(error) = self.stage.maps.check_paint() {
-                    // The encoder may also contain the generation commands
-                    // for these meshes. Don't reuse them after dropping it.
-                    self.drawn = None;
-                    self.mesh = None;
-                    self.overview = None;
-                    self.refined = None;
-                    let mut feedback = preview.feedback.lock().unwrap();
-                    feedback.failure = Some((subject, error.clone()));
-                    feedback.dimensions = None;
-                    return Err(error);
+                    return Err(self.give_up(preview, subject, error));
                 }
                 queue.submit([encoder.finish()]);
                 self.drawn = (!measuring).then_some(stamp);
             }
         }
         self.draw_thumbnails(preview, images, device, queue)
+    }
+
+    /// Reports that `subject` can't be drawn, and forgets its meshes. Call this
+    /// before dropping an encoder that may hold the commands that grow them.
+    /// Returns `error`.
+    fn give_up(&mut self, preview: &Preview, subject: Subject, error: String) -> String {
+        self.drawn = None;
+        self.mesh = None;
+        self.overview = None;
+        self.refined = None;
+        let mut feedback = preview.feedback.lock().unwrap();
+        feedback.failure = Some((subject, error.clone()));
+        feedback.dimensions = None;
+        error
     }
 
     fn draw_thumbnails(

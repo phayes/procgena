@@ -33,7 +33,7 @@ const REVISIONS: [(&str, u32); 11] = [
     ("stone", 1),
     ("texture", 1),
     (TERRAIN, 1),
-    (ECOTOPE, 2),
+    (ECOTOPE, 3),
     (BIOME, 2),
 ];
 

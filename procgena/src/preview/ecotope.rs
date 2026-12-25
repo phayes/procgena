@@ -15,11 +15,13 @@ mod tests;
 use super::Subject;
 use super::atlas::{Atlas, Canopy};
 use super::biome::{Biomes, Region, Survey, Window};
+use super::lodlets::{Model, Models, Placed};
 use super::render::Transforms;
 use super::render::{Batch, Draw, Frame, Ground, Stage, View};
 use super::tiles::{Copies, Instances, Seating, Tiles};
 use glam::{DVec2, Mat4, Vec2};
 use procgena_biome::{EcotopePlacement, PlacementArea};
+use procgena_core::library::Library;
 use procgena_gpu::{Generator, GpuMesh, Specimen};
 use solids::Solids;
 use std::{
@@ -211,6 +213,9 @@ struct Variant {
     /// Radius in metres enclosing the simplified mesh around its root at scale 1.
     /// Unset while pending, `None` on failure and `Some(0.)` if there is no simplified mesh.
     lower_size: Arc<OnceLock<Option<lod::Simplified>>>,
+    /// Draws the placed copies in place of the meshes and cards, once it is baked.
+    /// Unset if nobody asked for it.
+    model: OnceLock<Arc<Model>>,
 }
 
 impl Variant {
@@ -219,6 +224,15 @@ impl Variant {
         let measured = self.lower_size.get().copied().flatten();
         self.lower.as_ref().filter(|_| measured.is_some())
     }
+}
+
+/// What is ready to draw for one group of copies.
+#[derive(Clone, PartialEq)]
+pub(super) struct Progress {
+    /// Whether the full and the simplified mesh are measured.
+    sizes: [bool; 2],
+    /// Whether its model is still baking, and whether it is ready.
+    model: Option<(bool, bool)>,
 }
 
 struct Group {
@@ -367,6 +381,7 @@ impl Scene {
                     far,
                     geometry,
                     lower_size,
+                    model: OnceLock::new(),
                 })
             };
             scene.labels.push(label);
@@ -533,6 +548,76 @@ impl Scene {
         }
     }
 
+    /// Loads or bakes the models of all placed assets in the background. Dense
+    /// ground cover has none.
+    ///
+    /// # Errors
+    ///
+    /// When the settings of an asset can't be read.
+    pub fn request_models(&self, models: &mut Models, library: &Library) -> Result<(), String> {
+        for group in &self.groups {
+            let v = &group.variant;
+            if matches!(v.far, Far::Asset(_)) && v.model.get().is_none() {
+                let _ = v
+                    .model
+                    .set(models.request(library, &v.item, &v.mesh.materials)?);
+            }
+        }
+        Ok(())
+    }
+
+    /// The copies whose models are ready to draw.
+    pub fn objects(&self) -> Vec<Placed> {
+        let mut objects = Vec::new();
+        for (group, pick_id) in self.groups.iter().zip(1..) {
+            let v = &group.variant;
+            let geometry = v.geometry.get().copied().flatten();
+            let model = v.model.get().filter(|model| model.ready().is_some());
+            let (Some(geometry), Some(model)) = (geometry, model) else {
+                continue;
+            };
+            objects.extend(group.placements.iter().zip(0..).map(|(m, copy)| {
+                let mut transform = Mat4::from_cols_array(m);
+                transform.w_axis.y -= geometry.embed * transform.y_axis.truncate().length();
+                Placed {
+                    model: model.clone(),
+                    pick_id,
+                    copy,
+                    transform,
+                }
+            }));
+        }
+        objects
+    }
+
+    /// How many models are still baking, and why others failed.
+    pub fn bakes(&self) -> (usize, Vec<&str>) {
+        // Groups can share a model.
+        let mut models: Vec<_> = self
+            .groups
+            .iter()
+            .filter_map(|g| g.variant.model.get())
+            .collect();
+        models.sort_by_key(|model| Arc::as_ptr(model));
+        models.dedup_by_key(|model| Arc::as_ptr(model));
+        let pending = models.iter().filter(|model| model.is_pending()).count();
+        let failed = models.iter().filter_map(|model| model.error()).collect();
+        (pending, failed)
+    }
+
+    /// What is ready to draw. While the view and the subject stay the same, the
+    /// scene looks different only after this changes.
+    pub fn progress(&self) -> Vec<Progress> {
+        let progress = |group: &Group| {
+            let v = &group.variant;
+            Progress {
+                sizes: [v.geometry.get().is_some(), v.lower_size.get().is_some()],
+                model: v.model.get().map(|m| (m.is_pending(), m.ready().is_some())),
+            }
+        };
+        self.groups.iter().map(progress).collect()
+    }
+
     pub fn measuring(&self) -> bool {
         self.groups
             .iter()
@@ -551,8 +636,21 @@ impl Scene {
         if view.is_mapped() {
             Vec::new()
         } else {
-            self.instance_batches(device, encoder, view, size)
+            self.instance_batches(device, encoder, view, size, true)
         }
+    }
+
+    /// The same without the copies whose models are ready, which
+    /// [`objects`](Self::objects) returns. Call this first, or a copy whose
+    /// model becomes ready in between is missing from both.
+    pub fn batches_without_models(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        view: View,
+        size: [u32; 2],
+    ) -> Vec<Batch<'_>> {
+        self.instance_batches(device, encoder, view, size, false)
     }
 }
 

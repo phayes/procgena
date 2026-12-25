@@ -1,0 +1,9 @@
+//! Draws placed specimens with LODlets: as triangles near the camera, and as
+//! voxels further away.
+mod bakes;
+mod model;
+#[cfg(test)]
+mod tests;
+mod viewer;
+pub use bakes::{Model, Models};
+pub use viewer::{COLOUR, Placed, Viewer};

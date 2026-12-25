@@ -24,6 +24,7 @@ bevy = { workspace = true, features = [
 bevy_egui = { path = "../../bevy_egui", default-features = false, features = ["default_fonts", "render", "manage_clipboard"] }
 wgpu = { workspace = true, features = ["std", "wgsl"] }
 glam.workspace = true
+lodlets = { workspace = true, features = ["gpu"] }
 bytemuck = "1"
 procgena_core = { path = "../core/crates/procgena_core" }
 procgena_gpu = { path = "../specimen/crates/procgena_gpu" }
@@ -38,8 +39,9 @@ serde-saphyr.workspace = true
 rfd = "0.18"
 
 [build-dependencies]
+lodlets.workspace = true
 pecania.workspace = true
-wesl = "0.6"
+wesl = { version = "0.6", features = ["naga-ext"] }
 
 [dev-dependencies]
 gltf = { version = "1.4.1", default-features = false, features = ["utils", "extras"] }

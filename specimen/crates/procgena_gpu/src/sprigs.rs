@@ -33,7 +33,8 @@ pub struct Placement {
 impl Placement {
     /// The multipliers for the colour of `v`, a leaf, needle, flower or fruit of this
     /// sprig (material 2).
-    fn tint_of(&self, v: &Vertex) -> [f32; 3] {
+    #[must_use]
+    pub fn tint_of(&self, v: &Vertex) -> [f32; 3] {
         // Flowers don't turn with the leaves in autumn.
         let class = crate::flora_rig::class_name(crate::flora_rig::binding(v).kind);
         if matches!(class, "Flower" | "Flower stalk") {

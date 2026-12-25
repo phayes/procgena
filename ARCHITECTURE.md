@@ -667,12 +667,22 @@ back the full vertex buffer.
 ### Placed assets in Studio
 
 The Biome and Ecotope viewports use the placement algorithm to separate
-point instances from dense cover. A point instance can draw the Studio
-mesh, a reduced mesh when available, or its specimen's cards. The
-viewport mode and projected size choose the representation.
-The same placement, burial and selection label apply through the fades.
-The choice belongs to the view and leaves the recipe's `game_level`,
-game renderer, collisions and export intact.
+point instances from dense cover. How a point instance is drawn belongs to
+the view, and leaves its placement, burial, selection label, the recipe's
+`game_level`, the game renderer, collisions and export intact.
+
+The Ecotope viewport draws point instances with LODlets. Each specimen's
+full GPU mesh, sprigs included, is baked into one model on a background
+thread, and saved under a key made from its settings, seed, textures and
+baker. Leaves, flowers, fruit, sprigs and branches that are thin for the
+plant's height become voxels at a distance. Trunks, thick branches, stones,
+logs and mushrooms stay triangles. One thickness limit applies to all
+flora. Until a model is ready, the specimen's meshes and cards stand in.
+The viewport uses a perspective camera. It smooths edges by averaging
+slightly shifted frames: a few while the view moves, and 32 once it is still.
+
+The Biome viewport draws point instances as the Studio mesh, a reduced
+mesh when available, or the specimen's cards, chosen by projected size.
 
 Studio bakes 25 views of the full GPU mesh into one atlas per specimen
 and draws the view closest to the camera's, with the baked depth, so roots

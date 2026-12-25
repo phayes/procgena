@@ -1,7 +1,7 @@
 // Draws a Biome's ground: the terrain tiles and joins, projected through
 // the same camera and light as the specimens on the region.
 
-import package::camera::camera;
+import package::camera::{camera, recentred};
 import package::canopy::canopy_colour;
 import package::light::illumination;
 import package::maps::{repeat_sampler, surface};
@@ -32,7 +32,7 @@ fn ground_point(v: Vertex, corner_index: u32) -> Land {
     if ground.seam.w == 1. {
         clip = camera.light * p;
     } else if ground.seam.w == 2. {
-        clip = vec4f((clip.xy - camera.selection.zw) * camera.settings.xy, clip.zw);
+        clip = recentred(clip);
     }
     var bary = vec3f(0.);
     bary[corner_index % 3u] = 1.;

@@ -13,8 +13,17 @@ pub struct Maps {
     project: Vec<LibraryRecipe>,
     flora: procgena_gpu::flora_maps::Painter,
     paint_error: Option<String>,
-    textures: HashMap<String, (TextureView, Option<TextureView>)>,
+    textures: HashMap<String, Painted>,
     pending: Vec<(String, std::thread::JoinHandle<Result<RgbaImage, String>>)>,
+}
+
+/// The maps of one material.
+struct Painted {
+    colour: TextureView,
+    /// Normal X and Y, roughness and occlusion. Authored cards have none.
+    detail: Option<TextureView>,
+    /// A tangent-space normal map whose Y axis follows the texture's V axis.
+    normal: Option<TextureView>,
 }
 
 /// Looks textures up in the built-in recipes alone.
@@ -152,7 +161,7 @@ impl Maps {
     pub fn get(&mut self, d: &Device, q: &Queue, key: Option<&str>) -> TextureView {
         let name = key.unwrap_or("");
         if let Some(map) = self.textures.get(name) {
-            return map.0.clone();
+            return map.colour.clone();
         }
         if is_card(name) {
             // A card still to download arrives in the background.
@@ -184,10 +193,8 @@ impl Maps {
                     let mut encoder = d.create_command_encoder(&Default::default());
                     let maps = self.flora.paint_texture(d, &mut encoder, &options)?;
                     q.submit([encoder.finish()]);
-                    Ok((
-                        maps.albedo.create_view(&Default::default()),
-                        maps.detail.create_view(&Default::default()),
-                    ))
+                    let maps = [maps.albedo, maps.detail, maps.normal];
+                    Ok(maps.map(|map| map.create_view(&Default::default())))
                 })
             } else {
                 generated(name).and_then(|(o, leaf)| {
@@ -196,7 +203,9 @@ impl Maps {
                 })
             };
             match result {
-                Ok((base, detail)) => return self.insert(name, base, Some(detail)),
+                Ok([colour, detail, normal]) => {
+                    return self.insert(name, colour, Some([detail, normal]));
+                }
                 Err(e) => {
                     self.paint_error = Some(format!("Procedural texture unavailable · {e}"));
                     // Satisfy the bind group layout while the caller finishes
@@ -218,20 +227,33 @@ impl Maps {
         &mut self,
         name: &str,
         view: TextureView,
-        detail: Option<TextureView>,
+        relief: Option<[TextureView; 2]>,
     ) -> TextureView {
         if self.textures.len() >= 64 {
             self.textures.clear();
         }
-        self.textures.insert(name.into(), (view.clone(), detail));
+        let (detail, normal) = relief.map(|[detail, normal]| (detail, normal)).unzip();
+        let painted = Painted {
+            colour: view.clone(),
+            detail,
+            normal,
+        };
+        self.textures.insert(name.into(), painted);
         view
     }
 
     pub fn detail(&self, key: Option<&str>, fallback: &TextureView) -> TextureView {
         key.and_then(|key| self.textures.get(key))
-            .and_then(|pair| pair.1.as_ref())
+            .and_then(|painted| painted.detail.as_ref())
             .unwrap_or(fallback)
             .clone()
+    }
+
+    /// The normal map of the material `key`, whose Y axis follows the texture's
+    /// V axis. `None` for an authored card, and before [`get`](Self::get) has
+    /// painted the material.
+    pub fn normal(&self, key: &str) -> Option<TextureView> {
+        self.textures.get(key)?.normal.clone()
     }
 }
 

@@ -26,6 +26,12 @@ struct Camera {
     // place it (w): 0 hidden, 1 at x and z on the ground (the given height
     // only in a Biome), 2 beside the specimen or scene on the camera's right.
     figure: vec4f,
+    // Where the camera stands in stage coordinates, with w = 1. For parallel
+    // rays, the direction towards the camera instead, with w = 0.
+    position: vec4f,
+    // The clip-space w at which `lod.x` holds, and a number from 0 to 1 that
+    // shifts dither patterns, different in every frame that gets averaged.
+    lens: vec4f,
 }
 @group(0) @binding(0)
 var<uniform> camera: Camera;
@@ -75,6 +81,23 @@ fn frame(p: vec3f) -> vec3f {
 fn unframe(p: vec3f) -> vec3f {
     let f = framing();
     return p * f.size + f.centre;
+}
+
+// Returns the unit vector from `p`, in stage coordinates, towards the camera.
+fn toward_eye(p: vec3f) -> vec3f {
+    return normalize(camera.position.xyz - p * camera.position.w);
+}
+
+// Returns how many pixels one metre covers at `p`, a position in metres.
+fn pixels_per_metre(p: vec3f) -> f32 {
+    let clip = camera.view * vec4f(frame(p), 1);
+    return camera.lod.x * camera.lens.x / max(clip.w, 1e-6);
+}
+
+// Moves a point in clip space so that the picked pixel fills the whole view.
+// Its depth stays the same.
+fn recentred(clip: vec4f) -> vec4f {
+    return vec4f((clip.xy - camera.selection.zw * clip.w) * camera.settings.xy, clip.zw);
 }
 
 // Rocks and deadwood have a resting plane at zero, even when their

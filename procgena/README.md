@@ -85,6 +85,24 @@ the Ecotope. Unsaved edits to it show once they are saved.
   adds up to the chosen number of degrees. **Sink** lowers the instance
   by a fixed distance in metres in addition to its recipe's burial.
 
+Trees, shrubs, stones, dead wood and mushrooms in this preview are drawn
+with LODlets. Up close you see every modelled leaf. Further away Studio
+draws fewer triangles, then replaces leaves and thin branches with small
+cubes about two pixels wide. Trunks, stones and logs stay triangles.
+
+- **Quality** in the viewport bar chooses High (default), Medium or Low.
+  Lower settings use coarser shapes, so the view draws faster.
+- **Show detail levels** in the light menu colours each part by how it is
+  drawn, which shows where triangles change to cubes.
+- The first time you open an Ecotope, Studio prepares a model of each
+  specimen in the background. This can take a few minutes for a mixed
+  forest. The status bar counts the models left, and simpler stand-ins
+  are shown until each is ready.
+- Finished models are saved in the assets folder's `derived/models/`, for
+  every project. They take up to 4 GB. You can delete the folder at any
+  time; Studio makes the models again when it needs them.
+- Edges get smoother for about half a second after the camera stops.
+
 For hand-authored files see [Sunbreak meadow](../assets/recipes/ecotope/sunbreak_meadow.ecotope.yml).
 Move old `scatters:` content to `layers:`, choose `points` or `cover`,
 and give each asset a key under `entries:`. Set density and spacing in
@@ -145,8 +163,8 @@ same horizontal positions. Ecotopes sample the ground for root heights,
 terrain tags and coverage weights. These samples also supply the ground
 tint for subpixel plants. Dense cover is sampled as you move closer.
 
-**Asset LOD** in the viewport bar controls point placements in both
-Biome and Ecotope previews. The longest side of the scaled specimen in
+**Asset LOD** in the viewport bar controls point placements in the
+Biome preview. The longest side of the scaled specimen in
 screen pixels chooses the representation. A large tree and a small rock
 at the same distance can therefore draw at different detail.
 
@@ -467,6 +485,7 @@ are outside both formats.
 | Undo, redo | Cmd/Ctrl Z, Cmd/Ctrl Shift Z |
 
 **Parts**, **Clay** and **Wire** help inspect the generated surfaces.
+Ecotopes only have **Clay**.
 The light menu adjusts the sun and backdrop. The status bar reports
 the triangle count and full dimensions of the current mesh.
 
@@ -580,6 +599,22 @@ windows of two Biomes, and the other the level of detail each one gets.
 
 ```sh
 cargo test --locked -p procgena solids::tests -- --ignored --nocapture
+```
+
+### Look at Ecotopes at each quality
+
+These checks draw built-in Ecotopes offscreen and need a GPU. The first
+draws each one near, whole and far at every quality, beside its stand-ins,
+and clicks on it. The second compares the colours of triangles and voxels.
+`PROCGENA_SCENES` picks the Ecotopes, and `PROCGENA_SCENE_IMAGES` names an
+existing directory for the pictures. The first run of a scene prepares its
+models, which can take a few minutes. The first check compares areas, so it
+can fail on scenes with nothing larger than pebbles.
+
+```sh
+PROCGENA_SCENES="pine_stand orchard" PROCGENA_SCENE_IMAGES="$TMPDIR" \
+cargo test --locked -p procgena ecotopes_are_drawn -- --ignored --nocapture
+cargo test --locked -p procgena voxels_have_the_colours -- --ignored --nocapture
 ```
 
 ### Look at the border between two Biomes

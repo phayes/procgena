@@ -333,8 +333,8 @@ impl Painter {
     }
 
     /// Paints and submits a plant's bark or foliage maps, returning views of
-    /// the albedo and detail maps. `bark` and the errors are as for
-    /// [`Painter::encode`].
+    /// the albedo, detail and normal maps, in that order. `bark` and the errors
+    /// are as for [`Painter::encode`].
     pub fn paint(
         &self,
         d: &Device,
@@ -342,17 +342,18 @@ impl Painter {
         o: &FloraOptions,
         bark: Option<&TextureOptions>,
         foliage: bool,
-    ) -> Result<(TextureView, TextureView), String> {
+    ) -> Result<[TextureView; 3], String> {
         let mut e = d.create_command_encoder(&Default::default());
         let maps = self.encode(d, &mut e, o, bark, foliage)?;
         q.submit([e.finish()]);
-        Ok((
+        Ok([
             maps.albedo.create_view(&TextureViewDescriptor {
                 mip_level_count: Some(last_albedo_mip(o, bark, foliage) + 1),
                 ..Default::default()
             }),
             maps.detail.create_view(&Default::default()),
-        ))
+            maps.normal.create_view(&Default::default()),
+        ])
     }
 
     /// Records the commands that paint a plant's bark or foliage maps.

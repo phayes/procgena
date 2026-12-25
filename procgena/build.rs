@@ -32,10 +32,23 @@ fn main() {
         ("biome", true),
         ("downsample", false),
         ("terrain", false),
+        ("average", false),
+        ("lodlets::lit", false),
+        ("lodlets::meshlets", false),
+        ("lodlets::voxels", false),
+        ("lodlets::far", false),
+        ("lodlets::shadows", false),
     ] {
         let mut local = StandardResolver::new(SHADERS);
-        for package in pecania::shader_packages() {
-            local.add_package(package);
+        // LODlets' packages include Pecania's, at the version LODlets needs.
+        if module.starts_with("lodlets::") {
+            for package in lodlets::shader_packages() {
+                local.add_package(package);
+            }
+        } else {
+            for package in pecania::shader_packages() {
+                local.add_package(package);
+            }
         }
         local.add_constant("FRAMES", atlas_size::FRAMES);
         local.add_constant("VIEW_TEXELS", f64::from(atlas_size::VIEW));
@@ -50,6 +63,7 @@ fn main() {
         let wgsl = compiler
             .compile_module(&format!("package::{module}").parse().unwrap())
             .unwrap_or_else(|e| panic!("linking {module}\n{e}"));
-        fs::write(out.join(format!("{module}.wgsl")), wgsl.to_string()).unwrap();
+        let file = format!("{}.wgsl", module.replace("::", "_"));
+        fs::write(out.join(file), wgsl.to_string()).unwrap();
     }
 }

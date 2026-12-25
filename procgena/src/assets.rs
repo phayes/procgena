@@ -7,17 +7,17 @@
 //! - `prune` deletes the files no recipe wants any more.
 //!
 //! Each sort of derived file, such as library previews, has a [`Producer`]
-//! listed in [`producers`]. Baked impostors and painted textures are made
-//! by the Bevy asset crates as they are used, not here: `build`, `check`
-//! and `prune` leave the store's `impostors/` and `textures/` folders
-//! alone.
+//! listed in [`producers`]. Baked impostors, painted textures and Studio's
+//! detailed models are made as they are used, not here: `build`, `check`
+//! and `prune` leave the store's `impostors/`, `textures/` and `models/`
+//! folders alone.
 
 use procgena_core::derived::{DerivedFile, DerivedKey, DerivedStore};
 use procgena_core::library::Library;
 
-/// The folders of a store that hold baked impostors and painted textures,
-/// which this command leaves alone.
-const LEFT_ALONE: [&str; 2] = ["impostors", "textures"];
+/// The folders of a store that hold baked impostors, painted textures and
+/// Studio's detailed models, which this command leaves alone.
+const LEFT_ALONE: [&str; 3] = ["impostors", "textures", "models"];
 
 /// One file a [`Producer`] wants in the store: what
 /// [`DerivedStore::file`] takes.

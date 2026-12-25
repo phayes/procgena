@@ -70,7 +70,10 @@ fn main() -> AppExit {
                     .elapsed();
                 let pending = (preview.main.specimen.kind == recipes::TERRAIN
                     && preview.terrain_stats().is_none())
-                    || (preview.main.specimen.kind == recipes::BIOME && preview.refining());
+                    || (matches!(
+                        preview.main.specimen.kind,
+                        recipes::BIOME | recipes::ECOTOPE
+                    ) && preview.refining());
                 // Give egui time to upload newly used glyphs in the footer.
                 if *frames >= 51 && capture_frame.is_none() && (!pending || elapsed.as_secs() >= 90)
                 {

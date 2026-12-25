@@ -38,7 +38,7 @@ fn visible(position: vec4f, part: u32) -> vec4f {
 // Both draws carry the same mesh weight in the affine matrix's unused
 // x.w. Use complementary pixels in colour, selection and light space.
 fn dither(pixel: vec2f) -> f32 {
-    return fract(52.982 * fract(dot(floor(pixel), vec2f(0.06711056, 0.00583715))));
+    return fract(52.982 * fract(dot(floor(pixel), vec2f(0.06711056, 0.00583715))) + camera.lens.y);
 }
 
 fn transition(fade: f32, pixel: vec2f) {

@@ -10,7 +10,7 @@ var comparison: sampler_comparison;
 fn shadow_tap(i: f32, radius: f32, uv: vec2f, z: f32) -> f32 {
     let angle = i * 2.39996;
     let tap = vec2f(cos(angle), sin(angle)) * sqrt(i / 12.) * radius;
-    return textureSampleCompareLevel(shadow, comparison, uv + tap, z - 0.00075);
+    return textureSampleCompareLevel(shadow, comparison, uv + tap, z + 0.00075);
 }
 
 // Returns how much of the sun reaches `p`, a point in the stage's frame,

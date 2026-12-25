@@ -582,8 +582,9 @@ fn figure_stands_where_the_floor_was_clicked() {
         (picture, rx.try_recv().ok())
     };
 
-    // The click lands on the floor where the orthographic view ray meets
-    // it. The Ecotope frame is 24 m per stage unit, centred 5 m up.
+    // The click lands on the floor where the ray from the camera through the
+    // clicked pixel meets it. The Ecotope frame is 24 m per stage unit,
+    // centred 5 m up.
     let at = [0.5, 0.62];
     let (hidden, picked) = draw(
         &mut stage,
@@ -597,10 +598,13 @@ fn figure_stands_where_the_floor_was_clicked() {
     assert_eq!(id, 0, "nothing stands on the empty floor");
     let ground = Vec2::from(ground.expect("the click lands on the floor"));
     let [right, up, eye] = view.axes();
+    // The camera sees 45 degrees, and 1.44 stage units at the point it looks at.
     let half = 0.72 / view.zoom;
-    let start = (right * (at[0] * 2. - 1.) - up * (at[1] * 2. - 1.)) * half;
+    let camera = eye * (half / 22.5f32.to_radians().tan());
+    let through = (right * (at[0] * 2. - 1.) - up * (at[1] * 2. - 1.)) * half;
+    let ray = through - camera;
     let floor = -5. / super::ecotope::WIDTH;
-    let hit = (start - eye * ((start.y - floor) / eye.y)) * super::ecotope::WIDTH;
+    let hit = (camera + ray * ((floor - camera.y) / ray.y)) * super::ecotope::WIDTH;
     assert!(
         ground.distance(Vec2::new(hit.x, hit.z)) < 0.05,
         "{ground} is not under the click at {hit}"
@@ -627,8 +631,14 @@ fn figure_stands_where_the_floor_was_clicked() {
     assert!(!changed.is_empty(), "the figure is drawn");
     let low = changed.iter().copied().reduce(Vec2::min).unwrap();
     let high = changed.iter().copied().reduce(Vec2::max).unwrap();
-    let pixels_per_metre = SIZE as f32 * view.zoom / (1.44 * super::ecotope::WIDTH);
-    let tall = 1.75 * pixels_per_metre * view.pitch.cos();
+    // Things look larger the closer they are to the camera.
+    let scale = |p: glam::Vec3| {
+        let distance = (camera - p / super::ecotope::WIDTH).dot(eye);
+        SIZE as f32 / (2. * super::ecotope::WIDTH * distance * 22.5f32.to_radians().tan())
+    };
+    let row = |p: glam::Vec3| -p.dot(up) * scale(p);
+    let pixels_per_metre = scale(hit);
+    let tall = row(hit) - row(hit + 1.75 * glam::Vec3::Y);
     let size = high - low;
     assert!(
         (size.y - tall).abs() < 3.,

@@ -31,11 +31,14 @@ pub(super) struct Geometry {
     /// Radius in metres enclosing both the mesh and its card around the root at scale 1,
     /// including the offset into the ground.
     pub reach: f32,
+    /// How far to lower a copy into the ground, in metres at scale 1.
+    pub embed: f32,
 }
 
 impl Geometry {
     pub fn new(measured: procgena_gpu::Measured) -> Self {
         Self {
+            embed: measured.embed,
             size: Vec3::from(measured.size()),
             triangles: measured.triangles,
             reach: card_reach(&measured),
@@ -268,13 +271,25 @@ impl Scene {
         }
         (meshes, triangles)
     }
+
+    /// Returns meshes and cards for the copies in view. Without `modelled`,
+    /// leaves out those whose models are ready.
     pub(super) fn instance_batches(
         &self,
         device: &Device,
         encoder: &mut CommandEncoder,
         view: View,
         size: [u32; 2],
+        modelled: bool,
     ) -> Vec<Batch<'_>> {
+        // A model can become ready at any time, so check only once.
+        let is_ready = |g: &Group| g.variant.model.get().is_some_and(|m| m.ready().is_some());
+        let left_out: Vec<bool> = self
+            .groups
+            .iter()
+            .map(|g| !modelled && is_ready(g))
+            .collect();
+
         // Measure visibility from the centre of each preview. The Biome
         // camera aims at the origin and the flat Ecotope camera aims above
         // the ground. Only regional cover uses the card size fade.
@@ -285,13 +300,28 @@ impl Scene {
         let viewport = size[0].min(size[1]).max(1) as f32;
         let half = span * 0.72 / view.zoom;
         let ppm = viewport / (2. * half);
-        let [right, up, _] = view.axes();
+        let [right, up, eye] = view.axes();
         let pan = Vec2::from_array(view.pan) * half;
         let edge = Vec2::new(size[0] as f32, size[1] as f32) / (2. * ppm);
+        // In perspective, things closer than the point it looks at are larger.
+        let distance = self.ground.is_none().then(|| view.standoff() * span);
+        let magnified = |p: Vec2, framed: Vec3, reach: f32| match distance {
+            None => Some((p, 1.)),
+            Some(distance) => {
+                let ahead = distance - (framed - view.focus() * span).dot(eye);
+                // Measure copies around the camera as if they were in front of it.
+                let larger = distance / ahead.max(0.02 * distance);
+                (ahead > -reach).then_some((p * larger, larger))
+            }
+        };
         let mut candidates = Vec::new();
         let mut choices = Vec::new();
         let mut splits = Vec::with_capacity(self.groups.len());
         for (group, g) in self.groups.iter().enumerate() {
+            if left_out[group] {
+                splits.push(None);
+                continue;
+            }
             let route = match g.variant.far {
                 Far::Cover(_) => None,
                 Far::Asset(_) => Some(Route::new(view.asset_lod, g.variant.simplified().is_some())),
@@ -300,7 +330,8 @@ impl Scene {
             let Some(geo) = geometry.filter(|s| {
                 let pixels = s.size.max_element() * g.max_scale * ppm;
                 match route {
-                    Some(route) => pixels > route.start(),
+                    // Copies near a perspective camera can be larger.
+                    Some(route) => distance.is_some() || pixels > route.start(),
                     None => (!fades || pixels > FADE_START) && s.triangles <= COVER_TRIANGLES,
                 }
             }) else {
@@ -334,11 +365,14 @@ impl Scene {
                 let framed = root - centre;
                 let p = Vec2::new(framed.dot(right), -framed.dot(up)) + pan;
                 let scale = scale(m);
+                let Some((p, larger)) = magnified(p, framed, diagonal * scale) else {
+                    continue;
+                };
                 // Leave room for the entire specimen beyond each viewport edge.
-                if p.abs().cmpgt(edge + diagonal * scale).any() {
+                if p.abs().cmpgt(edge + diagonal * scale * larger).any() {
                     continue;
                 }
-                let pixels = nominal * scale;
+                let pixels = nominal * scale * larger;
                 if let Some(route) = route {
                     split.asset(*m, pixels, route);
                     continue;
@@ -407,6 +441,9 @@ impl Scene {
         let mut start = 0;
         let mut batches = Vec::with_capacity(self.groups.len());
         for (i, (g, split)) in self.groups.iter().zip(splits).enumerate() {
+            if left_out[i] {
+                continue;
+            }
             if let Some(Chosen { far, lower, full }) = chosen.remove(&i) {
                 let v = &g.variant;
                 let simplified = lower.zip(v.lower.as_ref());

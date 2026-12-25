@@ -98,7 +98,7 @@ impl Atlas {
                     RenderPassDepthStencilAttachment {
                         view: &depth,
                         depth_ops: Some(Operations {
-                            load: LoadOp::Clear(1.),
+                            load: LoadOp::Clear(0.),
                             store: StoreOp::Discard,
                         }),
                         stencil_ops: None,

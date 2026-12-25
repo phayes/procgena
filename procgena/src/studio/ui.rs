@@ -548,6 +548,11 @@ impl Editor {
                                 "24 × 24 m   ·   {instances} instances   ·   {} specimens",
                                 names.len()
                             ));
+                            let baking = preview.baking();
+                            if baking > 0 {
+                                ui.weak(format!("·   Preparing {baking} detailed models…"))
+                                    .on_hover_text("Simpler shapes stand in until each is ready.");
+                            }
                         }
                     } else if terrain {
                         terrain::status(

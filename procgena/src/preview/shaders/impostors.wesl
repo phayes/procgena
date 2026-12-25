@@ -2,7 +2,9 @@
 // cards: their colour, picking and shadows, and the top-down canopy tiles.
 // The baker and every draw use the impostor crate's atlas layout.
 
-import package::camera::{camera, decode, frame, picked_pixel};
+import package::camera::{
+    camera, decode, frame, picked_pixel, pixels_per_metre, recentred, toward_eye,
+};
 import package::impostor::layout::{view_basis, view_cell, view_direction};
 import package::instance::{InstanceTransform, dither, placed, transition};
 import package::light::illumination;
@@ -34,7 +36,7 @@ fn bake_model(
     let bounds_sphere = centre_extent();
     let q = transpose(basis) * (p - bounds_sphere.xyz) / bounds_sphere.w;
     let pixel = (vec2f(cell) + 0.5 + q.xy * vec2f(1, -1)) / f32(FRAMES);
-    let clip = vec4f(pixel * vec2f(2,-2) + vec2f(-1,1), 0.5 - q.z, 1);
+    let clip = vec4f(pixel * vec2f(2,-2) + vec2f(-1,1), 0.5 + q.z, 1);
     return Varyings(clip, p, n, colour, vec3f(0), part, mat, flip(uv), p, 0.0);
 }
 
@@ -62,6 +64,10 @@ struct Card {
     @location(7) @interpolate(flat) fade: f32,
     // The point on the card in world metres.
     @location(8) world: vec3f,
+    // The direction the card faces.
+    @location(9) @interpolate(flat) eye: vec3f,
+    // The card's width in pixels in the camera's view, for shadows only.
+    @location(10) @interpolate(flat) on_screen: f32,
 }
 
 // Generate a four-vertex triangle strip from the instance alone.
@@ -83,7 +89,14 @@ fn billboard(t: InstanceTransform, p: vec2f, eye: vec3f, pixels: f32) -> Card {
     let pos = centre + size * (p.x * right + p.y * up);
     let uv = vec2f(0.5) + p.xy * vec2f(1,-1);
     let lod = clamp(log2(VIEW_TEXELS / max(size * pixels, 0.001)), 0.0, log2(VIEW_TEXELS / 8.0));
-    return Card(vec4f(pos,1), uv, axes[0], axes[1], axes[2], vec2f(size,lod), centre.y - t.w.y, vec2f(cell), t.x.w, pos);
+    return Card(vec4f(pos,1), uv, axes[0], axes[1], axes[2], vec2f(size,lod), centre.y - t.w.y, vec2f(cell), t.x.w, pos, eye, 0.0);
+}
+
+// Returns corner `i` of the card that a copy shows to the camera, with its
+// place in world metres as `clip`.
+fn facing_camera(t: InstanceTransform, i: u32) -> Card {
+    let centre = placed(t, centre_extent().xyz);
+    return billboard(t, corner(i), toward_eye(frame(centre)), pixels_per_metre(centre));
 }
 
 // Moves every corner of a copy that isn't drawn, whose transform ends in 0,
@@ -94,16 +107,15 @@ fn shown(t: InstanceTransform, clip: vec4f) -> vec4f {
 
 @vertex
 fn card_model(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
-    var v = billboard(t, corner(i), camera.eye.xyz, camera.lod.x);
+    var v = facing_camera(t, i);
     v.clip = shown(t, camera.view * vec4f(frame(v.clip.xyz), 1));
     return v;
 }
 
 @vertex
 fn card_selection(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
-    var v = billboard(t, corner(i), camera.eye.xyz, camera.lod.x);
-    let clip = camera.view * vec4f(frame(v.clip.xyz), 1);
-    v.clip = shown(t, vec4f((clip.xy - camera.selection.zw) * camera.settings.xy, clip.zw));
+    var v = facing_camera(t, i);
+    v.clip = shown(t, recentred(camera.view * vec4f(frame(v.clip.xyz), 1)));
     return v;
 }
 
@@ -124,14 +136,14 @@ fn read_specimen(v: Card) -> Sampled {
     let b = textureSampleLevel(secondary, repeat_sampler, uv, v.size_lod.y) / a.a;
     let n = mat3x3f(v.x, v.y, v.z) * (b.xyz * 2.0 - 1.0);
     return Sampled(a.rgb / a.a, normalize(n + vec3f(0, 0.001, 0)), a.a,
-        (0.5 - saturate(b.w)) * v.size_lod.x);
+        (saturate(b.w) - 0.5) * v.size_lod.x);
 }
 
 fn card_depth(v: Card, offset: f32) -> f32 {
     // Apply the baked depth along the camera ray in the same projection
     // as the terrain. Roots can then meet the ground on sloping sites.
-    let shift = camera.view * vec4f(camera.eye.xyz * (offset / camera.entry.w), 0);
-    return saturate(v.clip.z + shift.z);
+    let clip = camera.view * vec4f(frame(v.world + v.eye * offset), 1);
+    return saturate(clip.z / clip.w);
 }
 
 // Shadows need the view from the sun, at the shadow map's own scale.
@@ -140,7 +152,8 @@ fn card_depth(v: Card, offset: f32) -> f32 {
 fn card_cast(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
     var v = billboard(t, corner(i), camera.sun.xyz, camera.lod.z);
     v.clip = shown(t, camera.light * vec4f(frame(v.clip.xyz), 1));
-    if v.size_lod.x * camera.lod.z < 1.0 || v.size_lod.x * camera.lod.x < PADDING * camera.lod.w {
+    v.on_screen = v.size_lod.x * pixels_per_metre(placed(t, centre_extent().xyz));
+    if v.size_lod.x * camera.lod.z < 1.0 || v.on_screen < PADDING * camera.lod.w {
         v.clip = vec4f(2,2,2,1);
     }
     return v;
@@ -152,7 +165,7 @@ fn card_mask(v: Card) -> @builtin(frag_depth) f32 {
     let s = read_specimen(v);
     let strength = smoothstep(1.0, 2.0, camera.lod.x)
         * smoothstep(1.0, 3.0, v.size_lod.x * camera.lod.z)
-        * smoothstep(1.0, 1.5, v.size_lod.x * camera.lod.x / (PADDING * camera.lod.w));
+        * smoothstep(1.0, 1.5, v.on_screen / (PADDING * camera.lod.w));
     // The depth map has one sample per texel. Keep partial leaf cover
     // with a second pattern, independent of the mesh transition.
     if s.coverage * strength <= dither(v.clip.yx + vec2f(13, 47)) { discard; }
@@ -190,13 +203,12 @@ const SELF_SHADOW = 0.2;
 // Returns how much sunlight, from 0 to 1, reaches the surface point the
 // card shows. Meshes and the card's own shadow both count.
 fn sunlit(v: Card, s: Sampled) -> f32 {
-    let surface = v.world + camera.eye.xyz * s.offset;
+    let surface = v.world + v.eye * s.offset;
     let lifted = surface + (camera.sun.xyz + s.normal) * (SELF_SHADOW * v.size_lod.x);
     return visibility(frame(lifted), 0.0016);
 }
 
-@fragment
-fn shade_card(v: Card) -> CardPixel {
+fn lit_card(v: Card) -> CardPixel {
     transition(v.fade, v.clip.xy);
     let s = read_specimen(v);
     let tint = select(s.colour, vec3f(0.64, 0.57, 0.48), camera.settings.z == 1.0);
@@ -204,6 +216,20 @@ fn shade_card(v: Card) -> CardPixel {
     let alpha = saturate(s.coverage * (1.0 + 0.28 * v.size_lod.y));
     let light = illumination(s.normal, sunlit(v, s));
     return CardPixel(vec4f(tint * light, alpha * (1.0 - camera.lod.y)), card_depth(v, s.offset));
+}
+
+@fragment
+fn shade_card(v: Card) -> CardPixel {
+    return lit_card(v);
+}
+
+// The same for a target with one sample per pixel. Partly covered pixels are
+// drawn whole or not at all, in a pattern.
+@fragment
+fn shade_card_dithered(v: Card) -> CardPixel {
+    let own = lit_card(v);
+    if own.colour.a <= dither(v.clip.yx + vec2f(13, 47)) { discard; }
+    return CardPixel(vec4f(own.colour.rgb, 1), own.depth);
 }
 
 // Top-down coverage shares one depth buffer, including overhangs at
@@ -242,5 +268,5 @@ fn tile_pixel(v: Card) -> Crown {
     if a < 0.5 / 255.0 { discard; }
     return Crown(vec4f(s.colour * a, a),
         vec4f(s.normal * 0.5 + 0.5, saturate(height / 64.0)) * a,
-        1.0 / (1.0 + height));
+        height / (1.0 + height));
 }

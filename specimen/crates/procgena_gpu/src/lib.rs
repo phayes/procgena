@@ -39,6 +39,8 @@ pub struct Vertex {
 #[derive(Default, Debug, Clone)]
 pub struct Materials {
     pub roughness: Option<f32>,
+    /// The average roughness of leaves, if they differ from the rest.
+    pub leaf_roughness: Option<f32>,
     pub metallic: f32,
     pub translucency: f32,
     pub projection: [f32; 2],

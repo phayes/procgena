@@ -763,6 +763,7 @@ impl Flora {
         let key = serde_json::to_string(&o).map_err(|e| e.to_string())?;
         let materials = Materials {
             roughness: Some(r.p.roughness as f32),
+            leaf_roughness: Some(r.p.leaf_roughness as f32),
             translucency: r.p.transmission as f32,
             // Negative projection scale marks tangent-space flora maps.
             projection: [-1., 0.],
