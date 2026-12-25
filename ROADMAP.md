@@ -1080,11 +1080,12 @@ to omit an unsupported v1 shader graph.
 - Measure cold generation, memory, transitions and overdraw on the mixed
   forest and a ground-cover control before changing default worlds.
 - Replace leaf cards with modelled leaves. The 309 field plants use modelled
-  leaves by default. The English oak can grow *sprigs* (`detail: sprigs`):
-  24 modelled twigs with leaves, placed many times over the crown. Only
-  Studio's specimen preview and file export draw them. Next is the Norway
-  spruce, then a comparison of both trees in LODlets. If sprigs do better
-  there, add them to Bevy, scenes, impostors and the other trees and shrubs.
+  leaves by default. The leafy trees and shrubs that the built-in Ecotopes use
+  grow *sprigs* (`detail: sprigs`): modelled twigs, small branches, flowers
+  and fruit, placed many times over the crown. [flora/README.md](flora/README.md)
+  lists them. Only Studio's specimen preview and file export draw them.
+  Next, draw them in Studio's Ecotope and Biome viewers with LODlets. Then
+  add them to Bevy, impostors and the other trees and shrubs.
 
 #### FL2: Plant classification and skeletal rigging
 
@@ -3938,8 +3939,8 @@ document is treated by its class:
     settings that shape its sprigs plus the base seed, so recipes that
     agree on those settings share one set too. The tree's specimen seed
     still decides which sprig each shoot gets, and its turn, size and
-    tint. Today a fixed number in `flora_sprigs.wesl` stands in for the
-    base seed: sprigs don't vary with it, and each tree grows its own copy
+    tint. Today fixed numbers in the sprig shaders and the leaf painter
+    stand in for the base seed: sprigs don't vary with it, and each tree grows its own copy
     of the set.
   - **Location draws** (terrain noise, Biome selection, placement
     jitter, rank, entry, scale and yaw): a hash of the World seed, a role

@@ -1,7 +1,7 @@
 //! TreeGen vegetation controls. The production generator lives in procgena_gpu.
 //! See flora/LICENSE-TreeGen for the upstream notice.
 mod cards;
-pub use cards::{LEAF_KINDS, authored_card, leaf_has_normal_map};
+pub use cards::{LEAF_KINDS, authored_card, card_leaf_colours, leaf_has_normal_map};
 mod import;
 mod recipe;
 mod recipes;

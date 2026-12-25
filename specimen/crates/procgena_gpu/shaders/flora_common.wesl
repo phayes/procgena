@@ -4,6 +4,11 @@ import package::flora_form::Wood;
 import package::surface::{PI, UP, unit, Point};
 import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
 
+// Values of `Settings::sprigs`, which says what each sprig models: nothing (0), a
+// whole shoot with its leaves, or one of the small branches that a card shows.
+const SHOOT_SPRIGS=1u;
+const CARD_SPRIGS=2u;
+
 struct Settings {
     seed:u32, branches:u32, forks:u32, shoots:u32,
     axis_count:u32, stride:u32, lod:u32, close:u32,

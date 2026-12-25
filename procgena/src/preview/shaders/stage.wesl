@@ -136,7 +136,8 @@ fn sprig_model(
     @location(5) uv: vec2f,
     @location(11) binding: vec2u,
 ) -> Varyings {
-    return model_corner(i, t, on_tree(s, p), part, turned(s, n), tinted(s, mat, colour), mat, uv, binding);
+    let own = tinted(s, mat, semantic(part, binding), colour);
+    return model_corner(i, t, on_tree(s, p), part, turned(s, n), own, mat, uv, binding);
 }
 
 fn model_corner(

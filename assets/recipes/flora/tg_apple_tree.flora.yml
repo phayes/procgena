@@ -27,3 +27,4 @@ flora:
   default_seed: 20588
   recipe:
     species: Apple Tree
+    detail: sprigs

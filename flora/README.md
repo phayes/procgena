@@ -51,11 +51,20 @@ The lower mesh reuses the three projected views in that atlas. Set
 four views. Every other plant defaults to `balanced`. An imported TreeGen
 recipe that leaves out `detail` gets the same defaults.
 
-`detail: sprigs` draws a tree from sprigs: twigs with their leaves. A set
-of 24 is modelled once, with every leaf cut to its outline, and each of the
-tree's twigs shows one of them. It works for English Oak. Studio shows
-sprigs when you open the plant itself and writes them to its exports.
-Ecotopes, Biomes, Bevy and the lower mesh draw leaf cards.
+`detail: sprigs` builds the crown from sprigs: small pieces of it, shaped
+from triangles instead of drawn on cards. A few are modelled once per
+recipe, and the plant shows copies of them. What a sprig is depends on the
+plant:
+
+| Plants | A sprig is |
+|---|---|
+| English oak, apple, quaking aspen, white ash, flowering dogwood, common hazel, salal, red huckleberry, pussy willow, bigleaf maple without a leaf card | One of 24 twigs with all its leaves. Shrub flowers, berries, catkins and apples are two more models. |
+| Scots pine, eastern white pine, Douglas fir, western redcedar | One of 4 small branches with needles. Very large trees have fewer, wider needles. |
+| Bigleaf maple with `leafCard: maple` | One of 4 forked twigs, which takes the place of the card. The recipe's leaf colours tint the leaves as they tint the card. |
+
+These are the only species that accept it. Their built-in recipes use it,
+except the one named Bigleaf Maple (treegen). Studio shows sprigs when you open the plant itself and writes them to
+its exports. Ecotopes, Biomes, Bevy and the lower mesh draw leaf cards.
 Procgena's `game_level` selects the first mesh in the distance chain.
 `full` reduces to `game`, and `game` reduces to `mobile`.
 

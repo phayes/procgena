@@ -22,3 +22,14 @@ pub(crate) fn flora(key: &str) -> Arc<FloraRecipe> {
         .resolve(key)
         .unwrap_or_else(|error| panic!("no built-in flora recipe {key}: {error}"))
 }
+
+/// As [`flora`], with leaf cards where the recipe asks for sprigs.
+///
+/// # Panics
+///
+/// If there is no recipe `key`.
+pub(crate) fn flora_with_cards(key: &str) -> Arc<FloraRecipe> {
+    let mut recipe = (*flora(key)).clone();
+    recipe.flora = recipe.flora.without_sprigs();
+    Arc::new(recipe)
+}

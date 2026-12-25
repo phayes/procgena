@@ -21,3 +21,4 @@ flora:
   default_seed: 44097
   recipe:
     species: Common Hazel
+    detail: sprigs

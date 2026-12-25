@@ -22,6 +22,18 @@ fn on_tree(s: SprigPlacement, p: vec3f) -> vec3f {
     return s.place.xyz + s.place.w * turned(s, p);
 }
 
-fn tinted(s: SprigPlacement, material: u32, colour: vec3f) -> vec3f {
-    return colour * select(s.tint.www, s.tint.rgb, material == 2u);
+// Parts of a plant that flower: flowers and their stalks.
+const FLOWER = 9u;
+const FLOWER_STALK = 10u;
+
+// Colours one point of a sprig. `part` is its botanical class, from `semantic`.
+fn tinted(s: SprigPlacement, material: u32, part: u32, colour: vec3f) -> vec3f {
+    if material != 2u {
+        return colour * s.tint.w;
+    }
+    // Flowers are lit like the leaves around them, but don't turn with them in autumn.
+    if part == FLOWER || part == FLOWER_STALK {
+        return colour * max(s.tint.r, max(s.tint.g, s.tint.b));
+    }
+    return colour * s.tint.rgb;
 }

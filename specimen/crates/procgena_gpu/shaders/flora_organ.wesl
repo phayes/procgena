@@ -15,6 +15,23 @@ fn fruit()->bool {
 fn calyx(q:f32)->bool {
     return p.organ==1u && q==3.0 && (p.bloom_style==1u || p.bloom_style==3u || p.cutout==6u);
 }
+// An open flower seen from above. Its rim lies `petal_rim` from the centre, at an
+// angle `a` whose place in the ring of petals is `petal_wave`.
+fn petal_count()->f32 {
+    if p.bracts>0.0 {return p.bracts;}
+    if p.cutout==12u {return 4.0;}
+    if p.cutout==6u {return 14.0;}
+    return select(5.0,8.0,p.organ==8u);
+}
+fn petal_wave(a:f32,q:f32)->f32 {
+    return a*petal_count()+0.105*sin(a*5.0+q);
+}
+fn petal_rim(wave:f32)->f32 {
+    if p.bracts>0.0 {
+        return 0.638+0.25*cos(wave)-select(0.0,0.091*cos(2.0*wave),p.cutout==11u);
+    }
+    return 0.693+0.132*cos(wave)-0.038*cos(2.0*wave);
+}
 fn paint_organ(u:f32,v:f32,f:f32,q:f32,stem:bool,rib:f32,grain:f32,speck:f32)->Organ{
     let x=abs(u);
     let blade=f>0.0 && f<1.0;
@@ -135,16 +152,10 @@ fn paint_organ(u:f32,v:f32,f:f32,q:f32,stem:bool,rib:f32,grain:f32,speck:f32)->O
     }
     let dy=(f-0.5)*1.74;
     let a=atan2(u,dy);
-    var n=select(5.0,8.0,p.organ==8u);
-    if id==6u {n=14.0;}
-    if id==12u {n=4.0;}
-    if p.bracts>0.0 {n=p.bracts;}
-    let wave=a*n+0.105*sin(a*5.0+q);
+    let n=petal_count();
+    let wave=petal_wave(a,q);
     let r=length(vec2f(u,dy));
-    var rim=0.693+0.132*cos(wave)-0.038*cos(2.0*wave);
-    if p.bracts>0.0 {
-        rim=0.638+0.25*cos(wave)-select(0.0,0.091*cos(2.0*wave),id==11u);
-    }
+    let rim=petal_rim(wave);
     let vein=0.48*exp(-abs(sin(wave*0.5))*r*39.0)+0.23*exp(-abs(sin(a*n*4.0))*r*8.0);
     return Organ(stem || (blade && r<rim),vein,0.31*saturate(r*1.45),0.0);
 }

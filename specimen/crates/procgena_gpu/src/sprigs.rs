@@ -1,5 +1,6 @@
-//! A sprig is a twig and its leaves modelled as triangles. Each tree can reuse
-//! the same sprig at many positions in its crown.
+//! A sprig is a small piece of a plant's crown modelled as triangles: a twig with
+//! its leaves, a small branch with its needles, or one flower or fruit. Each plant
+//! can reuse the same sprig at many positions in its crown.
 use crate::Vertex;
 use bytemuck::{Pod, Zeroable};
 use wgpu::{Buffer, RenderPass};
@@ -15,20 +16,35 @@ pub struct Placement {
     pub scale: f32,
     /// Rotation as a unit quaternion in `[x, y, z, w]` order.
     pub rotation: [f32; 4],
-    /// Red, green and blue multipliers for leaf colours (material 2).
+    /// Red, green and blue multipliers for the colours of leaves and needles (material 2).
+    /// Flowers and their stalks use only the largest of the three, as a brightness.
     pub tint: [f32; 3],
-    /// Brightness multiplier for the twig. A value of `1` preserves its colour.
+    /// Brightness multiplier for stems. A value of `1` preserves their colour.
     pub shade: f32,
     /// Add this offset to a leaf's index within the sprig to get its index in the tree.
     pub source: u32,
     /// Index of the joint that moves this sprig. See [`flora_rig`](crate::flora_rig).
     pub joint: u32,
-    /// Index of the shoot in the tree. It identifies the sprig's twig.
+    /// Index of the shoot in the tree. It identifies the sprig's stems.
     pub shoot: u32,
     pub padding: u32,
 }
 
-/// The twig and leaf meshes for a tree and their positions in its crown.
+impl Placement {
+    /// The multipliers for the colour of `v`, a leaf, needle, flower or fruit of this
+    /// sprig (material 2).
+    fn tint_of(&self, v: &Vertex) -> [f32; 3] {
+        // Flowers don't turn with the leaves in autumn.
+        let class = crate::flora_rig::class_name(crate::flora_rig::binding(v).kind);
+        if matches!(class, "Flower" | "Flower stalk") {
+            [self.tint.into_iter().fold(0., f32::max); 3]
+        } else {
+            self.tint
+        }
+    }
+}
+
+/// The sprig meshes for a tree and their positions in its crown.
 ///
 /// Draw these alongside the main mesh to show the complete tree.
 pub struct Sprigs {
@@ -43,9 +59,13 @@ pub struct Sprigs {
 }
 
 impl Sprigs {
-    /// Number of distinct sprig models available to a tree.
-    pub const KINDS: u32 = 24;
     pub(crate) const DRAW_BYTES: u64 = 16;
+
+    /// Number of distinct models that this plant's sprigs, flowers and fruit use.
+    #[must_use]
+    pub fn kinds(&self) -> u32 {
+        (self.draws.size() / Self::DRAW_BYTES) as u32
+    }
 
     /// Draws all the twigs and leaves for one tree.
     ///
@@ -53,9 +73,10 @@ impl Sprigs {
     /// in slot 0 and one [`Placement`] per instance in a separate slot. Pass that
     /// second slot as `slot`. This call replaces both vertex buffer bindings.
     pub fn draw(&self, pass: &mut RenderPass<'_>, slot: u32) {
-        let share = self.placements.size() / u64::from(Self::KINDS);
+        let kinds = u64::from(self.kinds());
+        let share = self.placements.size() / kinds;
         pass.set_vertex_buffer(0, self.vertices.slice(..));
-        for kind in 0..u64::from(Self::KINDS) {
+        for kind in 0..kinds {
             pass.set_vertex_buffer(
                 slot,
                 self.placements.slice(kind * share..(kind + 1) * share),
@@ -78,8 +99,9 @@ pub(crate) fn triangles(draws: &[[u32; 4]]) -> u32 {
 /// Every tree of the same recipe has the same kinds, whatever its seed.
 #[derive(Clone, Debug)]
 pub struct PlacedSprig {
-    /// Triangles of the twig (material 1), then of the leaves (material 2), in
-    /// metres. The sprig grows from the origin towards +X, with +Y up.
+    /// Triangles in metres: stems (material 1), and leaves, needles, flowers and fruit
+    /// (material 2), in any order. The sprig grows from the origin towards +X, with
+    /// +Y up.
     pub vertices: Vec<Vertex>,
     pub placements: Vec<Placement>,
 }
@@ -117,7 +139,7 @@ fn placed(v: &Vertex, place: &Placement) -> Vertex {
         glam::Vec3::from(place.position) + place.scale * (turn * glam::Vec3::from(v.position));
     // Leaves are numbered through the tree. A twig takes the number of its shoot.
     let (tint, source) = if v.material == 2 {
-        (place.tint, place.source + v.instance)
+        (place.tint_of(v), place.source + v.instance)
     } else {
         ([place.shade; 3], place.shoot)
     };
@@ -187,6 +209,12 @@ mod tests {
         near(out[0].normal, [0., 0., -1.]);
         near(out[0].colour, [0.5, 1., 2.]);
         near(out[2].colour, [0.25; 3]);
+        // A flower takes the brightness of the leaves, but not their hue.
+        let flower = Vertex {
+            padding: [3, 9 << 24],
+            ..vertices[0]
+        };
+        near(placed(&flower, &place(0.)).colour, [2.; 3]);
         assert_eq!(out[0].instance, 43);
         let binding = crate::flora_rig::binding(&out[0]);
         assert_eq!((binding.kind, binding.source, binding.joint), (7, 43, 11));

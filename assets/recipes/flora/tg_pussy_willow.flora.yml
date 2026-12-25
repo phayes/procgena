@@ -21,3 +21,4 @@ flora:
   default_seed: 102809
   recipe:
     species: Pussy Willow
+    detail: sprigs

@@ -40,6 +40,16 @@ pub fn leaf_has_normal_map(name: &str) -> bool {
     LEAF_KINDS[4..].contains(&name)
 }
 
+/// The average colours of the darker and the paler leaves in a card's picture, as CSS
+/// hex strings. `None` for cards that sprigs can't replace.
+///
+/// Multiply them by the recipe's `leaf` and `tips`, which tint the picture, to get the
+/// colours that the plant shows.
+#[must_use]
+pub fn card_leaf_colours(name: &str) -> Option<[&'static str; 2]> {
+    (name == "maple").then_some(["#6c9a41", "#95be59"])
+}
+
 impl crate::Recipe {
     pub fn uses_card(&self) -> bool {
         authored_card(&self.leaf_card)

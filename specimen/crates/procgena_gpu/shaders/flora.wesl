@@ -5,7 +5,8 @@ import package::flora_buds::prepare_leaves;
 import package::flora_leaves::leaves;
 import package::flora_wood::{wood,prepare_trunk};
 import package::flora_fern::fern;
-import package::flora_sprigs::{grow_sprig,place_sprigs,settle_sprig};
+import package::flora_sprigs::{gather_cards,grow_sprig,place_sprigs,settle_sprig};
+import package::flora_sprig_needles::grow_needles;
 
 @compute @workgroup_size(1)
 fn start_tree() { draw.instances=1u; trunk(); }
@@ -78,7 +79,13 @@ fn shade_canopy(@builtin(global_invocation_id) id:vec3u){
 fn model_sprigs(@builtin(workgroup_id) group:vec3u){grow_sprig(group.x);}
 
 @compute @workgroup_size(1)
+fn model_needles(@builtin(workgroup_id) group:vec3u){grow_needles(group.x);}
+
+@compute @workgroup_size(1)
 fn arrange_sprigs(){place_sprigs();}
+
+@compute @workgroup_size(1)
+fn arrange_cards(@builtin(workgroup_id) group:vec3u){gather_cards(group.x);}
 
 @compute @workgroup_size(32)
 fn settle_sprigs(@builtin(global_invocation_id) id:vec3u){settle_sprig(id.x);}

@@ -1,7 +1,7 @@
 import package::flora_continuation::taper;
 // Growth paths keep their original stations. Render detail samples these
 // stations, without moving the attachment used by a child or its leaf spray.
-import package::flora_common::{skin_tag,tag,bone,ring_sides,curve_segments,p,axes,vertices,Point,UP,PI,unit,emit,reserve,trunk_samples,rng};
+import package::flora_common::{skin_tag,tag,bone,ring_sides,curve_segments,p,axes,vertices,Point,UP,PI,unit,emit,reserve,trunk_samples,rng,SHOOT_SPRIGS};
 import package::flora_socket::{sample_path,trunk_cols,trunk_rows,junction,collar,roots,reserve_roots,quad};
 import package::texture_bark::relief;
 import package::flora_form::curve;
@@ -245,7 +245,7 @@ fn wood(id:u32,lane:u32){
     let distant=p.factor<0.03;
     let segments=axes[id].segments;
     // Skip the shoot's wood when the sprig already includes the twig.
-    let visible=segments>0u && !(distant && level>=3u) && !(p.sprigs!=0u && level==3u);
+    let visible=segments>0u && !(distant && level>=3u) && !(p.sprigs==SHOOT_SPRIGS && level==3u);
     let root=p.grounded!=0u && id>=1u && id<=9u;
     let cols=select(ring_sides(axes[id].sides),trunk_cols(),id==0u);
     let rows=curve_segments(segments);

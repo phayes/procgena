@@ -1345,7 +1345,7 @@ mod tests {
                 );
                 // Changes that only make placement faster must keep these.
                 let expected = if name == "pine_glade" {
-                    "4d209dbc61da82b8"
+                    "849cdcd6ddcba5bb"
                 } else {
                     "706a5b81abe9f870"
                 };

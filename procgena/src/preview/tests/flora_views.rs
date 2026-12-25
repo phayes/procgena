@@ -31,7 +31,7 @@ fn flora_views() {
     let mut stage = Stage::new(&device);
     let mut sheet = image::RgbaImage::new(8 * N, 10 * N);
     for (row, key) in KEYS.into_iter().enumerate() {
-        let s = super::flora(key);
+        let s = super::flora_with_cards(key);
         let mut e = device.create_command_encoder(&Default::default());
         let library = asset_library();
         let mut high = super::super::grow(&generator, &device, &mut e, &s, &library).unwrap();
@@ -114,11 +114,57 @@ fn flora_views() {
     }
 }
 
-/// Compares the same oak with leaf cards on the left and sprigs on the right.
-/// Set `PROCGENA_SPRIG_GALLERY` to a PNG path to save the full view and close-ups.
 #[test]
 #[ignore = "requires a GPU"]
-fn sprigs_fill_the_crown_that_cards_do() {
+fn sprigs_fill_the_crowns_of_broadleaf_trees() {
+    for key in ["tg_english_oak_full", "tg_quaking_aspen", "tg_apple_tree"] {
+        compare_sprigs_with_cards(key);
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn sprigs_fill_the_crowns_of_trees_with_divided_leaves_or_bracts() {
+    for key in [
+        "tg_white_ash",
+        "tg_flowering_dogwood",
+        "tg_bigleaf_maple",
+        "tg_bigleaf_maple_medium",
+    ] {
+        compare_sprigs_with_cards(key);
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn sprigs_fill_the_crowns_of_shrubs() {
+    for key in [
+        "tg_salal",
+        "tg_common_hazel",
+        "tg_red_huckleberry",
+        "tg_pussy_willow",
+    ] {
+        compare_sprigs_with_cards(key);
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn sprigs_fill_the_crowns_of_conifers() {
+    for key in [
+        "tg_scots_pine",
+        "tg_eastern_white_pine",
+        "tg_douglas_fir",
+        "tg_western_redcedar",
+    ] {
+        compare_sprigs_with_cards(key);
+    }
+}
+
+/// Compares one plant with leaf cards on the left and sprigs on the right. Set
+/// `PROCGENA_SPRIG_GALLERY` to a folder to save a picture for each plant, named
+/// after its recipe, with the full view and close-ups.
+fn compare_sprigs_with_cards(key: &str) {
     const N: u32 = 900;
     let i = Instance::new(InstanceDescriptor::new_without_display_handle());
     let a = block_on(i.request_adapter(&Default::default())).unwrap();
@@ -130,9 +176,13 @@ fn sprigs_fill_the_crown_that_cards_do() {
     let row = (N * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
     let mut stage = Stage::new(&device);
 
-    let cards = super::flora("tg_english_oak_full");
-    let mut sprigs = cards.clone();
-    std::sync::Arc::make_mut(&mut sprigs.value)["recipe"]["detail"] = "sprigs".into();
+    let [cards, sprigs] = ["balanced", "sprigs"].map(|detail| {
+        let mut plant = super::flora(key);
+        let value = std::sync::Arc::make_mut(&mut plant.value);
+        value["game_level"] = "full".into();
+        value["recipe"]["detail"] = detail.into();
+        plant
+    });
     let whole = View {
         grid: false,
         ..Default::default()
@@ -151,8 +201,11 @@ fn sprigs_fill_the_crown_that_cards_do() {
     trees[2].indirect = None;
     trees[2].vertex_count = 0;
 
+    let mut overlaps = 0.;
+    let mut hits = vec![];
     for (y, view) in views.into_iter().enumerate() {
-        // Save each image and identify the part under each point of an 8 by 8 grid.
+        // Save each image and identify the part under each point of an 8 by 8 grid
+        // over the middle of the picture, where the plant stands.
         let mut pictures = vec![];
         let mut kinds = vec![];
         for mesh in &trees {
@@ -160,7 +213,7 @@ fn sprigs_fill_the_crown_that_cards_do() {
             let (tx, rx) = std::sync::mpsc::channel();
             for k in 0..64 {
                 let tx = tx.clone();
-                let at = [k % 8, k / 8].map(|x| (x as f32 + 0.5) / 8.);
+                let at = [k % 8, k / 8].map(|x| 0.25 + (x as f32 + 0.5) / 16.);
                 let pick = Pick {
                     at,
                     done: Box::new(move |id, _| tx.send(id >> 24).unwrap()),
@@ -209,6 +262,10 @@ fn sprigs_fill_the_crown_that_cards_do() {
             let [x, y] = [x, y].map(|at| at as i64 * i64::from(N));
             image::imageops::replace(&mut sheet, picture, x, y);
         }
+        if let Some(folder) = std::env::var_os("PROCGENA_SPRIG_GALLERY") {
+            let name = std::path::Path::new(&folder).join(format!("{key}.png"));
+            sheet.save(name).unwrap();
+        }
 
         // Compare the pixels covered by each tree and its shadow against the empty scene.
         if y == 0 {
@@ -222,19 +279,26 @@ fn sprigs_fill_the_crown_that_cards_do() {
                 either += u32::from(a != empty || b != empty);
             }
             let overlap = both as f32 / either as f32;
-            eprintln!("crown overlap {overlap:.2}");
-            assert!(both > 10_000, "a tree disappeared");
-            assert!(overlap > 0.7);
+            eprintln!("{key}: crown overlap {overlap:.2}");
+            assert!(both > 10_000, "{key} disappeared");
+            overlaps = overlap;
         }
 
-        // Sprigs should register at least two thirds as many leaf hits (class 7) as cards.
-        let leaves = |i: usize| kinds[i].iter().filter(|&&kind| kind == 7).count();
-        let [on_cards, on_sprigs] = [leaves(0), leaves(1)];
-        eprintln!("leaves picked: {on_cards} on cards, {on_sprigs} on sprigs");
-        assert!(on_cards > 5, "the view misses the crown");
-        assert!(on_sprigs * 3 >= on_cards * 2);
+        // Sprigs should register at least two thirds as many hits on leaves, needles,
+        // flowers, whole-branch cards and fruit (classes 7 to 10, 14 and 16) as cards.
+        let foliage = |kind: &&u32| matches!(kind, 7..=10 | 14 | 16);
+        let [on_cards, on_sprigs] = [0, 1].map(|i: usize| kinds[i].iter().filter(foliage).count());
+        eprintln!("{key}: leaves picked: {on_cards} on cards, {on_sprigs} on sprigs");
+        assert!(on_cards > 5, "{key}: the view misses the crown");
+        hits.push([on_cards, on_sprigs]);
     }
-    if let Some(path) = std::env::var_os("PROCGENA_SPRIG_GALLERY") {
-        sheet.save(path).unwrap();
+
+    // Judge the plant once all its pictures are saved.
+    assert!(overlaps > 0.7, "{key}: {overlaps}");
+    for [on_cards, on_sprigs] in hits {
+        assert!(
+            on_sprigs * 3 >= on_cards * 2,
+            "{key}: {on_sprigs} of {on_cards}"
+        );
     }
 }

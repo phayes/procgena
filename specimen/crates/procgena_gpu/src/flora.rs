@@ -47,7 +47,7 @@ struct Request {
     extra: u32,
     fern: bool,
     plant: bool,
-    sprigs: bool,
+    sprigs: Option<sprigs::Kind>,
     // Lower fern cards sample the same atlas as the full specimen.
     patch_atlas: bool,
 }
@@ -58,10 +58,16 @@ impl Request {
         if level != GameLevel::Full {
             recipe.detail = "balanced".into();
         }
-        let sprigs = recipe.uses_sprigs();
         let plant = plants::supports(&recipe);
         let fern = plant || !recipe.planes.is_empty();
         let mut p = growth_settings(&recipe);
+        let sprigs = recipe.uses_sprigs().then(|| {
+            if p.conifer() || p.uses_card() {
+                sprigs::Kind::Cards
+            } else {
+                sprigs::Kind::Shoots
+            }
+        });
         if fern {
             p.recipe = recipe;
         }
@@ -182,7 +188,7 @@ impl Request {
             ]
             .map(bits),
         );
-        data.extend([u32::from(self.sprigs), 0, 0]);
+        data.extend([self.sprigs.map_or(0, |kind| kind as u32), 0, 0]);
         for colour in [p.leaf_colour, p.tip_colour, p.young] {
             data.extend(colour.extend(0.).to_array().map(bits));
         }
@@ -273,8 +279,46 @@ impl Request {
                 },
             ];
         }
+        let (wood, cards) = self.wood_and_cards();
+        // Exclude leaves from the main mesh when the sprig buffers already hold them.
+        let leaves = if self.sprigs.is_some() { 0 } else { cards };
+        let branches = p.branches as u64;
+        let foliage = if p.host["settings"]["shape"] == "pleated" && p.shape == "pleated" {
+            let (ribs, rows) = match (self.level, p.close) {
+                (GameLevel::Full, true) => (96, 8),
+                (GameLevel::Full, false) => (48, 5),
+                (GameLevel::Game, _) => (16, 3),
+                (GameLevel::Mobile, _) => (8, 2),
+            };
+            branches * ribs * rows * 6
+        } else if self.level == GameLevel::Full || p.branching == "continuation" {
+            leaves
+                * if p.uses_card() {
+                    6
+                } else if p.close {
+                    24
+                } else {
+                    12
+                }
+        } else {
+            ((leaves as f64 * 1.3 * self.factor.powf(0.65)).ceil() as u64 + 32) * 6
+        };
+        [wood, foliage].map(|v| u32::try_from(v).unwrap_or(u32::MAX))
+    }
+
+    // The most leaf, flower and fruit cards that a tree or shrub can grow at full
+    // detail. Not for ferns and other small plants.
+    fn cards(&self) -> u64 {
+        self.wood_and_cards().1
+    }
+
+    // The most vertices that the wood of a tree or shrub needs, and its `cards`.
+    fn wood_and_cards(&self) -> (u64, u64) {
+        let p = &self.p;
         let grid = |level: usize, rows: u64, cols: u64, extra: u64| {
-            if level == 3 && (self.level == GameLevel::Mobile || self.sprigs) {
+            // A leafy shoot's sprig brings its own twig.
+            let modelled = self.sprigs == Some(sprigs::Kind::Shoots);
+            if level == 3 && (self.level == GameLevel::Mobile || modelled) {
                 return 0;
             }
             let step = self.factor.sqrt();
@@ -333,13 +377,7 @@ impl Request {
             } else {
                 u64::from(woody::shrub_shoots(p))
             };
-            let bells = u64::from(woody::shrub_flowers(p));
-            let flowers = bells
-                * if matches!(woody::shrub_bloom(p),1..=3|15..=18|23) {
-                    2
-                } else {
-                    count
-                };
+            let flowers = woody::flowers_per_fork(p);
             let kids = if woody::cane(p) {
                 branch(6, 6) + count * shoots(4, 4)
             } else {
@@ -457,29 +495,7 @@ impl Request {
             } else {
                 0
             };
-        // Exclude leaves from the main mesh when the sprig buffers already hold them.
-        let leaves = if self.sprigs { 0 } else { leaves };
-        let foliage = if p.host["settings"]["shape"] == "pleated" && p.shape == "pleated" {
-            let (ribs, rows) = match (self.level, p.close) {
-                (GameLevel::Full, true) => (96, 8),
-                (GameLevel::Full, false) => (48, 5),
-                (GameLevel::Game, _) => (16, 3),
-                (GameLevel::Mobile, _) => (8, 2),
-            };
-            branches * ribs * rows * 6
-        } else if self.level == GameLevel::Full || p.branching == "continuation" {
-            leaves
-                * if p.uses_card() {
-                    6
-                } else if p.close {
-                    24
-                } else {
-                    12
-                }
-        } else {
-            ((leaves as f64 * 1.3 * self.factor.powf(0.65)).ceil() as u64 + 32) * 6
-        };
-        [wood, foliage].map(|v| u32::try_from(v).unwrap_or(u32::MAX))
+        (wood, leaves)
     }
 }
 
@@ -677,7 +693,10 @@ impl Flora {
             layout: &self.layout,
             entries: &entries,
         });
-        let sprigs = r.sprigs.then(|| sprigs::buffers(d, &r)).transpose()?;
+        let sprigs = r
+            .sprigs
+            .map(|kind| sprigs::buffers(d, &r, kind))
+            .transpose()?;
         {
             let mut pass = e.begin_compute_pass(&Default::default());
             let run = |pass: &mut ComputePass<'_>, i: usize, n: u32| {
@@ -697,7 +716,7 @@ impl Flora {
                 run(&mut pass, 2, 1);
                 run(&mut pass, 8, 1);
                 run(&mut pass, 3, r.axes);
-                if let Some(sprigs) = &sprigs {
+                if let Some((sprigs, scratch)) = &sprigs {
                     // Use the same outline for each modelled leaf and its painted image.
                     let leaf = crate::flora_maps::settings(d, &o, None, true);
                     let tree = sprigs::Tree {
@@ -707,15 +726,32 @@ impl Flora {
                         density: &density,
                         paint: &leaf,
                     };
-                    let kernels = self.sprigs.get_or_init(|| sprigs::Kernels::new(d));
-                    let group = kernels.group(d, &tree, sprigs);
+                    let kernels = self.sprigs.get_or_init(Default::default);
                     let module = self.module(d, false);
-                    let mut grow = |step| kernels.run(d, module, &mut pass, &group, step, r.axes);
-                    grow(sprigs::Pass::Model);
-                    grow(sprigs::Pass::Arrange);
+                    let grow = |pass: &mut ComputePass<'_>, step| {
+                        kernels.run(d, module, pass, &tree, sprigs, scratch, step);
+                    };
+                    for &step in scratch.models() {
+                        grow(&mut pass, step);
+                    }
+
+                    // List where the cards would go, instead of drawing them.
+                    if let Some(cards) = &scratch.cards {
+                        let mut entries = entries.clone();
+                        entries[2].resource = cards.as_entire_binding();
+                        entries[6].resource = leaf.as_entire_binding();
+                        let group = d.create_bind_group(&BindGroupDescriptor {
+                            label: Some("Flora cards"),
+                            layout: &self.layout,
+                            entries: &entries,
+                        });
+                        pass.set_pipeline(self.pipeline(d, 4));
+                        pass.set_bind_group(0, &group, &[]);
+                        pass.dispatch_workgroups(r.axes.div_ceil(32), 1, 1);
+                        grow(&mut pass, sprigs::Pass::Gather);
+                    }
                     run(&mut pass, 5, 1);
-                    let mut grow = |step| kernels.run(d, module, &mut pass, &group, step, r.axes);
-                    grow(sprigs::Pass::Settle);
+                    grow(&mut pass, sprigs::Pass::Settle);
                 } else {
                     run(&mut pass, 4, r.axes.div_ceil(32));
                     run(&mut pass, 5, 1);
@@ -737,15 +773,15 @@ impl Flora {
                     format!("texture/{}", o.bark_texture)
                 }
             }),
-            leaf: (leaves > 0 || r.sprigs).then(|| {
-                if r.p.uses_card() {
+            leaf: (leaves > 0 || r.sprigs.is_some()).then(|| {
+                if r.p.uses_card() && r.sprigs.is_none() {
                     format!("tree/leaves/{}-color-bc7.ktx2", r.p.leaf_card)
                 } else {
                     format!("flora/leaf/{key}")
                 }
             }),
             // The triangles follow the leaf edges, so the texture need not hide any pixels.
-            cutoff: if r.sprigs {
+            cutoff: if r.sprigs.is_some() {
                 0.
             } else if r.p.uses_card() {
                 0.5
@@ -760,7 +796,7 @@ impl Flora {
             indirect: Some(args),
             bounds,
             materials,
-            sprigs,
+            sprigs: sprigs.map(|(sprigs, _)| sprigs),
         })
     }
 }

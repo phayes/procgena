@@ -41,7 +41,9 @@ fn emit(a:vec3f,b:vec3f,r:f32,light:f32,wood:bool,taper:bool){
     count+=1u;
     if !wood || p.shoot_type>2u {extent=max(extent,max(abs(a.xy),abs(b.xy)));}
 }
-fn stem(a:vec3f,b:vec3f,r:f32,green:bool){emit(a,b,r,0.38,!green,false);}
+// The light of every stem. It tells green stems from needles, whose light varies.
+const STEM_LIGHT=0.38;
+fn stem(a:vec3f,b:vec3f,r:f32,green:bool){emit(a,b,r,STEM_LIGHT,!green,false);}
 fn bud(b:vec3f,axis:vec3f,r:f32){emit(b,b+axis*2.2*r,r,0.74,true,true);}
 fn needle(a:vec3f,mid:vec3f,b:vec3f,r:f32,light:f32,bent:bool){
     if bent {emit(a,mid,r,light-0.09,false,false);}

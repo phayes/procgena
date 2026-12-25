@@ -1,7 +1,12 @@
 import package::flora_paint_common::{p as paint, noise};
-import package::flora_common::{tag,p, axes, vertices, voxel, next_word, rng, signed, UP, PI, radial, unit, emit, Point, reserve, deposit_leaf};
+import package::flora_common::{tag,p, axes, vertices, voxel, next_word, rng, signed, UP, PI, radial, unit, emit, Point, Vertex, reserve, deposit_leaf, CARD_SPRIGS};
+import package::flora_sprig_organs::organ_length;
+import package::streams::{axis_angle,qmul};
+import package::surface::rotate;
 
 var<private> carrier:u32;
+// Set while placing the second of two cards that cross to show one flower or fruit.
+var<private> crossed:bool;
 fn roll_about(v: vec3f, axis: vec3f, angle: f32) -> vec3f {
     return v * cos(angle) + cross(axis,v) * sin(angle) + axis * dot(axis,v) * (1.0 - cos(angle));
 }
@@ -22,7 +27,8 @@ struct Blade {
 
 fn position(b: Blade, x: f32, y: f32) -> vec3f {
     var pos = b.base + b.size * (b.dir * y + b.side * (b.width * x));
-    if p.s.authored_card!=0u {return pos;}
+    // Cards that show a whole branch stay flat. The leaves of a sprig curl.
+    if p.s.authored_card!=0u && p.sprigs==0u {return pos;}
     if b.twig {
         let lift = b.width * y * (abs(x) * (0.32 + p.leaf_fold + p.leaf_cup * y) + p.leaf_twist * x);
         pos += unit(cross(b.side,b.dir)) * (b.size * (lift - p.leaf_curl * y * y));
@@ -81,6 +87,32 @@ fn expand(b: Blade, id: u32, support:vec3f) {
     }
 }
 
+// Length in metres of the branch that a leaf card shows, before each card's own scale.
+fn card_length() -> f32 {
+    return select(paint.shoot_length, p.s.blade_length, p.s.authored_card != 0u);
+}
+
+// Notes where a model takes the place of card `id`. The list of cards is bound in
+// place of the plant's vertices, with one entry per card. `gather_cards` in
+// `flora_sprigs.wesl` turns the entries into placements.
+fn record_card(id: u32, base: vec3f, dir: vec3f, side: vec3f, size: f32, tile: u32, colour: vec3f) {
+    if id >= arrayLength(&vertices) {
+        return;
+    }
+    // Turn +X to the card's direction, then roll about it so that +Y follows the
+    // side of the card that faces up.
+    let heading = qmul(axis_angle(UP, atan2(-dir.z, dir.x)), axis_angle(vec3f(0, 0, 1), asin(clamp(dir.y, -1.0, 1.0))));
+    let across = side * select(-1.0, 1.0, cross(side, dir).y >= 0.0);
+    let roll = atan2(-dot(across, rotate(heading, UP)), dot(across, rotate(heading, vec3f(0, 0, 1))));
+    let rotation = qmul(heading, axis_angle(vec3f(1, 0, 0), roll));
+
+    let length = select(organ_length(), card_length(), p.sprigs == CARD_SPRIGS);
+    vertices[id] = Vertex(
+        base, 1u + tile, rotation.xyz, id, colour, carrier,
+        vec2f(rotation.w, size / length), vec2u(carrier - 1u, 0u),
+    );
+}
+
 fn linear_colour(c:vec3f) -> vec3f {
     return select(pow((c+0.055)/1.055,vec3f(2.4)),c/12.92,c<vec3f(0.04045));
 }
@@ -89,7 +121,11 @@ fn linear_colour(c:vec3f) -> vec3f {
 // linear colour when moving autumn pigments into the vertex tint.
 fn autumn_tint(base:vec3f,roll:f32,tint:vec3f,shade:f32,bloom:bool) -> vec3f {
     let weight=smoothstep(0.0,0.32,paint.autumn);
-    let green=mix(p.leaf_colour,p.tip_colour,select(0.30,0.015,bloom));
+    var green=mix(p.leaf_colour,p.tip_colour,select(0.30,0.015,bloom));
+    if p.sprigs==CARD_SPRIGS {
+        // Forked twigs are painted in the colours of the card they replace.
+        green=mix(linear_colour(paint.leaf),linear_colour(paint.tips),0.30);
+    }
     let srgb=select(1.055*pow(green,vec3f(1.0/2.4))-0.055,12.92*green,green<vec3f(0.0031308));
     let atlas=linear_colour(mix(srgb,vec3f(0.94,0.88,0.69),weight));
     let gold=linear_colour(vec3f(232,184,46)/255.0);
@@ -169,6 +205,15 @@ fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f
     }
     if p.s.palm!=0u {kind=select(13u,11u,p.s.fan+p.s.traveller!=0u);}
     if p.s.authored_card!=0u {kind=14u;}
+    if p.sprigs!=0u {
+        // A shoot's sprig already holds its leaves, and a rounded model needs one
+        // copy where two crossed cards stood.
+        if !crossed && (p.sprigs==CARD_SPRIGS || flower>=2u) {
+            deposit_leaf(base);
+            record_card(id,base,dir,side,size,tile,colour);
+        }
+        return;
+    }
     tag(kind,id,carrier,1.0);
     expand(Blade(base,dir,side,size,w,normal,curl,tile,colour,twig,blossom),id,support);
 }

@@ -1,6 +1,6 @@
 //! Procedural material generation for TreeGen specimens.
 mod profile;
-use procgena_flora::{FloraOptions, Maps, srgb};
+use procgena_flora::{FloraOptions, Maps, card_leaf_colours, srgb};
 use procgena_texture::Pattern;
 pub use procgena_texture::TextureOptions;
 use std::sync::OnceLock;
@@ -78,8 +78,14 @@ fn paint_buffer(
     } else {
         &r.leaf_source
     };
+    // All plants of a recipe share the leaf pictures of their sprigs, whatever their seed.
+    let seed = if foliage && r.uses_sprigs() {
+        0
+    } else {
+        o.default_seed
+    };
     let mut words = vec![
-        o.default_seed,
+        seed,
         size(o, None, foliage),
         species(&r.species),
         species(leaf),
@@ -123,7 +129,11 @@ fn paint_buffer(
         ]
         .map(|v| (v as f32).to_bits()),
     );
-    for c in [&r.leaf, &r.bark, &r.tips] {
+    // Sprigs in place of a card take the colours of its leaves. The recipe's own
+    // colours tint them, as they would the card.
+    let card = card_leaf_colours(&r.leaf_card).filter(|_| foliage && r.uses_sprigs());
+    let [leaf, tips] = card.unwrap_or([&r.leaf, &r.tips]);
+    for c in [leaf, &r.bark, tips] {
         words.extend(srgb(c).map(|v| (v as f32).to_bits()));
         words.push(0);
     }
@@ -388,7 +398,7 @@ impl Painter {
     }
 }
 
-const NEEDLES: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_needles.wgsl"));
+pub(crate) const NEEDLES: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_needles.wgsl"));
 const MATERIAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_maps.wgsl"));
 const MIPS: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_mips.wgsl"));
 const FERN: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_fern_maps.wgsl"));

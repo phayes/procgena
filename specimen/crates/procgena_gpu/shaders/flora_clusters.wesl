@@ -2,7 +2,7 @@
 // one petiole even when only one plane survives the distance filter.
 import package::flora_common::{p,axes,rng,signed,radial,UP,PI,unit};
 import package::flora_limb::axis_at;
-import package::flora_spray::{blade,roll_about};
+import package::flora_spray::{blade,crossed,roll_about};
 
 fn racemes(id:u32,state:ptr<function,u32>,first:u32){
     let pendant=p.s.organ==5u;
@@ -46,8 +46,10 @@ fn tree_cluster(id:u32,state:ptr<function,u32>,first:u32){
         let dir=unit(vec3f(x,-1,0.12*signed(state)));
         let a=rng(state)*PI;
         for(var k=0u;k<2u;k++){
+            crossed=k>0u;
             blade(state,first+k,base,dir,radial(a+0.5*PI*f32(k)),size,0.49,origin,light,2u+k,vec3f(0));
         }
+        crossed=false;
     } else {
         let phase=rng(state)*2.0*PI;
         let base=axis_at(id,select(1.0,0.75,w.axillary!=0u));
@@ -93,7 +95,9 @@ fn tubes(id:u32,state:ptr<function,u32>,first:u32){
         let side=unit(cross(dir,UP));
         let width=select(0.24,0.34,bells);
         blade(state,index,base,dir,side,size,width,tip,light*1.26,2u,vec3f(0));
+        crossed=true;
         blade(state,index+1u,base,dir,roll_about(side,dir,0.5*PI),size,width,tip,light*1.26,select(3u,2u,bells),vec3f(0));
+        crossed=false;
         index+=2u;
     }
 }
@@ -120,8 +124,10 @@ fn shrub_cluster(id:u32,state:ptr<function,u32>,first:u32){
                 for(var plane=0u;plane<2u;plane++){
                     let side=roll_about(radial(a+PI*0.5),dir,0.5*PI*f32(plane));
                     let index=first+2u*(m*w.berries+q)+plane;
+                    crossed=plane>0u;
                     blade(state,index,base,dir,side,size,0.415,tip,light*1.29,2u+q%2u,vec3f(0));
                 }
+                crossed=false;
             }
         }
         return;

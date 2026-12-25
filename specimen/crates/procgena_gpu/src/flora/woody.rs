@@ -317,6 +317,17 @@ pub(super) fn shrub_flowers(p: &Settings) -> u32 {
     }
 }
 
+/// The most flowers and fruit that one fork of a shrub can carry, on all its shoots.
+pub(super) fn flowers_per_fork(p: &Settings) -> u64 {
+    // Some kinds only open on the last two shoots. `shrub_cluster` in
+    // `flora_buds.wesl` makes the same choice.
+    let shoots = match shrub_bloom(p) {
+        1..=3 | 15..=18 | 23 => 2,
+        _ => shrub_shoots(p),
+    };
+    u64::from(shoots) * u64::from(shrub_flowers(p))
+}
+
 pub(super) fn tree_flowers(p: &Settings) -> u32 {
     if p.density == 0. {
         return 0;

@@ -91,6 +91,7 @@ fn sprigs_are_refused_where_they_would_show_the_wrong_leaves() {
     for (key, value) in [
         ("leafSource", json!("Salal")),
         ("leafCard", json!("oak")),
+        ("leafCard", json!("maple")),
         ("leafForm", json!("cordate")),
         ("leafForm", json!("bilobed")),
         ("pinnae", json!(4)),
@@ -104,6 +105,14 @@ fn sprigs_are_refused_where_they_would_show_the_wrong_leaves() {
             read(json!({"species": "English Oak", "detail": "sprigs", key: value})).unwrap_err();
         assert!(error.contains(key), "{key}: {error}");
     }
+
+    // A maple's sprigs can replace its card, on the branches that the card needs.
+    let maple = |key: &str, value: Value| {
+        read(json!({"species": "Bigleaf Maple", "detail": "sprigs", key: value}))
+    };
+    assert!(maple("leafCard", json!("maple")).is_ok());
+    assert!(maple("leafCard", json!("oak")).is_err());
+    assert!(maple("branching", json!("continuation")).is_err());
 }
 
 #[test]

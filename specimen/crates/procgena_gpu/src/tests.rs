@@ -355,10 +355,10 @@ fn flora_growth() {
     let generator = Generator::new(&d);
     // These are the species covered by the independent TreeGen reference.
     for recipe in [
-        crate::test_library::flora("tg_english_oak"),
-        crate::test_library::flora("tg_english_oak_full"),
-        crate::test_library::flora("tg_douglas_fir"),
-        crate::test_library::flora("tg_salal"),
+        crate::test_library::flora_with_cards("tg_english_oak"),
+        crate::test_library::flora_with_cards("tg_english_oak_full"),
+        crate::test_library::flora_with_cards("tg_douglas_fir"),
+        crate::test_library::flora_with_cards("tg_salal"),
         crate::test_library::flora("tg_western_sword_fern"),
     ] {
         let spec = Specimen::of(&*recipe);
@@ -426,10 +426,9 @@ fn flora_growth() {
 fn oak_sprigs_follow_the_painted_leaves_and_fill_the_same_crown() {
     let (d, q) = device();
     let generator = Generator::new(&d);
-    let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
-    let cards = Specimen::of(&recipe);
-    recipe.flora.recipe.detail = "sprigs".into();
-    let oak = Specimen::of(&recipe);
+    let recipe = crate::test_library::flora("tg_english_oak_full");
+    let cards = Specimen::of(&*crate::test_library::flora_with_cards(&recipe.key));
+    let oak = Specimen::of(&*recipe);
     let grow = |spec: &Specimen, lower: bool| {
         let mut encoder = d.create_command_encoder(&Default::default());
         let mesh = encode_any(&generator, &d, &mut encoder, spec, lower);
@@ -548,7 +547,7 @@ fn trees_of_one_recipe_share_their_sprigs() {
     // The seed changes where the sprigs stand, but not a byte of the sprigs.
     let oak = Specimen::of(&recipe);
     let first = read(&oak.seeded(1));
-    assert_eq!(first.len() as u32, Sprigs::KINDS);
+    assert_eq!(first.len(), 24);
     for seed in [2, 334, 999_999] {
         let other = read(&oak.seeded(seed));
         assert!(bytes(&first) == bytes(&other), "seed {seed}");
@@ -561,15 +560,145 @@ fn trees_of_one_recipe_share_their_sprigs() {
     // Different leaf settings give different sprigs.
     recipe.flora.recipe.leaf_lobes = Some(6.);
     assert!(bytes(&first) != bytes(&read(&Specimen::of(&recipe))));
+
+    // The same holds for every other plant.
+    for key in SPRIG_PLANTS {
+        let plant = Specimen::of(&full(key));
+        let [first, other] = [1, 334].map(|seed| read(&plant.seeded(seed)));
+        assert!(bytes(&first) == bytes(&other), "{key}");
+    }
+}
+
+/// Every built-in recipe with sprigs, apart from the oak's.
+const SPRIG_PLANTS: [&str; 14] = [
+    "tg_apple_tree",
+    "tg_quaking_aspen",
+    "tg_white_ash",
+    "tg_flowering_dogwood",
+    "tg_bigleaf_maple",
+    "tg_bigleaf_maple_medium",
+    "tg_common_hazel",
+    "tg_salal",
+    "tg_red_huckleberry",
+    "tg_pussy_willow",
+    "tg_scots_pine",
+    "tg_eastern_white_pine",
+    "tg_douglas_fir",
+    "tg_western_redcedar",
+];
+
+/// The built-in recipe `key` at full detail, which is the one that grows sprigs.
+fn full(key: &str) -> procgena_flora::FloraRecipe {
+    let mut recipe = (*crate::test_library::flora(key)).clone();
+    assert!(recipe.flora.recipe.uses_sprigs(), "{key} has no sprigs");
+    recipe.flora.game_level = procgena_flora::GameLevel::Full;
+    recipe
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn sprigs_of_every_plant_follow_their_painted_pictures() {
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    let mut faults = vec![];
+    for key in SPRIG_PLANTS {
+        let recipe = full(key);
+        let mut cards = recipe.clone();
+        cards.flora = cards.flora.without_sprigs();
+        let grow = |recipe: &procgena_flora::FloraRecipe| {
+            let mut encoder = d.create_command_encoder(&Default::default());
+            let mesh = encode_any(&generator, &d, &mut encoder, &Specimen::of(recipe), false);
+            let (tx, rx) = std::sync::mpsc::channel();
+            mesh.measure(&d, &mut encoder, move |r| tx.send(r).unwrap());
+            q.submit([encoder.finish()]);
+            d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            (mesh, rx.try_recv().unwrap().unwrap())
+        };
+        let (mesh, size) = grow(&recipe);
+        let (card_mesh, card_size) = grow(&cards);
+        let (wood, sprigs) = mesh.read_parts(&d, &q).unwrap();
+
+        // Every model has triangles with sound corners, and together with the wood they
+        // add up to the reported count.
+        let count = |s: &PlacedSprig| s.vertices.len() * s.placements.len();
+        let total = wood.len() + sprigs.iter().map(count).sum::<usize>();
+        assert_eq!(size.triangles as usize * 3, total, "{key}");
+        for v in sprigs.iter().flat_map(|s| &s.vertices) {
+            let values = [v.position, v.normal, v.colour];
+            assert!(values.as_flattened().iter().all(|x| x.is_finite()), "{key}");
+            let length = glam::Vec3::from(v.normal).length();
+            assert!((length - 1.).abs() < 1e-3, "{key}: {length}");
+        }
+        assert!(sprigs.iter().all(|s| !s.vertices.is_empty()), "{key}");
+
+        // The plant is about as large as with cards.
+        let height = card_size.size()[1];
+        for i in 0..3 {
+            let change = (size.size()[i] - card_size.size()[i]).abs() / height;
+            if change > 0.08 {
+                faults.push(format!("{key}: axis {i} changed by {change:.3}"));
+            }
+        }
+
+        // It has flowers, stalks and fruit if the cards show them.
+        let has = |vertices: &[Vertex], class: u32| {
+            vertices
+                .iter()
+                .any(|v| v.part == 2 && v.padding[1] >> 24 == class)
+        };
+        let card_vertices = card_mesh.read_vertices(&d, &q).unwrap();
+        for class in [9, 16] {
+            let grown = sprigs
+                .iter()
+                .any(|s| !s.placements.is_empty() && has(&s.vertices, class));
+            assert_eq!(grown, has(&card_vertices, class), "{key} class {class}");
+        }
+
+        // No transparency mask hides the parts of a leaf outside its painted outline, so
+        // they must be small.
+        assert_eq!(mesh.materials.cutoff, 0.);
+        let maps = crate::flora_maps::Painter::default()
+            .readback(&d, &q, &recipe.flora, None, true)
+            .unwrap();
+        let size = maps.size as usize;
+        let opaque = |uv: glam::Vec2| {
+            let [x, y] = uv.to_array().map(|x| (x * size as f32) as usize);
+            maps.albedo[(y * size + x) * 4 + 3] > 127
+        };
+        let mut covered = std::collections::BTreeMap::<u32, [f32; 2]>::new();
+        for t in sprigs.iter().flat_map(|s| s.vertices.as_chunks::<3>().0) {
+            if t[0].part != 2 {
+                continue;
+            }
+            let [a, b, c] = t.map(|v| glam::Vec2::from(v.uv));
+            let area = (b - a).perp_dot(c - a).abs().max(1e-9);
+            let class = covered.entry(t[0].padding[1] >> 24).or_default();
+            for [x, y] in [[0.33, 0.33], [0.1, 0.1], [0.8, 0.1], [0.1, 0.8]] {
+                class[1] += area;
+                class[0] += area * f32::from(opaque(a + (b - a) * x + (c - a) * y));
+            }
+        }
+        for (class, [inside, total]) in covered {
+            let share = inside / total;
+            eprintln!("{key}: class {class} has {share:.3} inside its outline");
+            if share < 0.95 {
+                faults.push(format!("{key}: class {class} {share:.3} inside"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
 #[test]
 #[ignore = "requires a GPU"]
 fn sprigs_fit_their_buffers_at_the_ends_of_their_settings() {
+    /// Changes a recipe's settings.
+    type Change = fn(&mut procgena_flora::Recipe);
+
     let (d, q) = device();
     let generator = Generator::new(&d);
     let default = crate::test_library::flora("tg_english_oak_full");
-    let grow = |change: fn(&mut procgena_flora::Recipe)| {
+    let grow = |change: Change| {
         let mut recipe = (*default).clone();
         recipe.flora.recipe.detail = "sprigs".into();
         change(&mut recipe.flora.recipe);
@@ -580,7 +709,7 @@ fn sprigs_fit_their_buffers_at_the_ends_of_their_settings() {
     };
 
     // No kind is left out for want of room, and every shoot has a sprig.
-    let changes: [fn(&mut procgena_flora::Recipe); 4] = [
+    let changes: [Change; 4] = [
         |r| (r.density, r.leaf_spacing, r.leaf_lobes) = (1.8, 0.55, Some(11.)),
         |r| (r.branches, r.forks, r.shoots) = (56, 10, 12),
         |r| r.leaf_lobes = Some(3.),
@@ -604,6 +733,77 @@ fn sprigs_fit_their_buffers_at_the_ends_of_their_settings() {
         (r.branches, r.forks, r.shoots) = (56, 10, 12);
     };
     assert!(grow(huge).unwrap_err().contains("too much memory"));
+
+    // Other plants keep every model too, with settings that add most to it or least, and
+    // show as many flowers and fruit as with cards.
+    let changes: [(&str, Change); 17] = [
+        ("tg_apple_tree", |r| {
+            (r.density, r.leaf_teeth) = (1.8, Some(42.));
+        }),
+        ("tg_pussy_willow", |r| r.density = 1.8),
+        ("tg_red_huckleberry", |r| (r.density, r.forks) = (1.8, 10)),
+        ("tg_red_huckleberry", |r| r.organ = "none".into()),
+        ("tg_white_ash", |r| r.leaf_pairs = Some(24.)),
+        ("tg_quaking_aspen", |r| r.habit = "sapling".into()),
+        ("tg_scots_pine", |r| r.habit = "old".into()),
+        // A maple without a card grows leafy shoots.
+        ("tg_bigleaf_maple_treegen", |r| r.density = 1.8),
+        ("tg_quaking_aspen", |r| {
+            (r.density, r.leaf_teeth) = (1.8, Some(40.));
+        }),
+        ("tg_common_hazel", |r| {
+            (r.density, r.leaf_teeth) = (1.8, Some(1.));
+        }),
+        ("tg_salal", |r| (r.density, r.forks) = (1.8, 10)),
+        ("tg_white_ash", |r| {
+            (r.density, r.leaf_pairs) = (1.8, Some(12.));
+        }),
+        ("tg_white_ash", |r| r.leaf_pairs = Some(1.)),
+        ("tg_flowering_dogwood", |r| r.density = 1.8),
+        ("tg_scots_pine", |r| r.density = 1.8),
+        ("tg_douglas_fir", |r| (r.density, r.branches) = (1.8, 56)),
+        ("tg_western_redcedar", |r| {
+            (r.density, r.branches) = (1.8, 56);
+        }),
+    ];
+    for (key, change) in changes {
+        let mut recipe = (*crate::test_library::flora(key)).clone();
+        recipe.flora.recipe.detail = "sprigs".into();
+        recipe.flora.game_level = procgena_flora::GameLevel::Full;
+        change(&mut recipe.flora.recipe);
+        let grow = |recipe: &procgena_flora::FloraRecipe| {
+            let mut encoder = d.create_command_encoder(&Default::default());
+            let mesh = generator
+                .encode_flora(&d, &mut encoder, &Specimen::of(recipe), None, false)
+                .unwrap_or_else(|error| panic!("{key}: {error}"));
+            q.submit([encoder.finish()]);
+            mesh.read_parts(&d, &q).unwrap()
+        };
+        let (_, sprigs) = grow(&recipe);
+        assert!(sprigs.iter().all(|s| !s.vertices.is_empty()), "{key}");
+        assert!(sprigs.iter().any(|s| !s.placements.is_empty()), "{key}");
+
+        // Models after the 24 shoots are flowers and fruit.
+        let organs: usize = sprigs.iter().skip(24).map(|s| s.placements.len()).sum();
+        if organs > 0 {
+            let mut cards = recipe.clone();
+            cards.flora = cards.flora.without_sprigs();
+            let (vertices, _) = grow(&cards);
+            let bindings = vertices.iter().map(flora_rig::binding);
+            let shown: std::collections::BTreeSet<_> = bindings
+                .filter(|b| matches!(b.kind, 9 | 10 | 16 | 17))
+                .map(|b| b.source)
+                .collect();
+            // Two crossed cards show each apple, berry and bell. One shows a catkin, or
+            // the stalk of a bell.
+            let [planes, models] = match key {
+                "tg_pussy_willow" => [1, 1],
+                "tg_salal" => [3, 2],
+                _ => [2, 1],
+            };
+            assert_eq!(organs * planes, shown.len() * models, "{key}");
+        }
+    }
 }
 
 #[test]
@@ -612,8 +812,11 @@ fn maple_stems_and_authored_branch_cards() {
     let (d, q) = device();
     let generator = Generator::new(&d);
     for (recipe, trunks) in [
-        (crate::test_library::flora("tg_bigleaf_maple"), 5),
-        (crate::test_library::flora("tg_bigleaf_maple_medium"), 1),
+        (crate::test_library::flora_with_cards("tg_bigleaf_maple"), 5),
+        (
+            crate::test_library::flora_with_cards("tg_bigleaf_maple_medium"),
+            1,
+        ),
     ] {
         let spec = Specimen::of(&*recipe);
         for lower in [false, true] {

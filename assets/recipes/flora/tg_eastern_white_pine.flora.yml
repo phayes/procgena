@@ -19,3 +19,4 @@ flora:
   default_seed: 2416
   recipe:
     species: Eastern White Pine
+    detail: sprigs
