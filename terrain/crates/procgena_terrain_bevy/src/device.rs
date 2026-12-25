@@ -32,7 +32,7 @@ impl TerrainDevice {
         self.device
             .wgpu_device()
             .poll(wgpu::PollType::Wait {
-                submission_index: Some(index),
+                submission_index: index,
                 timeout: None,
             })
             .map_err(|e| e.to_string())?;

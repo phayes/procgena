@@ -40,8 +40,7 @@ fn file_key(load_context: &LoadContext<'_>, extension: &str) -> String {
         .path()
         .path()
         .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
     name.strip_suffix(extension).unwrap_or(&name).to_owned()
 }
 

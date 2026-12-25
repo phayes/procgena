@@ -210,6 +210,7 @@ impl Drawer {
             format: super::render::FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&Default::default());
         loop {
@@ -409,14 +410,7 @@ fn shaders(kind: &str) -> Vec<&'static str> {
         terrain(&mut shaders);
     } else if kind == ECOTOPE || kind == BIOME {
         // A placed scene draws every kind of asset, some as impostors.
-        shaders.extend([
-            IMPOSTORS_WGSL,
-            BIOME_WGSL,
-            DOWNSAMPLE_WGSL,
-            super::voxels::BAKE,
-            super::voxels::PACK,
-            super::voxels::DRAW,
-        ]);
+        shaders.extend([IMPOSTORS_WGSL, BIOME_WGSL, DOWNSAMPLE_WGSL]);
         for asset in procgena_gpu::KINDS {
             shaders.extend(procgena_gpu::kind_shaders(asset));
         }

@@ -100,7 +100,6 @@ macro_rules! kernels {
         #[cfg(test)]
         #[test]
         fn linked_kernels_validate_on_renderer_naga() {
-            use naga_renderer as naga;
             $({
                 let src=include_str!(concat!(env!("OUT_DIR"), "/", stringify!($entry), ".wgsl"));
                 let m=naga::front::wgsl::parse_str(src)

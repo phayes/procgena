@@ -40,8 +40,13 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-# Keep in step with the versions used by the targeted bevy release (bevy 0.20.1).
-glam = "0.33"
+# Bevy, wgpu, glam and Pecania are the versions /opt/lodlets uses: change them
+# together, with the `[patch.crates-io]` section below and ../bevy_egui.
+bevy = { git = "https://github.com/phayes/bevy", rev = "61e62ea87cfcea4537450f8ba0a26e5814431a27", default-features = false }
+bevy_ecs = { git = "https://github.com/phayes/bevy", rev = "61e62ea87cfcea4537450f8ba0a26e5814431a27", default-features = false }
+bevy_reflect = { git = "https://github.com/phayes/bevy", rev = "61e62ea87cfcea4537450f8ba0a26e5814431a27", default-features = false }
+glam = "0.34"
+naga = "31"
 rayon = "1.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -49,13 +54,16 @@ serde_json = "1"
 # is read, so upgrade on purpose (docs/decisions/D1.md).
 serde-saphyr = "2.2"
 serde_path_to_error = "0.1.20"
-wgpu = { version = "30.0.2", default-features = false }
-pecania = { path = "../pecania" }
+wgpu = { version = "31", default-features = false }
+pecania = { git = "https://github.com/phayes/pecania", rev = "df934d6e18769ad20c68754550561d7cc7f2d220" }
 
-# The corner-gradient API is in the sibling Nibe checkout. Resolve both
-# Pecania's build and library dependencies to that same shader package.
-[patch."https://github.com/phayes/nibe"]
-nibe_gpu = { path = "../nibe/crates/nibe_gpu" }
+# Every crate must share one copy of this wgpu fork. Cargo ignores this
+# section in dependencies, so a game that uses these crates needs the same
+# lines.
+[patch.crates-io]
+naga = { git = "https://github.com/phayes/wgpu", rev = "ba116ff27b49ae2f2a50069fc5096b26d9cca651" }
+wgpu = { git = "https://github.com/phayes/wgpu", rev = "ba116ff27b49ae2f2a50069fc5096b26d9cca651" }
+wgpu-types = { git = "https://github.com/phayes/wgpu", rev = "ba116ff27b49ae2f2a50069fc5096b26d9cca651" }
 
 [profile.dev]
 opt-level = 1

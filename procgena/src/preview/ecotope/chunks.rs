@@ -248,7 +248,7 @@ impl Scene {
     }
 
     /// Returns a box enclosing the submitted instances of `chunk` at every level of detail,
-    /// including the full mesh, simplified mesh and voxel volume. Pass a chunk from this
+    /// including the full mesh, simplified mesh and card. Pass a chunk from this
     /// scene's [`Scene::chunks`]. A different scene can give incorrect bounds.
     ///
     /// Returns `None` while a required measurement is pending or if it failed, for example
@@ -345,15 +345,6 @@ mod tests {
         assert_eq!(chunk.bounds(|_| None), None);
     }
 
-    /// Returns the minimum corner and side length of the voxel cube for `measured`, in metres.
-    /// Use a mesh whose longest side is at least 0.0001 m.
-    fn volume(measured: &procgena_gpu::Measured) -> (Vec3, f32) {
-        let side = crate::preview::voxel_size::SIDE as f32;
-        let (min, max) = (Vec3::from(measured.min), Vec3::from(measured.max));
-        let width = (max - min).max_element() * side / (side - 1.);
-        (0.5 * (min + max - width), width)
-    }
-
     #[test]
     fn bounds_reach_below_a_copy_lowered_into_the_ground() {
         // The mesh reaches 2 m below its root before placement lowers it another 0.5 m.
@@ -370,9 +361,9 @@ mod tests {
         let reach = lod::Geometry::new(measured).reach;
         let bounds = index.get(key).unwrap().bounds(|_| Some(reach)).unwrap();
 
-        // Include the bottom of the voxel cube, which extends below the mesh.
-        let (low, _) = volume(&measured);
-        let lowest = 10. + low.y - measured.embed;
+        // Include the bottom of the upright card, which extends below the mesh.
+        let (centre, side) = lod::card(&measured);
+        let lowest = 10. + centre.y - 0.5 * side - measured.embed;
         assert!(lowest < 7.5);
         assert!(
             bounds.min.y <= lowest && bounds.min.y > lowest - 1.2,
@@ -409,28 +400,38 @@ mod tests {
         let index = ChunkIndex::new([(&runs[..], &matrices[..])], |_| 3);
         let bounds = index.get(key).unwrap().bounds(|_| Some(reach)).unwrap();
 
-        // Check all eight corners of both boxes after applying the instance transform
-        // and lowering them along the world y axis.
-        let (low, width) = volume(&measured);
-        let boxes = [
-            (Vec3::from(measured.min), Vec3::from(measured.max)),
-            (low, low + width),
-        ];
+        let check = |p: Vec3| {
+            assert!(
+                p.cmpge(bounds.min).all() && p.cmple(bounds.max).all(),
+                "{p} is outside {bounds:?}"
+            );
+        };
+        let (min, max) = (Vec3::from(measured.min), Vec3::from(measured.max));
+        let (centre, side) = lod::card(&measured);
         for m in matrices.map(|m| Mat4::from_cols_array(&m)) {
-            for (min, max) in boxes {
-                for corner in 0..8 {
-                    let high = Vec3::new(
-                        (corner & 1) as f32,
-                        (corner >> 1 & 1) as f32,
-                        (corner >> 2 & 1) as f32,
-                    );
-                    let mut p = m.transform_point3(min + (max - min) * high);
-                    p.y -= measured.embed * m.y_axis.truncate().length();
-                    assert!(
-                        p.cmpge(bounds.min).all() && p.cmple(bounds.max).all(),
-                        "{p} is outside {bounds:?}"
-                    );
-                }
+            // Apply the instance transform, then lower along the world y axis.
+            let place = |p: Vec3| {
+                m.transform_point3(p) - Vec3::Y * measured.embed * m.y_axis.truncate().length()
+            };
+
+            // Check all eight corners of the mesh's box.
+            for corner in 0..8 {
+                let high = Vec3::new(
+                    (corner & 1) as f32,
+                    (corner >> 1 & 1) as f32,
+                    (corner >> 2 & 1) as f32,
+                );
+                check(place(min + (max - min) * high));
+            }
+
+            // Check the card's corners, half a diagonal from its centre, as it turns to
+            // face cameras all around it.
+            let reach = side * m.x_axis.truncate().length() * std::f32::consts::FRAC_1_SQRT_2;
+            for i in 0..400 {
+                let y = 1. - (i as f32 + 0.5) / 200.;
+                let (sin, cos) = (i as f32 * 2.399_963).sin_cos();
+                let direction = Vec3::new(cos, 0., sin) * (1. - y * y).sqrt() + Vec3::Y * y;
+                check(place(centre) + reach * direction);
             }
         }
         assert!(bounds.min.x < -130.);

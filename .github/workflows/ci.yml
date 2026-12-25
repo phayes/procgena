@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - name: Linux system libraries
@@ -47,8 +47,6 @@ jobs:
       # The engine-free crate must build without Bevy's reflection too.
       - run: cargo check -p procgena_plant --no-default-features
       - run: cargo test
-      - run: cargo test --features rapier
-      - run: cargo test --features avian
       # The bench's budget/percentile tests live in the example, which the
       # plain `cargo test` does not run.
       - run: cargo test --example bench
@@ -63,7 +61,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-machete,typos
@@ -78,7 +76,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
           targets: wasm32-unknown-unknown
           components: clippy
       - uses: Swatinem/rust-cache@v2
@@ -90,14 +88,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.97.1
+          toolchain: 1.100.0
       - uses: Swatinem/rust-cache@v2
       - name: Linux system libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libasound2-dev libudev-dev pkg-config libwayland-dev libxkbcommon-dev
-      - run: cargo +1.97.1 check --all-targets --all-features
+      - run: cargo +1.100.0 check --all-targets --all-features
 
   semver:
     if: github.event_name == 'pull_request'
@@ -167,7 +165,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
       - uses: Swatinem/rust-cache@v2
       - name: Linux system libraries and lavapipe
         if: runner.os == 'Linux'
@@ -197,7 +195,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
       - uses: Swatinem/rust-cache@v2
       - name: Linux system libraries and lavapipe
         run: |

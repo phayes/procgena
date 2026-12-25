@@ -138,6 +138,7 @@ pub fn encode(
             format: TextureFormat::Rgba8Unorm,
             usage: TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
         .create_view(&Default::default());
     let side = FRAMES * TILE;
@@ -155,6 +156,7 @@ pub fn encode(
             format: TextureFormat::Depth32Float,
             usage: TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
         .create_view(&Default::default());
     let views = (0..FRAMES * FRAMES)
@@ -314,6 +316,7 @@ impl Filter {
                 dimension: TextureDimension::D2,
                 usage: TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
             .create_view(&Default::default())
         });

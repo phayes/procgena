@@ -9,7 +9,7 @@ publish.workspace = true
 [dependencies]
 procgena_core = { path = "../procgena_core" }
 procgena_specimen = { path = "../../../specimen/crates/procgena_specimen" }
-bevy = { version = "0.20", default-features = false, features = [
+bevy = { workspace = true, features = [
     "std",
     "bevy_asset",
     "bevy_log",
@@ -22,8 +22,8 @@ wgpu = { workspace = true }
 
 [dev-dependencies]
 # The GPU tests render headless frames with Bevy's default plugins.
-bevy = { version = "0.20.1" }
-naga = { version = "30", features = ["wgsl-in"] }
+bevy = { workspace = true, default-features = true }
+naga = { workspace = true, features = ["wgsl-in"] }
 wesl = { version = "0.6", features = ["eval"] }
 
 [package.metadata.docs.rs]

@@ -12,7 +12,7 @@ procgena_core = { path = "../../../core/crates/procgena_core", features = ["ktx2
 procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
 procgena_texture = { path = "../procgena_texture" }
 procgena_gpu = { path = "../../../specimen/crates/procgena_gpu" }
-bevy = { version = "0.20.1", default-features = false, features = ["std", "bevy_render", "bevy_asset", "bevy_log"] }
+bevy = { workspace = true, features = ["std", "bevy_render", "bevy_asset", "bevy_log"] }
 
 [dev-dependencies]
 # Makes a device of its own for the GPU tests.

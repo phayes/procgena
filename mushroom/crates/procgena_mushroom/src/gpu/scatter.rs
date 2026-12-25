@@ -199,7 +199,9 @@ pub(crate) fn scatter(
         ));
     }
     Ok(rows[1..]
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .take(live)
         .map(|r| MushroomInstance {
             variant: r[2][0] as u32,

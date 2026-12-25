@@ -1,7 +1,7 @@
 # API overview
 
 Plant comes as two crates: `procgena_plant` holds the settings, recipes and files with no game engine, and `procgena_plant_bevy` draws them, re-exporting every settings type by name. Everything a game needs is in `procgena_plant_bevy::prelude`. Every item also has
-rustdoc (`cargo doc --open --features debug,rapier,avian`); this page is the
+rustdoc (`cargo doc --open --features debug`); this page is the
 map. The plant and field settings are in [Plants and Ecotope cover](cover.md#reference), the far-grass
 material in [Fields, terrain and visibility](terrain.md#keep-the-grass-colour-past-the-last-blade).
 
@@ -29,9 +29,9 @@ material in [Fields, terrain and visibility](terrain.md#keep-the-grass-colour-pa
 | `PlantInteractor` | Component (requires `Transform`) | Flattens grass around the entity. `radius` (metres, default 0.6, up to `PlantSettings::max_interactor_radius`, 2 by default), `strength` (0–1, default 1), `max_height: Option<f32>` (only while within this height of the ground). One disc; add a `PlantInteractorFootprint` for one large object |
 | `PlantInteractorSpread` | Component (requires `PlantInteractor`) | Extra disc centres in the interactor's local space, for a few separate contacts (feet, wheels); each disc pushes away from its own centre. `covering_aabb(center, half_extents, max_radius)` covers a local AABB with at most 32 discs |
 | `PlantInteractorFootprint` | Component (requires `PlantInteractor`) | A box flattened as one shape instead of a disc: `center`, `half_extents` (local space), `rounding` (metres; a ball's or capsule's radius). Under a moving box the grass lies the way it moves and only its sides push sideways; at rest it pushes out from the nearest edge. Follows the transform's rotation and scale; clipped to 16 m from its centre per side. The interactor's `radius` and spread are not used |
-| `PlantInteractorFromCollider` | Component (requires `PlantInteractor` and `PlantInteractorFootprint`) | Derives a `PlantInteractorFootprint` from this entity's physics collider (features `avian`, `rapier`), following its size, roundness and scale. `scale` (default 1), `strength` (default 1), `max_height: Option<f32>` (default `None`). Disabled colliders/bodies and sensors flatten nothing; warns once if no collider size arrives |
-| `PlantColliderBounds` | Component | The collider `PlantInteractorFromCollider` flattens under: `center`, `half_extents` (metres along the entity's axes, scale applied), `rounding`, `active`. The physics features write it; write it yourself for another collider type |
-| `PlantColliderSystems` | System set (`Update`) | `Bounds` (backends write `PlantColliderBounds`), then `Fit` (the adapters are fitted) |
+| `PlantInteractorFromCollider` | Component (requires `PlantInteractor` and `PlantInteractorFootprint`) | Derives a `PlantInteractorFootprint` from this entity's `PlantColliderBounds`, following its size, roundness and scale. `scale` (default 1), `strength` (default 1), `max_height: Option<f32>` (default `None`). Warns once if no bounds arrive |
+| `PlantColliderBounds` | Component | The collider `PlantInteractorFromCollider` flattens under: `center`, `half_extents` (metres along the entity's axes, scale applied), `rounding`, `active` (`false` flattens nothing). Write it from your physics engine's collider |
+| `PlantColliderSystems` | System set (`Update`) | `Bounds` (your systems write `PlantColliderBounds`), then `Fit` (the adapters are fitted) |
 | `PlantSystems` | System set | `DetectChanges`, `Edit`, then `Rebuild`, in `PostUpdate`: order your systems against them |
 | `PlantWind` | Resource | `direction: Vec2` (XZ; any length, normalized on use; `.toward(Dir2)` sets it from a `Dir2`), `strength` (0–1), `gust_scale` (metres), `gust_speed` (m/s), and the multipliers `sway`, `sway_speed`, `flutter`, `gust_contrast` (1 in every recipe). Recipes `CALM`, `BREEZE` (default), `GUSTY`, `STORM` |
 | `PlantStats` | Resource | What grass is doing: `tables` (fields, chunks, rebuilds and their time, what limits dropped), `gpu` (blades and branched stems per level of detail, `total_blades()` and `total_stems()`, slices, overflows) and `edits` (`EditStats`: edits applied, texels changed, bytes uploaded, edits waiting, this frame's time) |

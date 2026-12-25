@@ -28,8 +28,8 @@ pub(super) fn scale(m: &Matrix) -> f32 {
 pub(super) struct Geometry {
     pub size: Vec3,
     pub triangles: u32,
-    /// Radius in metres enclosing both the mesh and its voxel volume around the root
-    /// at scale 1, including the offset into the ground.
+    /// Radius in metres enclosing both the mesh and its card around the root at scale 1,
+    /// including the offset into the ground.
     pub reach: f32,
 }
 
@@ -38,7 +38,7 @@ impl Geometry {
         Self {
             size: Vec3::from(measured.size()),
             triangles: measured.triangles,
-            reach: volume_reach(&measured),
+            reach: card_reach(&measured),
         }
     }
 }
@@ -67,15 +67,20 @@ impl Simplified {
     }
 }
 
-/// Returns a radius in metres that encloses the measured mesh and its voxel volume around
-/// the placement point at scale 1, including the offset into the ground.
-fn volume_reach(measured: &procgena_gpu::Measured) -> f32 {
-    // The voxel grid adds half a voxel on each side of the mesh's longest dimension.
-    let side = crate::preview::voxel_size::SIDE as f32;
+/// Returns the centre of the measured mesh's card and the length of the card's sides, in
+/// metres at scale 1. The card is a square that turns about its centre to face the camera.
+// Keep in step with `centre_extent` in shaders/impostors.wesl.
+pub(super) fn card(measured: &procgena_gpu::Measured) -> (Vec3, f32) {
     let (min, max) = (Vec3::from(measured.min), Vec3::from(measured.max));
-    let width = (max - min).max_element().max(0.0001) * side / (side - 1.);
-    let corner = (0.5 * (min + max)).abs() + 0.5 * width;
-    corner.length() + measured.embed.abs()
+    (0.5 * (min + max), ((max - min).length() * 1.04).max(0.0001))
+}
+
+/// Returns a radius in metres that encloses the measured mesh and its card around the
+/// placement point at scale 1, including the offset into the ground.
+fn card_reach(measured: &procgena_gpu::Measured) -> f32 {
+    // The card's corners reach further from its centre than those of the mesh's box.
+    let (centre, side) = card(measured);
+    centre.length() + side * std::f32::consts::FRAC_1_SQRT_2 + measured.embed.abs()
 }
 
 struct CoverCandidate {
@@ -152,14 +157,12 @@ pub(super) struct Split {
 pub(super) enum Route {
     Direct,
     Reduced,
-    Voxlets,
 }
 
 impl Route {
     fn new(mode: AssetLod, has_lower: bool) -> Self {
         match mode {
             AssetLod::Reduced if has_lower => Self::Reduced,
-            AssetLod::Voxlets => Self::Voxlets,
             _ => Self::Direct,
         }
     }
@@ -168,7 +171,6 @@ impl Route {
         match self {
             Self::Direct => 96.,
             Self::Reduced => 56.,
-            Self::Voxlets => f32::INFINITY,
         }
     }
 }
@@ -292,9 +294,7 @@ impl Scene {
         for (group, g) in self.groups.iter().enumerate() {
             let route = match g.variant.far {
                 Far::Cover(_) => None,
-                Far::Voxlets(_) => {
-                    Some(Route::new(view.asset_lod, g.variant.simplified().is_some()))
-                }
+                Far::Asset(_) => Some(Route::new(view.asset_lod, g.variant.simplified().is_some())),
             };
             let geometry = g.variant.geometry.get().copied().flatten();
             let Some(geo) = geometry.filter(|s| {
@@ -484,7 +484,6 @@ mod tests {
             (Route::Reduced, 88., [0, 1, 0]),
             (Route::Reduced, 208., [0, 1, 1]),
             (Route::Reduced, 240., [0, 0, 1]),
-            (Route::Voxlets, 1000., [1, 0, 0]),
         ] {
             let mut split = Split::default();
             split.asset(m, px, route);

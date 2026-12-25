@@ -49,7 +49,7 @@ impl Task {
             // Never wait on the UI or render thread, or for work submitted
             // after this slice. This also drives the status map callback.
             d.poll(PollType::Wait {
-                submission_index: Some(index),
+                submission_index: index,
                 timeout: None,
             })
             .map_err(|e| e.to_string())?;

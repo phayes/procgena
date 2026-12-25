@@ -86,10 +86,16 @@ fn billboard(t: InstanceTransform, p: vec2f, eye: vec3f, pixels: f32) -> Card {
     return Card(vec4f(pos,1), uv, axes[0], axes[1], axes[2], vec2f(size,lod), centre.y - t.w.y, vec2f(cell), t.x.w, pos);
 }
 
+// Moves every corner of a copy that isn't drawn, whose transform ends in 0,
+// to the same point outside the view. Other copies keep `clip`.
+fn shown(t: InstanceTransform, clip: vec4f) -> vec4f {
+    return select(clip, vec4f(2, 2, 2, 1), t.w.w == 0.0);
+}
+
 @vertex
 fn card_model(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
     var v = billboard(t, corner(i), camera.eye.xyz, camera.lod.x);
-    v.clip = camera.view * vec4f(frame(v.clip.xyz), 1);
+    v.clip = shown(t, camera.view * vec4f(frame(v.clip.xyz), 1));
     return v;
 }
 
@@ -97,7 +103,7 @@ fn card_model(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
 fn card_selection(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
     var v = billboard(t, corner(i), camera.eye.xyz, camera.lod.x);
     let clip = camera.view * vec4f(frame(v.clip.xyz), 1);
-    v.clip = vec4f((clip.xy - camera.selection.zw) * camera.settings.xy, clip.zw);
+    v.clip = shown(t, vec4f((clip.xy - camera.selection.zw) * camera.settings.xy, clip.zw));
     return v;
 }
 
@@ -133,7 +139,7 @@ fn card_depth(v: Card, offset: f32) -> f32 {
 @vertex
 fn card_cast(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
     var v = billboard(t, corner(i), camera.sun.xyz, camera.lod.z);
-    v.clip = camera.light * vec4f(frame(v.clip.xyz), 1);
+    v.clip = shown(t, camera.light * vec4f(frame(v.clip.xyz), 1));
     if v.size_lod.x * camera.lod.z < 1.0 || v.size_lod.x * camera.lod.x < PADDING * camera.lod.w {
         v.clip = vec4f(2,2,2,1);
     }

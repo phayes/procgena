@@ -3,7 +3,7 @@ name = "procgena_plant"
 description = "Grass and foliage settings without a game engine: plants, cover layers, recipes and their YAML files."
 version = "0.20.6"
 edition = "2024"
-rust-version = "1.97.1"
+rust-version = "1.100.0"
 license = "MIT"
 publish = false
 keywords = ["grass", "foliage", "procedural", "gamedev"]
@@ -24,7 +24,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 # Bevy's reflection alone (no ECS, renderer or windows), for the `reflect`
 # feature. The version Bevy uses, so its glam impls cover this crate's `Vec2`.
-bevy_reflect = { version = "0.20", default-features = false, features = [
+bevy_reflect = { workspace = true, features = [
   "std",
   "glam",
 ], optional = true }

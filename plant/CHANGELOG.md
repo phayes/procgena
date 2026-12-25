@@ -5,6 +5,18 @@ break the API; each breaking change below says what to write instead.
 
 ## Unreleased
 
+### A Bevy fork with wgpu 31, and no Rapier or Avian features
+
+procgena_plant now builds against a fork of Bevy that uses wgpu 31, and needs
+Rust 1.100. A game must use the same Bevy revision and copy the
+`[patch.crates-io]` lines from procgena's root `Cargo.toml`.
+
+The `rapier` and `avian` cargo features are gone, because neither library
+supports this Bevy yet. `PlantInteractorFromCollider` still works: insert a
+`PlantColliderBounds` with the collider's size next to it, from a system in
+`PlantColliderSystems::Bounds` (see "Physics colliders" in
+`docs/trampling.md`).
+
 ### Explicit plants can come straight from a GPU buffer
 
 `PlacedClumps::copies` is now a `ClumpCopies`: `Listed` holds the

@@ -26,6 +26,7 @@ fn open_renderer(app: &mut App) -> RenderDevice {
     let RenderResources(device, queue, ..) = block_on(initialize_renderer(
         Backends::all(),
         None,
+        None,
         &WgpuSettings::default(),
     ));
     app.insert_resource(device.clone()).insert_resource(queue);
@@ -85,8 +86,8 @@ fn an_ecotope_is_drawn_again_on_a_new_renderer() {
     let new = open_renderer(&mut app);
     old.wgpu_device().destroy();
     assert!(
-        old.wgpu_device() == new.wgpu_device(),
-        "wgpu tells these devices apart, so this test can't catch a mix-up"
+        old.wgpu_device() != new.wgpu_device(),
+        "the renderer still uses the old device"
     );
     let after = finish(&mut app, 2);
     assert_eq!(after.copies(), before.copies());

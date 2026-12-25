@@ -2,7 +2,8 @@
 //!
 //! Grow procedural clumps of snow, moss and other materials on rocks, trees
 //! and your own meshes in Bevy, with background generation and projected
-//! textures. Built on `procgena_clump`, this crate targets Bevy 0.20.1.
+//! textures. Built on `procgena_clump`. Your app must use the Bevy revision and
+//! the `[patch.crates-io]` lines in procgena's root `Cargo.toml`.
 //!
 //! ## Grow snow on a rock
 //!

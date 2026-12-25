@@ -32,6 +32,7 @@ impl Atlas {
                     | TextureUsages::TEXTURE_BINDING
                     | TextureUsages::COPY_SRC,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
         });
         let levels = (0..levels)

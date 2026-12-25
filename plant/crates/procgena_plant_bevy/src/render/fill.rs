@@ -376,6 +376,7 @@ mod tests {
         let RenderResources(device, queue, ..) = block_on(initialize_renderer(
             Backends::all(),
             None,
+            None,
             &WgpuSettings::default(),
         ));
         (device, queue)
@@ -436,10 +437,9 @@ mod tests {
         };
         assert_eq!(sorted(Some(&old), &device, &queue), 1);
 
-        // The devices compare equal in wgpu, but the new renderer must skip
-        // the old buffer.
+        // The new renderer must skip the old buffer.
         let (new_device, new_queue) = open_renderer();
-        assert_eq!(new_device.wgpu_device(), device.wgpu_device());
+        assert_ne!(new_device.wgpu_device(), device.wgpu_device());
         let new = Compute::new(new_device.wgpu_device(), &new_queue);
         assert_eq!(sorted(Some(&new), &new_device, &new_queue), 0);
         assert_eq!(sorted(None, &new_device, &new_queue), 0);

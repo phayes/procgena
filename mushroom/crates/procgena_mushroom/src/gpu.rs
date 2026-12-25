@@ -270,7 +270,9 @@ fn body(
 fn members(rows: &[[f32; 4]]) -> Vec<MushroomInstance> {
     let [_, count, first, _] = rows[0];
     rows[first as usize..]
-        .chunks_exact(5)
+        .as_chunks::<5>()
+        .0
+        .iter()
         .take(count as usize)
         .map(|r| MushroomInstance {
             variant: r[2][0] as u32,

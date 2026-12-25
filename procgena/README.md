@@ -1,7 +1,7 @@
 # Procgena studio
 
 Start from the workspace root with a compute-capable graphics adapter
-and the [sibling shader checkouts](../README.md#procgena).
+and the [`bevy_egui` checkout](../README.md#procgena) beside it.
 
 ```sh
 cargo run --locked -p procgena -- --kind flora --recipe tg_english_oak_full --seeds
@@ -152,23 +152,18 @@ at the same distance can therefore draw at different detail.
 
 | Setting | Moving away from the specimen |
 | --- | --- |
-| Three levels (default) | Full mesh to reduced mesh over 240–176 px, then to Voxlets over 88–56 px |
-| Two levels | Full mesh directly to Voxlets over 128–96 px |
-| Voxlets only | Keep the volume at every zoom for inspection |
+| Three levels (default) | Full mesh to reduced mesh over 240–176 px, then to a card over 88–56 px |
+| Two levels | Full mesh directly to a card over 128–96 px |
 
 Specimens without a reduced mesh, including stones, use the two-level
-transition in either automatic mode. All three settings share the same
-bake. Each point placement keeps its own position and selection label.
+transition with either setting. Both settings share the same bake.
+Each point placement keeps its own position and selection label.
 Colour, picking and shadows use complementary pixels in each fade.
 There is no shared triangle or draw quota for point placements.
 
-Studio bakes one volume per specimen directly from its GPU mesh and
-materials, including the leaf cutouts. The volume has three aligned
-levels, 32, 16 and 8 cells across. The shader samples the level that
-fits the projected size in each view. The sun chooses its voxel level
-in shadow texels. Camera movement keeps the same resolution, four
-samples and detail thresholds as a stationary view. The sample
-pattern follows each placement as you pan.
+A card is a flat picture of the specimen that turns to face you. Studio
+bakes 25 views of each specimen from its GPU mesh and materials,
+including the leaf cutouts, and shows the view closest to the camera's.
 
 Dense `cover` layers keep their existing
 ground tint, local meshes, cards and distant coverage tiles. The
@@ -599,48 +594,24 @@ PROCGENA_BORDER_IMAGES="$TMPDIR" PROCGENA_BORDER_PAIRS=pine_glade:rock_garden \
 cargo test --locked -p procgena plants_of_both_biomes -- --ignored --nocapture
 ```
 
-### Check Voxlets on a saved Biome
+### Check placed assets on a saved Biome
 
 Use a Biome containing point-placed trees. Set `PROCGENA_PROJECT` to
 the project directory and `PROCGENA_BIOME` to a project recipe key.
 Without either variable the check uses the built-in `pine_glade`.
-An optional existing directory in `PROCGENA_VOXLETS_DIR` receives five
-PNG files. The three middle views share a camera for comparing
-full geometry, reduced geometry and volumes.
+An optional existing directory in `PROCGENA_BIOME_IMAGES` receives four
+PNG files. The two middle views share a camera for comparing the two
+**Asset LOD** settings.
 
 ```sh
 PROCGENA_PROJECT="$HOME/Documents/procgena/default" \
 PROCGENA_BIOME=mountains_updated \
-PROCGENA_VOXLETS_DIR="$TMPDIR" \
-cargo test --locked -p procgena biome_voxlets -- --ignored --nocapture --test-threads=1
+PROCGENA_BIOME_IMAGES="$TMPDIR" \
+cargo test --locked -p procgena biome_assets_draw -- --ignored --nocapture --test-threads=1
 ```
 
-The check counts point placements against the regional cache, validates
-the GPU fields with `voxlets_core`, and checks which representations draw.
-It also checks the scene's chunk index: every volume instance belongs to
-one 128 m chunk, in the order of its group's resident buffer, every
-chunk has bounds, and the whole region shows all that each chunk owns.
-It reads back the fields for testing. Studio keeps them on the device.
-
-### Check Voxlets motion and shadow stability
-
-Use the same saved Biome and command above with
-`PROCGENA_MOTION_FRAMES=15`. The GPU test pans and orbits at 1×, 4×
-and 12× in **Voxlets only** at 1600×1440 with three warm-up frames
-at each zoom. It holds the refined survey fixed during each sweep.
-CPU time ends at queue submission. The median and p95 include the
-wait for completion on every frame. They measure the offscreen
-renderer, excluding window presentation and interactive refinement.
-
-- `PROCGENA_MOTION_CONTROLS=1` also measures frames without voxel
-  shadows and without voxel draws.
-- Add `PROCGENA_SHADOW_LOD=1` to those controls to time forced
-  shadow rebuilds at the sun, camera and half-sun sampling rates.
-- `PROCGENA_SHADOW_TEST=1` checks a rebuilt map and the forced
-  per-instance fallback against the ordinary frame. With
-  `PROCGENA_VOXLETS_DIR` set it writes the captures and the
-  1536×1536 little-endian float depth maps to that directory.
-  The `-shift` image is eight pixels to the right of the original.
-  `ALIGNED` counts overlapping pixels whose brightness changes by
-  more than 8/255 after undoing that translation. The `-halfpan`
-  image moves half a pixel.
+The check counts point placements against the regional cache and checks
+which representations draw. It also checks the scene's chunk index: every
+point instance belongs to one 128 m chunk, in the order of its group's
+buffer, every chunk has bounds, and the whole region shows all that each
+chunk owns.

@@ -14,7 +14,7 @@ procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
 # The engine-free baker: the view layout, finishing baked atlases on the GPU,
 # the shaders that place and light impostors, and the saved files.
 procgena_impostor = { path = "../procgena_impostor" }
-bevy = { version = "0.20.1", default-features = false, features = [
+bevy = { workspace = true, features = [
     "std",
     "async_executor",
     "bevy_asset",
@@ -23,4 +23,4 @@ bevy = { version = "0.20.1", default-features = false, features = [
 ] }
 
 [dev-dependencies]
-bevy = { version = "0.20.1" }
+bevy = { workspace = true, default-features = true }

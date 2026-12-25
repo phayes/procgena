@@ -202,11 +202,10 @@ previews. Keep this profile out of persistent world identity.
 
 ## Build and checks
 
-Use the [workspace shader checkouts](../../../README.md#procgena). The
-build pins Naga from the wgpu fork at `ba116ff27` for pointer lowering,
-specializes each WESL entry point and emits standalone WGSL. The runtime
-uses Bevy's wgpu 30.0.2 with zero-initialized workgroup storage. This
-build-time pin does not change the renderer's Metal math mode.
+See the [workspace setup](../../../README.md#procgena). The build
+specializes each WESL entry point, lowers its pointers with Naga and emits
+standalone WGSL. Naga and the runtime's wgpu both come from the workspace's
+wgpu 31 fork. The runtime zero-initializes workgroup storage.
 
 ```sh
 cargo test --locked -p procgena_terrain_gpu --lib

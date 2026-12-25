@@ -6,7 +6,7 @@
 
 Display procedural trees in Bevy with background generation, textured materials,
 wind animation, and distance-based mesh detail. Built on `procgena_tree`, this crate
-targets Bevy 0.20.1.
+targets the Bevy revision in the workspace's root `Cargo.toml`.
 
 ## Display a tree
 

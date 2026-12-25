@@ -16,7 +16,7 @@ procgena_core = { path = "../../../core/crates/procgena_core" }
 procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
 procgena_impostor_bevy = { path = "../../../impostor/crates/procgena_impostor_bevy" }
 procgena_impostor = { path = "../../../impostor/crates/procgena_impostor" }
-bevy = { version = "0.20.1", default-features = false, features = [
+bevy = { workspace = true, features = [
     "std",
     "async_executor",
     "bevy_asset",
@@ -31,5 +31,5 @@ pecania.workspace = true
 wesl = "0.6"
 
 [dev-dependencies]
-naga = { version = "30", features = ["wgsl-in"] }
-bevy = { version = "0.20.1" }
+naga = { workspace = true, features = ["wgsl-in"] }
+bevy = { workspace = true, default-features = true }

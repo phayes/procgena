@@ -13,7 +13,7 @@ procgena_core = { path = "../../../core/crates/procgena_core" }
 procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
 procgena_specimen = { path = "../../../specimen/crates/procgena_specimen", features = ["bevy"] }
 procgena_impostor_bevy = { path = "../../../impostor/crates/procgena_impostor_bevy" }
-bevy = { version = "0.20.1", default-features = false, features = [
+bevy = { workspace = true, features = [
     "std",
     "async_executor",
     "bevy_asset",
@@ -25,6 +25,6 @@ bevy = { version = "0.20.1", default-features = false, features = [
 ] }
 
 [dev-dependencies]
-bevy = { version = "0.20.1", features = ["free_camera"] }
+bevy = { workspace = true, default-features = true, features = ["free_camera"] }
 # Allows the viewer example to save screenshots as PNG files.
 image = { version = "0.25", default-features = false, features = ["png"] }

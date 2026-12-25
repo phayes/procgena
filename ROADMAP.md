@@ -588,7 +588,6 @@ A05, A09); the user has not accepted it as a milestone yet.
   projection and unique probe ownership, plus Nibe's sampled Hessian,
   gradient and symmetric matrix operations. See the
   [library contracts](docs/progressive-terrain-classification.md#library-boundaries).
-  Verify package revisions when distributing outside the sibling checkouts.
 - **TG1 — Rules and fixtures.** The fixed profile has eleven observations,
   separate local and inherited masks, pending support and eligibility
   checks. The CPU shape view shares the one-third aspect rule. Analytic
@@ -1724,31 +1723,25 @@ over.
 
 #### FF: The far field, drawn to the horizon (later)
 
-**Studio Biome and Ecotope previews.** On the `bevy_voxlets` branch
-the editor uses per-specimen voxel fields for point placements. The
-viewport supports full meshes directly into Voxlets, an intermediate
-reduced mesh when available, and a volume inspection mode. Transitions
+**Studio Biome and Ecotope previews.** Point placements draw as full
+meshes, a reduced mesh when available, then 25-view cards. Transitions
 are based on projected size and shared across drawing, picking and
-shadows. Biome voxel draws share opaque depth, exclude rectangles that cover
-no pixel centres and adapt ordering within contiguous tile lists to
-the projected region size.
-The sun selects a voxel level independently and reuses resident
-voxel shadow depth across camera motion. Dense cover retains its
-mesh allocation, 25-view cards and
+shadows. Next, LODlets replaces all three, first for Ecotopes and then for
+Biomes. Dense cover has its own mesh allocation, 25-view cards and
 top-down coverage tiles. Biomes use the Terrain viewer’s GPU
 field, refinement worker, resident meshes and joins. They refine toward
 1 m sampling even at region scale and keep the finest visible detail
 within Terrain’s separate triangle and cache budgets. Ecotope changes
 reuse the terrain. The
 [Studio benchmarks](procgena/README.md#measure-full-region-biome-placement-and-drawing)
-measure placement, resident field and atlas bytes and draw time separately.
-[Scene checks](procgena/README.md#check-voxlets-on-a-saved-biome)
-exercise both paths on a saved project. Point placements are cached by
+measure placement, atlas bytes and draw time separately.
+[Scene checks](procgena/README.md#check-placed-assets-on-a-saved-biome)
+exercise every level on a saved project. Point placements are cached by
 the level-1 chunk (`ChunkKey`, 128 m) that owns them, and a Biome scene
 indexes its instances by owning chunk: each chunk's run in every
 specimen's instance buffer, whether the survey shows all the chunk owns,
 and conservative bounds. Nothing reads the index yet: chunk culling and
-far-field aggregation of Voxlets remain open. Tuning crossover sizes and
+far-field aggregation remain open. Tuning crossover sizes and
 measuring dense point placements on other adapters remain open.
 Low-angle tile views, raised canopy geometry and horizon streaming
 remain open.
@@ -4369,6 +4362,12 @@ Done (2026-11-24): items 10, 15 and 16 above.
   run since wave 5. Run it on a quiet machine: under load, two studio
   GPU tests that reopen a project (`ecotopes_save_and_load` and the
   detail-picker test) time out in a batch but pass alone.
+- Plant: bring back the `rapier` and `avian` features of
+  `procgena_plant_bevy` once `bevy_rapier3d` and `avian3d` support the
+  Bevy that the workspace uses. Git has the code: see the files removed
+  under `src/physics/` and `examples/`.
+- Go back to released Bevy, wgpu and `bevy_egui` once a Bevy release uses
+  wgpu 31.
 - Plant: replace the `levels` list as a whole in files (F3).
 - Tree shaders still call the per-copy input `GROVE` instead of the shared
   renderer's shader functions (R2).

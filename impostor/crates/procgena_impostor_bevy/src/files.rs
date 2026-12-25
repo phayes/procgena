@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use bevy::asset::AssetPath;
+use bevy::asset::{AssetPath, CowArc};
 use bevy::prelude::*;
 use bevy::tasks::{IoTaskPool, Task, block_on, poll_once};
 use procgena_core::ContentHasher;
@@ -92,7 +92,7 @@ pub(crate) async fn read_files(asset_server: AssetServer, paths: Vec<String>) ->
                 .map_err(|e| e.to_string())?;
             let mut reader = source
                 .reader()
-                .read(asset_path.path())
+                .read(CowArc::Borrowed(asset_path.path()))
                 .await
                 .map_err(|e| e.to_string())?;
             let mut bytes = Vec::new();

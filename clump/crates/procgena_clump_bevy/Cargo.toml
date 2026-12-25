@@ -11,7 +11,7 @@ procgena_texture_bevy = { path = "../../../texture/crates/procgena_texture_bevy"
 procgena_clump = { path = "../procgena_clump" }
 procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
 procgena_specimen = { path = "../../../specimen/crates/procgena_specimen", features = ["bevy"] }
-bevy = { version = "0.20.1", default-features = false, features = [
+bevy = { workspace = true, features = [
     "std",
     "async_executor",
     "bevy_asset",
@@ -23,7 +23,7 @@ bevy = { version = "0.20.1", default-features = false, features = [
 ] }
 
 [dev-dependencies]
-bevy = { version = "0.20.1", features = ["free_camera"] }
+bevy = { workspace = true, default-features = true, features = ["free_camera"] }
 # Rocks and trees to grow clumps on in the viewer example and tests.
 procgena_stone = { path = "../../../stone/crates/procgena_stone" }
 procgena_stone_bevy = { path = "../../../stone/crates/procgena_stone_bevy" }

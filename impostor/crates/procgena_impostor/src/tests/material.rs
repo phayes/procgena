@@ -505,6 +505,7 @@ fn the_material_is_read_from_its_view_at_the_level_below_the_colour() {
         format: MATERIAL_FORMAT,
         usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let view_byte = |cell: u32| (cell * 80) as u8;
     for level in 0..2 {

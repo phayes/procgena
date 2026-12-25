@@ -4,7 +4,7 @@ use super::*;
 use crate::preview::{
     Preview,
     render::{AssetLod, Target},
-    terrain, voxels,
+    terrain,
 };
 use futures_lite::future::block_on;
 use glam::{DVec2, DVec3, Vec3};
@@ -309,7 +309,7 @@ fn measure_publishing() {
 
 #[test]
 #[ignore = "requires a GPU and full regional placement"]
-fn biome_voxlets() {
+fn biome_assets_draw_at_every_level() {
     let root = std::env::var_os("PROCGENA_PROJECT").map(PathBuf::from);
     let name = std::env::var("PROCGENA_BIOME").unwrap_or_else(|_| "pine_glade".into());
     if let Some(path) = &root {
@@ -377,25 +377,23 @@ fn biome_voxlets() {
     let mut n = 0;
     let mut point_kinds = BTreeMap::new();
     for g in &overview.groups {
-        if let Far::Voxlets(field) = &g.variant.far {
-            let occupied = check_field(&d, &q, field);
+        if matches!(g.variant.far, Far::Asset(_)) {
             let geo = g.variant.geometry.get().unwrap().expect("generated mesh");
             // The overview holds every copy inside its window.
             let copies = g.transforms.drawn(&d, &q) as usize;
             assert_eq!(copies, g.transforms.count() as usize);
             eprintln!(
-                "{} x{copies}: {} full triangles, {:.2}m, {:?} active cells",
+                "{} x{copies}: {} full triangles, {:.2}m",
                 g.variant.item.kind,
                 geo.triangles,
                 geo.size.max_element(),
-                occupied
             );
             *point_kinds.entry(g.variant.item.kind).or_insert(0usize) += copies;
             n += copies;
         }
     }
     eprintln!(
-        "Volume placements {point_kinds:?}, cover {}",
+        "Asset placements {point_kinds:?}, cover {}",
         overview.instances - n
     );
     assert_eq!(n, tiles.count());
@@ -403,14 +401,7 @@ fn biome_voxlets() {
     // The overview must include every cached point instance from every chunk.
     assert_eq!(check_chunks(&overview), tiles.count());
     assert!(overview.chunks().iter().all(|chunk| chunk.is_complete()));
-    let frames: usize = std::env::var("PROCGENA_MOTION_FRAMES")
-        .ok()
-        .map_or(0, |n| n.parse().unwrap());
-    let size = if frames > 0 {
-        [1600, 1440]
-    } else {
-        [1280, 768]
-    };
+    let size = [1280, 768];
     let target = Target::new(&d, size);
     let output = crate::preview::tests::readable_output(&d, size);
     let colour = output.create_view(&Default::default());
@@ -421,7 +412,7 @@ fn biome_voxlets() {
     let trees = overview
         .groups
         .iter()
-        .filter(|g| g.variant.item.kind == "flora" && matches!(g.variant.far, Far::Voxlets(_)));
+        .filter(|g| g.variant.item.kind == "flora" && matches!(g.variant.far, Far::Asset(_)));
     let tallest = trees
         .max_by(|a, b| {
             let height = |g: &Group| g.variant.geometry.get().unwrap().unwrap().size.y;
@@ -442,35 +433,19 @@ fn biome_voxlets() {
     let height = tallest.variant.geometry.get().unwrap().unwrap().size.y * lod::scale(closest);
     let centre = (root(closest) + Vec3::Y * height * 0.35) / span;
     let mut reduced_seen = false;
-    let comparisons = [
+    for (label, px, mode) in [
         ("far", 36., AssetLod::Reduced),
         ("reduced", 112., AssetLod::Reduced),
         ("direct", 112., AssetLod::Direct),
-        ("volumes", 112., AssetLod::Voxlets),
         ("near", 294., AssetLod::Reduced),
-    ];
-    let motion = [
-        ("overview", 1., AssetLod::Voxlets),
-        ("pan", 4., AssetLod::Voxlets),
-        ("close", 12., AssetLod::Voxlets),
-    ];
-    for &(label, px, mode) in if frames == 0 {
-        &comparisons[..]
-    } else {
-        &motion[..]
-    } {
+    ] {
         let mut view = View {
             asset_lod: mode,
             zoom: px * 1.44 * span / (height * size[1] as f32),
             pitch: 0.59,
             ..Default::default()
         };
-        if frames > 0 {
-            view.zoom = px;
-            view.pitch = View::default().pitch;
-        } else {
-            view.centre_on(centre);
-        }
+        view.centre_on(centre);
         preview.view = view;
         let window = region.window(view, size);
         let fine = (window != Window::default()).then(|| {
@@ -499,76 +474,6 @@ fn biome_voxlets() {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(4));
         }
-        if frames > 0 {
-            let controls = std::env::var_os("PROCGENA_MOTION_CONTROLS").is_some();
-            let compare = std::env::var_os("PROCGENA_SHADOW_LOD").is_some();
-            for case in [
-                "all",
-                "no-voxel-shadows",
-                "no-voxels",
-                "light-cold",
-                "eye-cold",
-                "half-cold",
-            ] {
-                if case.ends_with("-cold") && !compare {
-                    continue;
-                }
-                if case != "all" && !controls {
-                    continue;
-                }
-                let mut cpu = vec![];
-                let mut complete = vec![];
-                for i in 0..frames + 3 {
-                    let mut pose = view;
-                    let t = (i as f32 - 3.) / frames as f32;
-                    pose.yaw += t * 0.075;
-                    pose.pan = [(t - 0.5) * 0.15, 0.03 * (t * 6.).sin()];
-                    if case.ends_with("-cold") {
-                        stage.shadow_miss();
-                    }
-                    stage.shadow_rate = match case {
-                        "eye-cold" => Some(size[1] as f32 * pose.zoom / (1.44 * span)),
-                        "half-cold" => {
-                            Some(0.5 * Stage::sun_texels(scene.survey().unwrap().span as f32))
-                        }
-                        _ => None,
-                    };
-                    let start = Instant::now();
-                    let mut e = d.create_command_encoder(&Default::default());
-                    let mut draws = scene.batches(&d, &mut e, pose, size);
-                    let frame = scene.frame(&d, &q, pose, ground.scene());
-                    match case {
-                        "no-voxel-shadows" => {
-                            for b in &mut draws {
-                                if matches!(b.draw, Draw::Voxlets(_)) {
-                                    b.cast_shadow = false;
-                                }
-                            }
-                        }
-                        "no-voxels" => draws.retain(|b| !matches!(b.draw, Draw::Voxlets(_))),
-                        _ => {}
-                    }
-                    stage.draw_batches(&q, &d, &mut e, &draws, &target, &colour, pose, None, frame);
-                    q.submit([e.finish()]);
-                    let encode = start.elapsed();
-                    d.poll(PollType::wait_indefinitely()).unwrap();
-                    if i >= 3 {
-                        complete.push(start.elapsed().as_secs_f64() * 1000.);
-                        cpu.push(encode.as_secs_f64() * 1000.);
-                    }
-                }
-                cpu.sort_by(f64::total_cmp);
-                complete.sort_by(f64::total_cmp);
-                let median = (frames - 1) / 2;
-                eprintln!(
-                    "MOTION {label} {case} frames={frames} CPU={:.2} ms median={:.2} ms p95={:.2} ms",
-                    cpu[median],
-                    complete[median],
-                    complete[(frames * 95).div_ceil(100) - 1]
-                );
-            }
-        }
-        stage.shadow_rate = None;
         let mut e = d.create_command_encoder(&Default::default());
         let batches = scene.batches(&d, &mut e, view, size);
         q.submit([e.finish()]);
@@ -577,269 +482,68 @@ fn biome_voxlets() {
             let variant = &scene.groups[b.pick_id as usize - 1].variant;
             let idx = match (&variant.far, b.draw) {
                 (Far::Cover(_), Draw::Mesh | Draw::Card(_)) => 3,
-                (Far::Voxlets(_), Draw::Voxlets(_)) => 2,
-                (Far::Voxlets(_), Draw::Mesh) if std::ptr::eq(&variant.mesh, b.mesh) => 0,
-                (Far::Voxlets(_), Draw::Mesh) => 1,
+                (Far::Asset(_), Draw::Asset(_)) => 2,
+                (Far::Asset(_), Draw::Mesh) if std::ptr::eq(&variant.mesh, b.mesh) => 0,
+                (Far::Asset(_), Draw::Mesh) => 1,
                 _ => panic!("wrong distant representation"),
             };
             counts[idx] += b.transforms.drawn(&d, &q);
         }
         eprintln!(
-            "{label} zoom {:.2}, full/reduced/voxlets/cover draws {counts:?}",
+            "{label} zoom {:.2}, full/reduced/card/cover draws {counts:?}",
             view.zoom
         );
-        if mode == AssetLod::Voxlets {
-            assert_eq!(counts[..2], [0, 0]);
+        if label == "far" {
             assert!(counts[2] > 0);
         }
         if mode == AssetLod::Direct {
             assert_eq!(counts[1], 0);
         }
-        if label == "near" && frames == 0 {
+        if label == "near" {
             assert!(counts[0] > 0);
         }
         reduced_seen |= counts[1] > 0;
-        let mut baseline = Vec::new();
-        let mut original = Vec::new();
-        let samples = if frames != 0 && std::env::var_os("PROCGENA_SHADOW_TEST").is_some() {
-            13
-        } else {
-            1
-        };
-        for sample in 0..samples {
-            let mut view = view;
-            stage.force_overflow(sample == 11);
-            stage.shadow_rate = None;
-            let suffix = match sample {
-                1 => {
-                    view.pan[0] += 16. / size[1] as f32;
-                    "-shift"
-                }
-                2 => {
-                    view.yaw += 0.03;
-                    "-orbit"
-                }
-                3 => {
-                    view.zoom *= 1.06;
-                    "-zoom"
-                }
-                4 => {
-                    view.sun += 0.3;
-                    "-sun"
-                }
-                5 => {
-                    view.pan[0] += 1. / size[1] as f32;
-                    "-halfpan"
-                }
-                6 => {
-                    view.yaw += 0.001;
-                    "-slow"
-                }
-                7 => {
-                    stage.shadow_rate = Some(size[1] as f32 * view.zoom / (1.44 * span));
-                    "-eye"
-                }
-                8 => {
-                    stage.shadow_rate =
-                        Some(0.5 * Stage::sun_texels(scene.survey().unwrap().span as f32));
-                    "-half"
-                }
-                9 => {
-                    stage.shadow_rate = Some(100000.);
-                    "-fine"
-                }
-                10 => "-none",
-                11 => "-raster",
-                12 => {
-                    stage.shadow_miss();
-                    "-rebuilt"
-                }
-                _ => "",
-            };
-            let mut e = d.create_command_encoder(&Default::default());
-            let mut batches = scene.batches(&d, &mut e, view, size);
-            if sample == 10 {
-                for b in &mut batches {
-                    if matches!(b.draw, Draw::Voxlets(_)) {
-                        b.cast_shadow = false;
-                    }
-                }
-            }
-            stage.draw_batches(
-                &q,
-                &d,
-                &mut e,
-                &batches,
-                &target,
-                &colour,
-                view,
-                None,
-                scene.frame(&d, &q, view, ground.scene()),
-            );
-            let buffer = d.create_buffer(&BufferDescriptor {
-                label: None,
-                size: u64::from(size[0] * size[1] * 4),
-                usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
-            e.copy_texture_to_buffer(
-                output.as_image_copy(),
-                TexelCopyBufferInfo {
-                    buffer: &buffer,
-                    layout: TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(size[0] * 4),
-                        rows_per_image: None,
-                    },
-                },
-                output.size(),
-            );
-            let shadow = stage.shadow_depth();
-            let depth = (samples > 1).then(|| {
-                d.create_buffer(&BufferDescriptor {
-                    label: Some("Read shadow for camera stability"),
-                    size: u64::from(shadow.width() * shadow.height() * 4),
-                    usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
-                    mapped_at_creation: false,
-                })
-            });
-            if let Some(depth) = &depth {
-                e.copy_texture_to_buffer(
-                    shadow.as_image_copy(),
-                    TexelCopyBufferInfo {
-                        buffer: depth,
-                        layout: TexelCopyBufferLayout {
-                            offset: 0,
-                            bytes_per_row: Some(shadow.width() * 4),
-                            rows_per_image: None,
-                        },
-                    },
-                    shadow.size(),
-                );
-            }
-            q.submit([e.finish()]);
-            if let Some(depth) = &depth {
-                depth.map_async(MapMode::Read, .., |r| r.unwrap());
-            }
-            buffer.map_async(MapMode::Read, .., |r| r.unwrap());
-            d.poll(PollType::wait_indefinitely()).unwrap();
-            let bytes = buffer.get_mapped_range(..).unwrap();
-            if let Some(depth) = &depth {
-                let values = depth.get_mapped_range(..).unwrap();
-                let raw: &[u32] = bytemuck::cast_slice(&values);
-                if sample == 0 {
-                    baseline.extend_from_slice(raw);
-                    original.extend_from_slice(&bytes[..]);
-                }
-                let changed = raw.iter().zip(&baseline).filter(|(x, y)| x != y).count();
-                eprintln!("SHADOW {label}{suffix} changed {changed}/{}", raw.len());
-                if matches!(sample, 1 | 5 | 11 | 12) {
-                    assert_eq!(
-                        changed, 0,
-                        "camera pans, fallback and shadow rebuilds must preserve the light map"
-                    );
-                }
-                if sample == 1 {
-                    // The camera moves eight whole pixels. Compare only
-                    // overlapping pixels after undoing the translation.
-                    let width = size[0] as usize;
-                    let (before, _) = original.as_chunks::<4>();
-                    let (after, _) = bytes.as_chunks::<4>();
-                    let changed = before
-                        .chunks_exact(width)
-                        .zip(after.chunks_exact(width))
-                        .flat_map(|(a, b)| a.iter().zip(&b[8..]))
-                        .filter(|(a, b)| {
-                            let luma = |p: &[u8; 4]| {
-                                2126 * i32::from(p[0])
-                                    + 7152 * i32::from(p[1])
-                                    + 722 * i32::from(p[2])
-                            };
-                            (luma(a) - luma(b)).abs() > 8 * 10000
-                        })
-                        .count();
-                    eprintln!("ALIGNED {label} luma changes above 8/255: {changed}");
-                }
-                if sample == 11 || sample == 12 {
-                    let mae = bytes
-                        .iter()
-                        .zip(&original)
-                        .map(|(x, y)| u64::from(x.abs_diff(*y)))
-                        .sum::<u64>() as f64
-                        / bytes.len() as f64;
-                    eprintln!("MATCH {label}{suffix} mean absolute byte difference {mae:.5}");
-                    assert!(
-                        mae < 0.25,
-                        "unexpected difference between equivalent camera paths"
-                    );
-                }
-                if let Some(dir) = std::env::var_os("PROCGENA_VOXLETS_DIR") {
-                    std::fs::write(
-                        PathBuf::from(dir).join(format!("depth-{label}{suffix}.bin")),
-                        &values[..],
-                    )
-                    .unwrap();
-                }
-            }
-            if let Some(dir) = std::env::var_os("PROCGENA_VOXLETS_DIR") {
-                image::save_buffer(
-                    PathBuf::from(dir).join(format!("biome-{label}{suffix}.png")),
-                    &bytes,
-                    size[0],
-                    size[1],
-                    image::ExtendedColorType::Rgba8,
-                )
-                .unwrap();
-            }
-        }
-        stage.force_overflow(false);
-        stage.shadow_rate = None;
-    }
-    if frames == 0 {
-        assert!(reduced_seen);
-    }
-}
 
-/// Read only in the conformance test. Reorder the atomically allocated
-/// bricks and check the records with the canonical Voxlets validators.
-fn check_field(d: &Device, q: &Queue, field: &voxels::Field) -> Vec<usize> {
-    use voxlets_core::{Fit, Level, Voxels};
-    let (tx, rx) = std::sync::mpsc::channel();
-    util::DownloadBuffer::read_buffer(d, q, &field.0.slice(..), move |r| tx.send(r).unwrap());
-    d.poll(PollType::wait_indefinitely()).unwrap();
-    let buffer = rx.recv().unwrap().unwrap();
-    let words: &[u32] = bytemuck::cast_slice(&buffer);
-    let mut levels = vec![];
-    for (grid, offset) in voxels::levels() {
-        let mip = &words[offset as usize..];
-        let mut cells = vec![];
-        let bricks = grid.cells() as usize / 64;
-        let mut used = std::collections::BTreeSet::new();
-        for block in 0..bricks {
-            let mut next = mip[block * 3 + 2] as usize;
-            for lane in 0..64 {
-                if mip[block * 3 + lane / 32] & (1 << (lane % 32)) == 0 {
-                    continue;
-                }
-                let i = bricks * 3 + next * 6;
-                assert!(used.insert(next));
-                cells.push((
-                    (64 * block + lane) as u32,
-                    mip[i..i + 6].try_into().unwrap(),
-                ));
-                next += 1;
-            }
+        // Draw the view, and save the picture if a folder is given.
+        let mut e = d.create_command_encoder(&Default::default());
+        let batches = scene.batches(&d, &mut e, view, size);
+        let frame = scene.frame(&d, &q, view, ground.scene());
+        stage.draw_batches(
+            &q, &d, &mut e, &batches, &target, &colour, view, None, frame,
+        );
+        let buffer = d.create_buffer(&BufferDescriptor {
+            label: None,
+            size: u64::from(size[0] * size[1] * 4),
+            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        e.copy_texture_to_buffer(
+            output.as_image_copy(),
+            TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(size[0] * 4),
+                    rows_per_image: None,
+                },
+            },
+            output.size(),
+        );
+        q.submit([e.finish()]);
+        buffer.map_async(MapMode::Read, .., |r| r.unwrap());
+        d.poll(PollType::wait_indefinitely()).unwrap();
+        if let Some(dir) = std::env::var_os("PROCGENA_BIOME_IMAGES") {
+            image::save_buffer(
+                PathBuf::from(dir).join(format!("biome-{label}.png")),
+                &buffer.get_mapped_range(..).unwrap(),
+                size[0],
+                size[1],
+                image::ExtendedColorType::Rgba8,
+            )
+            .unwrap();
         }
-        assert!(!cells.is_empty());
-        assert_eq!(used.last(), Some(&(cells.len() - 1)));
-        levels.push(Level::pack(grid, Fit::Directional, cells).unwrap());
     }
-    Voxels::exact([0; 16], levels)
-        .unwrap()
-        .levels()
-        .iter()
-        .map(Level::occupied)
-        .collect()
+    assert!(reduced_seen);
 }
 
 #[test]
@@ -897,7 +601,7 @@ fn bracken_zoom_preserves_placement_and_switches_mesh() {
             for b in scene.batches(&d, &mut e, view, [512, 512]) {
                 let index = b.pick_id as usize - 1;
                 let v = &scene.groups[index].variant;
-                assert!(!matches!(b.draw, Draw::Voxlets(_)));
+                assert!(!matches!(b.draw, Draw::Asset(_)));
                 if !scene.labels[index].contains("mature_bracken") || !matches!(b.draw, Draw::Mesh)
                 {
                     continue;
@@ -912,7 +616,6 @@ fn bracken_zoom_preserves_placement_and_switches_mesh() {
         let draws = counts(AssetLod::Reduced);
         assert!(!draws.is_empty());
         assert_eq!(draws, counts(AssetLod::Direct));
-        assert_eq!(draws, counts(AssetLod::Voxlets));
         for (g, original) in scene.groups.iter().zip(&placements) {
             assert_eq!(&g.placements, original);
         }

@@ -114,6 +114,7 @@ pub(crate) mod tests {
         let RenderResources(device, queue, ..) = block_on(initialize_renderer(
             Backends::all(),
             None,
+            None,
             &WgpuSettings::default(),
         ));
         (device, queue)

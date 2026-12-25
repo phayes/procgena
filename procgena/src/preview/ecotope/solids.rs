@@ -230,7 +230,7 @@ impl Solids {
 
     /// Returns the transforms in `rows`.
     pub fn transforms(&self, rows: &Range<u32>) -> Transforms {
-        Transforms::resident(&self.seated, bytes(rows))
+        Transforms::range(&self.seated, bytes(rows))
     }
 
     /// Picks the level of detail of every copy in `choices` for one frame, with commands in

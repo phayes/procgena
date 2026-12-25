@@ -7,7 +7,7 @@
 //!
 //! ```toml
 //! [target.'cfg(target_arch = "wasm32")'.dependencies]
-//! bevy = { version = "0.20", features = ["webgpu"] }
+//! bevy = { git = "https://github.com/phayes/bevy", rev = "61e62ea87cfcea4537450f8ba0a26e5814431a27", features = ["webgpu"] }
 //! ```
 //!
 //! In a browser the app reads no folder of built-in recipes, so the

@@ -7,21 +7,21 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-voxlets_core = { path = "../../bevy_voxlets/crates/voxlets_core" }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 sha2 = "0.11"
 bcdec_rs = "0.2"
-ruzstd = "0.8"
+ruzstd = "0.9"
 ktx2 = "0.5"
 procgena_flora = { path = "../flora/crates/procgena_flora" }
 procgena_texture = { path = "../texture/crates/procgena_texture" }
 image = { version = "0.25", default-features = false, features = ["png"] }
-bevy = { version = "0.20.1", default-features = false, features = [
+bevy = { workspace = true, features = [
     "std", "multi_threaded", "async_executor", "bevy_asset", "bevy_log",
     "bevy_render", "bevy_core_pipeline", "bevy_winit", "bevy_window",
     "x11", "wayland", "custom_cursor", "png",
 ] }
-bevy_egui = { version = "0.43.2", default-features = false, features = ["default_fonts", "render", "manage_clipboard"] }
+# A checkout of bevy_egui's `wgpu-31` branch, beside this repository.
+bevy_egui = { path = "../../bevy_egui", default-features = false, features = ["default_fonts", "render", "manage_clipboard"] }
 wgpu = { workspace = true, features = ["std", "wgsl"] }
 glam.workspace = true
 bytemuck = "1"

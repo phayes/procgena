@@ -106,7 +106,7 @@ cargo test -p <package> --doc
 | `mushroom/` | `procgena_mushroom` | Features `export-obj`, `export-gltf`. One file per area in `tests/`.   |
 | `mushroom/` | `procgena_mushroom_bevy` | Headless spawn tests in `src/spawn.rs`. `--example viewer -- --headless --screenshot <png>` checks the shaders (also `--recipe <name>`, `--no-impostors`). `--test gpu -- --include-ignored` compiles every step's shaders and bakes the impostors. |
 | `plant/` | `procgena_plant`     | Engine-free: plant settings and their YAML recipe files; the built-in plants are files in `assets/recipes/plant/`, and only meadow grass, the default, stays in code. Feature `reflect` (Bevy's `Reflect` on every settings type). Also check it with `--no-default-features`. |
-| `plant/` | `procgena_plant_bevy`| Features `debug`, `rapier`, `avian`. The grass renderer, its WESL shaders and CPU mirror; examples and goldens live in this crate. `-- --ignored gpu` runs the readback tests. |
+| `plant/` | `procgena_plant_bevy`| Feature `debug`. The grass renderer, its WESL shaders and CPU mirror; examples and goldens live in this crate. `-- --ignored gpu` runs the readback tests. |
 | `terrain/` | `procgena_terrain` | Border tests in `tests/seams.rs`, rivers and roads in `tests/features.rs`, chunk meshes, their levels (`ChunkLevels`, `src/chunk_levels.rs`) and level transitions in `tests/chunks.rs`, `Measures` (`src/measure.rs`, `Terrain::query`) in `tests/measures.rs` (about a minute), labels (`src/label.rs`, `Terrain::annotate`) in `tests/labels.rs` (a few minutes). Those suites build on the medium-scale `fixtures` (keep it so their figures stay valid); the shipped Valheim-sized recipes on the default world's regions are tested in `tests/shipped.rs`. Those tests, `tests/tin.rs` and the cost examples join a patch of real regions with `tests/patch/mod.rs`. `WorldTerrain` (`tests/world.rs`) gives an endless world's regions, borders and settings, and has no ground of its own on the CPU. `--example seam_spike -- <dir>` writes shaded images of joined regions; `--example measures_dump -- <dir>` PPMs of each measure; `--example labels_dump -- <dir>` PPMs of the landforms. The region lookup for blended borders (`src/lookup.rs`: the regions near an area, their weights at a point, and the warp) has its tests in that file (`--lib lookup`). The map of which region's cover grows where (`src/cover_map.rs`) has its tests in `src/cover_map/tests.rs` (`--lib cover_map`). |
 | `terrain/` | `procgena_terrain_bevy` | Streams terrain chunks around the camera on one background thread: every drawn chunk, at every level, is that level's canonical TIN, flat grey with its own `TerrainMaterial` (`src/shaders/terrain_fragment.wesl`), with skirts where levels meet; chunks within each level's `BuildRadii` are built too. A stream draws a World's blended ground, or one terrain with its rivers and roads (`StreamGround`). Streaming tests in `src/lib.rs` need a compute adapter (`--lib -- --include-ignored`), the build and draw selection in `src/levels.rs`, the read queue in `src/reads.rs`, TIN reads and `CanonicalGround` in `src/canonical.rs`. `--example viewer -- --headless --screenshot <png>` (also `--recipe`, `--seed`, `--eye`, `--target`, `--view`, `--levels`, `--borders`, `--cell-pixels`, `--wireframe`); `-- --headless --measure <frames>` prints chunks, triangles, cell size on screen per level and frame times, and with `--fly <m/s>` how long coarse ground stays near a moving camera. |
 | `terrain/` | `procgena_terrain_gpu` | Run `--lib --test gpu -- --include-ignored --test-threads=1` on a compute adapter for terrain fields, triangulation, seams, queries and publication, and `--test blended -- --include-ignored --test-threads=1` for the blended ground of a World (regions mixed per sample, `src/field/blended.rs`) and whose cover takes each spot on it (`src/field/cover.rs`). `--example blended_world -- <dir>` writes shaded PPMs of the default world's blended ground. |
@@ -134,14 +134,13 @@ so the first three lines add the rest of the workspace.
 3. `cargo test --workspace --all-features`
 4. `python tools/plant/lint.py`; `cargo test -p procgena_plant` and
    `cargo check -p procgena_plant --no-default-features`; then from
-   `plant/crates/procgena_plant_bevy/`: `cargo test`,
-   `cargo test --features rapier`, `cargo test --features avian`, and
+   `plant/crates/procgena_plant_bevy/`: `cargo test` and
    `cargo test --example bench`
 5. `RUSTDOCFLAGS=-D warnings cargo doc --workspace --no-deps --all-features`
 6. `cargo machete`, `typos`, `cargo deny check`
 7. From `plant/crates/procgena_plant_bevy/`, if your machine supports these:
    `cargo check --target wasm32-unknown-unknown --lib --examples`, the
-   MSRV check `cargo +1.97.1 check --all-targets --all-features`, and the
+   MSRV check `cargo +1.100.0 check --all-targets --all-features`, and the
    goldens with `cargo run --example golden`
 
 Coverage, benches (`tools/bench_*.py`) and golden blessing (`--bless`) are

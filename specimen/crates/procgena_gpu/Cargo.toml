@@ -27,6 +27,6 @@ wesl = "0.6"
 
 [dev-dependencies]
 procgena_specimen = { path = "../procgena_specimen" }
-naga = { version = "30", features = ["wgsl-in"] }
+naga = { workspace = true, features = ["wgsl-in"] }
 wgpu = { workspace = true, default-features = true }
 futures-lite = "2"

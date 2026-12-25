@@ -190,7 +190,6 @@ impl Editor {
         let label = match self.view.asset_lod {
             AssetLod::Direct => "Two levels",
             AssetLod::Reduced => "Three levels",
-            AssetLod::Voxlets => "Voxlets only",
         };
         ui.weak("Asset LOD");
         ComboBox::from_id_salt("asset lod")
@@ -198,15 +197,14 @@ impl Editor {
             .width(110.)
             .show_ui(ui, |ui| {
                 for (mode, name) in [
-                    (AssetLod::Reduced, "Full / Reduced / Voxlets"),
-                    (AssetLod::Direct, "Full / Voxlets"),
-                    (AssetLod::Voxlets, "Voxlets only"),
+                    (AssetLod::Reduced, "Full / Reduced / Card"),
+                    (AssetLod::Direct, "Full / Card"),
                 ] {
                     ui.selectable_value(&mut self.view.asset_lod, mode, name);
                 }
             })
             .response
-            .on_hover_text("Choose by projected size. Assets without a reduced mesh go directly from full geometry to Voxlets. Terrain and ground cover keep their own detail settings.");
+            .on_hover_text("Choose by projected size. Assets without a reduced mesh go directly from full geometry to a card. Terrain and ground cover keep their own detail settings.");
     }
 
     fn asset_canvas(&mut self, ui: &mut Ui, preview: &Preview, response: &Response) {

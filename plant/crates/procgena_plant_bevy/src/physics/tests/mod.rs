@@ -9,9 +9,9 @@ use crate::trample::{Stamp, box_stamp};
 
 use super::*;
 
-/// The collider bridge with whatever backends this build has, and no physics
-/// engine: the tests write `PlantColliderBounds` and `GlobalTransform` as a
-/// backend and Bevy's transform propagation would.
+/// The collider bridge with no physics engine: the tests write
+/// `PlantColliderBounds` and `GlobalTransform` as a game and Bevy's transform
+/// propagation would.
 fn app() -> App {
     let mut app = App::new();
     plugin(&mut app);
@@ -307,7 +307,7 @@ fn removing_the_bounds_stops_the_interaction_and_keeps_the_footprint() {
         *app.world().get::<PlantInteractorFootprint>(entity).unwrap(),
         before
     );
-    // It had bounds once, so it is not waiting for a backend.
+    // It had bounds once, so it is not waiting for them.
     assert_eq!(
         app.world()
             .get::<PlantInteractorFit>(entity)

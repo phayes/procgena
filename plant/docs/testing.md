@@ -5,8 +5,7 @@
   inserts and inspector-style edits), the sun and cascade warnings,
   statistics, trampling and footprints, the physics bridge, and incremental
   table updates: after every kind of change the incremental tables must equal
-  tables built from scratch. Run it with `--features rapier`, `--features
-  avian` or both to include the engine backends.
+  tables built from scratch.
 - **CPU mirror.** The GPU's placement, thinning, wind, blade curve and
   variation have pure-Rust twins with unit tests (density reached exactly,
   thinning only removes blades, plant and accent shares, blade length under

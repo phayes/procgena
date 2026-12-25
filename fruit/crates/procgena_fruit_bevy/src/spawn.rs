@@ -247,6 +247,7 @@ mod tests {
         let RenderResources(device, queue, ..) = bevy::tasks::block_on(initialize_renderer(
             Backends::all(),
             None,
+            None,
             &WgpuSettings::default(),
         ));
         app.insert_resource(device.clone()).insert_resource(queue);

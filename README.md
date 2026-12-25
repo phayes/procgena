@@ -2,14 +2,11 @@
 
 Edit recipes and generate seeded 3D specimens on the GPU with Rust and Bevy.
 
-The workspace uses three sibling checkouts. Place
-[Pecania](https://github.com/phayes/pecania) at `../pecania` (tested with
-`fa76684`), [Nibe](https://github.com/phayes/nibe) at `../nibe` (requires
-the gradient cell API from `f7bd8948`) and
-[Voxlets](https://github.com/phayes/bevy_voxlets) at `../bevy_voxlets`
-(tested with `d39620f`). Studio uses both `voxlets_core` and the WESL
-sources in `crates/voxlets_shaders`. These path dependencies are
-resolved when Cargo loads the workspace.
+The workspace builds against forks of Bevy and wgpu 31, which Cargo
+downloads at the revisions in the root `Cargo.toml`. Studio also needs a
+port of [bevy_egui](https://github.com/vladbat00/bevy_egui) to those forks
+in a sibling checkout at `../bevy_egui`, on its `wgpu-31` branch. Cargo
+resolves that path when it loads the workspace.
 
 ```sh
 cargo run --locked -p procgena

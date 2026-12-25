@@ -220,6 +220,7 @@ impl Stage {
             mip_level_count: 1,
             sample_count: 1,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("Pick visible terrain"),

@@ -217,7 +217,7 @@ impl Engine {
         let submission = self.compute.queue().submit([commands]);
         self.device()
             .poll(PollType::Wait {
-                submission_index: Some(submission),
+                submission_index: submission,
                 timeout: None,
             })
             .map_err(|e| e.to_string())?;

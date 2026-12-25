@@ -807,6 +807,7 @@ fn terrain_pixels(
         format: FORMAT,
         usage: TextureUsages::COPY_SRC | TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let mut encoder = d.create_command_encoder(&Default::default());
     stage.render(

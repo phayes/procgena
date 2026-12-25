@@ -13,7 +13,7 @@ pub(super) mod solids;
 mod tests;
 
 use super::Subject;
-use super::atlas::Canopy;
+use super::atlas::{Atlas, Canopy};
 use super::biome::{Biomes, Region, Survey, Window};
 use super::render::Transforms;
 use super::render::{Batch, Draw, Frame, Ground, Stage, View};
@@ -168,6 +168,7 @@ impl Land {
                     mip_level_count: 1,
                     sample_count: 1,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 },
                 util::TextureDataOrder::default(),
                 bytemuck::cast_slice(&pixels),
@@ -177,16 +178,25 @@ impl Land {
     }
 }
 
+/// What a specimen's copies are drawn as once they are small on screen.
 enum Far {
-    Cover(super::atlas::Atlas),
-    Voxlets(super::voxels::Field),
+    /// Cards for dense ground cover, which the canopy tiles can also hold.
+    Cover(Atlas),
+    /// Cards for a placed asset, such as a tree or a stone.
+    Asset(Atlas),
 }
 
 impl Far {
     fn draw(&self) -> Draw<'_> {
         match self {
             Self::Cover(atlas) => Draw::Card(atlas),
-            Self::Voxlets(field) => Draw::Voxlets(field),
+            Self::Asset(atlas) => Draw::Asset(atlas),
+        }
+    }
+
+    fn atlas(&self) -> &Atlas {
+        match self {
+            Self::Cover(atlas) | Self::Asset(atlas) => atlas,
         }
     }
 }
@@ -324,12 +334,11 @@ impl Scene {
                 });
                 let mesh = super::grow(generator, device, encoder, &source, library)?;
                 let lower = super::grow_lower(generator, device, encoder, &source, library)?;
+                let atlas = stage.bake(queue, device, encoder, &mesh);
                 let far = if cover {
-                    Far::Cover(stage.bake(queue, device, encoder, &mesh))
+                    Far::Cover(atlas)
                 } else {
-                    let field = super::voxels::Field::new(device);
-                    stage.voxelize(queue, device, encoder, &mesh, &field);
-                    Far::Voxlets(field)
+                    Far::Asset(atlas)
                 };
                 stage.maps.check_paint()?;
                 let geometry = Arc::new(OnceLock::new());
@@ -412,11 +421,7 @@ impl Scene {
             let cards: u64 = scene
                 .groups
                 .iter()
-                .filter_map(|g| match &g.variant.far {
-                    Far::Cover(a) => Some(a),
-                    _ => None,
-                })
-                .map(|a| a.bytes())
+                .map(|g| g.variant.far.atlas().bytes())
                 .sum();
             bevy::log::debug!(
                 "Biome GPU atlases: {} specimen bytes, {} canopy bytes",
@@ -478,14 +483,7 @@ impl Scene {
                 if !seen.insert(Arc::as_ptr(variant)) {
                     continue;
                 }
-                match &variant.far {
-                    Far::Cover(atlas) => {
-                        stage.refresh(queue, device, encoder, &variant.mesh, atlas)
-                    }
-                    Far::Voxlets(field) => {
-                        stage.voxelize(queue, device, encoder, &variant.mesh, field)
-                    }
-                }
+                stage.refresh(queue, device, encoder, &variant.mesh, variant.far.atlas());
             }
             scene.bake_tiles(device, encoder, stage);
         }

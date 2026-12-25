@@ -28,8 +28,6 @@ RUNS = [
     ["-p", "procgena_plant", "--all-targets", "--all-features"],
     ["--lib"],
     ["--lib", "--features", "debug"],
-    ["--lib", "--features", "rapier"],
-    ["--lib", "--features", "avian"],
     ["--all-targets", "--all-features"],
 ]
 

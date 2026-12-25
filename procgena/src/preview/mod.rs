@@ -12,8 +12,6 @@ use saved::save_when_drawn;
 pub use saved::{PICTURE, Previews, SavedPicture};
 mod terrain;
 mod tiles;
-mod voxel_size;
-mod voxels;
 pub(crate) use terrain::{TRIANGLE_CAP, TerrainStats, TerrainView};
 #[cfg(test)]
 mod tests;

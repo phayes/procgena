@@ -33,7 +33,6 @@ pub struct PlacedBuffer {
 
 impl PartialEq for PlacedBuffer {
     fn eq(&self, other: &Self) -> bool {
-        // Buffers from different GPU contexts can compare equal in wgpu.
         self.compute.is_same(&other.compute) && self.buffer == other.buffer
     }
 }

@@ -24,7 +24,7 @@ gltf-json = { version = "1.4.1", optional = true, features = ["names", "extras"]
 
 [dev-dependencies]
 gltf = { version = "1.4.1", default-features = false, features = ["utils", "names", "extras"] }
-naga = { version = "30", features = ["wgsl-in"] }
+naga = { workspace = true, features = ["wgsl-in"] }
 wesl = { version = "0.6", features = ["eval"] }
 
 [[example]]

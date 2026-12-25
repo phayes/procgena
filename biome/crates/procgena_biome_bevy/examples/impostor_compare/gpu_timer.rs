@@ -437,12 +437,12 @@ fn read_stamps(
     let submission = queue.submit(std::iter::empty());
     if control.0.wait.load(Ordering::Acquire) {
         let _ = device.poll(PollType::Wait {
-            submission_index: Some(submission),
+            submission_index: submission,
             timeout: None,
         });
         stamps.collect(&control);
     } else {
-        stamps.in_flight.push_back(submission);
+        stamps.in_flight.extend(submission);
         while stamps.in_flight.len() > IN_FLIGHT {
             let oldest = stamps.in_flight.pop_front().expect("in flight");
             let _ = device.poll(PollType::Wait {
@@ -494,7 +494,7 @@ fn read_external_meshes(
         let submission = queue.submit([encoder.finish()]);
         staging.slice(..).map_async(MapMode::Read, |_| {});
         let _ = device.poll(PollType::Wait {
-            submission_index: Some(submission),
+            submission_index: submission,
             timeout: None,
         });
         let indices = {

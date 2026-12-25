@@ -5,8 +5,9 @@
 //! recipes, and `procgena_flora_bevy` to draw them.
 //!
 //! Display procedural trees in Bevy with background generation, textured materials,
-//! wind animation, and distance-based mesh detail. Built on `procgena_tree`, this crate
-//! targets Bevy 0.20.1.
+//! wind animation, and distance-based mesh detail. Built on `procgena_tree`. Your app
+//! must use the Bevy revision and the `[patch.crates-io]` lines in procgena's root
+//! `Cargo.toml`.
 //!
 //! ## Display a tree
 //!

@@ -668,73 +668,18 @@ back the full vertex buffer.
 
 The Biome and Ecotope viewports use the placement algorithm to separate
 point instances from dense cover. A point instance can draw the Studio
-mesh, a reduced mesh when available, or its specimen's shared Voxlets
-field. The viewport mode and projected size choose the representation.
+mesh, a reduced mesh when available, or its specimen's cards. The
+viewport mode and projected size choose the representation.
 The same placement, burial and selection label apply through the fades.
 The choice belongs to the view and leaves the recipe's `game_level`,
-game renderer, collisions and export intact. Only dense cover enters
-the preview's card and canopy passes.
+game renderer, collisions and export intact.
 
-Studio projects the full GPU mesh down each local axis. Alpha-tested
-ray columns record one opaque hit per stratum and depth interval.
-The bake resolves each aligned mip from those observations, keeping
-only the first surface per ray within the larger cell. The Voxlets
-encoder converts the three coverage estimates, linear albedo and normal
-moments to directional extinction and SGGX records in 4³ bricks.
-The preview reserves the maximum field size and packs occupied records
-on the device. Materials arriving after generation refresh the bake.
-
-Studio links the Voxlets WESL modules for GPU tile lists, grid traversal,
-sample keys and stratified visible normals. The list allocation uses
-`voxlets_core::tiles::Layout::Contiguous.camera`. Each active view
-budgets 128 MiB at 3840×2160, scaled by rendered pixel count. This
-includes the three words per tile and two global counters. Each frame
-clears just those headers. A smaller device limit reduces the pool.
-Studio supplies its placement
-transforms, materials, light-space cache and forward MSAA attachments.
-
-In a Biome, binning projects each voxel instance into 8×8 pixel tiles
-and prepares the orthographic ray basis once per instance. Rays start
-one local unit in front of the projected cube centre or at the near
-plane if it is closer to the cube. This keeps the coordinate arithmetic
-local even when the camera is far away. Binning clips each rectangle to
-the pixel centres it covers and excludes empty rectangles. After counting
-the candidates, each occupied tile reserves a contiguous range in the
-shared ID pool. A second pass fills those ranges with the original
-instance IDs. In an overview each tile orders its first 64 IDs front
-to back and visits all remaining candidates. When the projected
-region exceeds twice the shorter viewport edge, the shader sorts each
-successive block of 64 IDs. A depth bound beyond every remaining
-sample lets a ray skip to the next block. A tie still needs the
-original ID comparison. Only sampled hits occlude other instances.
-The shared walk skips empty 4³ bricks and empty 2³ regions within
-occupied bricks using their existing occupancy masks.
-
-Studio passes `render::packet_ray` the occupied cell bounds and the
-farthest surviving sample depth converted to distance along the local
-ray. Compute walks a single orthographic centre ray
-per pixel and placement, testing four stratified optical thresholds
-along the same cell intervals. Each sample starts at the terrain,
-cover or mesh depth already in its MSAA lane. A nearer sampled hit
-shortens subsequent walks. Only the winners sample a visible SGGX
-normal and receive lighting. The stage composites these four colours
-into the existing MSAA attachment. For empty tiles and pixels with
-no winning sample, compute marks layer zero with negative alpha.
-The resolve then discards all lanes without reading the other three
-layers. Partially covered pixels still write all four layers.
-A depleted pool selects individual
-draws for that whole frame on the GPU. Oversize bindings and the flat
-Ecotope preview use individual draws directly.
-
-The random pattern follows the projected centre of each instance.
-The one-pixel pick uses the first optical threshold of the camera
-pass. Shadow rays use the sun's texels per metre to select their
-voxel level. The camera still controls the mesh transition and
-small-caster cutoff. Studio reuses resident voxel shadow depth while
-the light projection, specimen fields, grid scale, caster buffers and
-placements are unchanged. A rebake invalidates both the shared field
-copy and shadow depth. Other casters render over that cached layer
-each frame.
+Studio bakes 25 views of the full GPU mesh into one atlas per specimen
+and draws the view closest to the camera's, with the baked depth, so roots
+meet the ground on slopes. The sun picks its own view for shadows.
+Materials arriving after generation refresh the bake. Dense cover uses the
+same cards, and only dense cover enters a Biome's canopy tiles, which
+replace its cards from far above.
 
 ## 13. Queries, edits and extension points
 

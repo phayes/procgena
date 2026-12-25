@@ -2,7 +2,8 @@
 //!
 //! Display procedural rocks in Bevy with background generation, projected
 //! textures, and a coarser mesh and an impostor for rocks that are small on
-//! screen. Built on `procgena_stone`, this crate targets Bevy 0.20.1.
+//! screen. Built on `procgena_stone`. Your app must use the Bevy revision and
+//! the `[patch.crates-io]` lines in procgena's root `Cargo.toml`.
 //!
 //! ## Display a rock
 //!

@@ -3,7 +3,7 @@ name = "procgena_plant_bevy"
 description = "Grass and foliage for Bevy 3D games: lush fields that sway in the wind and bend where players walk."
 version = "0.20.6"
 edition = "2024"
-rust-version = "1.97.1"
+rust-version = "1.100.0"
 license = "MIT"
 # Not publishable while it depends on procgena_core, which isn't on
 # crates.io. Decide how to release both before the next plant release.
@@ -15,10 +15,8 @@ categories = ["game-development", "rendering"]
 # ones are no use to anyone else).
 exclude = ["/tests/golden/"]
 
-# Any Bevy 0.20.x (patch releases do not break the render internals this crate
-# touches; a game that wants exactly 0.20.0 pins it in its own Cargo.toml and
-# Cargo picks that for both). The feature list is a strict
-# subset of DEMO ARPG GAME's, so adding this crate never changes how Bevy is compiled
+# A game must use the same Bevy revision as the workspace. The feature list is
+# a strict subset of DEMO ARPG GAME's, so adding this crate never changes how Bevy is compiled
 # for the game (a Bevy feature change costs DEMO ARPG GAME a full Bevy rebuild).
 [dependencies]
 procgena_biome = { path = "../../../biome/crates/procgena_biome" }
@@ -26,7 +24,7 @@ procgena_biome = { path = "../../../biome/crates/procgena_biome" }
 # resource that holds the app's library.
 procgena_core = { path = "../../../core/crates/procgena_core" }
 procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
-bevy = { version = "0.20", default-features = false, features = [
+bevy = { workspace = true, features = [
   "std",
   "bevy_asset",
   "bevy_log",
@@ -40,20 +38,6 @@ bytemuck = "1"
 # The engine-free settings, recipes and files, with Bevy's `Reflect` on
 # them so scenes and inspectors can edit grass.
 procgena_plant = { path = "../procgena_plant", features = ["reflect"] }
-# Optional physics bridges. `default-features = false` is deliberate: the
-# engines' defaults turn on `bevy_gizmos`, `bevy_picking` and other Bevy
-# features, and adding this crate must never change how Bevy is compiled for
-# the game. Each must be the version the game uses: with another, Cargo
-# builds two copies and the bridge cannot see the game's colliders, so a
-# bump here is a breaking change for procgena_plant.
-bevy_rapier3d = { version = "0.37", optional = true, default-features = false, features = [
-  "dim3",
-] }
-# `parry-f32` is Avian's collider type; `3d` is its 3D build.
-avian3d = { version = "0.8", optional = true, default-features = false, features = [
-  "3d",
-  "parry-f32",
-] }
 
 [features]
 # `PlantDebugPlugin`: gizmos for fields, chunks, interactors and trample
@@ -61,11 +45,6 @@ avian3d = { version = "0.8", optional = true, default-features = false, features
 # already, so it is off by default: adding this crate must never change how
 # Bevy is compiled.
 debug = ["bevy/bevy_gizmos"]
-# `PlantInteractorFromCollider` for `bevy_rapier3d` colliders. 3D only;
-# grass is 3D.
-rapier = ["dep:bevy_rapier3d"]
-# `PlantInteractorFromCollider` for `avian3d` colliders. Both can be on.
-avian = ["dep:avian3d"]
 
 [dev-dependencies]
 # The crate's own tests cover the debug plugin too.
@@ -74,7 +53,7 @@ procgena_plant_bevy = { path = ".", features = ["debug"] }
 # a scene file does.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-bevy = { version = "0.20", default-features = false, features = [
+bevy = { workspace = true, features = [
   "3d",
   "tonemapping_luts",
   "free_camera",
@@ -88,7 +67,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # The examples reload `.ecotope.yml` files when they are saved. Bevy's file
 # watcher is a `compile_error!` on wasm, so it is native only.
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-bevy = { version = "0.20", default-features = false, features = ["file_watcher"] }
+bevy = { workspace = true, features = ["file_watcher"] }
 # Property tests: invariants across hundreds of random inputs per run. Native
 # only: proptest's `rand` needs getrandom's `wasm_js` on wasm, and its `fork`
 # feature pulls in wait-timeout, which has no wasm32 build.
@@ -97,34 +76,14 @@ proptest = "1"
 # In the browser the examples render through WebGPU; `webgpu` overrides the
 # `webgl2` that `3d` turns on, and the crate does not support WebGL2.
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
-bevy = { version = "0.20", default-features = false, features = ["webgpu"] }
+bevy = { workspace = true, features = ["webgpu"] }
 # The examples read their flags from the page's query string. Already in
 # Bevy's tree on wasm (winit and bevy_app use it).
 web-sys = { version = "0.3", features = ["Window", "Location"] }
 
-[[example]]
-name = "rapier"
-path = "examples/rapier.rs"
-required-features = ["rapier"]
-
-[[example]]
-name = "rapier_minimal"
-path = "examples/rapier_minimal.rs"
-required-features = ["rapier"]
-
-[[example]]
-name = "avian"
-path = "examples/avian.rs"
-required-features = ["avian"]
-
-[[example]]
-name = "avian_minimal"
-path = "examples/avian_minimal.rs"
-required-features = ["avian"]
-
-# docs.rs documents the optional debug and physics integrations too.
+# docs.rs documents the optional debug plugin too.
 [package.metadata.docs.rs]
-features = ["debug", "rapier", "avian"]
+features = ["debug"]
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -152,3 +111,5 @@ float_cmp = "allow"
 needless_pass_by_value = "allow"
 # Settings and plant looks are naturally boolean-heavy.
 struct_excessive_bools = "allow"
+# `assert!(x.is_empty())` reads better than comparing with a typed empty array.
+assert_is_empty = "allow"

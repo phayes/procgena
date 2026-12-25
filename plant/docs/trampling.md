@@ -74,100 +74,66 @@ extra disc centres in the interactor's local space, each pushing away from its
 own centre. `PlantInteractorSpread::covering_aabb` covers a local box with at
 most 32 discs.
 
-## Physics colliders: Rapier and Avian
+## Physics colliders
 
-Avian and Rapier both write `Transform`/`GlobalTransform`, and grass reads
+Physics engines for Bevy write `Transform`/`GlobalTransform`, and grass reads
 `GlobalTransform`, so a hand-written `PlantInteractor` on a physics body works
 with no bridge at all. `PlantInteractorFromCollider` goes further and sizes
-the footprint from the collider. Turn on the feature for your engine:
-
-| Engine | Feature | Built against |
-| --- | --- | --- |
-| Avian | `avian` | `avian3d` 0.8 |
-| Rapier | `rapier` | `bevy_rapier3d` 0.37 |
-
-```toml
-procgena_plant = { version = "0.20.6", features = ["avian"] } # or "rapier"
-```
-
-Then put the component next to a collider:
-
-```rust
-// Avian
-commands.spawn((
-    RigidBody::Dynamic,
-    Collider::capsule(0.4, 1.0),
-    PlantInteractorFromCollider::default(),
-));
-
-// Rapier
-commands.spawn((
-    RigidBody::Dynamic,
-    Collider::capsule_y(0.5, 0.4),
-    PlantInteractorFromCollider::default(),
-));
-```
-
-There is no plugin to add and nothing to order: `PlantPlugins` adds the bridge
-for each feature that is on, and it runs in `Update`, independent of the
-physics schedule and of interpolation. The footprint follows the collider:
-
-- **Shape.** The collider becomes a `PlantInteractorFootprint`: a capsule
-  character a disc, a vehicle, a wall or a big creature one box (see
-  [Large objects](#large-objects)). Balls and capsules stay round from above.
-- **Scale.** Both engines scale a collider by its transform, and so does the
-  footprint: a 1 m crate scaled to 2.5 m flattens 2.5 m of grass.
-- **How the body lies.** A log standing on end is a small disc; when it falls
-  over, it flattens a capsule-shaped strip along its length. Moving, turning
-  and tumbling cost nothing on the CPU: the footprint is in the body's local
-  space and is laid on the ground every frame; it is refitted only when the
-  collider's shape or the body's scale changes.
-- **Whether it takes part.** A disabled collider, a disabled rigid body (for
-  a child collider, its parent body) or a sensor flattens nothing. Removing
-  the collider stops the interaction.
-
-For a flying creature, set `max_height: Some(height)`; `scale` widens or
-narrows the trail.
-
-Put the component on the entity that has the `Collider`. For a body built
-from several child colliders, put it on each child that should touch the
-grass. If no collider size arrives within a few frames, procgena_plant warns once,
-naming the entity. That is what a missing feature looks like, and also a
-`bevy_rapier3d` or `avian3d` version other than the one in the table: Cargo
-then builds two copies of the engine, and procgena_plant cannot see the game's
-colliders.
-
-Both features bring their engine in with `default-features = false`, so they
-do not turn on `bevy_gizmos`, `bevy_picking` or other Bevy features, and both
-can be on at once. They are 3D only; grass is 3D.
-
-The [`avian`](../crates/procgena_plant_bevy/examples/avian.rs) and [`rapier`](../crates/procgena_plant_bevy/examples/rapier.rs)
-examples show a character, a vehicle, a scaled crate and a thrown log;
-[`avian_minimal`](../crates/procgena_plant_bevy/examples/avian_minimal.rs) and
-[`rapier_minimal`](../crates/procgena_plant_bevy/examples/rapier_minimal.rs) are the shortest setup.
-
-### Another engine, or none
-
-The engine backends only write a `PlantColliderBounds`: the collider's box
-along the entity's own axes, in metres with the scale applied, how rounded it
-is, and whether it is active. Everything else is engine-neutral, so a collider
-type of your own needs only a system that writes it, in
-`PlantColliderSystems::Bounds` so it is fitted the same frame:
+the footprint from the collider. Put it on the entity that has the collider,
+and write the collider's size to a `PlantColliderBounds` on the same entity:
+its box along the entity's own axes, in metres with the scale applied, how
+rounded it is, and whether it is active. Write it in
+`PlantColliderSystems::Bounds`, so it is fitted the same frame:
 
 ```rust
 app.add_systems(Update, my_collider_bounds.in_set(PlantColliderSystems::Bounds));
 
 fn my_collider_bounds(
     mut commands: Commands,
-    added: Query<(Entity, &MyCollider), Added<MyCollider>>,
+    changed: Query<
+        (Entity, &MyCollider, &GlobalTransform),
+        Or<(Changed<MyCollider>, Changed<GlobalTransform>)>,
+    >,
 ) {
-    for (entity, collider) in &added {
+    for (entity, collider, transform) in &changed {
+        let half_extents = collider.half_extents * transform.scale();
         commands
             .entity(entity)
-            .insert(PlantColliderBounds::new(Vec3::ZERO, collider.half_extents));
+            .insert(PlantColliderBounds::new(Vec3::ZERO, half_extents));
     }
 }
 ```
+
+The plugin doesn't watch your physics engine, so write the bounds again when
+the collider's shape, the body's scale or whether it takes part changes, and
+remove them with the collider. In this example `half_extents` is the size
+before scaling. If your engine reports sizes with the scale applied, use them
+as they are.
+
+`PlantPlugins` adds the bridge, which runs in `Update`, independent of the
+physics schedule and of interpolation. The footprint follows the collider:
+
+- **Shape.** The collider becomes a `PlantInteractorFootprint`: a capsule
+  character a disc, a vehicle, a wall or a big creature one box (see
+  [Large objects](#large-objects)). Balls and capsules stay round from above
+  when you set `rounding` to their radius.
+- **Scale.** The bounds are in metres with the scale applied: a 1 m crate
+  scaled to 2.5 m flattens 2.5 m of grass.
+- **How the body lies.** A log standing on end is a small disc; when it falls
+  over, it flattens a capsule-shaped strip along its length. Moving, turning
+  and tumbling cost nothing on the CPU: the footprint is in the body's local
+  space and is laid on the ground every frame; it is refitted only when the
+  bounds or the body's scale change.
+- **Whether it takes part.** Set `active` to `false` for a disabled collider,
+  a disabled rigid body or a sensor, and it flattens nothing. Removing the
+  bounds stops the interaction.
+
+For a flying creature, set `max_height: Some(height)`; `scale` widens or
+narrows the trail.
+
+For a body built from several child colliders, put the components on each
+child that should touch the grass. If no bounds arrive within a few frames,
+procgena_plant warns once, naming the entity.
 
 Without any collider at all, a `PlantInteractorFootprint` does the same job by
 hand.

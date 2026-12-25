@@ -13,13 +13,12 @@ procgena_terrain = { path = "../procgena_terrain" }
 wgpu = { workspace = true, features = ["std", "wgsl"] }
 
 [build-dependencies]
-# Use the fork's pointer lowering at build time. Only Bevy's wgpu runs.
-naga = { git = "https://github.com/phayes/wgpu", rev = "ba116ff27b49ae2f2a50069fc5096b26d9cca651", features = ["wgsl-in", "wgsl-out"] }
+naga = { workspace = true, features = ["wgsl-in", "wgsl-out"] }
 pecania.workspace = true
 wesl = "0.6"
 workgroup = "0.1"
 
 [dev-dependencies]
 futures-lite = "2"
-naga_renderer = { package = "naga", version = "30", features = ["wgsl-in"] }
+naga = { workspace = true, features = ["wgsl-in"] }
 wgpu = { workspace = true, default-features = true }

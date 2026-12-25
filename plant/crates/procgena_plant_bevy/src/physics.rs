@@ -2,17 +2,12 @@
 //!
 //! [`PlantInteractorFromCollider`] asks for an interactor that follows a
 //! collider, and a [`PlantColliderBounds`] says how big the collider is. The
-//! `rapier` and `avian` cargo features each add a backend that reads its
-//! engine's `Collider` and writes the bounds; this module turns the bounds
-//! into a [`PlantInteractor`] with a [`PlantInteractorFootprint`]. Everything
-//! that is policy (scale, what a disabled collider does) lives here, once, so
-//! a backend is only a translation, and another engine (or a game's own
-//! collider type) needs no change to the core.
+//! game writes the bounds from its own collider type; this module turns them
+//! into a [`PlantInteractor`] with a [`PlantInteractorFootprint`].
 //!
-//! Nothing here reads a physics transform. The engines already write
-//! `Transform`/`GlobalTransform`, the grass reads `GlobalTransform`, and the
-//! backends only report a size. That keeps the bridge independent of the
-//! physics schedule, and it works with interpolation and custom schedules.
+//! Nothing here reads a physics transform. Physics engines for Bevy write
+//! `Transform`/`GlobalTransform`, and the grass reads `GlobalTransform`, so
+//! the bridge works with interpolation and custom physics schedules.
 
 use bevy::app::{App, Update};
 use bevy::ecs::prelude::*;
@@ -24,11 +19,6 @@ use bevy::transform::components::GlobalTransform;
 
 use crate::{PlantInteractor, PlantInteractorFootprint};
 
-#[cfg(feature = "avian")]
-mod avian;
-#[cfg(feature = "rapier")]
-mod rapier;
-
 /// Derive a [`PlantInteractor`] from this entity's physics collider.
 ///
 /// Add it next to a collider; the plugin fills in a
@@ -36,48 +26,27 @@ mod rapier;
 /// grass is flattened under the whole body as one shape. A capsule character
 /// is a disc; a vehicle, crate, wall or large creature a box whose sides push
 /// the grass out while the grass under it lies the way it moves; a capsule or
-/// log that falls over a strip along its length. The footprint follows the
-/// body's scale. A disabled collider, a disabled rigid body or a sensor
-/// flattens nothing.
+/// log that falls over a strip along its length.
 ///
-/// The size comes from a [`PlantColliderBounds`], which a physics backend
-/// writes: turn on the `rapier` cargo feature for `bevy_rapier3d` colliders
-/// or `avian` for `avian3d` colliders. With Rapier:
+/// The size comes from a [`PlantColliderBounds`] on the same entity, which you
+/// insert from your physics engine's collider. If no bounds arrive within a
+/// few frames the plugin warns once, and the entity flattens nothing.
 ///
-/// ```
-/// # use bevy::prelude::*;
-/// # use procgena_plant_bevy::prelude::*;
-/// # #[cfg(feature = "rapier")]
-/// # fn setup(mut commands: Commands) {
-/// # use bevy_rapier3d::prelude::*;
-/// commands.spawn((
-///     RigidBody::Dynamic,
-///     Collider::capsule_y(0.5, 0.4),
-///     PlantInteractorFromCollider::default(),
-/// ));
-/// # }
-/// ```
+/// Put it on the entity that has the collider; for a body made of several
+/// child colliders, put one on each child that should touch the grass.
 ///
-/// Put it on the entity that has the `Collider`; for a body made of several
-/// child colliders, put one on each child that should touch the grass. With
-/// no physics engine, or another one, insert a [`PlantColliderBounds`]
-/// yourself. If no bounds arrive within a few frames the plugin warns once,
-/// which is what a missing cargo feature or a `bevy_rapier3d`/`avian3d`
-/// version other than the one this crate is built against looks like.
-///
-/// Changing the collider's shape or the body's scale updates the grass on the
-/// next frame. Moving or turning the body needs no update: the footprint is
-/// local, and the grass lays it on the ground from `GlobalTransform` every
-/// frame.
+/// Write the bounds again whenever the collider's shape, the body's scale or
+/// whether it takes part changes: the plugin doesn't watch your physics
+/// engine. Moving or turning the body needs no update.
 ///
 /// `PlantInteractor` is a required component: adding this one adds it too.
 /// While the adapter is present it owns the interactor's strength, height and
 /// footprint; change this component's fields rather than editing the derived
 /// ones. Removing this component leaves the last derived interactor in place,
 /// so a game can switch from automatic to hand-written interaction without
-/// losing its tuning. Removing only the collider stops the interaction
-/// (strength becomes 0) but leaves the last footprint until a collider
-/// returns; removing the entity removes both.
+/// losing its tuning. Removing only the bounds stops the interaction
+/// (strength becomes 0) but leaves the last footprint until bounds return;
+/// removing the entity removes both.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Reflect)]
 #[reflect(Component, Default, Debug, PartialEq)]
 #[require(PlantInteractor, PlantInteractorFootprint, PlantInteractorFit)]
@@ -107,9 +76,8 @@ impl Default for PlantInteractorFromCollider {
 /// The collider a [`PlantInteractorFromCollider`] flattens grass under: its
 /// bounding box along the entity's own axes, and how rounded it is.
 ///
-/// The `rapier` and `avian` backends write it from their engine's
-/// `Collider`, in [`PlantColliderSystems::Bounds`]. Write it yourself for a
-/// collider type of your own, or with no physics engine at all:
+/// Write it from your physics engine's collider in
+/// [`PlantColliderSystems::Bounds`], or by hand with no physics engine at all:
 ///
 /// ```
 /// # use bevy::prelude::*;
@@ -125,10 +93,10 @@ impl Default for PlantInteractorFromCollider {
 /// ```
 ///
 /// The sizes are what the physics engine simulates: in metres, along the
-/// entity's local axes, with the entity's scale already applied (both
-/// engines scale a collider by its transform). The plugin divides the scale
-/// back out for the footprint, which `GlobalTransform` scales again. Removing
-/// the component stops the interaction, as removing the collider does.
+/// entity's local axes, with the entity's scale already applied. Write them
+/// again after changing the scale, or the footprint keeps its old size in
+/// metres. Remove this component when you remove the collider, or the body
+/// goes on flattening grass.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Reflect)]
 #[reflect(Component, Default, Debug, PartialEq)]
 pub struct PlantColliderBounds {
@@ -141,8 +109,8 @@ pub struct PlantColliderBounds {
     /// radius for a ball or a capsule. See
     /// [`PlantInteractorFootprint::rounding`].
     pub rounding: f32,
-    /// Whether the collider pushes grass. A backend sets it to `false` for a
-    /// disabled collider, a disabled rigid body and a sensor.
+    /// Whether the collider pushes grass. Set it to `false` for a disabled
+    /// collider, a disabled rigid body or a sensor.
     pub active: bool,
 }
 
@@ -167,8 +135,7 @@ impl Default for PlantColliderBounds {
 
 /// The collider bridge's systems, in `Update`, in this order.
 ///
-/// A system that writes [`PlantColliderBounds`] for a collider type of your
-/// own belongs `.in_set(PlantColliderSystems::Bounds)`, so its bounds are
+/// Your system that writes [`PlantColliderBounds`] belongs `.in_set(PlantColliderSystems::Bounds)`, so its bounds are
 /// fitted the same frame:
 ///
 /// ```no_run
@@ -181,8 +148,7 @@ impl Default for PlantColliderBounds {
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum PlantColliderSystems {
-    /// The physics backends write [`PlantColliderBounds`] from their
-    /// engine's colliders.
+    /// The game's systems write [`PlantColliderBounds`] from its colliders.
     Bounds,
     /// Every [`PlantInteractorFromCollider`] is fitted to its bounds.
     Fit,
@@ -200,17 +166,13 @@ struct PlantInteractorFit {
     frames_waiting: u8,
 }
 
-/// Adds the collider bridge, and the backends the cargo features turn on.
+/// Adds the collider bridge.
 pub(super) fn plugin(app: &mut App) {
     app.configure_sets(
         Update,
         (PlantColliderSystems::Bounds, PlantColliderSystems::Fit).chain(),
     )
     .add_systems(Update, fit_interactors.in_set(PlantColliderSystems::Fit));
-    #[cfg(feature = "rapier")]
-    rapier::plugin(app);
-    #[cfg(feature = "avian")]
-    avian::plugin(app);
 }
 
 /// Fits every adapted entity to its bounds. It runs in `Update`, before the
@@ -276,8 +238,7 @@ fn fit_interactors(
 /// `scale` without the last few bits of noise. A turning body's
 /// `GlobalTransform` decomposes to a scale of 0.99999994 one frame and 1 the
 /// next; unsnapped, the footprint would be rewritten every frame. About 3e-5
-/// of the value is kept, far below what grass can show. (Rapier snaps a
-/// collider's scale for the same reason.)
+/// of the value is kept, far below what grass can show.
 fn snapped(scale: f32) -> f32 {
     if scale.is_finite() {
         f32::from_bits(scale.to_bits().wrapping_add(0x80) & !0xFF)
@@ -303,29 +264,12 @@ fn unscaled(value: Vec3, scale: Vec3) -> Vec3 {
     )
 }
 
-/// Says why an adapter got no bounds, for the backends this build has.
+/// Warns that an adapter got no bounds, and how to give it some.
 fn warn_missing_bounds(entity: Entity) {
-    let backends: &[&str] = &[
-        #[cfg(feature = "rapier")]
-        "bevy_rapier3d 0.37",
-        #[cfg(feature = "avian")]
-        "avian3d 0.8",
-    ];
-    if backends.is_empty() {
-        warn!(
-            "procgena_plant: {entity} has a PlantInteractorFromCollider but no collider size, so it \
-             flattens nothing. No physics backend is compiled in: turn on procgena_plant's `rapier` \
-             or `avian` cargo feature, or insert a PlantColliderBounds yourself."
-        );
-    } else {
-        warn!(
-            "procgena_plant: {entity} has a PlantInteractorFromCollider but no collider size, so it \
-             flattens nothing. Put it on the entity that has the Collider, and check that the \
-             game uses {}: with another version Cargo builds two copies, and procgena_plant cannot \
-             see the game's colliders.",
-            backends.join(" or "),
-        );
-    }
+    warn!(
+        "procgena_plant: {entity} has a PlantInteractorFromCollider but no collider size, so it \
+         flattens nothing. Insert a PlantColliderBounds on the same entity."
+    );
 }
 
 #[cfg(test)]

@@ -126,10 +126,12 @@ fn lit_impostor(in: PbrInput, normal_length: f32, material: ImpostorMaterial) ->
     for (var i = 0u; i < view_bindings::lights.n_directional_lights; i += 1u) {
         let light = &view_bindings::lights.directional_lights[i];
         var shadow = 1.0;
-        if receives_shadows
-                && ((*light).flags & mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
-            shadow = shadows::fetch_directional_shadow(i, in.world_position, in.world_normal, view_z, in.frag_coord.xy);
-            shadow *= in.directional_shadow_factor;
+        if receives_shadows {
+            // The factor applies even to lights without a shadow map.
+            shadow = in.directional_shadow_factor;
+            if ((*light).flags & mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
+                shadow *= shadows::fetch_directional_shadow(i, in.world_position, in.world_normal, view_z, in.frag_coord.xy);
+            }
         }
         let to_light = (*light).direction_to_light.xyz;
 @if(CONTACT_SHADOWS && DEPTH_PREPASS)
@@ -213,7 +215,7 @@ fn clustered_light(surface: SpreadSurface, light_id: u32, position: vec3<f32>) -
 /// How much of spot light `light_id`'s light reaches a point in direction
 /// `-to_light` from it, 0 outside its cone to 1 inside its inner cone.
 ///
-/// The same as Bevy 0.20's `spot_light` in `pbr_lighting.wesl`, which
+/// The same as Bevy's `spot_light` in `pbr_lighting.wesl`, which
 /// doesn't offer it on its own.
 fn spot_falloff(light_id: u32, to_light: vec3<f32>) -> f32 {
     let light = &view_bindings::clustered_lights.data[light_id];

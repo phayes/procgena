@@ -21,6 +21,7 @@ fn open_renderer(app: &mut App) -> RenderDevice {
     let RenderResources(device, queue, ..) = block_on(initialize_renderer(
         Backends::all(),
         None,
+        None,
         &WgpuSettings::default(),
     ));
     app.insert_resource(device.clone()).insert_resource(queue);

@@ -22,7 +22,7 @@ wesl = "0.6"
 
 [dev-dependencies]
 futures-lite = "2.6.1"
-naga = { version = "30", features = ["wgsl-in"] }
+naga = { workspace = true, features = ["wgsl-in"] }
 # Real rock meshes as test inputs, on the CPU and as GPU-resident batches.
 procgena_stone = { path = "../../../stone/crates/procgena_stone", features = ["gpu"] }
 wesl = { version = "0.6", features = ["eval"] }

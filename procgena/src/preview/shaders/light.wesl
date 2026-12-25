@@ -11,14 +11,11 @@ fn illumination(n: vec3f, sunlight: f32) -> vec3f {
         + sunlight * max(dot(n, camera.sun.xyz), 0.0) * camera.sun.w * vec3f(1, 0.91, 0.79);
 }
 
-
-// The two sides of a geometry transition should respond to the same
-// sky, sun and material. Voxlets supplies a visible SGGX normal and
-// uses the specimen roughness in place of the mesh's detail texture.
+// Returns the colour of a specimen's surface under the sky and the sun, shadows
+// included. `p` is the point in the stage's frame and `n` its unit normal.
+// `transmission` is how much light passes through from behind, from 0 to 1. How
+// metallic the surface is comes from the camera's `surface.w`.
 fn surface_light(p: vec3f, n: vec3f, albedo: vec3f, roughness: f32, transmission: f32) -> vec3f {
-    return material_light(p, n, albedo, roughness, transmission, camera.surface.w);
-}
-fn material_light(p: vec3f, n: vec3f, albedo: vec3f, roughness: f32, transmission: f32, metallic: f32) -> vec3f {
     let sun = camera.sun.xyz;
     let eye = camera.eye.xyz;
     let scale = select(1.0, camera.entry.y, camera.entry.y > 0.0);
@@ -27,7 +24,7 @@ fn material_light(p: vec3f, n: vec3f, albedo: vec3f, roughness: f32, transmissio
     let rim = pow(1.0 - saturate(dot(n, eye)), 3.0);
     let rough = saturate(roughness);
     let gloss = pow(saturate(dot(normalize(eye + sun), n)), mix(120.0, 9.0, rough)) * light;
-    let reflection = mix(vec3f(0.31 - 0.26 * rough), albedo, metallic);
+    let reflection = mix(vec3f(0.31 - 0.26 * rough), albedo, camera.surface.w);
     let back = transmission * max(-dot(n, sun), 0.0) * camera.sun.w;
     return albedo * (illumination(n, sunlight) + back) + reflection * gloss + vec3f(0.06 * rim);
 }

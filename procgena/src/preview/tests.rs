@@ -35,6 +35,7 @@ fn gallery() {
         format: FORMAT,
         usage: TextureUsages::COPY_SRC | TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     // Exercise every native rendering family, then the entire studio
     // collection. Only the collection and two original trees go on the sheet.
@@ -178,6 +179,7 @@ fn pick_oak() {
         dimension: TextureDimension::D2,
         usage: TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let (tx, rx) = std::sync::mpsc::channel();
     // On the trunk, above the root flare at its base.
@@ -298,6 +300,7 @@ pub(super) fn readable_output(d: &Device, [width, height]: [u32; 2]) -> Texture 
         mip_level_count: 1,
         usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     })
 }
 
@@ -681,7 +684,7 @@ fn draw_biome_at_region_and_specimen_scales() {
     let far = scene.batches(&d, &mut e, view, size);
     assert!(
         far.iter()
-            .filter(|b| matches!(b.draw, Draw::Voxlets(_)))
+            .filter(|b| matches!(b.draw, Draw::Asset(_)))
             .count()
             >= 2
     );
@@ -849,6 +852,7 @@ fn measure_regional_drawing() {
             dimension: TextureDimension::D2,
             usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
         .create_view(&Default::default());
     let library = crate::recipes::builtin_library();
@@ -887,6 +891,16 @@ fn measure_regional_drawing() {
         q.submit([e.finish()]);
         d.poll(PollType::wait_indefinitely()).unwrap();
         let bake = now.elapsed();
+        // Bake the cards and canopy tiles again once every texture has loaded.
+        let deadline = Instant::now() + std::time::Duration::from_secs(90);
+        while stage.maps.waiting() {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(4));
+            assert_eq!(stage.maps.poll(&d, &q).1, None);
+        }
+        let mut e = d.create_command_encoder(&Default::default());
+        scene.refresh_bakes(&d, &q, &mut e, &mut stage, None);
+        q.submit([e.finish()]);
         stage.maps.check_paint().unwrap();
         let view = View {
             pitch: 1.05,
@@ -912,9 +926,8 @@ fn measure_regional_drawing() {
         let specimens = batches
             .iter()
             .filter_map(|b| match b.draw {
-                Draw::Voxlets(field) => Some(field.0.size()),
-                Draw::Card(c) => Some(c.bytes()),
-                _ => None,
+                Draw::Card(c) | Draw::Asset(c) => Some(c.bytes()),
+                Draw::Mesh => None,
             })
             .sum::<u64>();
         let solids = batches
@@ -935,19 +948,50 @@ fn measure_regional_drawing() {
         // At the same camera angle compare a complete far-field draw to
         // the identical terrain alone. A blank bake or an unbound texture
         // must fail even when all the correct transforms were uploaded.
+        // Then draw the ground and its canopy tiles, alone and after a
+        // hidden asset card.
+        enum Shown {
+            Terrain,
+            Everything,
+            CloseTerrain,
+            Canopy,
+            CanopyAfterCard,
+        }
+        let hidden = super::ecotope::buffer(&d, &[[0.; 16]]);
         let mut pictures = Vec::new();
-        for draw_canopy in [false, true] {
+        for shown in [
+            Shown::Terrain,
+            Shown::Everything,
+            Shown::CloseTerrain,
+            Shown::Canopy,
+            Shown::CanopyAfterCard,
+        ] {
             let mut e = d.create_command_encoder(&Default::default());
+            // The canopy tiles show from closer than the whole region.
+            let view = match shown {
+                Shown::Terrain | Shown::Everything => view,
+                _ => View { zoom: 2., ..view },
+            };
             let mut draw = scene.batches(&d, &mut e, view, size);
-            let mut frame = frame;
-            if !draw_canopy
-                && let Frame::Biome {
-                    ground: Some(ref mut g),
-                    ..
-                } = frame
-            {
-                draw.clear();
-                g.canopy = None;
+            let mut frame = scene.frame(&d, &q, view, Some(&surface));
+            match shown {
+                Shown::Terrain | Shown::CloseTerrain => {
+                    draw.clear();
+                    if let Frame::Biome {
+                        ground: Some(ref mut g),
+                        ..
+                    } = frame
+                    {
+                        g.canopy = None;
+                    }
+                }
+                Shown::Everything => {}
+                Shown::Canopy => draw.clear(),
+                Shown::CanopyAfterCard => {
+                    draw.retain(|b| matches!(b.draw, Draw::Asset(_)));
+                    draw.truncate(1);
+                    draw[0].transforms = hidden.clone().into();
+                }
             }
             stage.draw_batches(&q, &d, &mut e, &draw, &target, &output, view, None, frame);
             let buffer = d.create_buffer(&BufferDescriptor {
@@ -982,6 +1026,14 @@ fn measure_regional_drawing() {
             .count();
         eprintln!("{name} canopy changes {visible} pixels");
         assert!(visible > 100, "{name} missing far-field assets");
+        // Pine Glade's cover is too thin from above to show on its tiles.
+        if name == "rock_garden" {
+            assert!(pictures[2] != pictures[3], "{name} canopy tiles not drawn");
+        }
+        assert!(
+            pictures[3] == pictures[4],
+            "{name} ground changes with the first batch"
+        );
         // Follow the same windows and placement cache as Studio. Keep
         // generation and readback outside the per-draw measurements.
         let region = scene.region().unwrap();
@@ -1043,14 +1095,14 @@ fn measure_regional_drawing() {
             q.submit([e.finish()]);
             let (meshes, triangles) = active.mesh_counts(&d, &q, &batches);
             if name == "pine_glade" && zoom == 24. {
-                // Some trees are voxels and others meshes. Only solid groups
-                // have voxels, which leaves cover out.
-                let voxels = |b: &&Batch<'_>| matches!(b.draw, Draw::Voxlets(_));
+                // Some trees are cards and others meshes. Only the cards of placed
+                // assets count here, which leaves cover out.
+                let cards = |b: &&Batch<'_>| matches!(b.draw, Draw::Asset(_));
                 let solid: std::collections::BTreeSet<_> =
-                    batches.iter().filter(voxels).map(|b| b.pick_id).collect();
+                    batches.iter().filter(cards).map(|b| b.pick_id).collect();
                 let drawn = |far: bool| {
                     let solid = batches.iter().filter(|b| solid.contains(&b.pick_id));
-                    let level = solid.filter(|b| voxels(b) == far);
+                    let level = solid.filter(|b| cards(b) == far);
                     level.map(|b| b.transforms.drawn(&d, &q)).sum::<u32>()
                 };
                 assert!(meshes > 0 && drawn(true) > 0 && drawn(false) > 0);
@@ -1093,7 +1145,7 @@ fn measure_regional_drawing() {
 
 #[test]
 #[ignore = "requires a GPU"]
-fn biome_pick_and_shadow_survive_card_and_voxlet_fades() {
+fn biome_pick_and_shadow_survive_card_fades() {
     use super::ecotope::buffer;
     use glam::{Mat4, Vec3};
     use procgena_gpu::{GpuMesh, Vertex};
@@ -1155,9 +1207,7 @@ fn biome_pick_and_shadow_survive_card_and_voxlet_fades() {
     };
     let receiver = Mat4::from_translation(Vec3::Z * -1.5) * Mat4::from_scale(Vec3::splat(5.));
     let mut picks = Vec::new();
-    let field = super::voxels::Field::new(&d);
-    stage.voxelize(&q, &d, &mut e, &mesh, &field);
-    for far in [Draw::Card(&atlas), Draw::Voxlets(&field)] {
+    for far in [Draw::Card(&atlas), Draw::Asset(&atlas)] {
         for weight in [0., 0.5, 1.] {
             let mut m = Mat4::IDENTITY.to_cols_array();
             if weight == 0.5 {
@@ -2296,6 +2346,7 @@ fn a_drawn_picture_is_saved_once_the_gpu_has_copied_it() {
         format: FORMAT,
         usage: TextureUsages::COPY_SRC | TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     q.write_texture(
         texture.as_image_copy(),

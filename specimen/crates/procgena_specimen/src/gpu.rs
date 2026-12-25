@@ -71,9 +71,7 @@ impl Compute {
     /// share a context and can use each other's GPU buffers. Separate calls
     /// to [`Compute::new`] create distinct contexts, even on the same device.
     ///
-    /// Use this check before reusing buffers. Comparing the devices returned
-    /// by [`device`](Self::device) can give a false match when they come from
-    /// different [`wgpu::Instance`] values.
+    /// Use this check before reusing buffers.
     pub fn is_same(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.pipelines, &other.pipelines)
     }
@@ -155,7 +153,7 @@ impl Compute {
         drop(tx);
         self.device
             .poll(wgpu::PollType::Wait {
-                submission_index: Some(submission),
+                submission_index: submission,
                 timeout: None,
             })
             .map_err(|e| e.to_string())?;

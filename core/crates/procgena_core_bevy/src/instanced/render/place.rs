@@ -92,7 +92,7 @@ pub(super) fn drawn_groups(
     if end.unwrap_or(0) * PlacedBuffer::COPY_SIZE > placed.source.buffer.size() {
         return Err("its groups reach past the end of its copies".into());
     }
-    let fit = limits.max_storage_buffer_binding_size / MeshUniform::SHADER_SIZE.get();
+    let fit = limits.max_storage_buffer_binding_size / MeshUniform::SHADER_SIZE;
     let dispatched = u64::from(limits.max_compute_workgroups_per_dimension * WORKGROUP_SIZE);
     let most = fit.min(dispatched);
     if copies > most {
@@ -258,10 +258,9 @@ mod tests {
         let drawn = drawn_groups(&placed, &[false], Some(&old), &limits);
         assert_eq!(drawn.unwrap(), placed.groups);
 
-        // The devices compare equal in wgpu, but the new context must reject
-        // the old buffer.
+        // The new context must reject the old buffer.
         let (new_device, new_queue) = open_renderer();
-        assert_eq!(new_device.wgpu_device(), device.wgpu_device());
+        assert!(new_device.wgpu_device() != device.wgpu_device());
         let new = Compute::new(new_device.wgpu_device(), &new_queue);
         assert!(drawn_groups(&placed, &[false], Some(&new), &limits).is_err());
         assert!(drawn_groups(&placed, &[false], None, &limits).is_err());

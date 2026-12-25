@@ -5,7 +5,7 @@ The paths below are in `plant/crates/procgena_plant_bevy/`; the engine-free
 `procgena_plant` uses no Bevy, apart from `bevy_reflect` behind its
 `reflect` feature. A Bevy minor release changes render internals nearly
 every time; the rest of the crate (fields, editing, trampling, wind, the
-physics bridges) uses Bevy's ECS, assets and maths, which change far less.
+physics bridge) uses Bevy's ECS, assets and maths, which change far less.
 The list is short on purpose: render code outside these files is a bug in
 the layering, and the files here hide Bevy's details from the rest.
 
@@ -41,9 +41,8 @@ The checks that catch what compiles but is wrong:
 
 ## The port, in order
 
-1. Bump `bevy` in both `[dependencies]` and `[dev-dependencies]`, and the
-   physics bridges to the versions built for it (`bevy_rapier3d`, `avian3d`;
-   a breaking change, in the CHANGELOG).
+1. Bump `bevy`, `bevy_ecs`, `bevy_reflect`, `glam`, `wgpu` and `naga` in the
+   workspace's root `Cargo.toml` (a breaking change, in the CHANGELOG).
 2. `cargo build --all-targets --all-features` and fix the compile errors,
    which should all be in the files above. Read Bevy's migration guide for
    each.

@@ -4,9 +4,7 @@ import package::camera::camera;
 
 @group(0) @binding(2)
 var shadow: texture_depth_2d;
-// Voxlets owns binding 3 when tracing a volume.
-@if(vox_draw) @group(0) @binding(11) var comparison: sampler_comparison;
-@if(!vox_draw) @group(0) @binding(3)
+@group(0) @binding(3)
 var comparison: sampler_comparison;
 
 fn shadow_tap(i: f32, radius: f32, uv: vec2f, z: f32) -> f32 {
@@ -25,24 +23,8 @@ fn visibility(p: vec3f, radius: f32) -> f32 {
         return 1.0;
     }
     var sum = 0.;
-    // Constant indices let the compiler fold the spiral offsets in
-    // the four-sample Voxlets shader. Keep all twelve comparisons.
-    @if(!vox_draw) for (var i = 0; i < 12; i++) {
+    for (var i = 0; i < 12; i++) {
         sum += shadow_tap(f32(i), radius, uv, projected.z);
-    }
-    @if(vox_draw) {
-        sum += shadow_tap(0., radius, uv, projected.z);
-        sum += shadow_tap(1., radius, uv, projected.z);
-        sum += shadow_tap(2., radius, uv, projected.z);
-        sum += shadow_tap(3., radius, uv, projected.z);
-        sum += shadow_tap(4., radius, uv, projected.z);
-        sum += shadow_tap(5., radius, uv, projected.z);
-        sum += shadow_tap(6., radius, uv, projected.z);
-        sum += shadow_tap(7., radius, uv, projected.z);
-        sum += shadow_tap(8., radius, uv, projected.z);
-        sum += shadow_tap(9., radius, uv, projected.z);
-        sum += shadow_tap(10., radius, uv, projected.z);
-        sum += shadow_tap(11., radius, uv, projected.z);
     }
     return sum / 12.0;
 }

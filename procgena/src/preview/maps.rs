@@ -256,6 +256,7 @@ fn texture(
         format,
         usage: TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     };
     d.create_texture_with_data(q, &descriptor, util::TextureDataOrder::LayerMajor, data)
         .create_view(&Default::default())

@@ -16,7 +16,7 @@ procgena_mushroom_bevy = { path = "../../../mushroom/crates/procgena_mushroom_be
 procgena_plant_bevy = { path = "../../../plant/crates/procgena_plant_bevy" }
 procgena_stone_bevy = { path = "../../../stone/crates/procgena_stone_bevy" }
 wgpu = { workspace = true }
-bevy = { version = "0.20.1", default-features = false, features = [
+bevy = { workspace = true, features = [
     "std",
     "async_executor",
     "bevy_asset",
@@ -30,7 +30,7 @@ bevy = { version = "0.20.1", default-features = false, features = [
 gpu = ["procgena_stone_bevy/gpu"]
 
 [dev-dependencies]
-bevy = { version = "0.20.1", features = ["free_camera"] }
+bevy = { workspace = true, default-features = true, features = ["free_camera"] }
 procgena_impostor_bevy = { path = "../../../impostor/crates/procgena_impostor_bevy" }
 procgena_mushroom= { path = "../../../mushroom/crates/procgena_mushroom" }
 
