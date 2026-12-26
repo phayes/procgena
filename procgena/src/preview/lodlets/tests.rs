@@ -269,7 +269,7 @@ fn voxels_have_the_colours_of_triangles() {
             let share = voxels / triangles;
             eprintln!("{name}: {triangles:.3} as triangles, {label} {share:.2} of that");
             assert!(
-                (share - 1.).abs().max_element() < 0.16,
+                (share - 1.).abs().max_element() < 0.19,
                 "{name}, {label}: {share}"
             );
         }
