@@ -4,6 +4,8 @@ mod bakes;
 mod model;
 #[cfg(test)]
 pub mod tests;
+#[cfg(test)]
+pub mod timer;
 mod viewer;
 pub use bakes::{Model, Models};
 pub use viewer::{COLOUR, Placed, Viewer};

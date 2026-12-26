@@ -107,6 +107,18 @@ pub struct Viewer {
     drawn: Option<Totals>,
     /// How much work the last frame was.
     counts: Counts,
+    /// Replaces the settings for the chosen quality, to try others.
+    #[cfg(test)]
+    pub tuning: Option<FrameSettings>,
+    /// Draw the shadows again in every frame.
+    #[cfg(test)]
+    pub recast: bool,
+    /// Times the steps of drawing models.
+    #[cfg(test)]
+    pub timer: Option<super::timer::Timer>,
+    /// The CPU's steps in the last frame.
+    #[cfg(test)]
+    pub stages: Vec<(&'static str, std::time::Duration)>,
 }
 
 impl Viewer {
@@ -218,6 +230,14 @@ impl Viewer {
             loaded: 0,
             drawn: None,
             counts: Counts::default(),
+            #[cfg(test)]
+            tuning: None,
+            #[cfg(test)]
+            recast: false,
+            #[cfg(test)]
+            timer: None,
+            #[cfg(test)]
+            stages: vec![],
         }
     }
 
@@ -412,6 +432,8 @@ impl Viewer {
         self.scene.advance();
         let rests = self.images.before == Some(from_stage);
         let casts = self.cast_for != Some(cast_for) || rests && (self.still <= 1 || self.loading);
+        #[cfg(test)]
+        let casts = casts || self.recast;
         let Some(pipelines) = self.loader.pipelines().filter(|_| !self.scene.is_empty()) else {
             return Ok(());
         };
@@ -448,6 +470,8 @@ impl Viewer {
             voxel_passes: 1,
             list_bytes: 64 << 20,
         };
+        #[cfg(test)]
+        let settings = self.tuning.unwrap_or(settings);
         let camera = FrameView {
             pattern: Pattern::Frame(self.frame),
             ..FrameView::new(ViewId([0, 0, 0]), camera)
@@ -468,10 +492,14 @@ impl Viewer {
         );
         let mut frame = frame.map_err(|error| format!("{error:#}"))?;
         self.counts = frame.counts();
+        #[cfg(test)]
+        {
+            self.stages = frame.stages().to_vec();
+        }
 
         let cast = &self.cast.create_view(&Default::default());
         if casts {
-            drop(cast_onto(encoder, cast, LoadOp::Clear(0.)));
+            drop(cast_onto(encoder, cast, LoadOp::Clear(0.), None));
             self.cast_for = Some(cast_for);
         }
         let bindings = Bindings {
@@ -482,6 +510,8 @@ impl Viewer {
         let canvas = Canvas {
             images: &self.images,
             shadow: cast,
+            #[cfg(test)]
+            timer: self.timer.as_ref(),
         };
         let gpu = (device, &**pipelines);
         self.renderer
@@ -491,7 +521,7 @@ impl Viewer {
         let stored = [BindingResource::TextureView(cast)];
         let layout = self.shadowing.get_bind_group_layout(0);
         let stored = bind(device, &layout, stored.into_iter());
-        let mut pass = cast_onto(encoder, shadow, LoadOp::Load);
+        let mut pass = cast_onto(encoder, shadow, LoadOp::Load, None);
         pass.set_pipeline(&self.shadowing);
         pass.set_bind_group(0, &stored, &[]);
         pass.draw(0..3, 0..1);
@@ -653,7 +683,12 @@ impl Images {
 
     /// Starts a pass that stores models, on top of those already there or
     /// instead of them.
-    fn store<'e>(&self, encoder: &'e mut CommandEncoder, clear: bool) -> RenderPass<'e> {
+    fn store<'e>(
+        &self,
+        encoder: &'e mut CommandEncoder,
+        clear: bool,
+        times: Option<RenderPassTimestampWrites>,
+    ) -> RenderPass<'e> {
         let views = self.stored.each_ref();
         let views = views.map(|texture| texture.create_view(&Default::default()));
         let near = self.depth.create_view(&Default::default());
@@ -665,12 +700,13 @@ impl Images {
             label: Some("Draw models"),
             color_attachments: &views.each_ref().map(|view| Some(onto(view, colours))),
             depth_stencil_attachment: Some(depth(&near, depths)),
+            timestamp_writes: times,
             ..Default::default()
         })
     }
 
     fn clear(&self, encoder: &mut CommandEncoder) {
-        drop(self.store(encoder, true));
+        drop(self.store(encoder, true, None));
         self.copy_depth(encoder);
     }
 
@@ -684,18 +720,42 @@ impl Images {
 struct Canvas<'a> {
     images: &'a Images,
     shadow: &'a TextureView,
+    #[cfg(test)]
+    timer: Option<&'a super::timer::Timer>,
 }
 
 impl ::lodlets::draw::Canvas for Canvas<'_> {
+    #[cfg(test)]
+    fn begin<'e>(&self, encoder: &'e mut CommandEncoder, view: usize) -> RenderPass<'e> {
+        let name = ["camera", "shadow"][usize::from(view > 0)];
+        let times = self.timer.and_then(|timer| timer.pass(name));
+        if view == 0 {
+            return self.images.store(encoder, false, times);
+        }
+        cast_onto(encoder, self.shadow, LoadOp::Load, times)
+    }
+
+    #[cfg(not(test))]
     fn begin<'e>(&self, encoder: &'e mut CommandEncoder, view: usize) -> RenderPass<'e> {
         if view == 0 {
-            return self.images.store(encoder, false);
+            return self.images.store(encoder, false, None);
         }
-        cast_onto(encoder, self.shadow, LoadOp::Load)
+        cast_onto(encoder, self.shadow, LoadOp::Load, None)
     }
 
     fn copy_depth(&self, encoder: &mut CommandEncoder) {
         self.images.copy_depth(encoder);
+    }
+
+    #[cfg(test)]
+    fn mark(&self, encoder: &mut CommandEncoder, done: &'static str) {
+        if let Some(timer) = self.timer {
+            timer.name(match done {
+                "choose and draw meshlets" => ["camera meshlets", "shadow meshlets"],
+                "draw meshlets that were hidden" => ["camera meshlets, late", "shadow meshlets"],
+                _ => ["camera voxels", "shadow voxels"],
+            });
+        }
     }
 }
 
@@ -704,10 +764,12 @@ fn cast_onto<'e>(
     encoder: &'e mut CommandEncoder,
     shadow: &TextureView,
     load: LoadOp<f32>,
+    times: Option<RenderPassTimestampWrites>,
 ) -> RenderPass<'e> {
     encoder.begin_render_pass(&RenderPassDescriptor {
         label: Some("Cast the shadows of models"),
         depth_stencil_attachment: Some(depth(shadow, load)),
+        timestamp_writes: times,
         ..Default::default()
     })
 }

@@ -10,6 +10,8 @@ mod chunks;
 mod lod;
 pub(super) mod solids;
 #[cfg(test)]
+mod bench;
+#[cfg(test)]
 mod tests;
 
 use super::Subject;
