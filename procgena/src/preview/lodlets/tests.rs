@@ -238,22 +238,41 @@ fn voxels_have_the_colours_of_triangles() {
     let names = std::env::var("PROCGENA_SCENES").unwrap_or("tg_oak_woodland".into());
     for name in names.split_whitespace() {
         let mut shoot = Shoot::new(name);
-        let view = View::default();
         let size = [960, 720];
-        let (empty, _) = shoot.draw(size, view, None, Content::Nothing);
-        let pictures = [HandoffMode::Mesh, HandoffMode::Voxels].map(|mode| {
-            shoot.viewer.mode = mode;
-            let (picture, _) = shoot.draw(size, view, None, Content::Models);
-            if let Some(folder) = &folder {
-                let path = folder.join(format!("{name}_only_{mode:?}.png"));
-                picture.save(path).unwrap();
-            }
-            picture
-        });
-        let [triangles, voxels] = colours(pictures.each_ref(), &empty);
-        let share = voxels / triangles;
-        eprintln!("{name}: {triangles:.3} as triangles, voxels {share:.2} of that");
-        assert!((share - 1.).abs().max_element() < 0.15, "{name}: {share}");
+
+        // Leaves and twigs are voxels in the closer view, while trunks are still
+        // triangles. In the other, voxels have just replaced whole plants.
+        for (label, zoom) in [("parts", 1.), ("whole", 0.25)] {
+            let view = View {
+                zoom,
+                ..Default::default()
+            };
+            let (empty, _) = shoot.draw(size, view, None, Content::Nothing);
+            let [(mesh, all, _), (auto, triangles, voxels)] =
+                [HandoffMode::Mesh, HandoffMode::Auto].map(|mode| {
+                    shoot.viewer.mode = mode;
+                    let (picture, _) = shoot.draw(size, view, None, Content::Models);
+                    if let Some(folder) = &folder {
+                        let path = folder.join(format!("{name}_{label}_{mode:?}.png"));
+                        picture.save(path).unwrap();
+                    }
+                    let drawn = shoot.viewer.drawn().unwrap();
+                    (picture, drawn.meshlets.triangles, drawn.voxels[0])
+                });
+
+            // From afar, only stones and the like are still triangles.
+            assert!(voxels > 0, "{name}, {label}: no voxels");
+            let trunks = triangles > all / 50;
+            assert_eq!(trunks, label == "parts", "{name}: {triangles} of {all}");
+
+            let [triangles, voxels] = colours([&mesh, &auto], &empty);
+            let share = voxels / triangles;
+            eprintln!("{name}: {triangles:.3} as triangles, {label} {share:.2} of that");
+            assert!(
+                (share - 1.).abs().max_element() < 0.15,
+                "{name}, {label}: {share}"
+            );
+        }
     }
 }
 
@@ -365,11 +384,11 @@ fn specimens_bake_into_models() {
             let triangles: u64 = triangles.sum();
             eprintln!(
                 "  {:?}: {} placements, {triangles} triangles, voxels {}",
-                part.tag.as_ref().unwrap(),
+                part.tag.as_ref().or(part.set.as_ref()).unwrap(),
                 part.placements.len(),
                 voxels.is_some(),
             );
-            assert_eq!(voxels.is_some(), part.policy.uses.voxlets(), "{name}");
+            assert_eq!(voxels.is_some(), part.policy.lod.own.voxlets(), "{name}");
         }
         let start = Instant::now();
         let file = baker.read(&model, [0; 16]).unwrap().to_bytes().unwrap();

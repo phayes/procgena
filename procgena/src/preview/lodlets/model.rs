@@ -2,9 +2,9 @@
 //! and which parts become voxels at a distance.
 use crate::preview::maps::Maps;
 use ::lodlets::{
-    GeneratedMesh, GeneratedModel, GeneratedPlacement, GpuModel, Material, ModelBaker, ModelConfig,
-    ModelLayout, ModelPlan, TagPolicy, TriangleCount, TriangleMaterial, Use, Vertex,
-    VoxletSettings,
+    GeneratedMesh, GeneratedModel, GeneratedPlacement, GpuModel, Lod, Material, ModelBaker,
+    ModelConfig, ModelLayout, ModelPlan, SharedVoxels, TagPolicy, TriangleCount, TriangleMaterial,
+    Use, Vertex, VoxletSettings,
 };
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use procgena_gpu::{GpuMesh, Materials, PlacedSprig, flora_rig};
@@ -19,6 +19,9 @@ const THIN: f32 = 0.01;
 /// The most voxels in the finest grid around a specimen. LODlets allows 2^26,
 /// and rounds the size of the grid up.
 const MOST_VOXELS: f32 = 6e7;
+
+/// The name of the voxels that replace a whole plant from afar.
+const PLANT: &str = "Plant";
 
 type Corner = procgena_gpu::Vertex;
 
@@ -273,21 +276,43 @@ fn extent(pieces: &[Piece]) -> Vec3 {
 /// How to bake a specimen, from the size of its crown in metres. Pass what
 /// [`extent`] returns.
 fn config(size: Vec3) -> ModelConfig {
+    // Stones, dead wood and mushrooms stay triangles.
+    let solid = ("Solid".to_owned(), TagPolicy::default());
+    if size == Vec3::ZERO {
+        return ModelConfig {
+            tags: [solid].into(),
+            ..Default::default()
+        };
+    }
+
     // Start with voxels 2.5 cm wide for a crown of 12 m, or as fine as LODlets
     // allows if the crown is also that wide. Double their size up to about a
-    // tenth of the crown.
+    // quarter of the crown.
     let longest = size.max_element();
     let volume = size.max(Vec3::splat(0.01 * longest)).element_product();
     let finest = (longest / 480.).max((volume / MOST_VOXELS).cbrt());
     let sizes = std::iter::successors(Some(finest), |edge| Some(2. * edge));
-    let edges = sizes.take_while(|edge| *edge < longest / 7.).collect();
-    let policy = |uses, grow, switch| TagPolicy {
-        uses: Some(uses),
-        // Opaque voxels draw much faster than see-through ones. In return, bare
-        // twigs look like separate dots from afar.
-        solid: Some(true),
+    let edges = sizes.take_while(|edge| *edge < longest / 3.5).collect();
+
+    // Leaves and twigs become voxels first. Further away, one set of voxels
+    // replaces the whole plant. Opaque voxels draw much faster than see-through
+    // ones. In return, bare twigs look like separate dots from afar.
+    let plant = SharedVoxels {
+        solid: true,
+        // Bark looks pale and speckled as voxels until it's only a few pixels
+        // wide, so wait until these are one pixel wide.
+        ..SharedVoxels::new(4. * finest)
+    };
+    let policy = |own, grow| TagPolicy {
+        lod: Some(Lod {
+            own,
+            shared: Some(PLANT.to_owned()),
+        }),
         // How many pixels wide the smallest voxels are when they take over.
-        switch: Some(switch),
+        // Small triangles take far longer to draw than voxels two pixels wide.
+        switch: Some(2.),
+        solid: Some(true),
+        keep_area: Some(0.8),
         grow,
         // Let the far side of a large crown turn into voxels before the near
         // side. A divided crown also gets one set of voxels for all its parts,
@@ -303,19 +328,18 @@ fn config(size: Vec3) -> ModelConfig {
             samples_per_axis: 4,
             ..Default::default()
         },
+        shared: [(PLANT.to_owned(), plant)].into(),
         tags: [
-            // Small triangles take far longer to draw than voxels two pixels
-            // wide. Separate leaves and needles can only get fewer, not simpler,
-            // so enlarge those that remain.
-            ("Leaves", policy(Use::Both, Some(0.9), 2.)),
-            ("Twigs", policy(Use::Both, None, 2.)),
-            // Bark looks pale and speckled as voxels until it's only a few
-            // pixels wide.
-            ("Trunks", policy(Use::Both, None, 0.25)),
-            ("Solid", policy(Use::Meshlets, None, 1.)),
+            // Separate leaves and needles can only get fewer, not simpler, so
+            // enlarge those that remain.
+            ("Leaves", policy(Use::Both, Some(0.9))),
+            ("Twigs", policy(Use::Both, None)),
+            ("Trunks", policy(Use::Meshlets, None)),
         ]
         .map(|(tag, policy)| (tag.to_owned(), policy))
-        .into(),
+        .into_iter()
+        .chain([solid])
+        .collect(),
         ..Default::default()
     }
 }
@@ -436,8 +460,8 @@ pub fn kinds(layout: &ModelLayout, materials: &[usize]) -> Vec<u32> {
 }
 
 /// Identifies the baker and its settings. It doesn't cover how this module
-/// divides plants and chooses voxel sizes: raise `REVISION` in `bakes.rs` when
-/// that changes.
+/// divides plants, chooses voxel sizes, or bakes specimens that stay triangles:
+/// raise `REVISION` in `bakes.rs` when any of that changes.
 pub fn fingerprint() -> [u8; 16] {
     let own = config(Vec3::ONE).fingerprint(&[]);
     own.expect("the settings are plain numbers and names")

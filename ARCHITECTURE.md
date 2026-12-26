@@ -675,9 +675,10 @@ Both viewports draw point instances with LODlets. Each specimen's
 full GPU mesh, sprigs included, is baked into one model on a background
 thread, and saved under a key made from its settings, seed, textures and
 baker. Leaves, flowers, fruit, sprigs and branches that are thin for the
-plant's height become voxels at a distance. Trunks and thick branches do so
-about eight times further away. Large crowns are divided, so that their far
-side can change first. All voxels are opaque, which draws faster but turns
+plant's height become voxels at a distance, while trunks and thick branches
+stay triangles. Large crowns are divided, so that their far side can change
+first. About eight times further away, one set of voxels replaces the whole
+plant, trunk included. All voxels are opaque, which draws faster but turns
 bare twigs into dots from afar. Stones, logs and mushrooms stay triangles.
 One thickness limit applies to all flora. Until a model is ready, the
 specimen's meshes and cards stand in.

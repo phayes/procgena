@@ -25,7 +25,7 @@ use wgpu::{util::DeviceExt, *};
 /// changes the models.
 const REVISION: u32 = 4;
 /// The most that saved models may take up. The least recently used go first.
-const MOST_BYTES: u64 = 4 << 30;
+const MOST_BYTES: u64 = 30 << 30;
 const EXTENSION: &str = "lodlets";
 
 /// A specimen's model, which may still be baking.

@@ -100,7 +100,7 @@ Stones and logs stay triangles.
   forest. The status bar counts the models left, and simpler stand-ins
   are shown until each is ready.
 - Finished models are saved in the assets folder's `derived/models/`, for
-  every project. They take up to 4 GB. You can delete the folder at any
+  every project. They take up to 30 GB. You can delete the folder at any
   time; Studio makes the models again when it needs them.
 - Edges get smoother for about half a second after the camera stops.
 
