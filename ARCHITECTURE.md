@@ -676,7 +676,9 @@ full GPU mesh, sprigs included, is baked into one model on a background
 thread, and saved under a key made from its settings, seed, textures and
 baker. Leaves, flowers, fruit, sprigs and branches that are thin for the
 plant's height become voxels at a distance. Trunks and thick branches do so
-about eight times further away. Stones, logs and mushrooms stay triangles.
+about eight times further away. Large crowns are divided, so that their far
+side can change first. All voxels are opaque, which draws faster but turns
+bare twigs into dots from afar. Stones, logs and mushrooms stay triangles.
 One thickness limit applies to all flora. Until a model is ready, the
 specimen's meshes and cards stand in.
 The viewports use a perspective camera. They smooth edges by averaging

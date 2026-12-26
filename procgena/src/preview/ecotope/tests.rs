@@ -3,7 +3,7 @@
 use super::*;
 use crate::preview::{
     Preview, lodlets,
-    render::{AssetLod, Pick, Target},
+    render::{self, AssetLod, Pick, Target},
     terrain,
 };
 use futures_lite::future::block_on;
@@ -488,8 +488,11 @@ fn biomes_are_drawn_with_models() {
         let models: Vec<_> = pixels.filter(is_covered).collect();
         while !draw(still, None).1 {}
 
-        // Every click finds something, on the ground where it lands. Those on
-        // models find one, apart from a few that slip between leaves.
+        // Every click finds something, and the ground behind it. Only the sky,
+        // and models in front of it, have none. Clicks on models find one,
+        // apart from a few that slip between leaves.
+        let is_model = |id: u32| (1..=overview.groups.len() as u32).contains(&id);
+        let eye = survey.eye(still);
         let labels = panorama(still).labels();
         let mut found = std::collections::BTreeSet::new();
         let mut click = |at: [f32; 2]| {
@@ -498,14 +501,19 @@ fn biomes_are_drawn_with_models() {
             draw(still, Some(Pick { at, done }));
             let (id, point) = rx.try_recv().unwrap();
             assert!(id as usize <= labels.len() + 1);
-            assert_eq!(id == 0, point.is_none(), "{id} {point:?} at {at:?}");
+            let ground = survey.along(eye.at, eye.ray(render::screen(at, size)));
+            let ground = ground.map(|point| [point.x, point.z]);
+            assert_eq!(point, ground, "{id} at {at:?}");
+            assert!(
+                is_model(id) || (id == 0) == point.is_none(),
+                "{id} at {at:?}"
+            );
             found.insert(id);
             id
         };
         for i in 0..24 {
             click([(i % 6) as f32 / 6. + 0.08, (i / 6) as f32 / 8. + 0.45]);
         }
-        let is_model = |id: u32| (1..=overview.groups.len() as u32).contains(&id);
         let targets = models.iter().step_by((models.len() / 24).max(1));
         let (mut tried, mut hits) = (0, 0);
         for &(x, y) in targets {

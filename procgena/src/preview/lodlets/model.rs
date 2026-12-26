@@ -281,14 +281,19 @@ fn config(size: Vec3) -> ModelConfig {
     let finest = (longest / 480.).max((volume / MOST_VOXELS).cbrt());
     let sizes = std::iter::successors(Some(finest), |edge| Some(2. * edge));
     let edges = sizes.take_while(|edge| *edge < longest / 7.).collect();
-    let policy = |uses, solid, switch| TagPolicy {
+    let policy = |uses, grow, switch| TagPolicy {
         uses: Some(uses),
-        solid: Some(solid),
+        // Opaque voxels draw much faster than see-through ones. In return, bare
+        // twigs look like separate dots from afar.
+        solid: Some(true),
         // How many pixels wide the smallest voxels are when they take over.
         switch: Some(switch),
-        // Separate leaves and needles can only get fewer, not simpler, so
-        // enlarge those that remain.
-        grow: solid.then_some(0.9),
+        grow,
+        // Let the far side of a large crown turn into voxels before the near
+        // side. A divided crown also gets one set of voxels for all its parts,
+        // so its voxels take about twice the space. Smaller parts save a few
+        // more triangles but take longer to list.
+        split: Some(1024),
         ..Default::default()
     };
     ModelConfig {
@@ -299,13 +304,15 @@ fn config(size: Vec3) -> ModelConfig {
             ..Default::default()
         },
         tags: [
-            // Small triangles take far longer to draw than voxels two pixels wide.
-            ("Leaves", policy(Use::Both, true, 2.)),
-            ("Twigs", policy(Use::Both, false, 2.)),
+            // Small triangles take far longer to draw than voxels two pixels
+            // wide. Separate leaves and needles can only get fewer, not simpler,
+            // so enlarge those that remain.
+            ("Leaves", policy(Use::Both, Some(0.9), 2.)),
+            ("Twigs", policy(Use::Both, None, 2.)),
             // Bark looks pale and speckled as voxels until it's only a few
             // pixels wide.
-            ("Trunks", policy(Use::Both, false, 0.25)),
-            ("Solid", policy(Use::Meshlets, false, 1.)),
+            ("Trunks", policy(Use::Both, None, 0.25)),
+            ("Solid", policy(Use::Meshlets, None, 1.)),
         ]
         .map(|(tag, policy)| (tag.to_owned(), policy))
         .into(),
