@@ -535,20 +535,33 @@ fn biomes_are_drawn_with_models() {
             })
         };
         let rest = median((0..31).map(|_| draw(still).0).collect());
-        let turning = (1..32).map(|i| View {
-            yaw: still.yaw + 0.01 * i as f32,
-            ..still
-        });
-        let turning = median(turning.map(|view| draw(view).0).collect());
-        let (_, _, counts, drawn) = draw(still);
+        eprintln!("  {zoom}×: CPU and whole frame {rest:.1?} still");
 
-        let drawn = drawn.unwrap();
-        eprintln!(
-            "  {zoom}×: CPU and whole frame {rest:.1?} still, {turning:.1?} turning; \
-             {:.1} M triangles, voxels {:?}, {counts:?}",
-            drawn.meshlets.triangles as f32 * 1e-6,
-            drawn.voxels,
-        );
+        // Move the camera, and let it stop. Shadows aren't drawn in every such
+        // frame, so report the average and the slowest one.
+        for (label, turn, pan) in [("turning", 0.01, 0.), ("panning", 0., 0.01)] {
+            let views = (1..=31).chain([31; 4]).map(|i| View {
+                yaw: still.yaw + turn * i as f32,
+                pan: [still.pan[0] + pan * i as f32, still.pan[1]],
+                ..still
+            });
+            let frames: Vec<_> = views.map(&mut draw).collect();
+            let average = [0, 1].map(|i| {
+                let own = frames.iter().map(|(times, ..)| times[i]);
+                own.sum::<Duration>() / frames.len() as u32
+            });
+            // The frame after it reports what it drew.
+            let pairs = frames.windows(2);
+            let slowest = pairs.max_by_key(|pair| pair[0].0[1]).unwrap();
+            let (times, _, counts, _) = &slowest[0];
+            let drawn = slowest[1].3.unwrap();
+            eprintln!(
+                "    {label}: {average:.1?} on average; slowest {times:.1?} with \
+                 {:.1} M triangles, voxels {:?}, {counts:?}",
+                drawn.meshlets.triangles as f32 * 1e-6,
+                drawn.voxels,
+            );
+        }
 
         // Compare the qualities, and the same view without objects.
         use crate::preview::Quality;

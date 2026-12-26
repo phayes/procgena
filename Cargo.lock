@@ -4010,7 +4010,7 @@ dependencies = [
 [[package]]
 name = "lodlets"
 version = "0.1.0"
-source = "git+https://github.com/phayes/lodlets?rev=b880d3985ffe730f846945d5cf9bc0bc7a3edf8e#b880d3985ffe730f846945d5cf9bc0bc7a3edf8e"
+source = "git+https://github.com/phayes/lodlets?rev=0676c6f58b5584a15e0e65adde89e4b67de8d6c2#0676c6f58b5584a15e0e65adde89e4b67de8d6c2"
 dependencies = [
  "anyhow",
  "bevy_mikktspace",
@@ -4038,7 +4038,7 @@ dependencies = [
 [[package]]
 name = "lodlets_core"
 version = "0.1.0"
-source = "git+https://github.com/phayes/lodlets?rev=b880d3985ffe730f846945d5cf9bc0bc7a3edf8e#b880d3985ffe730f846945d5cf9bc0bc7a3edf8e"
+source = "git+https://github.com/phayes/lodlets?rev=0676c6f58b5584a15e0e65adde89e4b67de8d6c2#0676c6f58b5584a15e0e65adde89e4b67de8d6c2"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -4136,7 +4136,7 @@ dependencies = [
 [[package]]
 name = "meshlets"
 version = "0.1.0"
-source = "git+https://github.com/phayes/lodlets?rev=b880d3985ffe730f846945d5cf9bc0bc7a3edf8e#b880d3985ffe730f846945d5cf9bc0bc7a3edf8e"
+source = "git+https://github.com/phayes/lodlets?rev=0676c6f58b5584a15e0e65adde89e4b67de8d6c2#0676c6f58b5584a15e0e65adde89e4b67de8d6c2"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -7221,7 +7221,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "voxlets"
 version = "0.1.0"
-source = "git+https://github.com/phayes/lodlets?rev=b880d3985ffe730f846945d5cf9bc0bc7a3edf8e#b880d3985ffe730f846945d5cf9bc0bc7a3edf8e"
+source = "git+https://github.com/phayes/lodlets?rev=0676c6f58b5584a15e0e65adde89e4b67de8d6c2#0676c6f58b5584a15e0e65adde89e4b67de8d6c2"
 dependencies = [
  "anyhow",
  "bytemuck",

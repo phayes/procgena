@@ -54,14 +54,13 @@ pub struct Placed {
     pub transform: Mat4,
 }
 
-/// What the shadows of a scene depend on, apart from its objects. The camera
-/// only decides how detailed the models that cast them are.
+/// What the shadows of a scene depend on, apart from its objects. The camera and
+/// the voxels loaded so far only decide how detailed the models that cast them
+/// are.
 #[derive(Clone, Copy, PartialEq)]
 struct Cast {
     sun: (DMat4, Mat4),
     quality: Quality,
-    /// How many sizes of voxels had been loaded.
-    loaded: u64,
 }
 
 /// Draws one picture of a scene, frame after frame.
@@ -392,7 +391,6 @@ impl Viewer {
         let cast_for = Cast {
             sun,
             quality: view.quality,
-            loaded: self.loaded,
         };
         let sun = Camera::shadow(sun.0, sun.1, UVec2::splat(SHADOW_SIZE));
         let last = self.seen.map_or(camera, |(camera, _)| camera);
@@ -405,12 +403,15 @@ impl Viewer {
         self.images.before = before.map(|(_, clip)| clip);
 
         // Shadows barely change with the camera, so draw them again only once it
-        // stops, or if anything else changes.
+        // stops, or if anything else changes. While voxels load, draw them in
+        // every frame of a camera at rest: they may need voxels of their own,
+        // which only load if each frame asks for them.
         if self.scene.pending() {
             self.cast_for = None;
         }
         self.scene.advance();
-        let casts = self.cast_for != Some(cast_for) || self.still == 1;
+        let rests = self.images.before == Some(from_stage);
+        let casts = self.cast_for != Some(cast_for) || rests && (self.still <= 1 || self.loading);
         let Some(pipelines) = self.loader.pipelines().filter(|_| !self.scene.is_empty()) else {
             return Ok(());
         };
@@ -557,8 +558,9 @@ impl Viewer {
         let limits = match (self.images.before, self.still) {
             (None, _) => [0., 0.],
             (_, 0) => [MOVING, 1.],
-            // Let the frames of a moving view fade out quickly once it stops.
-            (_, 1) => [0.5 * MOVING, 0.],
+            // Let the frames of a moving view fade out quickly once it stops,
+            // and leave no trace of the shadows from before then.
+            (_, 1) => [0.5 * MOVING, 1.],
             _ => [f32::MAX, 0.],
         };
         let mut views = [0f32; 52];

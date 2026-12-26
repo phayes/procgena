@@ -56,7 +56,7 @@ serde-saphyr = "2.2"
 serde_path_to_error = "0.1.20"
 wgpu = { version = "31", default-features = false }
 pecania = { git = "https://github.com/phayes/pecania", rev = "df934d6e18769ad20c68754550561d7cc7f2d220" }
-lodlets = { git = "https://github.com/phayes/lodlets", rev = "b880d3985ffe730f846945d5cf9bc0bc7a3edf8e", default-features = false }
+lodlets = { git = "https://github.com/phayes/lodlets", rev = "0676c6f58b5584a15e0e65adde89e4b67de8d6c2", default-features = false }
 
 # Every crate must share one copy of this wgpu fork. Cargo ignores this
 # section in dependencies, so a game that uses these crates needs the same
