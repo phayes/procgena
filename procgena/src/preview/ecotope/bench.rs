@@ -1,17 +1,22 @@
-//! Compares LODlets settings in a whole Biome: how long each step of a frame
-//! takes on the GPU, and what the picture looks like.
+//! Compare LODlets presets across a whole biome. The benchmark reports median
+//! CPU and GPU timings in milliseconds for each view. To save a picture of each
+//! variant, set `LODLETS_IMAGES` to an existing folder.
 //!
 //! ```sh
-//! PROCGENA_PROJECT=~/Documents/procgena/default PROCGENA_BIOME=mountains_updated \
+//! PROCGENA_PROJECT=~/Documents/procgena/default \
+//! PROCGENA_BIOME=mountains_updated \
 //! LODLETS_VIEWS="far:zoom=1;near:zoom=64,pitch=0.2" \
 //! LODLETS_VARIANTS="high;low;big:voxel_size=3,voxel_switch=2" \
 //! LODLETS_IMAGES=folder \
-//! cargo test --release -p procgena --bins -- --ignored --nocapture compare_settings
+//! cargo test --release -p procgena --bins -- \
+//!     --ignored --nocapture compare_settings
 //! ```
 //!
-//! A variant whose name starts with `medium` or `low` changes that preset
-//! instead of High. Besides LODlets' own settings, `empty=1` draws the land
-//! without any models.
+//! Separate views and variants with semicolons. Give each a name and optionally
+//! append numeric settings, as in `near:zoom=64,pitch=0.2`. Use `medium` or
+//! `low` as the variant name, optionally followed by `+` and a label, to start
+//! from that preset. Other names use High. Add `empty=1` to measure the terrain
+//! alone.
 use super::*;
 use crate::preview::{
     Preview, lodlets,
@@ -30,7 +35,8 @@ fn setting(name: &str, default: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| default.to_owned())
 }
 
-/// Splits `name:key=value,key=value` into the name and the pairs.
+/// Reads a name and optional comma-separated settings after a colon. Panics if
+/// a non-empty setting lacks `=` or its value is not a number.
 fn parse(text: &str) -> (&str, Vec<(&str, f32)>) {
     let (name, rest) = text.split_once(':').unwrap_or((text, ""));
     let pairs = rest.split(',').filter(|own| !own.is_empty()).map(|own| {
@@ -40,7 +46,9 @@ fn parse(text: &str) -> (&str, Vec<(&str, f32)>) {
     (name.trim(), pairs.collect())
 }
 
-/// Settings that start from the preset `base`, or High without one.
+/// Applies overrides to the preset named before the first `+`. Only `low` and
+/// `medium` select a different preset from High. Panics on malformed or unknown
+/// settings.
 fn tuned(text: &str) -> FrameSettings {
     let (name, pairs) = parse(text);
     let mut quality = match name.split('+').next().unwrap() {
@@ -121,7 +129,7 @@ fn compare_settings() {
     let spec = library.open_key(kind, &name, root.is_none());
     let subject = Subject::alone(spec.current.clone());
 
-    // Place the whole region, and wait for its models.
+    // Populate the region and wait for the models to load before timing frames.
     let start = Instant::now();
     let biomes = subject.biomes().unwrap();
     let region = Region::new(&biomes).unwrap();
@@ -214,7 +222,8 @@ fn compare_settings() {
             eye.distance()
         );
 
-        // Draws one frame and returns its times.
+        // Report milliseconds per stage. `whole GPU` measures elapsed time from
+        // submission until the CPU finishes reading the timestamps.
         let mut draw = |viewer: &mut lodlets::Viewer, view: View| {
             let all = panorama(view);
             let mut encoder = d.create_command_encoder(&Default::default());
@@ -247,7 +256,8 @@ fn compare_settings() {
             steps
         };
 
-        // Alternate the variants, and reverse their order in every other round.
+        // Reverse the order every other round so the same variant does not
+        // always run first.
         let mut times = vec![BTreeMap::<&'static str, Vec<f64>>::new(); variants.len()];
         for round in 0..rounds {
             let mut order: Vec<usize> = (0..variants.len()).collect();
@@ -256,7 +266,10 @@ fn compare_settings() {
             }
             for i in order {
                 viewer.tuning = Some(tuned(variants[i]));
-                let empty = parse(variants[i]).1.iter().any(|own| own.0 == "empty");
+                let pairs = parse(variants[i]).1;
+                let empty = pairs
+                    .iter()
+                    .any(|&(key, value)| key == "empty" && value > 0.);
                 viewer.show(if empty { &[] } else { &objects });
                 viewer.recast = false;
                 viewer.refresh();

@@ -90,6 +90,6 @@ inherits = "release"
 lto = "fat"
 codegen-units = 1
 
-# Draws with the LODlets worktree of the same night's work.
+# Use the local LODlets checkout for the preview and its benchmarks.
 [patch."https://github.com/phayes/lodlets"]
 lodlets = { path = "/opt/lodlets-night/crates/lodlets" }

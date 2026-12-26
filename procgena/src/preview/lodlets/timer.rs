@@ -1,8 +1,8 @@
-//! Times the GPU's passes of a frame for benchmarks.
+//! Measures GPU time per drawing pass for the preview benchmark.
 use std::sync::Mutex;
 use wgpu::*;
 
-/// The most passes that one frame can time.
+/// Maximum number of passes timed in one frame.
 const MOST: u32 = 128;
 
 pub struct Timer {
@@ -36,7 +36,8 @@ impl Timer {
         }
     }
 
-    /// Times one more pass, unless there are too many.
+    /// Reserves start and end timestamps for a pass. Returns `None` once the
+    /// frame has reached the limit of 128 timed passes.
     pub fn pass(&self, name: &'static str) -> Option<RenderPassTimestampWrites<'_>> {
         let mut names = self.names.lock().unwrap();
         let first = 2 * names.len() as u32;
@@ -50,7 +51,8 @@ impl Timer {
         })
     }
 
-    /// Names all passes since the last call. [`pass`](Self::pass) starts them without one.
+    /// Renames passes still labelled `camera` or `shadow` using the first and
+    /// second names in `done`, respectively.
     pub fn name(&self, done: [&'static str; 2]) {
         for name in self.names.lock().unwrap().iter_mut() {
             *name = match *name {
@@ -61,7 +63,8 @@ impl Timer {
         }
     }
 
-    /// Call this at the end of the frame, before submitting it.
+    /// Record the timestamp copies after the last pass and before submitting
+    /// the frame.
     pub fn finish(&self, encoder: &mut CommandEncoder) {
         let count = 2 * self.names.lock().unwrap().len() as u32;
         if count > 0 {
@@ -70,8 +73,10 @@ impl Timer {
         encoder.copy_buffer_to_buffer(&self.resolved, 0, &self.read, 0, self.read.size());
     }
 
-    /// The milliseconds that the passes took, once the frame is done. Adds up passes with the
-    /// same name, and leaves out time in which an earlier pass was still busy.
+    /// After submission, waits for the results and returns milliseconds summed
+    /// by pass name. The first interval starts at the first pass. Each
+    /// subsequent interval counts time beyond the latest previous end,
+    /// including gaps between passes. Clears the names for the next frame.
     pub fn read(&self, device: &Device) -> Vec<(&'static str, f64)> {
         self.read
             .map_async(MapMode::Read, .., |result| result.unwrap());

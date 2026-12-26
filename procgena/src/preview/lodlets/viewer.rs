@@ -107,16 +107,17 @@ pub struct Viewer {
     drawn: Option<Totals>,
     /// How much work the last frame was.
     counts: Counts,
-    /// Replaces the settings for the chosen quality, to try others.
+    /// Frame settings that override the selected quality preset during a
+    /// benchmark.
     #[cfg(test)]
     pub tuning: Option<FrameSettings>,
-    /// Draw the shadows again in every frame.
+    /// Redraw shadows every frame to include their cost in the timings.
     #[cfg(test)]
     pub recast: bool,
-    /// Times the steps of drawing models.
+    /// Optional GPU timer for the passes that draw models.
     #[cfg(test)]
     pub timer: Option<super::timer::Timer>,
-    /// The CPU's steps in the last frame.
+    /// CPU time spent on each stage of model preparation in the last frame.
     #[cfg(test)]
     pub stages: Vec<(&'static str, std::time::Duration)>,
 }
