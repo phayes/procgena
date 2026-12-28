@@ -347,6 +347,10 @@ fn organ_triangles(r: &Request) -> [u64; 3] {
     match crate::flora_maps::painted_organ(&r.p) {
         0 => [0; 3],
         1 if head => [2118, 726, 150],
+        // Three triangles for each thread of the spike, then its core and its stalk.
+        10 if matches!(r.p.species.as_str(), "Coast Banksia" | "Firewood Banksia") => {
+            [260 * 3 + 48 + 6, 110 * 3 + 30 + 6, 40 * 3 + 12 + 6]
+        }
         // Flowers made of threads or balls.
         1 | 6 | 10 | 12 | 13 => [246, 156, 66],
         _ => [206, 123, 30],

@@ -207,18 +207,53 @@ fn grow_tuft(tile: u32) {
     }
 }
 
-// The dense flower spike of a banksia: rows of short threads around a core.
+// The dense flower spike of a banksia: a cylinder with a rounded tip, about twice as long
+// as it is wide, on a short stalk. Fine threads cover all of it and hide its core.
 fn grow_spiked_flower(tile: u32) {
-    let count = array<u32, 3>(64u, 28u, 12u)[p.organ_detail];
-    let width = array<f32, 3>(0.026, 0.042, 0.07)[p.organ_detail];
-    ball(tile, vec3f(0.55, 0, 0), vec3f(0.42, 0.2, 0.2), vec2f(0.0, 0.55), vec2f(0.4, 0.3), vec3f(0.7));
+    // Keep these in step with `organ_triangles` in `src/flora/sprigs.rs`.
+    let count = array<u32, 3>(260u, 110u, 40u)[p.organ_detail];
+    let width = array<f32, 3>(0.0095, 0.015, 0.027)[p.organ_detail];
+    let start = 0.3;
+    let radius = 0.17;
+
+    grow_stalk(tile, start, 0.016, STALK);
+    ball(tile, vec3f(0.57, 0, 0), vec3f(0.31, 0.085, 0.085), vec2f(0.0, 0.5), vec2f(0.2, 0.2), vec3f(0.5));
+
+    // Equal steps along the axis spread the threads evenly over the sides and the tip.
+    let bend = 1.0 - radius;
     for (var i = 0u; i < count; i++) {
-        let f = (f32(i) + 0.5) / f32(count);
-        let out = round_about(GOLDEN * f32(i));
-        let radius = 0.42 * pow(max(0.0, sin(PI * mix(0.06, 0.94, f))), 0.3);
-        let foot = vec3f(mix(0.15, 0.93, f), 0, 0) + out * 0.35 * radius;
-        thread(tile, foot, foot + out * 0.62 * radius + vec3f(0.07, 0, 0), 0.02, width, vec3f(1));
+        let x = mix(start, 1.0, (f32(i) + 0.5) / f32(count));
+        let lean = max(0.0, x - bend) / radius;
+        let out = vec3f(lean, 0, 0) + round_about(GOLDEN * f32(i)) * sqrt(1.0 - lean * lean);
+        let middle = vec3f(min(x, bend), 0, 0);
+        let reach = radius * (0.9 + 0.1 * vary(i));
+        hair(tile, i, middle + 0.06 * out, middle + reach * out, width);
     }
+}
+
+// Adds thread `i` of a spike from `foot` to `tip`. It bows towards the end of the spike,
+// and is darker at its foot. Lengths are fractions of the flower's.
+fn hair(tile: u32, i: u32, foot: vec3f, tip: vec3f, width: f32) {
+    let size = organ_length();
+    let dir = unit(tip - foot);
+
+    // Turn each thread about its length, so that some face the viewer from any side.
+    let level = unit(cross(dir, select(vec3f(0, 1, 0), vec3f(0, 0, 1), abs(dir.y) > 0.7)));
+    let turn = PI * vary(i + 7u);
+    let side = level * cos(turn) + cross(dir, level) * sin(turn);
+    let normal = unit(dir + 0.35 * cross(side, dir));
+    let middle = mix(foot, tip, 0.6) + vec3f(0.012, 0, 0);
+
+    // One spot of the picture colours the whole thread, as stripes would show on it.
+    let cell = cell_at(tile, above_petiole(0.35 + 0.3 * vary(i + 31u)), 0.0);
+    let shade = vec3f(0.9 + 0.2 * vary(i + 63u));
+    let a = Point(size * (foot - side * width), normal, 0.5 * shade, cell, 2u);
+    let b = Point(size * (foot + side * width), normal, 0.5 * shade, cell, 2u);
+    let c = Point(size * (middle + side * width * 0.75), normal, 0.9 * shade, cell, 2u);
+    let d = Point(size * (middle - side * width * 0.75), normal, 0.9 * shade, cell, 2u);
+    triangle(a, b, c, PETAL, 0u);
+    triangle(a, c, d, PETAL, 0u);
+    triangle(d, c, Point(size * tip, normal, 1.15 * shade, cell, 2u), PETAL, 0u);
 }
 
 // Adds a rounded lump at `centre`, as a fraction of the length, with its half sizes along
