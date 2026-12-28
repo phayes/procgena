@@ -81,9 +81,13 @@ fn around(pose: Pose, angle: f32) -> vec3f {
 fn petal_cell(r: f32, s: f32) -> vec2f {
     return 0.5 * vec2f(0.5 + 0.44 * s, 1.04 + 0.92 * r);
 }
-// Green stalks and sepals.
+// Stalks, which are green on most plants.
 fn green_cell() -> vec2f {
-    return vec2f(0.625, 0.75);
+    return vec2f(0.625, 0.625);
+}
+// Sepals and bracts, green on most plants too.
+fn bract_cell() -> vec2f {
+    return vec2f(0.625, 0.875);
 }
 // Stamens and the discs of daisies.
 fn gold_cell() -> vec2f {
@@ -95,6 +99,9 @@ fn point(place: vec3f, normal: vec3f, colour: vec3f, cell: vec2f) -> Point {
 }
 fn green(place: vec3f, normal: vec3f) -> Point {
     return point(place, normal, vec3f(1), green_cell());
+}
+fn leafy(place: vec3f, normal: vec3f) -> Point {
+    return point(place, normal, vec3f(1), bract_cell());
 }
 
 // Whether picture `tile` stands for something other than a truss: a burst of stamens, or
@@ -130,12 +137,12 @@ fn grow_truss(base: vec3f, dir: vec3f, length: f32, colour: vec3f, leaf: u32, sh
 
     // The stem that carries the flowers. The stalks of a head or an umbel spread from its
     // end, the hub.
-    let hub = origin + dir * select(0.12, 0.5, kind == HEAD);
-    let steps = select(select(1u, 3u - p.organ_detail, kind == SPRAY), 0u, kind == SINGLE);
+    let hub = origin + dir * select(select(0.12, 0.5, kind == HEAD), paint.stalk, capped());
+    let steps = select(select(1u, 3u - p.organ_detail, kind == SPRAY), 0u, kind == SINGLE && !capped());
     for (var i = 0u; i < steps; i++) {
         var low = origin;
         var high = hub;
-        var radius = 0.013;
+        var radius = select(0.013, 0.028, capped());
         if kind == SPRAY {
             low = bowed(origin, dir, 0.92 * f32(i) / f32(steps));
             high = bowed(origin, dir, 0.92 * f32(i + 1u) / f32(steps));
@@ -173,8 +180,16 @@ fn grow_truss(base: vec3f, dir: vec3f, length: f32, colour: vec3f, leaf: u32, sh
                 reach *= 1.15 - 0.55 * along;
             }
         }
+        if capped() {
+            // The stem already leads to the cap.
+            reach = paint.stalk;
+        }
         let centre = foot + way * reach;
-        stalk(foot, centre);
+        if capped() {
+            grow_cap(posed(centre, way));
+        } else {
+            stalk(foot, centre);
+        }
 
         // The youngest flowers, at the end, are still closed.
         var face = way;
@@ -182,7 +197,46 @@ fn grow_truss(base: vec3f, dir: vec3f, length: f32, colour: vec3f, leaf: u32, sh
             face = unit(way + 0.3 * (dir + out * (vary(own + 2u) - 0.5)));
         }
         let closed = count > 6u && i + count / 5u >= count;
-        grow_flower(posed(centre, hung(face)), closed, own);
+        grow_flower(posed(centre + 0.8 * paint.cap * way, hung(face)), closed, own);
+    }
+}
+
+// Whether the flower hangs from a rounded cap, as on salal and lingonberry. Only single
+// flowers can.
+fn capped() -> bool {
+    return paint.cap > 0.0;
+}
+
+// The cap above a flower, `paint.cap` long, which widens to meet the petals. Two bracts
+// grow where its stalk leaves the stem, `paint.stalk` before it.
+fn grow_cap(pose: Pose) {
+    let wide = 1.06 * tube_radius(0.05);
+    let sides = 6u;
+    for (var i = 0u; i < 2u * sides * (1u - p.organ_detail / 2u); i++) {
+        // The first row closes the cap at the stalk.
+        let row = i / sides;
+        var corners: array<Point, 4>;
+        for (var c = 0u; c < 4u; c++) {
+            let out = around(pose, 2.0 * PI * f32(i + c % 2u) / f32(sides));
+            let t = 0.5 * f32(row + c / 2u);
+            let place = pose.base + pose.face * (paint.cap * t) + out * (wide * sqrt(t * (2.0 - t)));
+            corners[c] = green(place, unit(out - pose.face * (1.0 - t)));
+        }
+        triangle(corners[0], corners[3], corners[2], FLOWER_STALK, source);
+        if row > 0u {
+            triangle(corners[0], corners[1], corners[3], FLOWER_STALK, source);
+        }
+    }
+
+    let foot = pose.base - pose.face * paint.stalk;
+    for (var i = 0u; i < 2u * (1u - p.organ_detail / 2u); i++) {
+        let out = around(pose, PI * f32(i) + 0.6);
+        let side = 0.055 * cross(pose.face, out);
+        let normal = unit(out - pose.face);
+        let middle = foot + 0.1 * out + 0.03 * pose.face;
+        let tip = foot + 0.17 * out + 0.12 * pose.face;
+        triangle(leafy(foot, normal), leafy(middle - side, normal), leafy(tip, normal), FLOWER_STALK, source);
+        triangle(leafy(foot, normal), leafy(tip, normal), leafy(middle + side, normal), FLOWER_STALK, source);
     }
 }
 
@@ -221,7 +275,7 @@ fn grow_flower(pose: Pose, closed: bool, seed: u32) {
     // The middle: stamens around a low dome, or a daisy's bulging disc.
     if kind == DAISY {
         grow_disc(pose, radius);
-    } else if kind != TUBE {
+    } else if kind != TUBE || stamen_count() > 0u {
         var axis = pose;
         if kind == PEA {
             axis.face = unit(pose.face + 0.25 * pose.up);
@@ -234,7 +288,8 @@ fn grow_flower(pose: Pose, closed: bool, seed: u32) {
         }
     }
     if p.organ_detail == 0u {
-        sepals(pose, radius * select(0.32, 0.2, tube || kind == PEA));
+        // Those of a capped bell show as a rim below its cap.
+        sepals(pose, radius * select(select(0.32, 0.2, tube || kind == PEA), 0.46, capped()));
     }
 }
 
@@ -386,10 +441,12 @@ fn dome(pose: Pose, radius: f32, height: f32, sides: u32) {
 fn grow_stamens(pose: Pose, radius: f32, seed: u32) {
     let count = stamen_count() >> p.organ_detail;
     let reach = radius * select(0.42, 0.95, long_stamens());
-    let width = radius * select(0.016, 0.032, p.organ_detail == 1u);
+    // A single thread in a bell is its thicker, central style.
+    let style = stamen_count() == 1u && form() == TUBE;
+    let width = radius * select(select(0.016, 0.032, p.organ_detail == 1u), 0.035, style);
     for (var i = 0u; i < count; i++) {
         let out = around(pose, GOLDEN * f32(i) + 0.7);
-        let lean = select(0.85, 0.5, long_stamens()) * sqrt((f32(i) + 0.6) / f32(count));
+        let lean = select(select(0.85, 0.5, long_stamens()), 0.05, style) * sqrt((f32(i) + 0.6) / f32(count));
         let way = pose.face * cos(lean) + out * sin(lean);
         let top = pose.base + way * (reach * (0.8 + 0.3 * vary(seed + i + 23u)));
         let side = unit(cross(way, out + 0.3 * pose.up));
@@ -420,8 +477,8 @@ fn sepals(pose: Pose, length: f32) {
         let base = pose.base - pose.face * (0.12 * length);
         let normal = unit(out - pose.face);
         triangle(
-            green(base - side, normal), green(base + side, normal),
-            green(base + length * (0.72 * out + 0.45 * pose.face), normal), FLOWER_STALK, source,
+            leafy(base - side, normal), leafy(base + side, normal),
+            leafy(base + length * (0.72 * out + 0.45 * pose.face), normal), FLOWER_STALK, source,
         );
     }
 }
@@ -430,7 +487,8 @@ fn sepals(pose: Pose, length: f32) {
 // the middle of the flower.
 fn grow_tube(pose: Pose) {
     let coarse = p.organ_detail == 2u;
-    let sides = petal_total() * select(2u, 1u, coarse);
+    let round = capped() && p.organ_detail == 0u;
+    let sides = petal_total() * select(select(2u, 4u, round), 1u, coarse);
     let rows = array<u32, 3>(4u, 2u, 1u)[p.organ_detail];
     for (var row = 0u; row <= rows; row++) {
         for (var i = 0u; i < sides; i++) {
@@ -487,8 +545,12 @@ fn tube_point(pose: Pose, t: f32, lip: bool, angle: f32) -> Point {
     let lobes = f32(petal_total());
     if lip {
         let edge = select(0.0, 1.0, t > 1.0);
-        let spread = edge * paint.tip * paint.flower_size * (0.7 + 0.3 * cos(lobes * angle));
-        let place = tube_axis(pose, 1.0) + out * (tube_radius(1.0) + spread) + pose.face * (0.22 * spread);
+        // The lobes of a capped bell are round with deep cuts between them, and carry on
+        // down as they curl out.
+        let lobe = select(0.7 + 0.3 * cos(lobes * angle), 0.1 + 0.9 * abs(cos(0.5 * lobes * angle)), capped());
+        let spread = edge * paint.tip * paint.flower_size * lobe;
+        let ahead = select(0.22, 0.9, capped()) * spread;
+        let place = tube_axis(pose, 1.0) + out * (tube_radius(1.0) + spread) + pose.face * ahead;
         return point(place, unit(pose.face - 0.3 * out), vec3f(1.04), petal_cell(0.3 + 0.62 * edge, 0.8 * sin(angle)));
     }
 
@@ -496,9 +558,11 @@ fn tube_point(pose: Pose, t: f32, lip: bool, angle: f32) -> Point {
     let near = max(t, 0.05);
     let slope = (tube_radius(near + 0.02) - tube_radius(near - 0.02)) / (0.04 * paint.flower_size);
     let shade = 0.93 + 0.07 * cos(angle * lobes);
+    // Capped bells blush in the throat's colour near the cap.
+    let along = select(0.5 + 0.2 * t, 0.08 + 0.6 * t, capped());
     return point(
         tube_axis(pose, t) + tube_radius(t) * out, unit(out - pose.face * min(slope, 2.0)), vec3f(shade),
-        petal_cell(0.5 + 0.2 * t, 0.8 * sin(angle)),
+        petal_cell(along, 0.8 * sin(angle)),
     );
 }
 

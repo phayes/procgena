@@ -2,6 +2,7 @@
 // one petiole even when only one plane survives the distance filter.
 import package::flora_common::{p,axes,rng,signed,radial,UP,PI,unit};
 import package::flora_limb::axis_at;
+import package::flora_paint_common::p as paint;
 import package::flora_spray::{blade,crossed,roll_about};
 
 fn racemes(id:u32,state:ptr<function,u32>,first:u32){
@@ -69,6 +70,9 @@ fn tubes(id:u32,state:ptr<function,u32>,first:u32){
     let angle=axes[id].flower_angle;
     let light=axes[id].light;
     let bells=p.s.flower==1u;
+    // Modelled bells with caps hang straight down from a stem of their own length. Cards
+    // all share one layout.
+    let hanging=p.sprigs!=0u && paint.cap>0.0;
     let count=select(6u,10u,bells);
     var last=tip;
     var index=first;
@@ -81,13 +85,15 @@ fn tubes(id:u32,state:ptr<function,u32>,first:u32){
             if p.s.spike!=0u {
                 base+=radial(angle)*scale*0.48*t+UP*scale*2.6*t;
             } else {
-                base+=radial(angle)*scale*1.8*t+UP*scale*(0.48*sin(PI*t)-0.98*t*t);
+                let reach=scale*select(1.0,paint.raceme,hanging);
+                let drop=select(0.98,0.5,hanging);
+                base+=radial(angle)*reach*1.8*t+UP*reach*(0.48*sin(PI*t)-drop*t*t);
             }
             let stalk=base-last;
             blade(state,index,last,unit(stalk),radial(angle+PI*0.5),length(stalk)*1.1,0.086,tip,light,3u,vec3f(0));
             index++;
             last=base;
-            dir.y=select(-1.8,-0.52,p.s.spike!=0u);
+            dir.y=select(select(-1.8,-4.5,hanging),-0.52,p.s.spike!=0u);
         } else {
             size=scale*(1.6+0.32*signed(state));
             dir+=radial(angle)*0.65+UP*(0.2+0.93*t);

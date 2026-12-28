@@ -13,7 +13,7 @@ use wgpu::util::DeviceExt;
 /// Set `PROCGENA_MODEL_GALLERY` to the folder for the sheets, or the test does
 /// nothing. `PROCGENA_MODEL_SPECIES` picks the plants: recipe keys separated by
 /// commas, or parts of keys. Set `PROCGENA_MODEL_LEAVES` to draw their leafy shoots
-/// instead.
+/// instead. `PROCGENA_MODEL_WIDTH` widens the picture on the plant by that factor.
 #[test]
 #[ignore = "requires a GPU and only draws pictures"]
 fn contact_sheets_of_flower_models() {
@@ -25,6 +25,7 @@ fn contact_sheets_of_flower_models() {
     let words = std::env::var("PROCGENA_MODEL_SPECIES").unwrap_or_default();
     let words: Vec<_> = words.split(',').collect();
     let leaves = std::env::var_os("PROCGENA_MODEL_LEAVES").is_some();
+    let width = std::env::var("PROCGENA_MODEL_WIDTH").map_or(1., |x| x.parse::<f32>().unwrap());
     let i = Instance::new(InstanceDescriptor::new_without_display_handle());
     let a = block_on(i.request_adapter(&Default::default())).unwrap();
     let (device, q) = block_on(a.request_device(&Default::default())).unwrap();
@@ -90,7 +91,7 @@ fn contact_sheets_of_flower_models() {
         let reach = |v: &Vertex| Vec3::from(v.position).length();
         let reach = place.scale * first.vertices.iter().map(reach).fold(0., f32::max);
         let mut close = View {
-            zoom: (0.72 * extent / (2.5 * reach)).clamp(1., 2048.),
+            zoom: (0.72 * extent / (2.5 * width * reach)).clamp(1., 2048.),
             ..whole
         };
         close.centre_on((Vec3::from(place.position) - 0.5 * (low + high)) / extent);

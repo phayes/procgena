@@ -75,9 +75,10 @@ fn paint_elder(quadrant: u32, uv: vec2f) -> Texel {
 }
 
 // Paints one texel of the pictures for `flora_sprig_petals.wesl`. Quadrant 2 is a petal,
-// with its base at `uv.y = 0`. Quadrant 3 is green on its left half, for stalks and
-// sepals, and has the colour of anthers or of a daisy's disc on its right half. Neither has
-// an outline, as the model's triangles give the parts theirs.
+// with its base at `uv.y = 0`. The left half of quadrant 3 is for stalks where `uv.y` is
+// below a half, and for sepals and bracts above that. Both are green unless the species
+// colours them. Its right half has the colour of anthers or of a daisy's disc. Neither
+// quadrant has an outline, as the model's triangles give the parts theirs.
 fn paint_petal(quadrant: u32, uv: vec2f) -> Texel {
     let throat = unpack4x8unorm(p.throat).zyx;
     let clump = noise(uv, 9u, 9u) - 0.5;
@@ -93,6 +94,10 @@ fn paint_petal(quadrant: u32, uv: vec2f) -> Texel {
         return Texel(vec4f(saturate(colour), framed(uv)), vec3f(1.0, 0.55, 0.0), 0.06 * vein);
     }
     var colour = mix(p.leaf, vec3f(0.5, 0.62, 0.3), 0.45);
+    let own = select(p.stem, p.bract, uv.y > 0.5);
+    if own != 0u {
+        colour = unpack4x8unorm(own).zyx;
+    }
     if uv.x > 0.5 {
         let disc = (p.flower & 15u) == 4u;
         colour = select(vec3f(0.93, 0.74, 0.25), throat, disc);

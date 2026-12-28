@@ -73,6 +73,15 @@ pub(crate) struct Flower {
     pub droop: f32,
     /// Red, green and blue in the middle of the flower, or of a daisy's disc.
     pub throat: u32,
+    /// Colours of the stems, and of the sepals and bracts. 0 for the plant's green.
+    pub stem: u32,
+    pub bract: u32,
+    /// Length of the rounded cap that a single hanging bell has, or 0 for none. A cap also
+    /// gives the bell a sturdy stalk with bracts, and hangs it straight down.
+    pub cap: f32,
+    /// How long the arching stem is that bells with caps hang from. 1 is usual, and other
+    /// flowers ignore it.
+    pub raceme: f32,
 }
 
 // Colours of throats and discs.
@@ -96,6 +105,10 @@ const OPEN: Flower = Flower {
     stalk: 0.4,
     droop: 0.,
     throat: LIME,
+    stem: 0,
+    bract: 0,
+    cap: 0.,
+    raceme: 1.,
 };
 // Five narrow petals with gaps between them.
 const STAR: Flower = Flower {
@@ -760,15 +773,35 @@ fn species(name: &str) -> Option<Flower> {
             stalk: 0.1,
             ..FUNNEL
         },
+        // Open white bells with four curled lobes and a long style, under green caps.
         "Lingonberry" => Flower {
             petals: 4,
-            size: 0.75,
-            breadth: 0.4,
-            lean: 0.55,
+            stamens: 1,
+            long_stamens: true,
+            size: 0.55,
+            breadth: 0.45,
+            lean: 0.36,
             bend: 0.,
-            tip: 0.2,
-            stalk: 0.08,
+            tip: 0.3,
+            stalk: 0.2,
+            throat: 0xe8e6b4,
+            bract: 0xc4574f,
+            cap: 0.16,
+            raceme: 1.05,
             ..FUNNEL
+        },
+        // Egg-shaped urns that blush near their red caps, along red stems.
+        "Salal" => Flower {
+            size: 0.62,
+            breadth: 0.4,
+            tip: 0.08,
+            stalk: 0.42,
+            throat: 0xf0a9b2,
+            stem: 0xb4505c,
+            bract: 0xd57c86,
+            cap: 0.13,
+            raceme: 1.65,
+            ..URN
         },
         // Long, narrow bells.
         "Common Heath" => Flower {
@@ -1398,7 +1431,7 @@ fn unnamed(r: &Recipe, host: &serde_json::Value) -> Option<Flower> {
 impl Flower {
     /// The words that describe the flower to the shaders, in the order of `Paint` in
     /// `flora_paint_common.wesl`.
-    pub fn words(&self) -> [u32; 9] {
+    pub fn words(&self) -> [u32; 13] {
         let stamens = self.stamens | u32::from(self.long_stamens) << 7;
         let shape = self.form as u32
             | (self.truss as u32) << 4
@@ -1416,6 +1449,10 @@ impl Flower {
             bits(self.stalk),
             bits(self.droop),
             self.throat,
+            self.stem,
+            self.bract,
+            bits(self.cap),
+            bits(self.raceme),
         ]
     }
 
@@ -1436,7 +1473,14 @@ impl Flower {
             Form::Petal => [12, 8, 2],
             Form::Burst => return [6 + 56 * 3, 6 + 24 * 3, 10 * 3],
         };
+        // A cap and its two bracts, and the extra sides of the bell below it.
+        let cap = if self.cap > 0. {
+            [22 + 22 * petals, 22, 0]
+        } else {
+            [0; 3]
+        };
+
         // The stem, then a stalk for each flower. Some flowers are still in bud.
-        std::array::from_fn(|i| [18, 12, 6][i] + count * (2 + flower[i].max(8)))
+        std::array::from_fn(|i| [18, 12, 6][i] + count * (2 + cap[i] + flower[i].max(8)))
     }
 }
