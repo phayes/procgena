@@ -12,7 +12,8 @@ use procgena_core::{ContentHasher, GeneratorKind, OptionsHash, PoolId, SpecimenI
 use serde::{Deserialize, Serialize};
 
 pub use import::{
-    Import, choices, donor_keys, import_treegen, import_treegen_base, is_integer, profile, species,
+    Import, choices, donor_keys, grows_canes, import_treegen, import_treegen_base, is_integer,
+    profile, species,
 };
 pub use recipe::Recipe;
 pub use recipes::FloraRecipe;

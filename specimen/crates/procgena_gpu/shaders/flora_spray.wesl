@@ -49,7 +49,17 @@ fn position(b: Blade, x: f32, y: f32) -> vec3f {
 fn keep_leaf(id: u32) -> bool {
     if p.lod == 0u { return true; }
     let rank = id * 2654435769u + u32(f32(id) * 0.497682);
+    // Leaves of a wand stand apart, so more of them stay to keep the plant's outline.
+    if p.s.wand != 0u { return rank < select(2147483648u, 1610612736u, p.lod >= 2u); }
     return rank < select(1407249242u, 546456924u, p.lod >= 2u);
+}
+
+// How much larger the cards that stay at the plant's level of detail are drawn, to cover
+// about as much as all of them would.
+fn kept_scale() -> f32 {
+    if p.lod == 0u { return 1.0; }
+    if p.s.wand != 0u { return select(1.31, 1.51, p.lod >= 2u); }
+    return select(1.61574641, 2.42674246, p.lod >= 2u);
 }
 
 fn expand(b: Blade, id: u32, support:vec3f) {
@@ -58,7 +68,7 @@ fn expand(b: Blade, id: u32, support:vec3f) {
     let card=p.s.authored_card!=0u;
     let rows = select(1u, 2u, !card && p.close != 0u && p.lod == 0u);
     let columns = select(1u, 2u, !card && p.lod == 0u);
-    let scale = select(select(1.61574641, 2.42674246, p.lod >= 2u), 1.0, p.lod == 0u);
+    let scale = kept_scale();
     let start = reserve(rows * columns * 6u);
     let tile = vec2f(f32(b.tile % 2u), f32(b.tile / 2u));
     for (var i = 0u; i < rows * columns * 6u; i++) {
@@ -131,6 +141,16 @@ fn record_card(id: u32, base: vec3f, dir: vec3f, side: vec3f, size: f32, tile: u
     );
 }
 
+// Colour factor for the leaves of shoot `id`, which are brighter and yellower the closer
+// it grows to the end of a wand.
+fn fresh_tint(id:u32) -> vec3f {
+    let young=p.s.new_growth*smoothstep(0.5,1.0,axes[id].t)*f32(p.s.wand);
+    return mix(vec3f(1),vec3f(3.6,2.5,1.0),young);
+}
+
+// The factor for the leaves that `blade` adds.
+var<private> leaf_tint:vec3f=vec3f(1);
+
 fn linear_colour(c:vec3f) -> vec3f {
     return select(pow((c+0.055)/1.055,vec3f(2.4)),c/12.92,c<vec3f(0.04045));
 }
@@ -180,6 +200,7 @@ fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f
     let mean = max(vec3f(0.012), mix(p.leaf_colour,p.tip_colour,0.3));
     var colour = min(vec3f(4.2),mix(p.leaf_colour,p.tip_colour,ratio)/mean)*shade;
     if bloom { colour = vec3f(shade*(1.0+(ratio-0.3)*0.45)); }
+    if !blossom { colour *= leaf_tint; }
     let roll = rng(state);
     let curl = (roll * 2.0 - 1.0) * 0.12 + 0.085;
     var tile = id % select(4u,2u,bloom || p.organ_none != 0u);

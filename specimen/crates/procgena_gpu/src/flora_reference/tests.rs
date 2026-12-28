@@ -42,7 +42,11 @@ fn balanced_reductions_match_treegen_catalogue() {
     for (recipe, game, mobile) in [
         (crate::test_library::flora("tg_english_oak"), 39_006, 11_488),
         (crate::test_library::flora("tg_douglas_fir"), 25_262, 6_562),
-        (crate::test_library::flora("tg_salal"), 19_324, 6_344),
+        (
+            crate::test_library::treegen_flora("tg_salal"),
+            19_324,
+            6_344,
+        ),
         (crate::test_library::flora("tg_western_sword_fern"), 6, 4),
     ] {
         let mut o = recipe.flora.clone();

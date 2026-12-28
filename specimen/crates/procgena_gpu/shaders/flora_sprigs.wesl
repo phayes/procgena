@@ -13,9 +13,9 @@
 import package::flora_paint_common::p as paint;
 import package::flora_common::{p, axes, bounds, density, vertices, UP, PI, unit, rng, signed, voxel, deposit_leaf, CARD_SPRIGS, LEAF_SPRIGS, SHOOT_SPRIGS, SNOW};
 import package::flora_sprig_fans::{grow_fan, has_fans};
-import package::flora_buds::group_size;
+import package::flora_buds::{flat_angle, group_size, FLAT_BRANCHES, FLAT_RANK, FLAT_ROLL, FLAT_TILT};
 import package::flora_limb::axis_at;
-import package::flora_spray::{Blade, model_length, organ_tile, roll_about, autumn_tint};
+import package::flora_spray::{Blade, fresh_tint, model_length, organ_tile, roll_about, autumn_tint};
 import package::flora_sprig_leaves::unfold_leaf;
 import package::flora_sprig_mesh::{begin_model, finish_model, kinds, resume_model, sprig_draws, sprig_vertices, triangle, SHOOT};
 import package::flora_organ::PETALS;
@@ -72,6 +72,9 @@ fn slope_of(slope: u32) -> f32 {
 
 // Twig lengths in metres at the two ends of the model range.
 fn length_range() -> vec2f {
+    if p.s.wand != 0u {
+        return p.s.blade_length * FLAT_BRANCHES;
+    }
     if p.bush != 0u {
         return p.height * vec2f(0.055, 0.29);
     }
@@ -285,9 +288,16 @@ fn leaf_on(twig: Twig, i: u32, count: u32, turn: f32, state: ptr<function, u32>)
         rank = (f32(i / group) + 0.5) * f32(count) / f32((count + group - 1u) / group);
         angle = turn + f32(i / group) * PI * 0.5 + f32(i % group) * 2.0 * PI / f32(group);
     }
+    // A wand's branches are flat sprays, with leaves left and right and one at the tip.
+    let flat = p.s.wand != 0u;
+    if flat {
+        rank = f32(i) + FLAT_RANK;
+        angle = flat_angle(i, count) + signed(state) * 0.2;
+    }
     let base = along(twig, 0.045 + 0.955 * rank / f32(count));
-    let dir = unit(vec3f(cos(angle), signed(state) * 0.74 + 0.39 - p.droop, sin(angle)) + twig.chord * 0.47);
-    let side = roll_about(vec3f(-sin(angle), 0, cos(angle)), dir, signed(state) * 0.97);
+    let tilt = signed(state) * select(0.74, FLAT_TILT, flat) + select(0.39, 0.08, flat) - p.droop;
+    let dir = unit(vec3f(cos(angle), tilt, sin(angle)) + twig.chord * 0.47);
+    let side = roll_about(vec3f(-sin(angle), 0, cos(angle)), dir, signed(state) * select(0.97, FLAT_ROLL, flat));
     let size = p.s.blade_length * (1.0 + signed(state) * 0.31);
     let normal = unit(twig.chord * 0.7 + UP * 0.65 + dir * 0.32);
 
@@ -356,7 +366,7 @@ fn place_sprigs() {
         let scale = clamp(span / length_of(length_id), 0.8, 1.25);
 
         let light = axes[id].light * (1.0 + signed(&state) * 0.21);
-        var tint = vec3f(light);
+        var tint = light * fresh_tint(id);
         if paint.autumn > 0.0 {
             tint = autumn_tint(origin, rng(&state), tint, light, p.s.organ != 0u);
         }

@@ -16,6 +16,46 @@ struct SprigReport {
     filled: Option<f32>,
 }
 
+/// Size in metres of a plant drawn with cards, along x, y and z. Counts only the parts of
+/// each card where `pictures` shows a leaf or flower, and not the clear edges around them.
+fn visible_size(vertices: &[Vertex], pictures: &procgena_flora::Maps) -> [f32; 3] {
+    const STEPS: u32 = 16;
+    let side = pictures.size as usize;
+    let opaque = |uv: glam::Vec2| {
+        let [x, y] = uv
+            .to_array()
+            .map(|x| ((x * side as f32) as usize).min(side - 1));
+        pictures.albedo[(y * side + x) * 4 + 3] > 127
+    };
+    let [mut low, mut high] = [glam::Vec3::MAX, glam::Vec3::MIN];
+    for t in vertices.as_chunks::<3>().0 {
+        // A triangle inside the box found so far cannot make it larger.
+        let [a, b, c] = t.map(|v| glam::Vec3::from(v.position));
+        if a.min(b).min(c).cmpge(low).all() && a.max(b).max(c).cmple(high).all() {
+            continue;
+        }
+        if t[0].part != 2 {
+            low = low.min(a).min(b).min(c);
+            high = high.max(a).max(b).max(c);
+            continue;
+        }
+
+        // Look at points spread evenly over the card.
+        let [ua, ub, uc] = t.map(|v| glam::Vec2::from(v.uv));
+        for i in 0..=STEPS {
+            for j in 0..=STEPS - i {
+                let [x, y] = [i, j].map(|n| n as f32 / STEPS as f32);
+                if opaque(ua + (ub - ua) * x + (uc - ua) * y) {
+                    let at = a + (b - a) * x + (c - a) * y;
+                    low = low.min(at);
+                    high = high.max(at);
+                }
+            }
+        }
+    }
+    (high - low).to_array()
+}
+
 /// Grows `recipe`, which must ask for sprigs, and compares it with the same plant
 /// drawn with cards.
 fn check_sprigs(
@@ -89,11 +129,16 @@ fn check_sprigs(
     }
 
     // The plant is about as large as with cards.
-    let height = card_size.size()[1];
+    let card_vertices = card_mesh.read_vertices(d, q).map_err(|e| e.to_string())?;
+    let pictures = painter.readback(d, q, &cards.flora, None, true)?;
+    let shown = visible_size(&card_vertices, &pictures);
     for i in 0..3 {
-        let change = (size.size()[i] - card_size.size()[i]).abs() / height;
+        let change = (size.size()[i] - shown[i]).abs() / shown[1];
         if change > 0.08 {
-            fault(format!("axis {i} changed by {change:.3}"));
+            let whole = (size.size()[i] - card_size.size()[i]).abs() / card_size.size()[1];
+            fault(format!(
+                "axis {i} changed by {change:.3}, or {whole:.3} with the clear edges of cards"
+            ));
         }
     }
 
@@ -103,7 +148,6 @@ fn check_sprigs(
         let mut leaves = vertices.iter().filter(|v| v.part == 2);
         leaves.any(|v| classes.contains(&class_of(v)))
     };
-    let card_vertices = card_mesh.read_vertices(d, q).map_err(|e| e.to_string())?;
     let leaves: &[u32] = &[7, 8, 11, 13, 14];
     for classes in [leaves, &[9], &[16], &[17]] {
         let placed = sprigs.iter().filter(|s| !s.placements.is_empty());

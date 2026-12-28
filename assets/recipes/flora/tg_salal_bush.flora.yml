@@ -1,0 +1,16 @@
+base: tg_salal
+name: Salal Bush
+group: Studio
+description: Salal that has grown up into a dense, chest-high mound of leafy stems.
+aliases:
+- Tall salal
+flora:
+  recipe:
+    height: 1.4
+    radius: 0.014
+    branches: 56
+    stemSpacing: 0.13
+    forks: 10
+    spread: 0.5
+    density: 0.26
+    newGrowth: 0.8

@@ -91,16 +91,13 @@ pub(super) fn spray(p: &Settings) -> f64 {
 }
 
 pub(super) fn cane(p: &Settings) -> bool {
-    p.shape == "bloom"
-        && matches!(
-            p.species.as_str(),
-            "Serviceberry"
-                | "Staghorn Sumac"
-                | "Common Ninebark"
-                | "American Elderberry"
-                | "Black Chokeberry"
-                | "Winterberry"
-        )
+    p.shape == "bloom" && procgena_flora::grows_canes(&p.species)
+}
+
+// Whether a shrub's stems are long wands with short leafy branches, which
+// `flora_shrub.wesl` grows.
+fn wand(p: &Settings) -> bool {
+    p.stem_form == "wand"
 }
 
 fn arm_count(p: &Settings) -> u32 {
@@ -203,6 +200,11 @@ pub(super) fn stride(p: &Settings, extra: u32) -> u32 {
 }
 
 pub(super) fn shrub_shoots(p: &Settings) -> u32 {
+    if wand(p) {
+        // Each fork is a single short branch. The other half of the room is for a second
+        // stem and its branches.
+        return 1;
+    }
     match p.species.as_str() {
         "Kerda" => 9,
         "Gugal" => 3,
@@ -322,6 +324,7 @@ pub(super) fn flowers_per_fork(p: &Settings) -> u64 {
     // Some kinds only open on the last two shoots. `shrub_cluster` in
     // `flora_buds.wesl` makes the same choice.
     let shoots = match shrub_bloom(p) {
+        _ if wand(p) => 1,
         1..=3 | 15..=18 | 23 => 2,
         _ => shrub_shoots(p),
     };
@@ -677,5 +680,8 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         u32::from(matches!(name, "Red Tingle" | "Yellow Tingle")),
         u32::from(name == "Hingot"),
         u32::from(p.branching == "continuation"),
+        bits(p.stem_spacing),
+        u32::from(wand(p)),
+        bits(p.new_growth),
     ]);
 }

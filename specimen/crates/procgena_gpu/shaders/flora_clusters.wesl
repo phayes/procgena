@@ -66,7 +66,8 @@ fn tree_cluster(id:u32,state:ptr<function,u32>,first:u32){
 
 fn tubes(id:u32,state:ptr<function,u32>,first:u32){
     let scale=p.height*p.leaf_size*0.1*p.s.flower_scale;
-    let tip=axis_at(id,1.0);
+    // On a wand they grow from the joint, beside the leaves.
+    let tip=axis_at(id,select(1.0,0.12,p.s.wand!=0u));
     let angle=axes[id].flower_angle;
     let light=axes[id].light;
     let bells=p.s.flower==1u;

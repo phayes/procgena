@@ -7,10 +7,10 @@ parts:
 sections:
   - title: Form
     part: wood
-    settings: [game_level, recipe.height, recipe.lean, recipe.spread, recipe.stems, recipe.stemAngle, recipe.shoots, recipe.branches, recipe.forks, recipe.radius, recipe.bend, recipe.flare]
+    settings: [game_level, recipe.height, recipe.lean, recipe.spread, recipe.stems, recipe.stemAngle, recipe.stemForm, recipe.stemSpacing, recipe.shoots, recipe.branches, recipe.forks, recipe.radius, recipe.bend, recipe.flare]
   - title: Leaves
     part: foliage
-    settings: [recipe.density, recipe.leafCard, recipe.leafSize, recipe.droop, recipe.veins, recipe.variation]
+    settings: [recipe.density, recipe.leafCard, recipe.leafSize, recipe.droop, recipe.newGrowth, recipe.veins, recipe.variation]
 settings:
   default_seed: {label: Seed, description: The TreeGen specimen seed., hidden: true}
   game_level: {label: Game level, description: Highest detail to draw., choices: [{label: Full, value: full}, {label: Game, value: game}, {label: Mobile, value: mobile}]}
@@ -19,6 +19,9 @@ settings:
   recipe.spread: {label: Spread, description: Width of the crown., range: [0.05, 2.5], step: 0.01}
   recipe.stems: {label: Stems, description: Main stems at the base., range: [1, 16], step: 1}
   recipe.stemAngle: {label: Stem angle, description: Angle from vertical in degrees., range: [0, 90], step: 1}
+  recipe.stemSpacing: {label: Stem spacing, description: Distance in metres between the stems of a shrub. Zero crowds them around one base., range: [0, 0.6], step: 0.01}
+  recipe.stemForm: {label: Stem form, description: "How a shrub's stems branch. Wands are long and hardly fork, with short leafy branches.", choices: [{label: Native, value: native}, {label: Wand, value: wand}]}
+  recipe.newGrowth: {label: New growth, description: How bright and yellow young leaves are at the ends of wands., range: [0, 1], step: 0.01}
   recipe.shoots: {label: Shoots, description: Shoots per fork. Zero uses the species value., range: [0, 12], step: 1}
   recipe.leafCard: {label: Leaf card, description: Use the generated leaf or an authored cutout., choices: [{label: Native, value: native}, {label: "Ash", value: ash}, {label: "Aspen", value: aspen}, {label: "Oak", value: oak}, {label: "Pine", value: pine}, {label: "Aspen Autumn", value: aspen_autumn}, {label: "European Aspen", value: european_aspen}, {label: "Bigtooth Aspen", value: bigtooth_aspen}, {label: "Alder Buckthorn", value: alder_buckthorn}, {label: "Smoke Bush", value: smoke_bush}, {label: "Field Maple Autumn", value: field_maple_autumn}, {label: "Bamboo", value: bamboo}, {label: "Fir", value: fir}, {label: "White Pine", value: white_pine}, {label: "Arborvitae Autumn", value: arborvitae_autumn}, {label: "Birch Autumn", value: birch_autumn}, {label: "Larch", value: larch}, {label: "Black Locust", value: black_locust}, {label: "Olive", value: olive}, {label: "Cotoneaster", value: cotoneaster}, {label: "Bare Twig 1", value: bare_twig_1}, {label: "Bare Twig 2", value: bare_twig_2}, {label: "White Oak Autumn", value: white_oak_autumn}, {label: "White Oak", value: white_oak}, {label: "White Oak Dead", value: white_oak_dead}, {label: "Cedar", value: cedar}, {label: "Maple", value: maple}]}
   recipe.branches: {label: Branches, description: Primary limbs., range: [1, 56], step: 1}

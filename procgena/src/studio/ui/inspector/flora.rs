@@ -41,7 +41,7 @@ const SECTIONS: &[Section] = &[
         Tab::Shape,
         "wood",
         "Growth & conditions",
-        "habit variant height heightMode radius branching stems stemAngle bend lean",
+        "habit variant height heightMode radius branching stems stemAngle stemForm stemSpacing bend lean",
     ),
     section(
         Tab::Shape,
@@ -53,7 +53,7 @@ const SECTIONS: &[Section] = &[
         Tab::Shape,
         "foliage",
         "Foliage",
-        "density leafOpacity leafSize droop frondWidth frondArch unfurl",
+        "density leafOpacity leafSize droop newGrowth frondWidth frondArch unfurl",
     ),
     section(
         Tab::Shape,
@@ -766,6 +766,13 @@ fn row(
         "branching" => "Continuation grows a crooked leader from each stem tip before it forks",
         "stems" => "Main stems sharing the same root system",
         "stemAngle" => "Maximum angle of the stems from vertical",
+        "stemSpacing" => {
+            "Distance between neighbouring stems. Raise it to spread the shrub like ground cover."
+        }
+        "stemForm" => {
+            "Wands are long stems that hardly fork. Forks per limb sets how many short leafy branches each has."
+        }
+        "newGrowth" => "How bright and yellow the young leaves are at the ends of wands",
         "shoots" => "Shoots per fork. Set to zero for the species default.",
         "bark_texture" => "Select a texture recipe or use the species bark settings",
         "leafCard" => "Generated foliage or an authored branch, leaf or twig card",
@@ -814,7 +821,7 @@ fn row(
             n *= multiplier;
             let integer = is_integer(key);
             let suffix = match key {
-                "height" | "radius" => " m",
+                "height" | "radius" | "stemSpacing" => " m",
                 "leafSize" if authored => " m",
                 "leafOpacity" => "%",
                 "curveRes" | "ringRes" | "barkScale" | "grooveScale" => "×",

@@ -36,6 +36,9 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
     ranges["tree"]["stems"] = json!([1, 16]);
     ranges["tree"]["stemAngle"] = json!([0, 90]);
     ranges["tree"]["shoots"] = json!([0, 12]);
+    ranges["shrub"]["stemSpacing"] = json!([0, 0.6]);
+    ranges["shrub"]["newGrowth"] = json!([0, 1]);
+    data["options"]["stemForm"] = json!(["native", "wand"]);
     let native = json!({"stems": 1, "stemAngle": 20, "shoots": 0, "leafCard": "native"});
     for (species, profile) in data["profiles"].as_object_mut().unwrap() {
         if profile["plantKind"] == "tree" {
@@ -43,6 +46,14 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
                 .as_object_mut()
                 .unwrap()
                 .extend(native.as_object().unwrap().clone());
+        }
+        // Shrubs whose stems grow from one swollen base can't spread them.
+        if profile["plantKind"] == "shrub" && !profile["shrub"]["caudex"].is_number() {
+            profile["settings"]["stemSpacing"] = json!(0);
+            if !grows_canes(species) {
+                profile["settings"]["stemForm"] = json!("native");
+                profile["settings"]["newGrowth"] = json!(0);
+            }
         }
         // Use `closeup` by default so grasses, flowers, crops and ferns have shaped leaves.
         if profile["settings"]["planes"].is_string() {
@@ -74,6 +85,20 @@ pub struct Import {
 /// Exact upstream name, controls, catalogue metadata and growth profile.
 pub fn profile(name: &str) -> Option<&'static Value> {
     DATA["profiles"].get(name)
+}
+
+/// Whether a shrub sends up tall canes from its base, with leaves all along them. These
+/// species have no `stemForm` or `newGrowth` setting.
+pub fn grows_canes(species: &str) -> bool {
+    matches!(
+        species,
+        "Serviceberry"
+            | "Staghorn Sumac"
+            | "Common Ninebark"
+            | "American Elderberry"
+            | "Black Chokeberry"
+            | "Winterberry"
+    )
 }
 
 /// All canonical botanical names in this release, excluding aliases and scenery.
@@ -169,7 +194,14 @@ pub(super) fn hash(recipe: &Recipe, h: &mut ContentHasher) {
         // Adding optional native controls must not reseed existing pools.
         if matches!(
             key.as_str(),
-            "stems" | "stemAngle" | "shoots" | "leafCard" | "branching"
+            "stems"
+                | "stemAngle"
+                | "stemSpacing"
+                | "stemForm"
+                | "newGrowth"
+                | "shoots"
+                | "leafCard"
+                | "branching"
         ) && (v == &DATA["profiles"][&recipe.species]["settings"][key]
             || (v.is_number()
                 && v.as_f64() == DATA["profiles"][&recipe.species]["settings"][key].as_f64()))

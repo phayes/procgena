@@ -9,6 +9,23 @@ fn group_size() -> u32 {
     return 1u;
 }
 
+// How far leaves of a flat spray tilt up or down and roll, at most.
+const FLAT_TILT:f32=0.22;
+const FLAT_ROLL:f32=0.35;
+
+// Where each leaf of a flat spray grows, as a share of the gap between two leaves.
+const FLAT_RANK:f32=0.75;
+
+// Lengths of the shortest and longest branch with a flat spray, in leaf lengths.
+const FLAT_BRANCHES:vec2f=vec2f(1.5,2.3);
+
+// Angle of leaf `i` of `count` in a flat spray, from the direction of its branch. Leaves
+// grow left and right in turn, and the last one points ahead.
+fn flat_angle(i:u32,count:u32)->f32 {
+    if i+1u==count {return 0.0;}
+    return select(-1.25,1.25,i%2u==0u);
+}
+
 // A single off-by-one shifts every subsequent spray. Split the operands
 // before rounding the original JavaScript half-integer threshold.
 fn spray_count(level:u32,multiple:f32,word:u32) -> u32 {
@@ -52,7 +69,9 @@ fn shrub_cluster(id:u32,state:ptr<function,u32>)->u32 {
         default:{}
     }
     if k>=4u && k!=14u && k!=18u {odds*=(0.34+axes[id].t)*w.frequency;}
-    return select(0u,w.shrub_flowers,rng(state)<odds*p.density*sparse);
+    let opens=rng(state)<odds*p.density*sparse;
+    // Whole wands flower or not, which their growth has already decided.
+    return select(0u,w.shrub_flowers,opens || w.wand!=0u);
 }
 
 const DRAW=0x6d2b79f5u;
@@ -71,7 +90,7 @@ fn prepare_leaves() {
         if p.bush!=0u && w.cane==0u {
             // The fork is dressed immediately after its first shoot.
             if axes[i].level==2u && axes[i].spray>0.0 {id=i+1u;}
-            else if axes[i].level==3u && axes[i].parent+1u==i {id=i-1u;}
+            else if axes[i].level==3u && axes[i].parent+1u==i && axes[i-1u].spray>0.0 {id=i-1u;}
         }
         let multiplier=axes[id].spray;
         if multiplier<=0.0 {continue;}

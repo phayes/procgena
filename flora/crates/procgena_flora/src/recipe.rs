@@ -30,6 +30,17 @@ pub struct Recipe {
     pub branching: String,
     pub stems: u32,
     pub stem_angle: f64,
+    /// Average distance in metres between neighbouring stems of a shrub, whose number is
+    /// `branches`. They rise from a round patch of ground, as those of plants that spread
+    /// by runners do. At 0 they crowd around one base.
+    pub stem_spacing: f64,
+    /// How the stems of a shrub branch. `native` follows the species. `wand` gives long
+    /// stems that hardly fork, with `forks` short leafy branches along each, left and right
+    /// in turn. Its flowers open together near the ends of the stems.
+    pub stem_form: String,
+    /// How bright and yellow the young leaves at the ends of a shrub's stems are, from 0,
+    /// like the others, to 1. Only the `wand` form shows it.
+    pub new_growth: f64,
     pub shoots: u32,
     pub leaf_card: String,
     pub branches: usize,

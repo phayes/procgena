@@ -136,6 +136,34 @@ fn sprigs_are_refused_where_they_would_show_the_wrong_leaves() {
 }
 
 #[test]
+fn stem_settings_suit_the_kind_of_shrub() {
+    let read = |species: &str, key: &str, value: Value| {
+        import_treegen(&json!({"species": species, key: value}).to_string())
+    };
+    // Canes can stand apart, but they have a form of their own.
+    assert!(read("Salal", "stemSpacing", json!(0.3)).is_ok());
+    assert!(read("Salal", "stemForm", json!("wand")).is_ok());
+    assert!(read("American Elderberry", "stemSpacing", json!(0.3)).is_ok());
+    for (species, key, value) in [
+        ("American Elderberry", "stemForm", json!("wand")),
+        ("American Elderberry", "newGrowth", json!(1)),
+        ("English Oak", "stemSpacing", json!(0.3)),
+        ("English Oak", "stemForm", json!("wand")),
+        ("Salal", "stemForm", json!("vine")),
+    ] {
+        let error = read(species, key, value).unwrap_err();
+        assert!(error.contains(key), "{species} {key}: {error}");
+    }
+
+    // The defaults leave the identity of a plant as it was, and other values change it.
+    let salal = import_treegen(r#"{"species":"Salal"}"#).unwrap().options;
+    let spread = read("Salal", "stemSpacing", json!(0.3)).unwrap().options;
+    let wand = read("Salal", "stemForm", json!("wand")).unwrap().options;
+    assert_ne!(spread.specimen_id(799, 0), salal.specimen_id(799, 0));
+    assert_ne!(wand.specimen_id(799, 0), salal.specimen_id(799, 0));
+}
+
+#[test]
 fn recipe_and_slot_seed_domains_are_separate() {
     let mut options = import_treegen(r#"{"species":"English Oak","seed":0}"#)
         .unwrap()

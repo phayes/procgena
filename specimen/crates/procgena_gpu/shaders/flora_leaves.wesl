@@ -4,8 +4,8 @@ import package::streams::{axis_angle,qmul,reset,counter,rand,ranged};
 import package::flora_limb::axis_at;
 import package::flora_wood::shoot_anchor;
 import package::flora_common::{p,axes,rng,signed,UP,PI,unit,SHOOT_SPRIGS};
-import package::flora_buds::group_size;
-import package::flora_spray::{blade,carrier,roll_about,keep_leaf};
+import package::flora_buds::{flat_angle,group_size,FLAT_RANK,FLAT_ROLL,FLAT_TILT};
+import package::flora_spray::{blade,carrier,fresh_tint,leaf_tint,roll_about,keep_leaf};
 import package::flora_fronds::{palm,scales,rosette,trumpet};
 import package::flora_clusters::{tree_cluster,shrub_cluster,cane};
 
@@ -87,6 +87,7 @@ fn leaves(id: u32) {
             tree_cluster(id,&state,first);return;
         }
     }
+    leaf_tint = fresh_tint(id);
     let phase = rng(&state) * 6.28;
     let group = group_size();
     let conifer = p.conifer != 0u;
@@ -105,6 +106,7 @@ fn leaves(id: u32) {
     for (var i = 0u; i < count; i++) {
         var along = (f32(i/group)+0.5)*f32(count)/f32((count+group-1u)/group);
         if group == 1u { along = f32(i)+rng(&state); }
+        if w.wand != 0u { along = f32(i)+FLAT_RANK; }
         let leader = (sprig || w.authored_card!=0u) && i+1u == count;
         var begin=select(0.045,0.18,p.s.gum_leaf!=0u);
         if sprig && p.s.pine!=0u {begin=0.24;}
@@ -143,8 +145,11 @@ fn leaves(id: u32) {
                 side = roll_about(unit(across-dir*dot(across,dir)),dir,signed(&state)*0.79);
                 size = p.shoot_length*(1.0+signed(&state)*0.14);
             } else {
-                dir = unit(vec3f(cos(angle),signed(&state)*0.74+0.39-p.droop,sin(angle))+chord*select(0.47,1.15,p.s.willow!=0u));
-                side = roll_about(vec3f(-sin(angle),0,cos(angle)),dir,signed(&state)*0.97);
+                let flat = w.wand!=0u;
+                if flat {angle=atan2(chord.z,chord.x)+flat_angle(i,count);}
+                let tilt=signed(&state)*select(0.74,FLAT_TILT,flat)+select(0.39,0.08,flat)-p.droop;
+                dir = unit(vec3f(cos(angle),tilt,sin(angle))+chord*select(0.47,1.15,p.s.willow!=0u));
+                side = roll_about(vec3f(-sin(angle),0,cos(angle)),dir,signed(&state)*select(0.97,FLAT_ROLL,flat));
                 if p.s.gum_leaf!=0u {
                     dir=unit(dir-UP*(0.64+0.24*p.droop-0.34*t));
                     side=roll_about(unit(cross(dir,UP)),dir,signed(&state)*1.34);

@@ -23,6 +23,27 @@ pub(crate) fn flora(key: &str) -> Arc<FloraRecipe> {
         .unwrap_or_else(|error| panic!("no built-in flora recipe {key}: {error}"))
 }
 
+/// The recipe `key` with only its species, seed and level kept, and every other setting
+/// as TreeGen has it for that species. Its leaves are cards.
+///
+/// # Panics
+///
+/// If there is no recipe `key`.
+pub(crate) fn treegen_flora(key: &str) -> Arc<FloraRecipe> {
+    let mut recipe = (*flora(key)).clone();
+    let input = serde_json::json!({
+        "species": recipe.flora.recipe.species,
+        "seed": recipe.flora.default_seed,
+        "detail": "balanced",
+    });
+    let mut options = procgena_flora::import_treegen(&input.to_string())
+        .unwrap()
+        .options;
+    options.game_level = recipe.flora.game_level;
+    recipe.flora = options;
+    Arc::new(recipe)
+}
+
 /// As [`flora`], with leaf cards where the recipe asks for sprigs.
 ///
 /// # Panics

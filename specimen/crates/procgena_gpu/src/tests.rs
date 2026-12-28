@@ -358,7 +358,7 @@ fn flora_growth() {
         crate::test_library::flora_with_cards("tg_english_oak"),
         crate::test_library::flora_with_cards("tg_english_oak_full"),
         crate::test_library::flora_with_cards("tg_douglas_fir"),
-        crate::test_library::flora_with_cards("tg_salal"),
+        crate::test_library::treegen_flora("tg_salal"),
         crate::test_library::flora("tg_western_sword_fern"),
     ] {
         let spec = Specimen::of(&*recipe);
@@ -767,6 +767,59 @@ fn maple_stems_and_authored_branch_cards() {
             for corner in [[0., 0.], [1., 0.], [0., 1.], [1., 1.]] {
                 assert!(leaves.iter().any(|v| v.uv == corner));
             }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn spaced_stems_fill_a_patch_that_widens_with_their_spacing() {
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    // Salal in both stem forms, then a shrub with canes.
+    for (key, form) in [
+        ("tg_salal", "wand"),
+        ("tg_salal", "native"),
+        ("tg_american_elderberry", ""),
+    ] {
+        let mut last = 0.;
+        for spacing in [0.02, 0.1, 0.25, 0.6] {
+            let mut recipe = (*crate::test_library::flora(key)).clone();
+            recipe.flora.recipe.stem_spacing = spacing;
+            recipe.flora.recipe.stem_form = form.into();
+            let stems = recipe.flora.recipe.branches;
+            let mut e = d.create_command_encoder(&Default::default());
+            let mesh = generator
+                .encode_flora(&d, &mut e, &Specimen::of(&recipe), None, false)
+                .unwrap();
+            q.submit([e.finish()]);
+            let joints = flora_rig::read_joints(&d, &q, mesh.indirect.as_ref().unwrap()).unwrap();
+
+            // Every stem rises from the ground on its own, joined only to the
+            // stub in the middle, which is joint 1.
+            let feet: Vec<_> = joints
+                .iter()
+                .filter(|j| j.kind == 3 && j.parent == 1 && j.origin[1].abs() < 0.03)
+                .map(|j| f64::from(j.origin[0].hypot(j.origin[2])))
+                .collect();
+            assert!(
+                feet.len() >= stems,
+                "{key} {form} {spacing}: {}",
+                feet.len()
+            );
+
+            // They reach the edge of a patch with that much ground for each.
+            let edge = feet.iter().copied().fold(0., f64::max);
+            let patch = spacing * (stems as f64 / std::f64::consts::PI).sqrt();
+            assert!(edge > last, "{key} {form} {spacing}: {edge} after {last}");
+            if spacing >= 0.25 {
+                let ratio = edge / patch;
+                assert!(
+                    (0.8..1.3).contains(&ratio),
+                    "{key} {form} {spacing}: {ratio}"
+                );
+            }
+            last = edge;
         }
     }
 }

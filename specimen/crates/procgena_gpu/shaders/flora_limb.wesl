@@ -64,6 +64,10 @@ fn limb(id: u32, state: ptr<function, u32>, l: Limb) {
         if !is_trunk && i<l.segments && p.s.zigzag!=0u {
             pt+=lateral*span*rough*select(-1.0,1.0,i%2u==1u)*select(1.2,0.68,l.level==3u);
         }
+        if p.s.wand != 0u && (l.level == 1u || l.level == 2u) && i < l.segments {
+            // Wands bend a little at every joint, towards the branch that grows there.
+            pt += lateral * (span * rough * 0.3 * select(-1.0, 1.0, i % 2u == 1u));
+        }
         if is_trunk {
             pt += radial(phase + 6.0 * t) * (span * p.bend * 0.098 * t);
         }
@@ -110,7 +114,8 @@ fn limb(id: u32, state: ptr<function, u32>, l: Limb) {
     // A tree's roots keep their rough path. They are traced over the ground
     // rather than drawn as limbs.
     let traced_root = id > 0u && id < FIRST_MAIN && p.grounded != 0u;
-    if l.level < 3u && p.trunk_smooth > 0.0 && !traced_root {
+    let jointed = p.s.wand != 0u && l.level > 0u;
+    if l.level < 3u && p.trunk_smooth > 0.0 && !traced_root && !jointed {
         let amount = min(p.trunk_smooth, 1.0);
         var before = points[0];
         for (var i = 1u; i < l.segments; i++) {

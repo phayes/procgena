@@ -89,7 +89,7 @@ cache and use the high 32 bits of `seed * 1_000_000` for generation.
 The pool hash includes the profile and effective recipe. The standalone
 seed, file name and mesh level are separate from that hash.
 
-## Tree architecture and materials
+## Tree architecture
 
 Choose a botanical species or import a TreeGen plant. The
 [catalogue credits](NOTICE-TreeGen.md) cover species profiles and regional
@@ -102,6 +102,20 @@ the end frame of a stem into the next branch order. Each order includes a
 continuation in its fork or shoot count. Height controls the total length
 of the path before bending. Start controls the fraction spent on the stem.
 The stem count determines how many leaders grow.
+
+## Shrubs that spread
+
+`recipe.branches` sets how many stems a shrub has. `recipe.stemSpacing` sets
+the distance in metres between them, so that they rise from a patch of ground
+instead of one base. The patch is flat: on a steep slope its outer stems start
+above or below the ground. `stemForm: wand` grows long stems that hardly fork,
+with `forks` short leafy branches along each. With wands, `newGrowth` brightens
+the young leaves at the ends of the stems.
+
+`tg_salal` is a low patch that covers the ground, and `tg_salal_bush` is the
+same plant grown up into a dense mound.
+
+## Surfaces
 
 `bark_texture` names a texture recipe. An empty value uses the species
 settings. A tree that names one is grown with `procgena_gpu`'s

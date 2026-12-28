@@ -1133,7 +1133,7 @@ fn studio_copies_reopen_in_an_ordinary_project() {
             .unwrap_or_else(|err| panic!("{name}: {err}"));
         saved.push((library.current().key.clone(), spec));
     }
-    assert_eq!(saved.len(), 18);
+    assert_eq!(saved.len(), 19);
     let project = Project::open(&folder).unwrap();
     for (key, spec) in saved {
         let restored = resolve(project.library(), spec.kind, &key, Layer::Project).unwrap();
@@ -1254,7 +1254,7 @@ fn search_filters_by_group_and_tag() {
         groups: vec![STUDIO_GROUP.into()],
         ..Query::default()
     });
-    assert_eq!(studio.len(), 18);
+    assert_eq!(studio.len(), 19);
     assert!(
         studio
             .iter()

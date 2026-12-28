@@ -40,6 +40,7 @@ struct Wood {
     service:u32, ninebark:u32,
     stems:u32, stem_angle:f32, authored_card:u32, cone:u32, roots:u32,
     peel_kind:u32, peels:u32, peel_lift:f32, buttress:u32, tingle:u32, hingot:u32, continuation:u32,
+    stem_spacing:f32, wand:u32, new_growth:f32,
 }
 
 fn curve(stations:array<f32,5>, t:f32) -> f32 {

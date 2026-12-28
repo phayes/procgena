@@ -1,6 +1,10 @@
 import package::flora_common::{p,axes,rng,signed,UP,PI,radial,unit};
 import package::flora_basal::leader;
-import package::flora_limb::{Limb,limb,axis_at,mark_spray};
+import package::flora_buds::FLAT_BRANCHES;
+import package::flora_limb::{DRAW,Limb,limb,axis_at,mark_spray};
+
+// Random draws that `limb` takes for the short stem between a trunk and an outer cane.
+const LINK_DRAWS: u32 = 13u;
 
 fn flip(i:u32)->f32 {return select(-1.0,1.0,i%2u==0u);}
 
@@ -9,10 +13,25 @@ fn shrub_u(i: u32) -> f32 {
     return (f32(i) + 0.45) / f32(p.branches);
 }
 
+// Radius in metres of the patch that spaced stems rise from, or 0 if they share one base.
+fn patch_radius() -> f32 {
+    return p.s.stem_spacing * sqrt(f32(p.branches) / PI);
+}
+
+// How far spaced stems, from 0 for one crowded base to 1, grow as separate plants. Those
+// lean any way instead of outwards.
+fn apart() -> f32 {
+    return saturate(p.s.stem_spacing / 0.2);
+}
+
 // Grows a shrub's cane and returns the first free axis after it. Outer canes
-// first get a short stem that joins them to the trunk.
-fn shrub_main(first: u32, i: u32, a: f32, state: ptr<function, u32>) -> u32 {
+// first get a short stem that joins them to the trunk, unless the stems are spaced.
+fn shrub_main(first: u32, i: u32, around: f32, state: ptr<function, u32>) -> u32 {
     let h = p.height;
+    let spaced = p.s.stem_spacing > 0.0;
+    // A random stream for spaced stems alone, so that other shrubs keep their shapes.
+    var own = p.seed + 7919u * (i + 1u);
+    let a = around + apart() * PI * signed(&own);
     let u = shrub_u(i);
     let reach = sqrt(u) * h * p.spread;
     let w=p.s;
@@ -45,6 +64,18 @@ fn shrub_main(first: u32, i: u32, a: f32, state: ptr<function, u32>) -> u32 {
         if w.sage!=0u {delta*=1.18;delta.y=h*(0.74-0.32*u+0.19*signed(state))-origin.y;}
         if w.dwarf!=0u {delta*=1.19;delta.y=h*(0.39-0.28*u+0.083*signed(state))-origin.y;}
     }
+    if spaced {
+        // Stems stand evenly over the patch, moved a little out of line.
+        let foot = radial(around) * max(reach * distance, sqrt(u) * patch_radius());
+        origin = vec3f(foot.x, origin.y, foot.z);
+        origin.x += 0.35 * p.s.stem_spacing * signed(&own);
+        origin.z += 0.35 * p.s.stem_spacing * signed(&own);
+
+        // Each has a lean and a height of its own.
+        let far = h * p.spread * (0.55 + 0.35 * signed(&own));
+        let tall = h * (0.62 + 0.2 * signed(&own));
+        delta = mix(delta, radial(a) * far + UP * tall, apart());
+    }
     let radius=p.radius*(select(select(0.3,0.55,w.flower==19u),0.72,w.gugal!=0u)+0.18*signed(state));
 
     var next = first;
@@ -52,12 +83,20 @@ fn shrub_main(first: u32, i: u32, a: f32, state: ptr<function, u32>) -> u32 {
         origin=axis_at(0u,0.98-0.38*u);
         delta.y=max(0.13*h,delta.y-origin.y);
     } else if u > 0.24 {
-        let joint = axis_at(0u, 0.16);
-        limb(next, state, Limb(
-            0u, 0.16, joint, origin - joint,
-            radius * 1.3, 4u, 5u, 1u, 0.03, 0.6,
-        ));
-        next++;
+        if spaced {
+            // `branch_state` counts the draws of the stem left out here.
+            *state += LINK_DRAWS * DRAW;
+        } else {
+            let joint = axis_at(0u, 0.16);
+            limb(next, state, Limb(
+                0u, 0.16, joint, origin - joint,
+                radius * 1.3, 4u, 5u, 1u, 0.03, 0.6,
+            ));
+            next++;
+        }
+    }
+    if w.wand != 0u {
+        return wand(next, origin, delta, radius, &own);
     }
     let cane_id = next;
     next++;
@@ -133,6 +172,61 @@ fn shrub_main(first: u32, i: u32, a: f32, state: ptr<function, u32>) -> u32 {
 }
 
 
+// Share of wands that fork once, and that flower.
+const WAND_FORKS: f32 = 0.3;
+const WAND_FLOWERS: f32 = 0.3;
+
+// Grows a long stem with a short leafy branch at each of its joints, left and right in
+// turn, and one at its tip. Some stems fork once, into a second stem with half as many.
+// Returns the first free axis after them.
+fn wand(first: u32, origin: vec3f, delta: vec3f, radius: f32, state: ptr<function, u32>) -> u32 {
+    let forked = p.forks >= 2u && rng(state) < WAND_FORKS;
+    let flowers = rng(state) < WAND_FLOWERS;
+    let turn = select(-1.0, 1.0, rng(state) < 0.5) * (0.6 + 0.5 * rng(state));
+    let count = 1u + p.forks + select(0u, 1u + p.forks / 2u, forked);
+
+    var stem = first;
+    var along = delta;
+    for (var j = 0u; j < count; j++) {
+        // Each stem comes first, as joint 0, and then its branches.
+        let second = j > p.forks;
+        let joint = select(j, j - p.forks - 1u, second);
+        let joints = select(p.forks, p.forks / 2u, second);
+        var l = Limb(0u, 0.0, origin, delta, radius, max(2u, joints), 7u, 1u, 0.1, 0.0);
+        if joint == 0u {
+            stem = first + j;
+            if second {
+                // Fork off low down, at an angle to the first stem.
+                let heading = atan2(delta.z, delta.x) + turn;
+                along = 0.75 * (radial(heading) * length(delta.xz) + UP * delta.y);
+                l = Limb(first, 0.3, axis_at(first, 0.3), along, 0.75 * radius, max(2u, joints), 5u, 2u, 0.1, 0.0);
+            }
+        } else {
+            // The lowest branch grows close to the ground.
+            let t = (f32(joint) - 0.6) / (f32(joints) - 0.6);
+            let base = axis_at(stem, t);
+            let ahead = unit(base - axis_at(stem, max(0.0, t - 0.5 / f32(joints))));
+            let side = unit(cross(along, UP)) * select(-1.0, 1.0, joint % 2u == 1u);
+            var way = unit(0.65 * ahead + side * (0.85 + 0.25 * signed(state)) + UP * (0.18 + 0.2 * signed(state)));
+            if joint == joints {
+                way = unit(ahead + 0.25 * UP);
+            }
+            let size = p.s.blade_length * mix(FLAT_BRANCHES.x, FLAT_BRANCHES.y, rng(state));
+            l = Limb(stem, t, base, way * size, max(0.3 * radius, 0.0006), 3u, 3u, 3u, 0.04, 0.0);
+        }
+        limb(first + j, state, l);
+
+        // The flowers open on the last few branches of the first stem.
+        if joint > 0u {
+            let light = 0.76 + 0.26 * l.t + 0.1 * signed(state);
+            mark_spray(first + j, l.origin, light, 1.26);
+            axes[first + j].flower_angle = atan2(l.delta.z, l.delta.x);
+            axes[first + j].bells = select(0u, 4u, flowers && !second && joint + 3u >= joints);
+        }
+    }
+    return first + count;
+}
+
 // Woody suckers carry both blades and terminal fruit on the sampled path.
 fn cane_main(first:u32,i:u32,a:f32,state:ptr<function,u32>)->u32 {
     let h=p.height;
@@ -143,10 +237,19 @@ fn cane_main(first:u32,i:u32,a:f32,state:ptr<function,u32>)->u32 {
     let rise=0.77-0.24*spread*spread+0.09*signed(state);
     let radius=p.radius*(select(0.33,0.84,sumac)+0.12*signed(state));
     let run=select(select(0.04,0.104,w.choke!=0u),0.17,sumac)*spread*h;
-    let parent=leader(i);
-    limb(first,state,Limb(parent,0.12,axis_at(parent,0.12),radial(a)*run-UP*0.009*h,radius,4u,5u,1u,-0.06,0.94));
-    let stem=first+1u;
-    limb(stem,state,Limb(first,1.0,axis_at(first,1.0),radial(a)*(h*reach-run)+UP*h*rise,radius,10u,8u,1u,select(0.055,0.19,w.elder+w.ninebark>0u),0.23));
+    var parent=leader(i);
+    var stem=first;
+    var foot=radial(a)*max(run,spread*patch_radius())-UP*0.009*h;
+    if w.stem_spacing>0.0 {
+        parent=0u;
+        *state+=LINK_DRAWS*DRAW;
+    } else {
+        limb(first,state,Limb(parent,0.12,axis_at(parent,0.12),radial(a)*run-UP*0.009*h,radius,4u,5u,1u,-0.06,0.94));
+        parent=first;
+        foot=axis_at(first,1.0);
+        stem=first+1u;
+    }
+    limb(stem,state,Limb(parent,select(1.0,0.0,w.stem_spacing>0.0),foot,radial(a)*(h*reach-run)+UP*h*rise,radius,10u,8u,1u,select(0.055,0.19,w.elder+w.ninebark>0u),0.23));
     if w.sumac+w.bare+w.choke==0u {mark_spray(stem,axis_at(stem,0.0),1.19,1.0);axes[stem].flower_angle=a;}
     var next=stem+1u;
     let shoots=select(select(select(4u,2u,w.bare!=0u),3u,w.sumac+w.elder>0u),7u,w.service!=0u);
