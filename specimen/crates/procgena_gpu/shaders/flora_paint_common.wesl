@@ -37,6 +37,7 @@ struct Paint {
     flower_size:f32, breadth:f32, lean_forward:f32, bend:f32,
     tip:f32, stalk:f32, droop:f32, throat:u32,
     stem:u32, bract:u32, cap:f32, raceme:f32,
+    barrel:f32, sepals:f32,
 }
 @group(0) @binding(6) var<storage,read> p:Paint;
 struct Texel {albedo:vec4f, orm:vec3f, height:f32}

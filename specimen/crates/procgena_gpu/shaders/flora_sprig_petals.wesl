@@ -282,14 +282,19 @@ fn grow_flower(pose: Pose, closed: bool, seed: u32) {
         } else if tube {
             axis.base = tube_axis(pose, 0.9);
         }
-        grow_stamens(axis, radius, seed);
+        if paint.barrel > 0.0 {
+            grow_barrel(axis, radius, seed);
+        } else {
+            grow_stamens(axis, radius, seed);
+        }
         if kind != PEA && !tube {
             dome(pose, 0.1 * radius, 0.09 * radius, 6u - 2u * p.organ_detail);
         }
     }
     if p.organ_detail == 0u {
         // Those of a capped bell show as a rim below its cap.
-        sepals(pose, radius * select(select(0.32, 0.2, tube || kind == PEA), 0.46, capped()));
+        let clasp = select(select(0.32, 0.2, tube || kind == PEA), 0.46, capped());
+        sepals(pose, radius * select(clasp, paint.sepals, paint.sepals > 0.0));
     }
 }
 
@@ -469,16 +474,54 @@ fn grow_stamens(pose: Pose, radius: f32, seed: u32) {
     }
 }
 
-// Five small green leaves that clasp the back of a flower.
+// Stamens that stand close together around the middle as a barrel, `paint.barrel` times
+// the petals' length tall. It bulges halfway up and closes in again at the anthers.
+fn grow_barrel(pose: Pose, radius: f32, seed: u32) {
+    let count = stamen_count() >> p.organ_detail;
+    let width = 0.6 * radius / f32(count);
+    let pale = petal_cell(0.0, 0.0);
+    for (var i = 0u; i < count; i++) {
+        let out = around(pose, 2.0 * PI * f32(i) / f32(count));
+        let side = cross(pose.face, out) * width;
+        let height = paint.barrel * radius * (0.88 + 0.2 * vary(seed + i + 23u));
+        let foot = pose.base + 0.13 * radius * out;
+        let bulge = pose.base + 0.23 * radius * out + 0.5 * height * pose.face;
+        let top = pose.base + 0.16 * radius * out + height * pose.face;
+        let shade = vec3f(0.85 + 0.25 * vary(seed + i + 71u));
+        let a = point(foot, out, 0.75 * shade, pale);
+        let b = point(bulge - side, out, shade, pale);
+        let c = point(bulge + side, out, shade, pale);
+        triangle(a, b, c, PETAL, source);
+        triangle(b, point(top + 0.5 * side, unit(out + pose.face), 1.1 * shade, pale), c, PETAL, source);
+        triangle(b, point(top - 0.5 * side, unit(out + pose.face), 1.1 * shade, pale),
+            point(top + 0.5 * side, unit(out + pose.face), 1.1 * shade, pale), PETAL, source);
+        if p.organ_detail == 0u {
+            // The anther leans inwards at the top.
+            let grain = 0.03 * radius;
+            let normal = unit(pose.face + 0.4 * out);
+            let along = grain * unit(pose.face - 0.8 * out);
+            let across = grain * cross(pose.face, out);
+            let low = point(top - along, normal, vec3f(1), gold_cell());
+            let high = point(top + along, normal, vec3f(1), gold_cell());
+            triangle(low, point(top + across, normal, vec3f(1), gold_cell()), high, PETAL, source);
+            triangle(low, high, point(top - across, normal, vec3f(1), gold_cell()), PETAL, source);
+        }
+    }
+}
+
+// Five green sepals behind the petals. They clasp the back of the flower, or spread to show
+// between its petals if `paint.sepals` sets their length.
 fn sepals(pose: Pose, length: f32) {
+    let spread = paint.sepals > 0.0;
+    let reach = select(vec2f(0.72, 0.45), vec2f(0.96, 0.18), spread);
     for (var k = 0u; k < 5u; k++) {
         let out = around(pose, 0.4 * PI * (f32(k) + 0.5));
         let side = cross(pose.face, out) * (0.32 * length);
-        let base = pose.base - pose.face * (0.12 * length);
-        let normal = unit(out - pose.face);
+        let base = pose.base - pose.face * (select(0.12, 0.03, spread) * length);
+        let normal = unit(select(out - pose.face, pose.face + 0.2 * out, spread));
         triangle(
             leafy(base - side, normal), leafy(base + side, normal),
-            leafy(base + length * (0.72 * out + 0.45 * pose.face), normal), FLOWER_STALK, source,
+            leafy(base + length * (reach.x * out + reach.y * pose.face), normal), FLOWER_STALK, source,
         );
     }
 }

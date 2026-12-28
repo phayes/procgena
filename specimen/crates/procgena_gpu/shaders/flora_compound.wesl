@@ -4,7 +4,56 @@ import package::flora_paint_common::{p,PI};
 struct Sample {inside:bool, vein:f32}
 fn arc(t:f32, power:f32)->f32 {return pow(max(0.0,sin(PI*saturate(t))),power);}
 
+// The bit of `p.traits` for leaves like a bramble's: a large leaflet at the end of the
+// stalk and one on each side, with coarse teeth that carry finer ones.
+const BRAMBLE:u32=33554432u;
+// Teeth along each edge of a leaflet. Keep in step with `src/flora/sprigs.rs`.
+const BRAMBLE_TEETH:u32=10u;
+// Half the width of the leaf's picture, in leaf lengths.
+const BRAMBLE_ASPECT:f32=0.5;
+
+// Where a leaflet joins the stalk, its angle from the stalk in radians, its length and the
+// most that each half reaches from its middle. Lengths are in leaf lengths.
+struct Toothed {foot:f32, angle:f32, length:f32, width:f32}
+
+// The leaflet at the end if `k` is 0, or one at the side.
+fn bramble_leaflet(k:u32)->Toothed {
+    if k==0u {return Toothed(0.45,0.0,0.53,0.255);}
+    return Toothed(0.29,1.36,0.47,0.185);
+}
+
+// Distance from a leaflet's middle to its edge at fraction `t` of its length. The lower
+// half of a side leaflet is broader.
+fn bramble_width(l:Toothed,t:f32,lower:bool)->f32 {
+    let s=saturate(t);
+    let shape=2.24*pow(s,0.42)*pow(1.0-s,0.85);
+    let teeth=f32(BRAMBLE_TEETH);
+    let cut=0.2*(1.0-fract(0.5*teeth*s))+0.1*(1.0-fract(teeth*s));
+    return l.width*select(1.0,1.2,lower)*shape*(1.0-cut);
+}
+
+fn bramble(x:f32,v:f32)->Sample{
+    let stem=x<0.024 && v>0.0 && v<bramble_leaflet(0u).foot+0.02;
+    var result=Sample(stem,exp(-x*50.0));
+    for(var k=0u;k<2u;k++){
+        let l=bramble_leaflet(k);
+        let at=vec2f(x*BRAMBLE_ASPECT,v-l.foot);
+        let t=dot(at,vec2f(sin(l.angle),cos(l.angle)))/l.length;
+        let aside=dot(at,vec2f(-cos(l.angle),sin(l.angle)));
+        let d=abs(aside);
+        if t<=0.0 || t>=1.0 || d>=bramble_width(l,t,k==1u && aside<0.0) {continue;}
+
+        // Each side vein ends in one of the large teeth.
+        let row=0.5*f32(BRAMBLE_TEETH)*t-2.9*d/l.length;
+        let vein=0.95*exp(-d*80.0)+0.8*exp(-abs(row-round(row))*13.0)
+            +0.2*exp(-abs(sin(PI*(4.0*row+9.0*d)))*7.0);
+        return Sample(true,vein);
+    }
+    return result;
+}
+
 fn leaflet(x:f32,v:f32,side:f32,variant:f32)->Sample{
+    if (p.traits&BRAMBLE)!=0u {return bramble(x,v);}
     let pairs=max(1.0,p.pairs);
     let single=pairs==1.0;
     let terminal=p.terminal!=0u;

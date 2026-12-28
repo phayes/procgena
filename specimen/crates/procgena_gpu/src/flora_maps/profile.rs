@@ -202,6 +202,7 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
         b("butterfly"),
         b("obovate"),
         f.get("fingers").is_some(),
+        b("bramble"),
     ]
     .iter()
     .enumerate()
@@ -543,7 +544,7 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
             .filter(|_| r.uses_sprigs())
             .map_or(0, |b| b as u32),
     ]);
-    words.extend(super::flower(r).map_or([0; 13], |flower| flower.words()));
+    words.extend(super::flower(r).map_or([0; 17], |flower| flower.words()));
     if !layout.is_empty() {
         words[20] = bits(r.leaf_bend.unwrap_or_else(|| n("bend", 0.)));
         words[82] = bits(r.leaf_pairs.unwrap_or_else(|| n("pairs", 10.)));

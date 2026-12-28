@@ -82,6 +82,12 @@ pub(crate) struct Flower {
     /// How long the arching stem is that bells with caps hang from. 1 is usual, and other
     /// flowers ignore it.
     pub raceme: f32,
+    /// Height of the tight barrel that an open flower's stamens form, as a fraction of its
+    /// radius, or 0 for stamens that spread.
+    pub barrel: f32,
+    /// Length of the pointed sepals that show between an open flower's petals, as a
+    /// fraction of its radius, or 0 for short ones that clasp its back.
+    pub sepals: f32,
 }
 
 // Colours of throats and discs.
@@ -109,6 +115,8 @@ const OPEN: Flower = Flower {
     bract: 0,
     cap: 0.,
     raceme: 1.,
+    barrel: 0.,
+    sepals: 0.,
 };
 // Five narrow petals with gaps between them.
 const STAR: Flower = Flower {
@@ -1245,10 +1253,17 @@ fn species(name: &str) -> Option<Flower> {
             ..OPEN
         },
         "Salmonberry" => Flower {
-            stamens: 22,
-            breadth: 0.8,
-            lean: 0.5,
-            tip: 0.3,
+            stamens: 26,
+            size: 0.4,
+            breadth: 0.76,
+            lean: 0.28,
+            bend: 0.06,
+            tip: 0.1,
+            stalk: 0.75,
+            droop: 0.7,
+            throat: 0xe2a77c,
+            barrel: 0.4,
+            sepals: 0.6,
             ..OPEN
         },
         "Hawaiian Hibiscus" | "Darwin’s Cotton" | "Annatto" => Flower {
@@ -1430,8 +1445,8 @@ fn unnamed(r: &Recipe, host: &serde_json::Value) -> Option<Flower> {
 
 impl Flower {
     /// The words that describe the flower to the shaders, in the order of `Paint` in
-    /// `flora_paint_common.wesl`.
-    pub fn words(&self) -> [u32; 13] {
+    /// `flora_paint_common.wesl`. The last two are empty, to fill up the structure.
+    pub fn words(&self) -> [u32; 17] {
         let stamens = self.stamens | u32::from(self.long_stamens) << 7;
         let shape = self.form as u32
             | (self.truss as u32) << 4
@@ -1453,6 +1468,10 @@ impl Flower {
             self.bract,
             bits(self.cap),
             bits(self.raceme),
+            bits(self.barrel),
+            bits(self.sepals),
+            0,
+            0,
         ]
     }
 
@@ -1461,7 +1480,11 @@ impl Flower {
     pub fn triangles(&self) -> [u64; 3] {
         let [count, petals, stamens] = [self.count, self.petals, self.stamens].map(u64::from);
         // Stamens, the dome in the middle and the sepals.
-        let middle = [stamens * 3 + 6 + 5, stamens / 2 + 4, 0];
+        let middle = if self.barrel > 0. {
+            [stamens * 5 + 6 + 5, stamens / 2 * 3 + 4, 0]
+        } else {
+            [stamens * 3 + 6 + 5, stamens / 2 + 4, 0]
+        };
         let flower = match self.form {
             Form::Open => std::array::from_fn(|i| [12, 8, 2][i] * petals + middle[i]),
             Form::Tube | Form::Fuchsia | Form::Urn => std::array::from_fn(|i| {

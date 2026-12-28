@@ -23,6 +23,11 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
     wattle.insert("width".into(), json!(0.125));
     wattle.insert("bend".into(), json!(0.47));
     wattle.insert("lengthScale".into(), json!(1.9));
+    // Salmonberry has large leaves of three toothed leaflets, and small flowers.
+    let salmonberry = &mut data["profiles"]["Salmonberry"];
+    salmonberry["foliage"]["bramble"] = json!(true);
+    salmonberry["foliage"]["lengthScale"] = json!(1.5);
+    salmonberry["shrub"]["flowerScale"] = json!(0.5);
     data["options"]["leafCard"] = json!(
         std::iter::once("native")
             .chain(crate::LEAF_KINDS)

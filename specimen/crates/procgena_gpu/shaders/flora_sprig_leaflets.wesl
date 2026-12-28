@@ -3,7 +3,7 @@
 
 import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI};
-import package::flora_compound::arc;
+import package::flora_compound::{arc, bramble_leaflet, bramble_width, BRAMBLE, BRAMBLE_ASPECT, BRAMBLE_TEETH};
 import package::flora_spray::Blade;
 import package::flora_sprig_leaves::{above_petiole, leaf_triangle, petiole, raised_point, STALK_FOOT};
 import package::surface::Point;
@@ -174,12 +174,61 @@ fn end_leaflet(blade: Blade, base: f32, tip: f32, width: f32, power: f32, swell:
 
 // Adds a leaf made of pairs of leaflets along a stalk.
 fn unfold_leaflets(blade: Blade, leaf: u32) {
-    if !has_trait(OWN_OUTLINE) {
+    if has_trait(BRAMBLE) {
+        bramble_leaf(blade, leaf);
+    } else if !has_trait(OWN_OUTLINE) {
         plain_leaflets(blade, leaf);
     } else if has_trait(EQUAL_PAIRS) {
         equal_leaflets(blade, leaf);
     } else {
         shaped_leaflets(blade, leaf);
+    }
+}
+
+// Three toothed leaflets, as on brambles: one at the end of the stalk, then one on each
+// side. Each is folded along its middle.
+fn bramble_leaf(blade: Blade, leaf: u32) {
+    stalk(blade, 0.022, bramble_leaflet(0u).foot + 0.02, leaf);
+    for (var i = 0u; i < 3u; i++) {
+        let l = bramble_leaflet(min(i, 1u));
+        let side = f32(i) * 2.0 - 3.0;
+        var along = vec2f(0.0, 1.0);
+        var above = vec2f(1.0, 0.0);
+        if i > 0u {
+            along = vec2f(side * sin(l.angle), cos(l.angle));
+            above = vec2f(-side * cos(l.angle), sin(l.angle));
+        }
+
+        // Convert to distances from the central stalk in units of half the picture's width.
+        let scale = vec2f(1.0 / BRAMBLE_ASPECT, 1.0);
+        let foot = vec2f(0.0, l.foot);
+        along *= scale * l.length;
+        above *= scale;
+        pose_leaflet(blade, foot, foot + along, 0.17, f32(i + 31u * leaf));
+        // They lie flatter than most, and the one at the end follows the stalk's arch.
+        pose.rise *= select(0.55, 0.25, i == 0u);
+        pose.sag *= 0.45;
+
+        let tip = posed_point(blade, foot + along);
+        for (var h = 0u; h < 2u; h++) {
+            let half = f32(h) * 2.0 - 1.0;
+            var rib = posed_point(blade, foot);
+            var edge = rib;
+            for (var j = 0u; j < 2u * BRAMBLE_TEETH; j++) {
+                // The two ends of each tooth, on either side of the step to the next.
+                let t = (f32(j / 2u) + select(0.02, 0.98, j % 2u == 1u)) / f32(BRAMBLE_TEETH);
+                let width = bramble_width(l, t, i > 0u && h == 0u);
+                let next = posed_point(blade, foot + along * t + above * (half * width));
+                leaf_triangle(rib, edge, next, leaf);
+                edge = next;
+                if j % 4u == 3u {
+                    let next_rib = posed_point(blade, foot + along * t);
+                    leaf_triangle(rib, edge, next_rib, leaf);
+                    rib = next_rib;
+                }
+            }
+            leaf_triangle(rib, edge, tip, leaf);
+        }
     }
 }
 

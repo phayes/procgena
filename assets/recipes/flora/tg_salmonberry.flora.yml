@@ -22,3 +22,8 @@ flora:
   default_seed: 612228
   recipe:
     species: Salmonberry
+    # Bright spring leaves with deep veins, and magenta petals.
+    density: 0.5
+    leaf: '#5c9434'
+    tips: '#dd1f8a'
+    veins: 1
