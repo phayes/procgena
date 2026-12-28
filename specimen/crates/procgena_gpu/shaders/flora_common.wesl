@@ -5,9 +5,11 @@ import package::surface::{PI, UP, unit, Point};
 import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
 
 // Values of `Settings::sprigs`, which says what each sprig models: nothing (0), a
-// whole shoot with its leaves, or one of the small branches that a card shows.
+// whole shoot with its leaves, one of the small branches that a card shows, or a
+// single leaf.
 const SHOOT_SPRIGS=1u;
 const CARD_SPRIGS=2u;
+const LEAF_SPRIGS=3u;
 
 struct Settings {
     seed:u32, branches:u32, forks:u32, shoots:u32,
@@ -24,7 +26,7 @@ struct Settings {
     shoot_length:f32, variation:f32, leaf_fold:f32, leaf_cup:f32,
     leaf_twist:f32, leaf_curl:f32, lateral:f32, buds:f32,
     bark_scale:f32, twig_smooth:f32, bark_transition:f32, weathering:f32,
-    factor:f32, sprigs:u32, pad:array<u32,2>,
+    factor:f32, sprigs:u32, pinnule_rows:u32, organ_detail:u32,
     leaf_colour:vec3f, tip_colour:vec3f, young:vec3f,
     surface_roots:f32, groove_scale:f32, groove_depth:f32, grain_lean:f32,
     scars:f32, bark_type:u32, frond_width:f32, frond_arch:f32,
@@ -73,6 +75,19 @@ fn topple(v:vec3f)->vec3f {
     let ground=0.015*p.height;
     if q.y<ground {q.y=ground*exp(q.y/ground-1.0);}
     return q;
+}
+const SNOW=7u;
+// Snow on the upper side of a sprig model. The model stands nearly level, wherever its
+// copies are placed.
+fn dust(pt:Point,foliage:bool)->Point {
+    var out=pt;
+    let q=pt.p/p.height;
+    let grain=sin(670.0*q.x+190.0*q.z)*cos(360.0*q.z);
+    let mask=clamp((pt.n.y+select(-0.24,0.09,foliage)+0.26*grain)*2.6,0.0,1.0);
+    let fade=select(vec3f(0.28,0.21,0.145),vec3f(0.095,0.21,0.06),foliage);
+    let white=vec3f(1,1,1.07)*(0.95*select(1.31,0.94,foliage));
+    out.colour=mix(pt.colour*fade,white,mask);
+    return out;
 }
 fn deposit(pt:Point,foliage:bool)->Point {
     let q=pt.p/p.height;

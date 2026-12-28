@@ -1,11 +1,11 @@
 // Leaves cut from triangles along the edge that the leaf's picture is painted with.
 
 import package::flora_paint_common::p as paint;
-import package::flora_common::{p, PI, unit};
-import package::flora_blade::{maple, outline_width};
-import package::flora_broadleaf::{Point as Spot, midrib_shift, oak_lobes, oak_outline, oak_phase, oak_width, setting, trimmed};
-import package::flora_compound::arc;
+import package::flora_common::{p, PI, unit, LEAF_SPRIGS};
+import package::flora_blade::{dip_count, dip_phase, dip_width, maple, outline_width, scallop_phase, scallop_width, scallops};
+import package::flora_broadleaf::{Point as Spot, heart_notch, heart_rim, midrib_shift, oak_lobes, oak_phase, oak_width, setting, tailed_width, trimmed};
 import package::flora_organ::{petal_rim, petal_wave};
+import package::flora_sprig_leaflets::{unfold_fingers, unfold_leaflets};
 import package::flora_spray::{Blade, position};
 import package::flora_sprig_mesh::{add_triangle, LEAF, PETAL};
 import package::surface::Point;
@@ -24,15 +24,35 @@ const MAX_ROWS = BASE_ROWS + LOBE_ROWS * (MAX_LOBES + 1u);
 const SMOOTH_ROWS = 14u;
 const ROWS_PER_RIB = 4u;
 
-// Triangles around an open flower and a maple leaf, and rows of points along a
-// leaflet. Keep in step with `src/flora/sprigs.rs`.
+// Triangles around an open flower and a maple or heart-shaped leaf. Keep in step with
+// `src/flora/sprigs.rs`.
 const PETAL_STEPS = 32u;
 const PALM_STEPS = 60u;
-const LEAFLET_STEPS = 7u;
+// The same for a leaf whose species has coarse teeth, of which `maple` cuts 45.
+const RAGGED_STEPS = 135u;
+
+// Points along the edge of a notch. Keep in step with `src/flora/sprigs.rs`.
+const NOTCH_STEPS = 4u;
 
 // Values of `paint.shape`.
+const OAK = 1u;
 const MAPLE = 2u;
+const STAR = 3u;
 const COMPOUND = 4u;
+const PALMATE = 5u;
+const BLOOM = 12u;
+
+// Values of `paint.form`.
+const CORDATE = 14u;
+const LOBED = 17u;
+const BILOBED = 18u;
+const NOTCHED = 21u;
+
+// Values of `paint.organ`: flowers that decide which leaf is painted beside them.
+const FLAME = 5u;
+const REDBUD = 7u;
+const SILK = 13u;
+const FLOSS = 15u;
 
 // Part class of the current leaf or flower.
 var<private> part: u32;
@@ -66,15 +86,32 @@ fn unfold_leaf(blade: Blade, leaf: u32) {
     if paint.blooms != 0u && blade.tile >= 2u {
         part = PETAL;
         unfold_petals(blade, leaf);
-    } else if paint.oak != 0u {
-        unfold_lobed(blade, leaf);
-    } else if paint.shape == MAPLE {
-        unfold_palmate(blade, leaf);
-    } else if paint.shape == COMPOUND {
+    } else if has_leaflets() {
         unfold_leaflets(blade, leaf);
+    } else if has_fingers() {
+        unfold_fingers(blade, leaf);
+    } else if (paint.form == CORDATE && paint.apex <= 0.0) || paint.organ == REDBUD {
+        unfold_heart(blade, leaf);
+    } else if paint.shape == MAPLE || paint.shape == STAR || (paint.shape == BLOOM && paint.leaf_lobes > 0.0) {
+        unfold_palmate(blade, leaf);
+    } else if paint.oak != 0u || paint.shape == OAK || paint.form == LOBED {
+        unfold_lobed(blade, leaf);
     } else {
         unfold_simple(blade, leaf);
     }
+}
+
+// Whether the leaf is made of leaflets along a stalk. Like the choices in `unfold_leaf`,
+// this matches `paint_leaves`.
+fn has_leaflets() -> bool {
+    return paint.shape == COMPOUND || paint.organ == FLAME || paint.organ == SILK
+        || paint.pinnae > 0.0 || (paint.traits & 2048u) != 0u;
+}
+
+// Whether the leaf is made of fingers that spread from the top of its stalk.
+fn has_fingers() -> bool {
+    return paint.shape == PALMATE || paint.organ == FLOSS
+        || ((paint.traits & 16777216u) != 0u && (paint.shape == BLOOM || paint.petiolule > 0.0));
 }
 
 // Adds the triangles between a leaf's centre and its rim. Give the corners in order
@@ -97,10 +134,23 @@ fn unfold_petals(blade: Blade, leaf: u32) {
         let rim = petal_rim(petal_wave(select(angle, angle - 2.0 * PI, angle > PI), variant));
         let next = vec2f(rim * sin(angle), clamp(0.5 + rim * cos(angle) / 1.74, 0.002, 0.998));
         if i > 0u {
-            fan(blade, vec2f(0, 0.5), last, next, leaf);
+            leaf_triangle(
+                cupped(blade, vec2f(0, 0.5)), cupped(blade, last), cupped(blade, next), leaf,
+            );
         }
         last = next;
     }
+}
+
+// A point on an open flower, whose petals rise towards their tips. Bracts, such as
+// a dogwood's, lie flatter.
+fn cupped(blade: Blade, at: vec2f) -> Point {
+    var pt = leaf_point(blade, above_petiole(at.y), at.x);
+    let out = vec2f(at.x * blade.width, at.y - 0.5);
+    let depth = select(0.75, 0.25, paint.bracts > 0.0);
+    pt.p += blade.normal * (blade.size * depth * dot(out, out));
+    pt.n = unit(pt.n - depth * (blade.side * out.x + blade.dir * out.y));
+    return pt;
 }
 
 // A maple leaf, whose lobes spread from the point where the stalk meets them.
@@ -112,9 +162,16 @@ fn unfold_palmate(blade: Blade, leaf: u32) {
     let tall = select(1.63, 1.47, sugar);
     petiole(blade, above_petiole(base), leaf);
     var last: vec2f;
-    for (var i = 0u; i <= PALM_STEPS; i++) {
+    // Leaves with more than five lobes, or with many teeth, need more points.
+    var steps = PALM_STEPS / 5u * max(5u, u32(ceil(max(0.0, paint.leaf_lobes))));
+    if paint.margin != 0u {
+        steps = max(steps, u32(4.0 * max(0.0, paint.leaf_teeth)));
+    } else if paint.tooth > 0.05 {
+        steps = RAGGED_STEPS;
+    }
+    for (var i = 0u; i <= steps; i++) {
         // Start and end in the gap at the stalk.
-        let angle = PI * (1.998 * f32(i) / f32(PALM_STEPS) - 0.999);
+        let angle = PI * (1.998 * f32(i) / f32(steps) - 0.999);
         let probe = 0.3 * vec2f(sin(angle), cos(angle));
         let rim = 0.3 + maple(probe.x, base + probe.y / tall, variant, 0.5, 0.5).x;
         let next = vec2f(rim * sin(angle), clamp(base + rim * cos(angle) / tall, 0.002, 0.998));
@@ -125,91 +182,55 @@ fn unfold_palmate(blade: Blade, leaf: u32) {
     }
 }
 
-// A leaf made of pairs of leaflets along a stalk, with one more at its end.
-fn unfold_leaflets(blade: Blade, leaf: u32) {
-    let variant = f32(blade.tile);
-    let pairs = u32(max(1.0, paint.pairs));
-    let single = pairs == 1u;
-    let start = select(paint.first_pair, 0.334, single);
-    let end = select(paint.last_pair, start, single);
-    let pitch = select((end - start) / max(1.0, f32(pairs) - 1.0), 0.45, single);
-    let terminal = paint.terminal != 0u;
-    let worn = 1.0 - 0.5 * paint.tooth;
-
-    // The stalk that carries them all.
-    let stem = 0.022;
-    let top = end + select(pitch * paint.stagger * 0.5, 0.03, terminal);
-    let foot = array<Point, 2>(leaf_point(blade, 0.004, -stem), leaf_point(blade, 0.004, stem));
-    let head = array<Point, 2>(leaf_point(blade, top, -stem), leaf_point(blade, top, stem));
-    leaf_triangle(foot[0], foot[1], head[1], leaf);
-    leaf_triangle(foot[0], head[1], head[0], leaf);
-
-    let steps = array<f32, LEAFLET_STEPS>(0.0, 0.1, 0.28, 0.5, 0.72, 0.9, 1.0);
-    for (var i = 0u; i < 2u * pairs; i++) {
-        let pair = f32(i / 2u);
-        let side = f32(i % 2u) * 2.0 - 1.0;
-        let age = pair / max(1.0, f32(pairs) - 1.0);
-        let reach = select(0.936 - 0.257 * age * age, 0.61 + 0.3 * age, (paint.traits & 262144u) != 0u)
-            * (0.976 + 0.024 * sin(4.8 * pair + variant + side));
-        let along = start + pitch * (pair + 0.5 * paint.stagger * side);
-        var edge: array<Point, 2>;
-        for (var j = 0u; j <= LEAFLET_STEPS; j++) {
-            // The first row is where the leaflet's own short stalk begins.
-            var t = 0.0;
-            var width = 0.026;
-            if j > 0u {
-                let f = steps[j - 1u];
-                t = paint.petiolule + f * (1.0 - paint.petiolule);
-                width = max(select(0.0, 0.02, j == 1u), worn * paint.slender * arc(f, select(0.68, 0.37, (paint.traits & 4194304u) != 0u)));
-            }
-            let x = t * reach;
-            var next: array<Point, 2>;
-            for (var k = 0u; k < 2u; k++) {
-                let row = paint.curve * t * (1.0 - t) + (f32(k) * 2.0 - 1.0) * width;
-                var v = along + pitch * row + paint.rise * x + 0.023 * x * x;
-                v += 0.011 * x * sin(12.0 * v + variant + 2.4 * side);
-                next[k] = leaf_point(blade, v, side * x);
-            }
-            if j > 0u {
-                leaf_triangle(edge[0], edge[1], next[1], leaf);
-                leaf_triangle(edge[0], next[1], next[0], leaf);
-            }
-            edge = next;
+// A heart-shaped leaf, with its lobes on either side of the stalk.
+fn unfold_heart(blade: Blade, leaf: u32) {
+    // The painter measures angles from this height, with heights stretched by `tall`.
+    let base = 0.24;
+    let pointed = (paint.traits & 8u) != 0u;
+    let tall = select(1.27, 1.46, pointed);
+    petiole(blade, above_petiole(base), leaf);
+    var last: vec2f;
+    for (var i = 0u; i <= PALM_STEPS; i++) {
+        let angle = PI * (1.998 * f32(i) / f32(PALM_STEPS) - 0.999);
+        // The rim depends a little on the distance from the central vein, so close in on it.
+        var rim = 0.7;
+        for (var j = 0u; j < 6u; j++) {
+            rim = mix(rim, heart_rim(angle, min(0.98, rim * abs(sin(angle))), pointed), 0.7);
         }
-    }
-    if !terminal {
-        return;
-    }
-    let tip = end + select(0.014, paint.petiolule, paint.petiolule > 0.0);
-    var edge: array<Point, 2>;
-    for (var j = 0u; j < LEAFLET_STEPS; j++) {
-        let f = steps[j];
-        let width = max(select(0.0, stem, j == 0u), worn * paint.terminal_width * arc(f, 0.64) * (0.87 + 0.24 * f));
-        let v = mix(tip, 0.975, f);
-        let next = array<Point, 2>(leaf_point(blade, v, -width), leaf_point(blade, v, width));
-        if j > 0u {
-            leaf_triangle(edge[0], edge[1], next[1], leaf);
-            leaf_triangle(edge[0], next[1], next[0], leaf);
+        let next = vec2f(
+            clamp(rim * sin(angle), -0.985, 0.985),
+            clamp(base + rim * cos(angle) / tall, 0.002, 0.998),
+        );
+        if i > 0u {
+            fan(blade, vec2f(0, base), last, next, leaf);
         }
-        edge = next;
+        last = next;
     }
 }
 
 // Locate a point from the base of the leaf stalk (`v = 0`) to the tip (`v = 1`).
 // Measure `across` from the central vein in units of half the image width.
 fn leaf_point(blade: Blade, v: f32, across: f32) -> Point {
-    let column = blade.tile % 2u;
-    let cell = vec2f(
-        0.5 + 0.5 * (across - midrib_shift(v, f32(blade.tile), column)),
-        0.021 + 0.958 * v,
-    );
+    let uv = cell_at(blade.tile, v, across);
+    let cell = fract(2.0 * uv);
     let card = (cell - vec2f(0.5, 0.005)) / vec2f(0.495, 0.99);
 
     // Blend the surface normal with the leaf's overall direction to soften the shading.
-    let normal = unit(surface_normal(blade, card) * front * 0.55 + blade.normal * 0.45);
+    // Leaves placed one by one soften more, as nothing else rounds off their crown.
+    let soft = select(0.45, 0.75, p.sprigs == LEAF_SPRIGS);
+    let normal = unit(surface_normal(blade, card) * front * (1.0 - soft) + blade.normal * soft);
 
-    let quadrant = vec2f(f32(column), f32(blade.tile / 2u));
-    return Point(position(blade, card.x, card.y), normal, blade.colour, (quadrant + cell) * 0.5, 2u);
+    return Point(position(blade, card.x, card.y), normal, blade.colour, uv, 2u);
+}
+
+// Texture coordinates of a point on the leaf in picture `tile`, given as in `leaf_point`.
+fn cell_at(tile: u32, v: f32, across: f32) -> vec2f {
+    let column = tile % 2u;
+    let cell = vec2f(
+        0.5 + 0.5 * (across - midrib_shift(v, f32(tile), column)),
+        0.021 + 0.958 * v,
+    );
+    return (vec2f(f32(column), f32(tile / 2u)) + clamp(cell, vec2f(0.0), vec2f(0.9999))) * 0.5;
 }
 
 // Convert a fraction along the broad part of the leaf to a height that includes the stalk.
@@ -230,9 +251,29 @@ fn petiole(blade: Blade, join: f32, leaf: u32) {
 
 // Distance from the central vein to the painted edge of a leaf without lobes.
 fn simple_width(variant: f32, side: f32, f: f32) -> f32 {
+    if paint.form == CORDATE {
+        return max(0.0, tailed_width(f));
+    }
     let bend = setting(paint.leaf_bend, 0.0);
     let width = outline_width(f, above_petiole(f), 0.4, side, variant, bend, 0.5).x;
     return max(0.0, trimmed(width, f, side));
+}
+
+// Lowest point of the leaf at distance `x` from the central vein. It is above zero
+// where a notch parts the base.
+fn base_notch(x: f32) -> f32 {
+    if paint.form == CORDATE {
+        return heart_notch(x);
+    }
+    return paint.basal_notch * exp(-x * 5.0);
+}
+
+// Highest point of the leaf at distance `x` from the central vein. It is below one
+// where a notch parts the tip.
+fn tip_notch(x: f32) -> f32 {
+    let split = select(paint.split_tip, 0.27, paint.form == BILOBED && paint.split_tip == 0.0);
+    let top = 1.0 - split * exp(-x * 5.0);
+    return select(top, min(top, 0.965 - 0.093 * exp(-x * 11.0)), paint.form == NOTCHED);
 }
 
 // Trace a leaf without lobes. Edge points fall on the tip and foot of every tooth,
@@ -245,9 +286,11 @@ fn unfold_simple(blade: Blade, leaf: u32) {
     let rows = u32(ceil(teeth) + 1.0) * per_tooth;
     let saw = toothed && (paint.margin == 2u || paint.margin == 3u);
 
-    let join = above_petiole(0.03);
+    let foot = max(0.03, base_notch(0.0));
+    let join = above_petiole(foot);
     petiole(blade, join, leaf);
-    let tip = leaf_point(blade, above_petiole(1.0), 0.0);
+    let tip = leaf_point(blade, above_petiole(tip_notch(0.0)), 0.0);
+    let parted = tip_notch(0.0) < 1.0;
     for (var s = 0u; s < 2u; s++) {
         let side = f32(s) * 2.0 - 1.0;
         // The teeth of the two edges don't line up. This is where the first one starts.
@@ -260,7 +303,22 @@ fn unfold_simple(blade: Blade, leaf: u32) {
         var rib = leaf_point(blade, join, 0.0);
         var edge = leaf_point(blade, above_petiole(0.004), side * simple_width(variant, side, 0.004));
         var last = 0.004;
+        var width = 0.0;
         var added = 0u;
+        if base_notch(0.0) > 0.0 {
+            // Follow the notch from the stalk out to where it meets the edge.
+            for (var i = 0u; i < 12u; i++) {
+                last = base_notch(simple_width(variant, side, last));
+            }
+            width = simple_width(variant, side, last);
+            edge = rib;
+            for (var i = 1u; i <= NOTCH_STEPS; i++) {
+                let x = width * f32(i) / f32(NOTCH_STEPS);
+                let next = leaf_point(blade, above_petiole(max(0.004, base_notch(x))), side * x);
+                leaf_triangle(rib, edge, next, leaf);
+                edge = next;
+            }
+        }
         for (var i = 0u; i < rows; i++) {
             // Points on a saw edge sit on both sides of the step between two teeth.
             var within = f32(i % per_tooth) / f32(per_tooth);
@@ -272,28 +330,75 @@ fn unfold_simple(blade: Blade, leaf: u32) {
             if f < last + 0.002 || f > 0.996 {
                 continue;
             }
+            let next_width = simple_width(variant, side, f);
+            if parted && f > tip_notch(next_width) {
+                break;
+            }
             last = f;
+            width = next_width;
 
-            let next = leaf_point(blade, above_petiole(f), side * simple_width(variant, side, f));
+            let next = leaf_point(blade, above_petiole(f), side * width);
             leaf_triangle(rib, edge, next, leaf);
             edge = next;
             added++;
             if added % ROWS_PER_RIB == 0u {
-                let next_rib = leaf_point(blade, above_petiole(max(f, 0.03)), 0.0);
+                let next_rib = leaf_point(blade, above_petiole(clamp(f, foot, tip_notch(0.0))), 0.0);
                 leaf_triangle(rib, edge, next_rib, leaf);
                 rib = next_rib;
             }
         }
         leaf_triangle(rib, edge, tip, leaf);
+        if parted {
+            // Follow the notch from the edge back to the central vein.
+            for (var i = 0u; i < NOTCH_STEPS; i++) {
+                let x = width * (1.0 - f32(i) / f32(NOTCH_STEPS));
+                let next = leaf_point(blade, above_petiole(tip_notch(x)), side * x);
+                leaf_triangle(tip, edge, next, leaf);
+                edge = next;
+            }
+        }
     }
+}
+
+// Number of lobes on each side of a lobed leaf.
+fn lobe_count(variant: f32) -> f32 {
+    if paint.form == LOBED {
+        return dip_count();
+    }
+    if paint.oak == 0u {
+        return scallops(variant);
+    }
+    return oak_lobes().x;
+}
+
+// Position in the lobe pattern: whole numbers are lobe centres.
+fn lobe_phase(at: Spot) -> f32 {
+    if paint.form == LOBED {
+        return dip_phase(at.f, at.x, at.side, at.variant) - 0.5;
+    }
+    if paint.oak == 0u {
+        return scallop_phase(at.f, at.x, at.side, at.variant);
+    }
+    return oak_phase(at, oak_lobes().x);
+}
+
+// Distance from the central vein to the painted edge for a position in the pattern.
+fn lobe_width(at: Spot, phase: f32) -> f32 {
+    if paint.form == LOBED {
+        return trimmed(dip_width(at.f, phase + 0.5), at.f, at.side);
+    }
+    if paint.oak == 0u {
+        return trimmed(scallop_width(at.f, phase), at.f, at.side);
+    }
+    return trimmed(oak_width(at, phase, oak_lobes().y), at.f, at.side);
 }
 
 // Distance from the central vein to the painted edge on `side` at fraction `f`.
 fn lobed_width(variant: f32, side: f32, f: f32) -> f32 {
-    let lobes = oak_lobes();
     var x = 0.4;
     for (var i = 0u; i < 4u; i++) {
-        x = trimmed(oak_outline(Spot(variant, f, side * x, x, side), lobes.x, lobes.y), f, side);
+        let at = Spot(variant, f, side * x, x, side);
+        x = lobe_width(at, lobe_phase(at));
     }
     return x;
 }
@@ -301,13 +406,13 @@ fn lobed_width(variant: f32, side: f32, f: f32) -> f32 {
 // Find the edge point at `goal` in the lobe pattern. Return its fractional distance
 // along the leaf blade and its distance from the central vein.
 fn lobe_at(variant: f32, side: f32, goal: f32) -> vec2f {
-    let lobes = oak_lobes();
-    var f = saturate(goal / lobes.x);
+    let lobes = lobe_count(variant);
+    var f = saturate(goal / lobes);
     var x = 0.4;
     for (var i = 0u; i < 10u; i++) {
         let at = Spot(variant, f, side * x, x, side);
-        f = saturate(f + 0.8 * (goal - oak_phase(at, lobes.x)) / lobes.x);
-        x = trimmed(oak_width(Spot(variant, f, side * x, x, side), goal, lobes.y), f, side);
+        f = saturate(f + 0.8 * (goal - lobe_phase(at)) / lobes);
+        x = lobe_width(Spot(variant, f, side * x, x, side), goal);
     }
     return vec2f(f, max(0.0, x));
 }
@@ -317,13 +422,13 @@ fn lobe_at(variant: f32, side: f32, goal: f32) -> vec2f {
 fn unfold_lobed(blade: Blade, leaf: u32) {
     let variant = f32(blade.tile);
     // Reserve an extra row group for partial lobes at the base or tip.
-    let lobes = 1u + min(MAX_LOBES, u32(ceil(oak_lobes().x)));
+    let lobes = 1u + min(MAX_LOBES, u32(ceil(lobe_count(variant))));
     let rows = BASE_ROWS + LOBE_ROWS * lobes;
     let steps = array<f32, LOBE_ROWS>(-0.5, -0.38, -0.14, 0.14, 0.38);
 
     // Store the distance along the blade and the half-width for each edge point.
     var edges: array<array<vec2f, 2>, MAX_ROWS>;
-    let start = 1.0 + floor(oak_phase(Spot(variant, 0.12, 0.0, 0.4, 0.0), oak_lobes().x));
+    let start = 1.0 + floor(lobe_phase(Spot(variant, 0.12, 0.0, 0.4, 0.0)));
     for (var s = 0u; s < 2u; s++) {
         let side = f32(s) * 2.0 - 1.0;
 

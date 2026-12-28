@@ -1,0 +1,310 @@
+//! Compares sprigs with the leaf cards they replace.
+use super::*;
+
+/// What growing one plant's sprigs showed, compared with its leaf cards.
+#[derive(Default)]
+struct SprigReport {
+    /// What is wrong with the sprigs. Empty if nothing is.
+    faults: Vec<String>,
+    /// Triangles in the whole plant with cards, and with sprigs.
+    triangles: [u32; 2],
+    models: usize,
+    placements: usize,
+    /// For each botanical class, the share of its models inside the painted outline.
+    inside: std::collections::BTreeMap<u32, f32>,
+    /// The share of the painted leaves that the modelled ones fill.
+    filled: Option<f32>,
+}
+
+/// Grows `recipe`, which must ask for sprigs, and compares it with the same plant
+/// drawn with cards.
+fn check_sprigs(
+    d: &wgpu::Device,
+    q: &wgpu::Queue,
+    generator: &Generator,
+    painter: &crate::flora_maps::Painter,
+    recipe: &procgena_flora::FloraRecipe,
+) -> Result<SprigReport, String> {
+    let mut report = SprigReport::default();
+    let mut cards = recipe.clone();
+    cards.flora = cards.flora.without_sprigs();
+    let grow = |recipe: &procgena_flora::FloraRecipe| {
+        let options = &recipe.flora;
+        let bark = (!options.bark_texture.is_empty()).then(|| {
+            procgena_texture::TextureOptions::find(&asset_library(), &options.bark_texture).unwrap()
+        });
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let spec = Specimen::of(recipe);
+        let mesh = generator.encode_flora(d, &mut encoder, &spec, bark.as_ref(), false)?;
+        let (tx, rx) = std::sync::mpsc::channel();
+        mesh.measure(d, &mut encoder, move |r| tx.send(r).unwrap());
+        q.submit([encoder.finish()]);
+        d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let size = rx.try_recv().unwrap().map_err(|e| e.to_string())?;
+        Ok::<_, String>((mesh, size))
+    };
+    let (mesh, size) = grow(recipe)?;
+    let (card_mesh, card_size) = grow(&cards)?;
+    let (wood, sprigs) = mesh.read_parts(d, q).map_err(|e| e.to_string())?;
+    report.triangles = [card_size.triangles, size.triangles];
+    report.models = sprigs.len();
+    report.placements = sprigs.iter().map(|s| s.placements.len()).sum();
+    let mut fault = |text: String| report.faults.push(text);
+
+    // Every model has triangles with sound corners, and together with the wood they
+    // add up to the reported count.
+    let count = |s: &PlacedSprig| s.vertices.len() * s.placements.len();
+    let total = wood.len() + sprigs.iter().map(count).sum::<usize>();
+    if size.triangles as usize * 3 != total {
+        fault(format!(
+            "reports {} triangles, has {}",
+            size.triangles,
+            total / 3
+        ));
+    }
+    let sound = |v: &Vertex| {
+        let values = [v.position, v.normal, v.colour];
+        values.as_flattened().iter().all(|x| x.is_finite())
+            && (glam::Vec3::from(v.normal).length() - 1.).abs() < 1e-3
+    };
+    if !sprigs.iter().flat_map(|s| &s.vertices).all(sound) {
+        fault("has corners that are not finite, or normals that are not unit length".into());
+    }
+    let empty = sprigs.iter().filter(|s| s.vertices.is_empty()).count();
+    if empty > 0 {
+        fault(format!("{empty} models are empty"));
+    }
+
+    // The plant is about as large as with cards.
+    let height = card_size.size()[1];
+    for i in 0..3 {
+        let change = (size.size()[i] - card_size.size()[i]).abs() / height;
+        if change > 0.08 {
+            fault(format!("axis {i} changed by {change:.3}"));
+        }
+    }
+
+    // It has leaves, flowers, stalks, fruit and cones if the cards show them.
+    let class_of = |v: &Vertex| v.padding[1] >> 24;
+    let has = |vertices: &[Vertex], classes: &[u32]| {
+        let mut leaves = vertices.iter().filter(|v| v.part == 2);
+        leaves.any(|v| classes.contains(&class_of(v)))
+    };
+    let card_vertices = card_mesh.read_vertices(d, q).map_err(|e| e.to_string())?;
+    let leaves: &[u32] = &[7, 8, 11, 13, 14];
+    for classes in [leaves, &[9], &[16], &[17]] {
+        let placed = sprigs.iter().filter(|s| !s.placements.is_empty());
+        let grown = has(&wood, classes) || placed.into_iter().any(|s| has(&s.vertices, classes));
+        let shown = has(&card_vertices, classes);
+        if grown != shown {
+            fault(format!(
+                "class {classes:?}: {shown} with cards, {grown} with sprigs"
+            ));
+        }
+    }
+
+    // No transparency mask hides the parts of a leaf outside its painted outline, so
+    // they must be small.
+    if !sprigs.is_empty() && mesh.materials.cutoff != 0. {
+        fault("still hides pixels with a transparency mask".into());
+    }
+    let maps = painter.readback(d, q, &recipe.flora, None, true)?;
+    let side = maps.size as usize;
+    let opaque = |x: usize, y: usize| maps.albedo[(y * side + x) * 4 + 3] > 127;
+    let texel = |uv: glam::Vec2| {
+        uv.to_array()
+            .map(|x| ((x * side as f32) as usize).min(side - 1))
+    };
+    let mut covered = std::collections::BTreeMap::<u32, [f32; 2]>::new();
+    let mut filled = vec![false; side * side];
+    let mut tiles = [false; 4];
+    for t in sprigs.iter().flat_map(|s| s.vertices.as_chunks::<3>().0) {
+        if t[0].part != 2 {
+            continue;
+        }
+        let [a, b, c] = t.map(|v| glam::Vec2::from(v.uv));
+        let double = (b - a).perp_dot(c - a);
+        let own = class_of(&t[0]);
+        let class = covered.entry(own).or_default();
+        for [x, y] in [[0.33, 0.33], [0.1, 0.1], [0.8, 0.1], [0.1, 0.8]] {
+            let [x, y] = texel(a + (b - a) * x + (c - a) * y);
+            class[1] += double.abs().max(1e-9);
+            class[0] += double.abs().max(1e-9) * f32::from(opaque(x, y));
+        }
+
+        // Mark the texels that whole leaves show. A fan palm's leaf has a shape of its
+        // own, and only takes its colours from the picture.
+        let fan = recipe.flora.recipe.shape == "pleated";
+        if fan || !matches!(own, 7 | 11 | 13) || double.abs() < 1e-12 {
+            continue;
+        }
+        let middle = (a + b + c) / 3.;
+        tiles[usize::from(middle.x > 0.5) + 2 * usize::from(middle.y > 0.5)] = true;
+        let [low, high] = [texel(a.min(b).min(c)), texel(a.max(b).max(c))];
+        for y in low[1]..=high[1] {
+            for x in low[0]..=high[0] {
+                let at = (glam::Vec2::new(x as f32, y as f32) + 0.5) / side as f32;
+                let edges = [(a, b), (b, c), (c, a)];
+                let within = |(p, r): (glam::Vec2, glam::Vec2)| {
+                    (r - p).perp_dot(at - p) * double.signum() >= 0.
+                };
+                filled[y * side + x] |= edges.into_iter().all(within);
+            }
+        }
+    }
+    for (class, [inside, total]) in covered {
+        report.inside.insert(class, inside / total);
+        if inside / total < 0.95 {
+            fault(format!("class {class}: {:.3} inside", inside / total));
+        }
+    }
+    let half = side / 2;
+    let painted = (0..side * side).filter(|i| {
+        let [x, y] = [i % side, i / side];
+        tiles[usize::from(x >= half) + 2 * usize::from(y >= half)] && opaque(x, y)
+    });
+    let (mut shown, mut all) = (0, 0);
+    for i in painted {
+        all += 1;
+        shown += usize::from(filled[i]);
+    }
+    if all > 0 {
+        let share = shown as f32 / all as f32;
+        // Leaves divided into hundreds of tiny leaflets have plainer ones.
+        let r = &recipe.flora.recipe;
+        let own = &procgena_flora::profile(&r.species).unwrap()["foliage"]["pinnae"];
+        let divided = r.pinnae.unwrap_or(own.as_f64().unwrap_or(0.)) > 0.;
+        if share < if divided { 0.75 } else { 0.93 } {
+            fault(format!("leaves fill {share:.3} of their outline"));
+        }
+        report.filled = Some(share);
+    }
+    Ok(report)
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn sprigs_of_every_plant_follow_their_painted_pictures() {
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    let painter = crate::flora_maps::Painter::default();
+    let mut faults = vec![];
+    for key in SPRIG_PLANTS {
+        let report = check_sprigs(&d, &q, &generator, &painter, &full(key)).unwrap();
+        eprintln!(
+            "{key}: inside {:.3?}, filled {:.3?}",
+            report.inside, report.filled
+        );
+        faults.extend(report.faults.iter().map(|fault| format!("{key}: {fault}")));
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Settings can give a plant leaves, flowers or branches that its own species lacks.
+#[test]
+#[ignore = "requires a GPU"]
+fn sprigs_follow_settings_that_other_species_use() {
+    use serde_json::json;
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    let painter = crate::flora_maps::Painter::default();
+    let mut faults = vec![];
+    for (species, key, value) in [
+        ("English Oak", "leafForm", json!("cordate")),
+        ("Common Hazel", "leafForm", json!("bilobed")),
+        ("English Oak", "pinnae", json!(4)),
+        ("English Oak", "organ", json!("fruit")),
+        ("English Oak", "organ", json!("flower")),
+        ("English Oak", "organ", json!("cone")),
+        ("Common Hazel", "leafForm", json!("lobed")),
+        ("Common Hazel", "leafForm", json!("cordate")),
+        ("Common Hazel", "basalNotch", json!(0.3)),
+        ("Common Hazel", "splitTip", json!(0.46)),
+        ("Quaking Aspen", "leafForm", json!("strap")),
+        ("White Ash", "pinnae", json!(4)),
+        ("Bigleaf Maple", "leafLobes", json!(7)),
+        ("Bigleaf Maple", "branching", json!("continuation")),
+    ] {
+        let name = format!("{species} with {key} {value}");
+        let input = json!({"species": species, "detail": "sprigs", key: value});
+        let options = procgena_flora::import_treegen(&input.to_string())
+            .unwrap_or_else(|error| panic!("{name}: {error}"))
+            .options;
+        let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
+        recipe.flora = options;
+        match check_sprigs(&d, &q, &generator, &painter, &recipe) {
+            Ok(report) => faults.extend(report.faults.iter().map(|f| format!("{name}: {f}"))),
+            Err(error) => faults.push(format!("{name}: {error}")),
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Checks the sprigs of every tree and shrub in the library, which takes a while.
+///
+/// Set `PROCGENA_SPRIG_SPECIES` to check only the recipes whose key contains one of its
+/// comma-separated words, and `PROCGENA_SPRIG_REPORT` to a file to write a line there for
+/// each recipe. To share the work between processes, set `PROCGENA_SPRIG_SHARD` to a
+/// number and a count, such as `0/4` for the first of four. `PROCGENA_SPRIG_HABIT` grows
+/// every plant in another habit, such as `snow`.
+#[test]
+#[ignore = "requires a GPU and takes minutes"]
+fn catalogue_sprigs_match_their_cards() {
+    use std::io::Write;
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    let painter = crate::flora_maps::Painter::default();
+    let words = std::env::var("PROCGENA_SPRIG_SPECIES").unwrap_or_default();
+    let words: Vec<_> = words.split(',').collect();
+    let mut file =
+        std::env::var_os("PROCGENA_SPRIG_REPORT").map(|path| std::fs::File::create(path).unwrap());
+
+    let shard = std::env::var("PROCGENA_SPRIG_SHARD").unwrap_or("0/1".into());
+    let (shard, shards) = shard.split_once('/').expect("a number and a count");
+    let [shard, shards] = [shard, shards].map(|n| n.parse::<usize>().unwrap());
+
+    let mut faults = vec![];
+    let entries = crate::test_library::library().entries("flora");
+    for entry in entries.into_iter().skip(shard).step_by(shards) {
+        let key = &entry.key;
+        let mut recipe = (*crate::test_library::flora(key)).clone();
+        let info = procgena_flora::profile(&recipe.flora.recipe.species).unwrap();
+        if !matches!(info["plantKind"].as_str(), Some("tree" | "shrub"))
+            || !words.iter().any(|word| key.contains(word))
+        {
+            continue;
+        }
+        if let Ok(habit) = std::env::var("PROCGENA_SPRIG_HABIT") {
+            recipe.flora.recipe.habit = habit;
+        }
+        recipe.flora.recipe.detail = "sprigs".into();
+        recipe.flora.game_level = procgena_flora::GameLevel::Full;
+        let shape = &recipe.flora.recipe.shape;
+        let line = match check_sprigs(&d, &q, &generator, &painter, &recipe) {
+            Ok(r) => {
+                faults.extend(r.faults.iter().map(|fault| format!("{key}: {fault}")));
+                format!(
+                    "{key}\t{shape}\t{}\t{}\t{}\t{}\t{:.3?}\t{:.3}\t{}",
+                    r.triangles[0],
+                    r.triangles[1],
+                    r.models,
+                    r.placements,
+                    r.inside,
+                    r.filled.unwrap_or(1.),
+                    r.faults.join("; ")
+                )
+            }
+            Err(error) => {
+                // A species that keeps its cards says so, and is not at fault.
+                if procgena_flora::has_sprigs(&recipe.flora.recipe.species) {
+                    faults.push(format!("{key}: {error}"));
+                }
+                format!("{key}\t{shape}\t\t\t\t\t\t\tREFUSED {error}")
+            }
+        };
+        if let Some(file) = &mut file {
+            writeln!(file, "{line}").unwrap();
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}

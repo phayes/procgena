@@ -17,7 +17,7 @@ pub use import::{
 pub use recipe::Recipe;
 pub use recipes::FloraRecipe;
 pub use settings::{Settings, growth_settings, leaf_donor};
-pub use sprigs::has_sprigs;
+pub use sprigs::{fit as fits_sprigs, has_sprigs};
 
 pub const FLORA_META: &str = include_str!("flora.meta.yml");
 /// Source credits for bundled recipes and exported flora.

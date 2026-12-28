@@ -1,7 +1,7 @@
 // Shared output for every kind of sprig model: where its triangles are stored
 // and how to add one.
 
-import package::flora_common::Vertex;
+import package::flora_common::{dust, p, Vertex, SNOW};
 import package::surface::Point;
 
 // Part classes named in `flora_rig.rs`. A sprig's twig counts as a shoot.
@@ -10,7 +10,10 @@ const LEAF = 7u;
 const NEEDLES = 8u;
 const PETAL = 9u;
 const FLOWER_STALK = 10u;
+const FROND = 11u;
+const LEAFLET = 13u;
 const FRUIT = 16u;
+const CONE = 17u;
 
 // One indirect draw command covers all placements of a single sprig model.
 struct SprigDraw {
@@ -73,7 +76,10 @@ fn add_triangle(a: Point, b: Point, c: Point, clockwise: bool, kind: u32, leaf: 
     let part = select(2u, 1u, kind == SHOOT);
     for (var i = 0u; i < 3u; i++) {
         if emitted < vertex_capacity() {
-            let pt = corners[i];
+            var pt = corners[i];
+            if p.s.habit == SNOW {
+                pt = dust(pt, part == 2u);
+            }
             sprig_vertices[first + emitted] = Vertex(
                 pt.p, part, pt.n, leaf, pt.colour, pt.material, pt.uv,
                 vec2u(leaf, (kind << 24u) | (255u << 16u)),

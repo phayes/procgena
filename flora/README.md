@@ -13,7 +13,7 @@ In [Studio](../procgena/README.md#import-a-treegen-plant) choose
 `treegen-plant` v1 JSON project or a sparse recipe with an explicit species.
 
 ```json
-{"kind":"treegen-plant","version":1,"species":"English Oak","seed":334,"detail":"balanced"}
+{"kind":"treegen-plant","version":1,"species":"English Oak","seed":334}
 ```
 
 Studio creates an editable draft and leaves the source file intact.
@@ -40,7 +40,6 @@ flora:
   game_level: full
   recipe:
     species: English Oak
-    detail: balanced
 ```
 
 TreeGen `detail` chooses the authored form of the plant. Grasses, flowers,
@@ -48,23 +47,39 @@ crops and ferns default to `closeup`, which builds every blade, petal and
 leaflet as geometry and reserves one atlas quadrant for their pigments.
 The lower mesh reuses the three projected views in that atlas. Set
 `detail: balanced` to draw the whole plant as crossed cards, which use all
-four views. Every other plant defaults to `balanced`. An imported TreeGen
-recipe that leaves out `detail` gets the same defaults.
+four views. An imported TreeGen recipe that leaves out `detail` gets the
+same defaults.
 
-`detail: sprigs` builds the crown from sprigs: small pieces of it, shaped
-from triangles instead of drawn on cards. A few are modelled once per
-recipe, and the plant shows copies of them. What a sprig is depends on the
-plant:
+Trees and shrubs default to `sprigs`, which builds the crown from sprigs:
+small pieces of it, shaped from triangles instead of drawn on cards. A few
+are modelled once per recipe, and the plant shows copies of them. What a
+sprig is depends on the plant:
 
 | Plants | A sprig is |
 |---|---|
-| English oak, apple, quaking aspen, white ash, flowering dogwood, common hazel, salal, red huckleberry, pussy willow, bigleaf maple without a leaf card | One of 24 twigs with all its leaves. Shrub flowers, berries, catkins and apples are two more models. |
-| Scots pine, eastern white pine, Douglas fir, western redcedar | One of 4 small branches with needles. Very large trees have fewer, wider needles. |
-| Bigleaf maple with `leafCard: maple` | One of 4 forked twigs, which takes the place of the card. The recipe's leaf colours tint the leaves as they tint the card. |
+| Most broadleaf trees and shrubs | One of 24 twigs with all its leaves. Flowers, berries, catkins and fruit are two more models. |
+| Conifers with needles or scales | One of 4 small branches. Cones are models too. Very large trees have fewer, wider needles. |
+| Trees with a leaf card of their own species, such as bigleaf maple with `leafCard: maple` | One of 4 forked twigs, which takes the place of the card. The recipe's leaf colours tint the leaves as they tint the card. |
+| Palms, tree ferns, rosettes such as the Joshua tree, canes, willows, gums, araucarias and pollarded trees | One of 4 single leaves, leaflets, flowers or fruit. |
 
-These are the only species that accept it. Their built-in recipes use it,
-except the one named Bigleaf Maple (treegen). Studio shows sprigs when you open the plant itself and writes them to
-its exports. Ecotopes, Biomes, Bevy and the lower mesh draw leaf cards.
+Plants with a great many leaves or flowers get plainer ones, to keep the
+whole plant small enough to export.
+
+Set `detail: balanced` to draw a tree or shrub with leaf cards. A recipe that
+leaves out `detail` gets cards when sprigs can't show it, and one that asks for
+`sprigs` is refused. That applies to:
+
+- Royal poinciana, guanacaste and African locust bean, whose tiny leaflets
+  need too much memory, and bearberry.
+- Leaves borrowed from another species (`leafSource`, `shape`), and a
+  `leafCard` of another shape.
+- `habit: uprooted`, where the ground flattens the crown.
+- `basalNotch`, `splitTip` or `leafForm: bilobed` on leaves with lobes,
+  fingers or leaflets.
+
+Studio shows sprigs when you open the plant itself and in its Ecotope and Biome
+viewers, and writes them to exports. Bevy, impostors, the lower mesh and dense
+cover draw leaf cards.
 Procgena's `game_level` selects the first mesh in the distance chain.
 `full` reduces to `game`, and `game` reduces to `mobile`.
 

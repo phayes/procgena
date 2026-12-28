@@ -29,7 +29,7 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
     ranges["tree"]["stemAngle"] = json!([0, 90]);
     ranges["tree"]["shoots"] = json!([0, 12]);
     let native = json!({"stems": 1, "stemAngle": 20, "shoots": 0, "leafCard": "native"});
-    for profile in data["profiles"].as_object_mut().unwrap().values_mut() {
+    for (species, profile) in data["profiles"].as_object_mut().unwrap() {
         if profile["plantKind"] == "tree" {
             profile["settings"]
                 .as_object_mut()
@@ -39,6 +39,10 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
         // Use `closeup` by default so grasses, flowers, crops and ferns have shaped leaves.
         if profile["settings"]["planes"].is_string() {
             profile["settings"]["detail"] = json!("closeup");
+        }
+        // Trees and shrubs have shaped leaves too, wherever sprigs can model them.
+        if crate::sprigs::suits(species, profile) {
+            profile["settings"]["detail"] = json!(crate::sprigs::DETAIL);
         }
         let family = profile["settings"]["asset"]
             .as_str()
@@ -132,7 +136,21 @@ pub(super) fn deserialize_recipe<'de, D: Deserializer<'de>>(d: D) -> Result<Reci
         }
         settings[key] = v.clone();
     }
-    serde_json::from_value(settings).map_err(serde::de::Error::custom)
+    let mut recipe: Recipe = serde_json::from_value(settings).map_err(serde::de::Error::custom)?;
+
+    if input.get("detail").is_none() {
+        recipe = or_cards(recipe);
+    }
+    Ok(recipe)
+}
+
+// Some settings show leaves that sprigs can't. A recipe that has sprigs only by default
+// then gets leaf cards instead.
+fn or_cards(recipe: Recipe) -> Recipe {
+    if crate::sprigs::fit(&recipe) {
+        return recipe;
+    }
+    recipe.with_cards()
 }
 pub(super) fn hash(recipe: &Recipe, h: &mut ContentHasher) {
     // Use the same order even when a consumer enables serde_json's preserve_order.
@@ -353,7 +371,10 @@ fn read(text: &str, allow_base: bool) -> Result<Import, String> {
         .unwrap()
         .as_u64()
         .unwrap() as u32;
-    let recipe = serde_json::from_value(resolved).map_err(|e| e.to_string())?;
+    let mut recipe: Recipe = serde_json::from_value(resolved).map_err(|e| e.to_string())?;
+    if !input.contains_key("detail") {
+        recipe = or_cards(recipe);
+    }
     let options = FloraOptions {
         recipe,
         default_seed,

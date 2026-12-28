@@ -121,7 +121,8 @@ fn woody_vertices() {
         ("salal mobile", r#"{"species":"Salal"}"#, GameLevel::Mobile),
     ] {
         let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
-        recipe.flora = import_treegen(input).unwrap().options;
+        // The reference draws leaf cards.
+        recipe.flora = import_treegen(input).unwrap().options.without_sprigs();
         recipe.flora.game_level = level;
         let mut encoder = device.create_command_encoder(&Default::default());
         let mesh = generator

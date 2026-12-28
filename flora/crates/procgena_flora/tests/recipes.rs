@@ -50,17 +50,37 @@ fn native_defaults_and_sparse_imports_are_identical() {
 }
 
 #[test]
-fn small_plants_default_to_modelled_leaves() {
+fn plants_default_to_modelled_leaves() {
     let mut modelled = 0;
+    let mut cards = vec![];
     for name in procgena_flora::species() {
         let input = json!({ "species": name });
         let recipe = import_treegen(&input.to_string()).unwrap().options.recipe;
         let small = !recipe.planes.is_empty();
-        let expected = if small { "closeup" } else { "balanced" };
+        let kind = &procgena_flora::profile(name).unwrap()["plantKind"];
+        let woody = kind == "tree" || kind == "shrub";
+        let expected = match (small, procgena_flora::has_sprigs(name)) {
+            (true, _) => "closeup",
+            (_, true) => "sprigs",
+            _ => "balanced",
+        };
         assert_eq!(recipe.detail, expected, "{name}");
         modelled += usize::from(small);
+        if woody && expected == "balanced" {
+            cards.push(name);
+        }
     }
     assert_eq!(modelled, 309);
+    cards.sort_unstable();
+    assert_eq!(
+        cards,
+        [
+            "African Locust Bean",
+            "Bearberry",
+            "Guanacaste",
+            "Royal Poinciana"
+        ]
+    );
 
     // An explicit `balanced` setting overrides the default and keeps leaf cards.
     let cards = import_treegen(r#"{"species":"Lady Fern","detail":"balanced"}"#).unwrap();
@@ -75,8 +95,10 @@ fn sprigs_are_refused_where_they_would_show_the_wrong_leaves() {
         .options;
     assert!(oak.recipe.uses_sprigs());
 
-    // Turning off sprigs should restore the default oak and leave other settings alone.
-    let cards = read(json!({"species": "English Oak"})).unwrap().options;
+    // Turning off sprigs should give the oak with cards and leave other settings alone.
+    let cards = read(json!({"species": "English Oak", "detail": "balanced"}))
+        .unwrap()
+        .options;
     assert_eq!(oak.without_sprigs(), cards);
     assert_eq!(cards.without_sprigs(), cards);
 
@@ -92,17 +114,16 @@ fn sprigs_are_refused_where_they_would_show_the_wrong_leaves() {
         ("leafSource", json!("Salal")),
         ("leafCard", json!("oak")),
         ("leafCard", json!("maple")),
-        ("leafForm", json!("cordate")),
         ("leafForm", json!("bilobed")),
-        ("pinnae", json!(4)),
         ("basalNotch", json!(0.3)),
         ("splitTip", json!(0.46)),
-        ("organ", json!("fruit")),
-        ("branching", json!("continuation")),
-        ("habit", json!("snow")),
+        ("habit", json!("uprooted")),
     ] {
-        let error =
-            read(json!({"species": "English Oak", "detail": "sprigs", key: value})).unwrap_err();
+        let mut recipe = json!({"species": "English Oak", key: value});
+        let fallback = read(recipe.clone()).unwrap().options.recipe;
+        assert_eq!(fallback.detail, "balanced", "{key}");
+        recipe["detail"] = "sprigs".into();
+        let error = read(recipe).unwrap_err();
         assert!(error.contains(key), "{key}: {error}");
     }
 
@@ -112,7 +133,6 @@ fn sprigs_are_refused_where_they_would_show_the_wrong_leaves() {
     };
     assert!(maple("leafCard", json!("maple")).is_ok());
     assert!(maple("leafCard", json!("oak")).is_err());
-    assert!(maple("branching", json!("continuation")).is_err());
 }
 
 #[test]

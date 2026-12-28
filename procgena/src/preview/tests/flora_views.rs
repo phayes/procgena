@@ -161,6 +161,119 @@ fn sprigs_fill_the_crowns_of_conifers() {
     }
 }
 
+/// Draws contact sheets of the trees and shrubs whose recipe key contains one of the
+/// comma-separated words in `PROCGENA_SPRIG_SPECIES`. Each row shows one plant: with
+/// cards, with sprigs, then close-ups of the same two. Dead wood with leaves is drawn the
+/// same way both times. The sheets are saved in the folder `PROCGENA_SPRIG_GALLERY`,
+/// eight plants to each.
+#[test]
+#[ignore = "requires a GPU and only draws pictures"]
+fn contact_sheets_of_sprigs() {
+    const N: u32 = 384;
+    const ROWS: usize = 8;
+    let Some(folder) = std::env::var_os("PROCGENA_SPRIG_GALLERY") else {
+        return;
+    };
+    let words = std::env::var("PROCGENA_SPRIG_SPECIES").unwrap_or_default();
+    let words: Vec<_> = words.split(',').collect();
+    let number = |key: &str, fallback: f32| {
+        std::env::var(key).map_or(fallback, |text| text.parse().unwrap())
+    };
+    let i = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let a = block_on(i.request_adapter(&Default::default())).unwrap();
+    let (device, q) = block_on(a.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&device);
+    let library = asset_library();
+    let target = Target::new(&device, [N, N]);
+    let output = readable_output(&device, [N, N]);
+    let mut stage = Stage::new(&device);
+
+    let leafy = |key: &str| matches!(key, "sprouting_stump" | "seedling_log");
+    let wood = library.entries("deadwood").into_iter();
+    let keys: Vec<_> = library
+        .entries("flora")
+        .into_iter()
+        .chain(wood.filter(|entry| leafy(&entry.key)))
+        .map(|entry| entry.key.clone())
+        .filter(|key| words.iter().any(|word| key.contains(word)))
+        .collect();
+    for (page, keys) in keys.chunks(ROWS).enumerate() {
+        let mut sheet = image::RgbaImage::new(4 * N, keys.len() as u32 * N);
+        for (y, key) in keys.iter().enumerate() {
+            let whole = View {
+                grid: false,
+                ..Default::default()
+            };
+            let mut close = View {
+                zoom: number("PROCGENA_SPRIG_ZOOM", 9.),
+                ..whole
+            };
+            close.centre_on(Vec3::new(0.12, number("PROCGENA_SPRIG_HEIGHT", 0.1), 0.3));
+            for (x, detail) in ["balanced", "sprigs"].into_iter().enumerate() {
+                let plant = if leafy(key) {
+                    let layer = procgena_core::library::Layer::BuiltIn;
+                    crate::recipes::resolve(&library, "deadwood", key, layer).unwrap()
+                } else {
+                    let mut plant = super::flora(key);
+                    let value = std::sync::Arc::make_mut(&mut plant.value);
+                    value["game_level"] = "full".into();
+                    value["recipe"]["detail"] = detail.into();
+                    if let Ok(habit) = std::env::var("PROCGENA_SPRIG_HABIT") {
+                        value["recipe"]["habit"] = habit.into();
+                    }
+                    plant
+                };
+                let mut e = device.create_command_encoder(&Default::default());
+                let mesh = match super::super::grow(&generator, &device, &mut e, &plant, &library) {
+                    Ok(mesh) => mesh,
+                    Err(error) => {
+                        eprintln!("{key}: {error}");
+                        continue;
+                    }
+                };
+                q.submit([e.finish()]);
+                for (column, view) in [(x, whole), (x + 2, close)] {
+                    let mut e = device.create_command_encoder(&Default::default());
+                    let picture = output.create_view(&Default::default());
+                    stage.draw(&q, &device, &mut e, &mesh, &target, &picture, view, None);
+                    let row = (N * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
+                    let buffer = device.create_buffer(&BufferDescriptor {
+                        label: Some("Contact sheet"),
+                        size: u64::from(N * row),
+                        usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    });
+                    e.copy_texture_to_buffer(
+                        output.as_image_copy(),
+                        TexelCopyBufferInfo {
+                            buffer: &buffer,
+                            layout: TexelCopyBufferLayout {
+                                offset: 0,
+                                bytes_per_row: Some(row),
+                                rows_per_image: None,
+                            },
+                        },
+                        output.size(),
+                    );
+                    q.submit([e.finish()]);
+                    buffer.map_async(MapMode::Read, .., |r| r.unwrap());
+                    device.poll(PollType::wait_indefinitely()).unwrap();
+                    let bytes = buffer.get_mapped_range(..).unwrap();
+                    let picture = image::RgbaImage::from_fn(N, N, |x, y| {
+                        let at = (y * row + 4 * x) as usize;
+                        image::Rgba(bytes[at..at + 4].try_into().unwrap())
+                    });
+                    let [x, y] = [column, y].map(|at| at as i64 * i64::from(N));
+                    image::imageops::replace(&mut sheet, &picture, x, y);
+                }
+            }
+        }
+        eprintln!("sheet {page}: {}", keys.join(", "));
+        let name = std::path::Path::new(&folder).join(format!("sheet_{page:02}.png"));
+        sheet.save(name).unwrap();
+    }
+}
+
 /// Compares one plant with leaf cards on the left and sprigs on the right. Set
 /// `PROCGENA_SPRIG_GALLERY` to a folder to save a picture for each plant, named
 /// after its recipe, with the full view and close-ups.

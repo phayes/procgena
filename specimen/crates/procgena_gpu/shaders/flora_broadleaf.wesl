@@ -115,19 +115,10 @@ fn paint_leaves(pixel: vec2u) -> Texel {
         if p.form==14u || p.organ==7u {
             let pointed=(p.traits&8u)!=0u;
             let vertical=(f-0.24)*select(1.27,1.46,pointed);
-            let a=atan2(across,vertical);
-            let teeth=max(0.0,p.leaf_teeth);
-            let margin=select(0.024*sin(a*teeth*2.0),edge_offset(a*teeth/PI),p.margin!=0u);
-            var rim=0.68+0.38*cos(a)-0.19*cos(3.0*a)+0.077*exp(-x*16.0)+margin;
-            if pointed {rim=0.68+0.32*cos(a)-0.121*cos(3.0*a)+0.214*exp(-x*5.0)+margin*(1.0-exp(-x*8.0));}
-            if (p.traits&32768u)!=0u {rim=0.69+0.13*cos(a)+0.25*exp(-x*7.0)+0.195*exp(-abs(abs(a)-1.1)*4.3)+margin;}
+            let rim=heart_rim(atan2(across,vertical),x,pointed);
             cover.inside=stem || (f>0.0 && f<1.0 && length(vec2f(across,vertical))<rim);
             if p.form==14u && p.apex>0.0 {
-                let narrow=1.0-0.7*p.apex;
-                let lower=saturate(f/narrow);
-                let width=0.92*positive_pow(sin(PI*lower),0.49)*(1.36-0.86*lower)+0.078*f;
-                let tip=0.078*(1.0-f)/(1.0-narrow);
-                cover.inside=stem||(f>0.023+0.117*exp(-x*6.0) && x<select(tip,width,f<narrow));
+                cover.inside=stem||(f>heart_notch(x) && x<tailed_width(f));
             }
         }
         if p.shape==5u || p.organ==15u || ((p.traits&16777216u)!=0u && (p.shape==12u || p.petiolule>0.0)){
@@ -225,6 +216,34 @@ fn trimmed(width: f32, f: f32, side: f32) -> f32 {
     outline*=1.0+p.taper*(f-0.5)+side*p.asymmetry*sin(PI*f);
     if p.apex>0.0 {outline*=1.0-0.91*saturate((f-1.0+p.apex)*2.0/p.apex);}
     return min(0.974,outline);
+}
+
+// Distance from the top of the stalk to the edge of a heart-shaped leaf, in the direction
+// `a` from its central vein. `x` is how far the edge is from that vein.
+fn heart_rim(a: f32, x: f32, pointed: bool) -> f32 {
+    let teeth=max(0.0,p.leaf_teeth);
+    let margin=select(0.024*sin(a*teeth*2.0),edge_offset(a*teeth/PI),p.margin!=0u);
+    if (p.traits&32768u)!=0u {
+        return 0.69+0.13*cos(a)+0.25*exp(-x*7.0)+0.195*exp(-abs(abs(a)-1.1)*4.3)+margin;
+    }
+    if pointed {
+        return 0.68+0.32*cos(a)-0.121*cos(3.0*a)+0.214*exp(-x*5.0)+margin*(1.0-exp(-x*8.0));
+    }
+    return 0.68+0.38*cos(a)-0.19*cos(3.0*a)+0.077*exp(-x*16.0)+margin;
+}
+
+// Half-width of a heart-shaped leaf that narrows to a long tip, at fraction `f`.
+fn tailed_width(f: f32) -> f32 {
+    let narrow=1.0-0.7*p.apex;
+    let lower=saturate(f/narrow);
+    let width=0.92*positive_pow(sin(PI*lower),0.49)*(1.36-0.86*lower)+0.078*f;
+    let tip=0.078*(1.0-f)/(1.0-narrow);
+    return select(tip,width,f<narrow);
+}
+
+// Lower edge of the same leaf at distance `x` from the central vein.
+fn heart_notch(x: f32) -> f32 {
+    return 0.023+0.117*exp(-x*6.0);
 }
 
 // Number of rounded lobes per side and depth of the gaps between them (0 to 1).

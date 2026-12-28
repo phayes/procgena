@@ -7,6 +7,7 @@ import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI, UP, unit};
 import package::flora_branchlet::{FAN, THREE};
 import package::flora_shoot::{Stroke, CAPACITY, STEM_LIGHT};
+import package::flora_spray::organ_tile;
 import package::flora_sprig_mesh::{begin_model, finish_model, kinds, triangle, vertex_capacity, NEEDLES, SHOOT};
 import package::surface::Point;
 
@@ -162,7 +163,7 @@ fn grow_needle(s: Stroke, tip: vec3f, half_width: f32, turn: f32) {
 }
 
 fn grow_needles(kind: u32) {
-    if kind >= kinds() {
+    if kind >= kinds() || organ_tile(kind) {
         return;
     }
     tile = kind;

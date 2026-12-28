@@ -1,5 +1,5 @@
 import package::flora_paint_common::{p as paint, noise};
-import package::flora_common::{tag,p, axes, vertices, voxel, next_word, rng, signed, UP, PI, radial, unit, emit, Point, Vertex, reserve, deposit_leaf, CARD_SPRIGS};
+import package::flora_common::{tag,p, axes, vertices, voxel, next_word, rng, signed, UP, PI, radial, unit, emit, Point, Vertex, reserve, deposit_leaf, CARD_SPRIGS, LEAF_SPRIGS, SHOOT_SPRIGS};
 import package::flora_sprig_organs::organ_length;
 import package::streams::{axis_angle,qmul};
 import package::surface::rotate;
@@ -92,6 +92,16 @@ fn card_length() -> f32 {
     return select(paint.shoot_length, p.s.blade_length, p.s.authored_card != 0u);
 }
 
+// Whether picture `tile` shows a flower, fruit or cone instead of leaves.
+fn organ_tile(tile: u32) -> bool {
+    return paint.blooms != 0u && tile >= 2u;
+}
+
+// Length in metres of the model that takes the place of picture `tile`.
+fn model_length(tile: u32) -> f32 {
+    return select(organ_length(), card_length(), p.sprigs == CARD_SPRIGS && !organ_tile(tile));
+}
+
 // Notes where a model takes the place of card `id`. The list of cards is bound in
 // place of the plant's vertices, with one entry per card. `gather_cards` in
 // `flora_sprigs.wesl` turns the entries into placements.
@@ -100,16 +110,16 @@ fn record_card(id: u32, base: vec3f, dir: vec3f, side: vec3f, size: f32, tile: u
         return;
     }
     // Turn +X to the card's direction, then roll about it so that +Y follows the
-    // side of the card that faces up.
+    // side of the card that faces up. Leaves that hang almost straight down are turned
+    // over, so that they bow outwards.
     let heading = qmul(axis_angle(UP, atan2(-dir.z, dir.x)), axis_angle(vec3f(0, 0, 1), asin(clamp(dir.y, -1.0, 1.0))));
-    let across = side * select(-1.0, 1.0, cross(side, dir).y >= 0.0);
+    let across = side * select(-1.0, 1.0, (cross(side, dir).y >= 0.0) != (p.sprigs == LEAF_SPRIGS && dir.y < -0.7));
     let roll = atan2(-dot(across, rotate(heading, UP)), dot(across, rotate(heading, vec3f(0, 0, 1))));
     let rotation = qmul(heading, axis_angle(vec3f(1, 0, 0), roll));
 
-    let length = select(organ_length(), card_length(), p.sprigs == CARD_SPRIGS);
     vertices[id] = Vertex(
         base, 1u + tile, rotation.xyz, id, colour, carrier,
-        vec2f(rotation.w, size / length), vec2u(carrier - 1u, 0u),
+        vec2f(rotation.w, size / model_length(tile)), vec2u(carrier - 1u, 0u),
     );
 }
 
@@ -208,7 +218,7 @@ fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f
     if p.sprigs!=0u {
         // A shoot's sprig already holds its leaves, and a rounded model needs one
         // copy where two crossed cards stood.
-        if !crossed && (p.sprigs==CARD_SPRIGS || flower>=2u) {
+        if !crossed && (p.sprigs!=SHOOT_SPRIGS || flower>=2u) {
             deposit_leaf(base);
             record_card(id,base,dir,side,size,tile,colour);
         }

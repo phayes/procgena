@@ -61,13 +61,8 @@ impl Request {
         let plant = plants::supports(&recipe);
         let fern = plant || !recipe.planes.is_empty();
         let mut p = growth_settings(&recipe);
-        let sprigs = recipe.uses_sprigs().then(|| {
-            if p.conifer() || p.uses_card() {
-                sprigs::Kind::Cards
-            } else {
-                sprigs::Kind::Shoots
-            }
-        });
+        // A bare tree has nothing for sprigs to model.
+        let sprigs = (recipe.uses_sprigs() && p.density > 0.).then(|| sprigs::Kind::of(&p));
         if fern {
             p.recipe = recipe;
         }
@@ -188,7 +183,10 @@ impl Request {
             ]
             .map(bits),
         );
-        data.extend([self.sprigs.map_or(0, |kind| kind as u32), 0, 0]);
+        data.extend(self.sprigs.map_or([0; 3], |kind| {
+            let detail = sprigs::Detail::of(self, kind);
+            [kind as u32, detail.pinnule_rows, detail.organs]
+        }));
         for colour in [p.leaf_colour, p.tip_colour, p.young] {
             data.extend(colour.extend(0.).to_array().map(bits));
         }
@@ -283,7 +281,8 @@ impl Request {
         // Exclude leaves from the main mesh when the sprig buffers already hold them.
         let leaves = if self.sprigs.is_some() { 0 } else { cards };
         let branches = p.branches as u64;
-        let foliage = if p.host["settings"]["shape"] == "pleated" && p.shape == "pleated" {
+        let pleated = p.host["settings"]["shape"] == "pleated" && p.shape == "pleated";
+        let foliage = if pleated && self.sprigs.is_none() {
             let (ribs, rows) = match (self.level, p.close) {
                 (GameLevel::Full, true) => (96, 8),
                 (GameLevel::Full, false) => (48, 5),

@@ -109,6 +109,56 @@ fn maple(across: f32, f: f32, variant: f32, speck: f32, network: f32) -> vec2f {
     return vec2f(rim - radial, vein);
 }
 
+// Number of lobes on each side of a scalloped leaf. The four pictures differ a little.
+fn scallops(variant: f32) -> f32 {
+    if (p.traits & 64u) != 0u {
+        return select(4.3, p.leaf_lobes, p.leaf_lobes > 0.0);
+    }
+    return select(4.7, p.leaf_lobes, p.leaf_lobes > 0.0) + variant * 0.295;
+}
+
+// Position along the lobes on one edge of a scalloped leaf. Whole numbers mark lobe
+// centres, and halfway points mark the deepest part of each gap.
+fn scallop_phase(f: f32, x: f32, side: f32, variant: f32) -> f32 {
+    if (p.traits & 64u) != 0u {
+        return (f - 0.19 * x) * scallops(variant) + (0.43 * side + 0.2 * variant) / (2.0 * PI);
+    }
+    return (f - 0.115 * x) * scallops(variant) + (0.53 * side + 0.18 * sin(23.0 * f)) / (2.0 * PI);
+}
+
+// Distance from the central vein to the edge of a scalloped leaf at fraction `f`, for a
+// known position along its lobes.
+fn scallop_width(f: f32, phase: f32) -> f32 {
+    let arch = max(0.0, sin(PI * f));
+    let wave = 2.0 * PI * phase;
+    let depth = select(select(0.288, 0.64, (p.traits & 64u) != 0u), p.lobe_depth, p.lobe_depth >= 0.0);
+    if (p.traits & 64u) != 0u {
+        return (0.58 + 0.5 * depth * pow(0.5 + 0.5 * cos(wave), 1.7) + 0.084 * cos(3.0 * wave)) * pow(arch, 0.44);
+    }
+    let scallop = cos(wave);
+    let outline = (0.75 + depth * 0.5 * scallop - 0.037 * (2.0 * scallop * scallop - 1.0)) * pow(arch, 0.49) * (0.72 + 0.53 * f);
+    let waist = 0.82 + 0.27 * f - 0.54 * exp(-(f - 0.49) * (f - 0.49) * 155.0);
+    return outline * select(1.0, waist, (p.traits & 2u) != 0u);
+}
+
+// Number of gaps cut into each side of a leaf of the lobed form.
+fn dip_count() -> f32 {
+    return select(2.0, p.leaf_lobes, p.leaf_lobes >= 0.0);
+}
+
+// Position along those gaps on one edge. Whole numbers mark the deepest part of each.
+fn dip_phase(f: f32, x: f32, side: f32, variant: f32) -> f32 {
+    return (f - 0.175 * x - 0.031 * side) * dip_count() + (0.54 + 0.25 * sin(18.0 * f + variant)) / (2.0 * PI);
+}
+
+// Distance from the central vein to the edge of such a leaf at fraction `f`, for a known
+// position along its gaps.
+fn dip_width(f: f32, phase: f32) -> f32 {
+    let dip = pow(0.5 + 0.5 * cos(2.0 * PI * phase), 2.65);
+    let depth = select(0.49, p.lobe_depth, p.lobe_depth >= 0.0);
+    return 0.91 * pow(max(0.0, sin(PI * f)), 0.51) * (1.0 - depth * dip);
+}
+
 // Width and lateral vein coordinate before compound and palmate cutouts.
 fn outline_width(f: f32, v: f32, x: f32, side: f32, variant: f32, bend: f32, speck: f32) -> vec2f {
     let arch = max(0.0, sin(PI * f));
@@ -175,18 +225,11 @@ fn outline_width(f: f32, v: f32, x: f32, side: f32, variant: f32, bend: f32, spe
         lateral = f - x * (0.22 + 0.075 * variant) - 0.086 * x * x + 0.012 * side;
     }
     if p.shape == 1u && p.oak == 0u {
-        let rate = select(9.4, 2.0 * p.leaf_lobes, p.leaf_lobes > 0.0);
-        let scallop = cos((f - 0.115 * x) * PI * (rate + variant * 0.59) + 0.53 * side + 0.18 * sin(23.0 * f));
-        let depth = select(0.288, p.lobe_depth, p.lobe_depth >= 0.0);
-        outline = (0.75 + depth * 0.5 * scallop - 0.037 * (2.0 * scallop * scallop - 1.0)) * pow(arch, 0.49) * (0.72 + 0.53 * f) + serration * 0.3;
-        if (p.traits & 2u) != 0u {
-            outline *= 0.82 + 0.27 * f - 0.54 * exp(-(f - 0.49) * (f - 0.49) * 155.0);
+        outline = scallop_width(f, scallop_phase(f, x, side, variant));
+        if (p.traits & 64u) == 0u {
+            outline += serration * 0.3;
         }
         lateral = f - 0.147 * x + 0.017 * side;
-        if (p.traits & 64u) != 0u {
-            let wave = (f - 0.19 * x) * PI * select(8.6, 2.0 * p.leaf_lobes, p.leaf_lobes > 0.0) + 0.43 * side + 0.2 * variant;
-            outline = (0.58 + 0.5 * select(0.64, depth, p.lobe_depth >= 0.0) * pow(0.5 + 0.5 * cos(wave), 1.7) + 0.084 * cos(3.0 * wave)) * pow(arch, 0.44);
-        }
     }
     if form == 0u && (p.shape == 10u || p.shape == 11u || p.shape == 6u) {
         outline = 0.9 * pow(arch, 0.63) * (0.99 + 0.18 * sin(f * PI * 2.0)) + serration * 0.26;
@@ -214,9 +257,7 @@ fn outline_width(f: f32, v: f32, x: f32, side: f32, variant: f32, bend: f32, spe
             }
         }
         case 17u {
-            let count = select(2.0, p.leaf_lobes, p.leaf_lobes >= 0.0);
-            let dip = pow(0.5 + 0.5 * cos((f - 0.175 * x - 0.031 * side) * PI * 2.0 * count + 0.54 + 0.25 * sin(18.0 * f + variant)), 2.65);
-            outline = 0.91 * pow(arch, 0.51) * (1.0 - select(0.49, p.lobe_depth, p.lobe_depth >= 0.0) * dip);
+            outline = dip_width(f, dip_phase(f, x, side, variant));
             if p.form == 20u {
                 outline = 0.61 * pow(arch, 0.56) + 0.38 * exp(-(f - 0.46) * (f - 0.46) * 98.0) - 0.22 * exp(-(f - 0.57) * (f - 0.57) * 111.0);
             }

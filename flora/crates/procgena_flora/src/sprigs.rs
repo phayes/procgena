@@ -2,6 +2,7 @@
 //! its leaves, a small branch with needles, or a flower. A plant repeats the same sprigs
 //! in many places throughout its crown.
 use crate::{FloraOptions, Recipe, card_leaf_colours, leaf_donor, profile};
+use serde_json::Value;
 
 /// Value of `detail` that selects sprigs.
 pub(crate) const DETAIL: &str = "sprigs";
@@ -10,23 +11,28 @@ pub(crate) const DETAIL: &str = "sprigs";
 /// such as `English Oak`. Use [`FloraOptions::validate`] to check the other settings.
 #[must_use]
 pub fn has_sprigs(species: &str) -> bool {
-    matches!(
+    profile(species).is_some_and(|p| suits(species, p))
+}
+
+/// As [`has_sprigs`], for the profile of `species`.
+pub(crate) fn suits(species: &str, profile: &Value) -> bool {
+    // Each leaf of these trees has hundreds of small leaflets, too many for the whole
+    // tree to fit in memory.
+    let vast = matches!(
         species,
-        "English Oak"
-            | "Quaking Aspen"
-            | "Apple Tree"
-            | "Bigleaf Maple"
-            | "White Ash"
-            | "Flowering Dogwood"
-            | "Common Hazel"
-            | "Salal"
-            | "Red Huckleberry"
-            | "Pussy Willow"
-            | "Scots Pine"
-            | "Eastern White Pine"
-            | "Douglas Fir"
-            | "Western Redcedar"
-    )
+        "Royal Poinciana" | "Guanacaste" | "African Locust Bean"
+    );
+    // With sprigs this low mat grows wider or narrower by a seventh of its height.
+    let resized = species == "Bearberry";
+    let woody = profile["plantKind"] == "tree" || profile["plantKind"] == "shrub";
+    woody && !vast && !resized
+}
+
+/// Returns whether the recipe's settings are compatible with sprigs, or it doesn't use
+/// them.
+#[must_use]
+pub fn fit(recipe: &Recipe) -> bool {
+    validate(recipe).is_ok()
 }
 
 impl Recipe {
@@ -34,6 +40,16 @@ impl Recipe {
     #[must_use]
     pub fn uses_sprigs(&self) -> bool {
         self.detail == DETAIL
+    }
+
+    /// Returns the recipe with leaf cards, which are flat surfaces with a cutout image, in
+    /// place of sprigs. Other recipes are unchanged.
+    #[must_use]
+    pub fn with_cards(mut self) -> Self {
+        if self.uses_sprigs() {
+            self.detail = "balanced".into();
+        }
+        self
     }
 }
 
@@ -44,9 +60,7 @@ impl FloraOptions {
     #[must_use]
     pub fn without_sprigs(&self) -> Self {
         let mut options = self.clone();
-        if options.recipe.uses_sprigs() {
-            options.recipe.detail = "balanced".into();
-        }
+        options.recipe = options.recipe.with_cards();
         options
     }
 }
@@ -75,36 +89,33 @@ pub(crate) fn validate(p: &Recipe) -> Result<(), String> {
         return unsupported("leafCard");
     }
 
-    // The oak is the only one whose number of lobes can change.
-    if p.shape != "oak" && p.leaf_lobes.is_some_and(|n| n > 0.) {
-        return unsupported("leafLobes");
-    }
-
-    // These settings paint a different leaf from the ones that sprigs model.
-    if matches!(p.leaf_form.as_str(), "cordate" | "bilobed") {
-        return unsupported("leafForm");
-    }
-    if p.pinnae.is_some_and(|n| n > 0.) {
-        return unsupported("pinnae");
-    }
-    if p.basal_notch != 0. {
-        return unsupported("basalNotch");
-    }
-    if p.split_tip != 0. {
-        return unsupported("splitTip");
-    }
-
-    // Sprigs cannot show added flowers or fruit, or follow growth patterns that
-    // change the shape of individual shoots. A forked twig in place of a card can
-    // stand on any shoot.
-    if !matches!(p.organ.as_str(), "native" | "none") {
-        return unsupported("organ");
-    }
-    if p.branching == "continuation" && !card {
-        return unsupported("branching");
-    }
-    if !matches!(p.habit.as_str(), "natural" | "sapling" | "old") {
+    // The ground flattens the crown of an uprooted plant, but sprigs keep their shape.
+    if p.habit == "uprooted" {
         return unsupported("habit");
     }
-    Ok(())
+
+    // Only leaves with a central vein can have these notches cut into them.
+    let notch = if p.basal_notch != 0. {
+        Some("basalNotch")
+    } else if p.split_tip != 0. {
+        Some("splitTip")
+    } else if p.leaf_form == "bilobed" {
+        Some("leafForm")
+    } else {
+        None
+    };
+    let own = &profile["foliage"];
+    let parted = matches!(
+        p.shape.as_str(),
+        "oak" | "maple" | "star" | "compound" | "palmate" | "pleated"
+    ) || p.pinnae.is_some_and(|n| n > 0.)
+        || p.leaf_lobes.is_some_and(|n| n > 0.)
+        || matches!(p.leaf_form.as_str(), "cordate" | "lobed")
+        || ["pinnae", "fingers", "lobes"]
+            .iter()
+            .any(|key| own[key].as_f64().is_some_and(|n| n > 0.));
+    match notch {
+        Some(setting) if parted => unsupported(setting),
+        _ => Ok(()),
+    }
 }

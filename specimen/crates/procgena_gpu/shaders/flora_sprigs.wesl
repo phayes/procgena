@@ -5,15 +5,17 @@
 // On broadleaf plants a sprig is a shoot with all its leaves, and flowers and fruit
 // have models of their own. On conifers it is one small branch with its needles, and
 // on trees that use a picture of a whole branch it is a forked twig in its place.
+// Palms, rosettes and other plants without ordinary shoots have single leaves.
 //
 // A sprig starts at the origin and points along +X before tilting up or down.
 // With +Y as up, turning the sprig to follow a shoot keeps its leaves facing skyward.
 
 import package::flora_paint_common::p as paint;
-import package::flora_common::{p, axes, bounds, density, vertices, UP, PI, unit, rng, signed, voxel, deposit_leaf, CARD_SPRIGS, SHOOT_SPRIGS};
+import package::flora_common::{p, axes, bounds, density, vertices, UP, PI, unit, rng, signed, voxel, deposit_leaf, CARD_SPRIGS, LEAF_SPRIGS, SHOOT_SPRIGS, SNOW};
+import package::flora_sprig_fans::{grow_fan, has_fans};
 import package::flora_buds::group_size;
 import package::flora_limb::axis_at;
-import package::flora_spray::{Blade, card_length, roll_about, autumn_tint};
+import package::flora_spray::{Blade, model_length, organ_tile, roll_about, autumn_tint};
 import package::flora_sprig_leaves::unfold_leaf;
 import package::flora_sprig_mesh::{begin_model, finish_model, kinds, sprig_draws, sprig_vertices, triangle, SHOOT};
 import package::flora_sprig_organs::grow_organ;
@@ -99,20 +101,62 @@ fn leaves_in(version: u32) -> u32 {
     return u32(round(select(p.density_hi * p.s.spray, p.shrub_hi, p.bush != 0u) * fullness));
 }
 
-// Builds model `id` of a broadleaf plant.
-fn grow_sprig(id: u32) {
-    if id >= kinds() {
+// Whether model `id` is a leafy shoot. The other models each take the place of one
+// picture.
+fn is_shoot(id: u32) -> bool {
+    return p.sprigs == SHOOT_SPRIGS && id < SHOOT_KINDS;
+}
+
+// The picture that model `id` takes the place of, unless it is a leafy shoot.
+fn tile_of(id: u32) -> u32 {
+    return select(id, 2u + id - SHOOT_KINDS, p.sprigs == SHOOT_SPRIGS);
+}
+
+// Whether model `id` is a flower, fruit or cone.
+fn is_organ(id: u32) -> bool {
+    return !is_shoot(id) && organ_tile(tile_of(id));
+}
+
+// Builds model `id` if it is a flower, fruit or cone.
+fn grow_organ_model(id: u32) {
+    if id >= kinds() || !is_organ(id) {
         return;
     }
     begin_model(id);
-    if p.sprigs == CARD_SPRIGS {
-        grow_spray(id);
-    } else if id < SHOOT_KINDS {
+    grow_organ(tile_of(id));
+    finish_model(id);
+}
+
+// Builds model `id` of a broadleaf plant, unless it is a flower or fruit.
+fn grow_sprig(id: u32) {
+    if id >= kinds() || is_organ(id) {
+        return;
+    }
+    begin_model(id);
+    if is_shoot(id) {
         grow_leafy_shoot(id);
+    } else if p.sprigs == LEAF_SPRIGS {
+        grow_single_leaf(id);
     } else {
-        grow_organ(2u + id - SHOOT_KINDS);
+        grow_spray(id);
     }
     finish_model(id);
+}
+
+// One leaf, level and pointing along +X.
+fn grow_single_leaf(tile: u32) {
+    if has_fans() {
+        grow_fan(tile);
+        return;
+    }
+    // Tall gums draw a whole twig in the second picture, wider than a leaf.
+    let width = select(p.leaf_width, 0.42, p.s.gum_scale > 0.0 && tile == 1u);
+    // Light the leaves as part of the rounded tuft that they grow in.
+    let normal = unit(vec3f(1.3, 0.65, 0));
+    unfold_leaf(
+        Blade(vec3f(0), vec3f(1, 0, 0), vec3f(0, 0, 1), model_length(tile), width, normal, 0.085, tile, vec3f(1), false, false),
+        0u,
+    );
 }
 
 fn grow_leafy_shoot(id: u32) {
@@ -223,6 +267,10 @@ fn place_sprigs() {
         if axes[id].spray <= 0.0 || axes[id].segments == 0u {
             continue;
         }
+        // Branches that only carry flowers have no leafy shoot.
+        if p.bush == 0u && axes[id].level < 3u && axes[id].leaf_count == 0u {
+            continue;
+        }
         let origin = axes[id].points[0].xyz;
         let chord = axes[id].points[axes[id].segments].xyz - origin;
         let span = max(1e-4, length(chord));
@@ -274,17 +322,13 @@ fn place_sprigs() {
 // Collects the copies of model `kind` that `record_card` in `flora_spray.wesl`
 // left in the list of cards, in the order of their cards.
 fn gather_cards(kind: u32) {
-    let shoots = p.sprigs == SHOOT_SPRIGS;
-    if kind >= kinds() || (shoots && kind < SHOOT_KINDS) {
+    if kind >= kinds() || is_shoot(kind) {
         return;
     }
-    var tile = kind;
-    if shoots {
-        tile = 2u + kind - SHOOT_KINDS;
-    }
-    // Leave room for the number of every leaf on a forked twig. A conifer's branch or a
-    // flower has one number, that of its card.
-    let numbers = select(SPRAY_LEAVES, 1u, shoots || p.conifer != 0u);
+    let tile = tile_of(kind);
+    // Leave room for the number of every leaf on a forked twig. Other models have one
+    // number, that of their card.
+    let numbers = select(1u, SPRAY_LEAVES, p.sprigs == CARD_SPRIGS && p.s.authored_card != 0u);
     let start = kind * placement_capacity();
     var count = 0u;
     for (var i = 0u; i < arrayLength(&vertices); i++) {
@@ -303,11 +347,8 @@ fn gather_cards(kind: u32) {
 
 // Where the far end of model `kind` lies, in its own coordinates.
 fn end_of(kind: u32) -> vec3f {
-    if p.sprigs != SHOOT_SPRIGS {
-        return vec3f(card_length(), 0, 0);
-    }
-    if kind >= SHOOT_KINDS {
-        return vec3f(0);
+    if !is_shoot(kind) {
+        return vec3f(model_length(tile_of(kind)), 0, 0);
     }
     let slope = slope_of(kind / (LENGTHS * VERSIONS));
     return length_of(kind / VERSIONS % LENGTHS) * vec3f(cos(slope), sin(slope), 0);
@@ -328,7 +369,12 @@ fn settle_sprig(slot: u32) {
         let depth = bitcast<f32>(atomicLoad(&density[cell]));
         shade += (0.18 + 0.82 * exp(-1.28 * depth)) / 3.0;
     }
-    placements[slot].tint *= shade;
+    var tint = place.tint;
+    if p.s.habit == SNOW {
+        // Snow is as white on every leaf, whatever the leaf's own hue.
+        tint = vec3f(min(1.0, max(tint.r, max(tint.g, tint.b))));
+    }
+    placements[slot].tint = tint * shade;
     placements[slot].shade = shade;
 
     let draw = sprig_draws[kind];

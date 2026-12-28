@@ -3,7 +3,7 @@
 use super::*;
 use crate::preview::View;
 use procgena_core::library::Entry;
-use procgena_flora::{choices, donor_keys, has_sprigs, is_integer, profile};
+use procgena_flora::{Recipe, choices, donor_keys, fits_sprigs, has_sprigs, is_integer, profile};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Tab {
@@ -700,6 +700,14 @@ pub(super) fn apply(next: &mut Specimen, key: &str, value: Value) {
         r["leafSize"] = size.clamp(0.04, limit).into();
     }
     r[key] = value;
+
+    // Fall back to leaf cards when a setting changes to one that sprigs can't show.
+    if key != "detail"
+        && let Ok(recipe) = serde_json::from_value::<Recipe>(r.clone())
+        && !fits_sprigs(&recipe)
+    {
+        r["detail"] = "balanced".into();
+    }
 }
 
 fn row(

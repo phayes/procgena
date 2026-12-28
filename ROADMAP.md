@@ -1080,12 +1080,13 @@ to omit an unsupported v1 shader graph.
 - Measure cold generation, memory, transitions and overdraw on the mixed
   forest and a ground-cover control before changing default worlds.
 - Replace leaf cards with modelled leaves. The 309 field plants use modelled
-  leaves by default. The leafy trees and shrubs that the built-in Ecotopes use
-  grow *sprigs* (`detail: sprigs`): modelled twigs, small branches, flowers
-  and fruit, placed many times over the crown. [flora/README.md](flora/README.md)
-  lists them. Studio's specimen preview, its Ecotope and Biome viewers (with
-  LODlets) and file export draw them. Next, add them to Bevy, impostors and
-  the other trees and shrubs.
+  leaves by default. Trees and shrubs grow *sprigs* (`detail: sprigs`) by
+  default: modelled twigs, small branches, single leaves, flowers, fruit and
+  cones, placed many times over the crown. [flora/README.md](flora/README.md)
+  lists the four species and the settings that keep cards. Studio's specimen
+  preview, its Ecotope and Biome viewers (with LODlets) and file export draw
+  them. Next, add them to Bevy and impostors, find a lighter model for leaves
+  with hundreds of leaflets, and give pears a shape of their own.
 
 #### FL2: Plant classification and skeletal rigging
 

@@ -2,9 +2,17 @@
 // A blade's parent is always the axis supplying its sampled origin.
 import package::flora_common::{p,axes,tag,UP,PI,unit,rng,signed,radial,reserve,Point,emit,vertices,voxel,deposit_leaf};
 import package::flora_limb::axis_at;
-import package::flora_spray::{blade,carrier,roll_about};
+import package::flora_spray::{blade,carrier,record_card,roll_about};
+import package::flora_sprig_fans::DRY;
 
 fn fan(id:u32,base:vec3f,dir:vec3f,side:vec3f,size:f32,shade:f32,dry:bool,tint:f32){
+    if p.sprigs!=0u {
+        // One of the models is a withered leaf.
+        let hue=select(vec3f(shade*tint),vec3f(1.32,0.57,0.42)*tint*0.76,dry);
+        deposit_leaf(base);
+        record_card(id,base,dir,side,size,select(id%DRY,DRY,dry),hue);
+        return;
+    }
     let normal=unit(cross(side,dir));
     let variant=id%4u;
     let cols=select(select(16u,8u,p.lod>1u),select(48u,96u,p.close!=0u),p.lod==0u);

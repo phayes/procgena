@@ -176,6 +176,12 @@ fn paint_buffer(
     })
 }
 
+/// The flower, fruit or cone in a plant's leaf pictures: the value of `organ` in
+/// `flora_paint_common.wesl`, or 0 for none.
+pub(crate) fn painted_organ(r: &procgena_flora::Recipe) -> u32 {
+    profile::organ(r)
+}
+
 /// A fingerprint of the texture painter's shaders: it changes whenever the
 /// code that paints bark, rock, end grain and the other procedural textures
 /// changes.
@@ -1073,7 +1079,8 @@ mod tests {
             let species = input["species"].as_str().unwrap();
             let options = procgena_flora::import_treegen(&input.to_string())
                 .unwrap()
-                .options;
+                .options
+                .without_sprigs();
             for (slot, expected) in row["maps"].as_object().unwrap() {
                 let m = painter
                     .readback(&d, &q, &options, None, slot == "leaf")
