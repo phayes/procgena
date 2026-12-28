@@ -135,6 +135,98 @@ fn contact_sheets_of_flower_models() {
     }
 }
 
+/// Draws each plant whole, then the leaves nearest the camera from close up, side by
+/// side in one picture named after the plant. Plants keep their recipe's own detail, so
+/// this works for small plants as well as trees and shrubs.
+///
+/// Set `PROCGENA_LEAF_GALLERY` to the folder for the pictures, or the test does
+/// nothing. `PROCGENA_LEAF_SPECIES` lists the plants: recipe keys separated by commas,
+/// each followed by a colon and the width of its close-up in metres, such as
+/// `tg_salal:0.3`.
+#[test]
+#[ignore = "requires a GPU and only draws pictures"]
+fn close_ups_of_leaves() {
+    const N: u32 = 640;
+    let Some(folder) = std::env::var_os("PROCGENA_LEAF_GALLERY") else {
+        return;
+    };
+    let species = std::env::var("PROCGENA_LEAF_SPECIES").unwrap();
+    let i = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let a = block_on(i.request_adapter(&Default::default())).unwrap();
+    let (device, q) = block_on(a.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&device);
+    let library = asset_library();
+    let target = Target::new(&device, [N, N]);
+    let output = readable_output(&device, [N, N]);
+    let mut stage = Stage::new(&device);
+
+    for plant in species.split(',') {
+        let (key, width) = plant.split_once(':').unwrap();
+        let width: f32 = width.parse().unwrap();
+        let mut plant = flora(key);
+        std::sync::Arc::make_mut(&mut plant.value)["game_level"] = "full".into();
+        let mut e = device.create_command_encoder(&Default::default());
+        let mesh = super::super::grow(&generator, &device, &mut e, &plant, &library).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        mesh.measure(&device, &mut e, move |size| tx.send(size).unwrap());
+        q.submit([e.finish()]);
+        let (vertices, sprigs) = mesh.read_parts(&device, &q).unwrap();
+        let size = rx.recv().unwrap().unwrap();
+        let [low, high] = [size.min, size.max].map(Vec3::from);
+        let extent = (high - low).max_element();
+        let whole = View {
+            grid: false,
+            ..Default::default()
+        };
+        let mut close = View {
+            pitch: 0.8,
+            zoom: (1.44 * extent / width).clamp(1., 2048.),
+            ..whole
+        };
+
+        // Find the leaf that is nearest the camera and faces it best.
+        let eye = close.axes()[2];
+        let middle = 0.5 * (low + high);
+        let score = |point: Vec3, normal: Vec3| {
+            (point - middle).dot(eye) / extent + 0.3 * normal.dot(eye).abs()
+        };
+        let mut best = (f32::NEG_INFINITY, middle);
+        let mut consider = |point: Vec3, normal: Vec3| {
+            let score = score(point, normal);
+            if score > best.0 {
+                best = (score, point);
+            }
+        };
+        for v in vertices.iter().filter(|v| is_leaf(v)) {
+            consider(v.position.into(), v.normal.into());
+        }
+        for sprig in &sprigs {
+            for place in &sprig.placements {
+                let turn = Quat::from_array(place.rotation);
+                for v in sprig.vertices.iter().filter(|v| is_leaf(v)) {
+                    let point = turn * Vec3::from(v.position) * place.scale;
+                    consider(
+                        Vec3::from(place.position) + point,
+                        turn * Vec3::from(v.normal),
+                    );
+                }
+            }
+        }
+        close.centre_on((best.1 - middle) / extent);
+
+        // Draw both views next to each other.
+        let mut sheet = image::RgbaImage::new(2 * N, N);
+        for (column, view) in [whole, close].into_iter().enumerate() {
+            let picture = photograph(&device, &q, &mut stage, &mesh, &target, &output, view);
+            image::imageops::replace(&mut sheet, &picture, column as i64 * i64::from(N), 0);
+        }
+        eprintln!("{key}: {extent:.2} m across");
+        sheet
+            .save(std::path::Path::new(&folder).join(format!("{key}.png")))
+            .unwrap();
+    }
+}
+
 /// Whether a vertex belongs to a flower, fruit or cone.
 fn is_flower(v: &Vertex) -> bool {
     matches!(class_name(binding(v).kind), "Flower" | "Fruit" | "Cone")
