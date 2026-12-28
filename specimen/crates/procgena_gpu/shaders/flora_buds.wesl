@@ -26,6 +26,17 @@ fn flat_angle(i:u32,count:u32)->f32 {
     return select(-1.25,1.25,i%2u==0u);
 }
 
+// Usual thickness of a shrub's canes, as a share of the recipe's radius.
+fn cane_share()->f32 {
+    return select(select(0.3,0.55,p.s.flower==19u),0.72,p.s.gugal!=0u);
+}
+
+// Radius in metres of a leafy shoot at its base, on a shrub's cane of radius `cane`.
+fn shoot_radius(cane:f32)->f32 {
+    if p.s.wand!=0u {return max(0.42*cane,0.0006);}
+    return max(cane*0.14,0.0004);
+}
+
 // A single off-by-one shifts every subsequent spray. Split the operands
 // before rounding the original JavaScript half-integer threshold.
 fn spray_count(level:u32,multiple:f32,word:u32) -> u32 {

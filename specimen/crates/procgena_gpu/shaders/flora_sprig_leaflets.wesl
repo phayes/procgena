@@ -5,7 +5,7 @@ import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI};
 import package::flora_compound::arc;
 import package::flora_spray::Blade;
-import package::flora_sprig_leaves::{above_petiole, leaf_triangle, petiole, raised_point};
+import package::flora_sprig_leaves::{above_petiole, leaf_triangle, petiole, raised_point, STALK_FOOT};
 import package::surface::Point;
 
 // Rows of points along a leaflet and a finger, and how far along a leaflet each one is.
@@ -147,9 +147,9 @@ fn extend_strip(blade: Blade, a: vec2f, b: vec2f, leaf: u32) {
 // The stalk that carries all the leaflets.
 fn stalk(blade: Blade, width: f32, top: f32, leaf: u32) {
     lie_flat(ARCH);
-    begin_strip(blade, vec2f(-width, 0.004), vec2f(width, 0.004));
+    begin_strip(blade, vec2f(-width, STALK_FOOT), vec2f(width, STALK_FOOT));
     for (var j = 1u; j <= STALK_STEPS; j++) {
-        let v = mix(0.004, top, f32(j) / f32(STALK_STEPS));
+        let v = mix(STALK_FOOT, top, f32(j) / f32(STALK_STEPS));
         extend_strip(blade, vec2f(-width, v), vec2f(width, v), leaf);
     }
 }

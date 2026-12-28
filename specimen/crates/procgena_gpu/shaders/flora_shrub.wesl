@@ -1,6 +1,6 @@
 import package::flora_common::{p,axes,rng,signed,UP,PI,radial,unit};
 import package::flora_basal::leader;
-import package::flora_buds::FLAT_BRANCHES;
+import package::flora_buds::{cane_share,shoot_radius,FLAT_BRANCHES};
 import package::flora_limb::{DRAW,Limb,limb,axis_at,mark_spray};
 
 // Random draws that `limb` takes for the short stem between a trunk and an outer cane.
@@ -76,7 +76,7 @@ fn shrub_main(first: u32, i: u32, around: f32, state: ptr<function, u32>) -> u32
         let tall = h * (0.62 + 0.2 * signed(&own));
         delta = mix(delta, radial(a) * far + UP * tall, apart());
     }
-    let radius=p.radius*(select(select(0.3,0.55,w.flower==19u),0.72,w.gugal!=0u)+0.18*signed(state));
+    let radius=p.radius*(cane_share()+0.18*signed(state));
 
     var next = first;
     if w.caudex!=0u {
@@ -149,7 +149,7 @@ fn shrub_main(first: u32, i: u32, around: f32, state: ptr<function, u32>) -> u32
             if hedge {shoot_delta.z*=0.55;}
             limb(next, state, Limb(
                 fork_id, t, shoot_origin, shoot_delta,
-                max(radius * 0.14, 0.0004), 3u, 3u, 3u, 0.04, 0.0,
+                shoot_radius(radius), 3u, 3u, 3u, 0.04, 0.0,
             ));
             let light = 0.68 + 0.3 * v + 0.15 * signed(state);
             var mult=1.26;
@@ -212,7 +212,7 @@ fn wand(first: u32, origin: vec3f, delta: vec3f, radius: f32, state: ptr<functio
                 way = unit(ahead + 0.25 * UP);
             }
             let size = p.s.blade_length * mix(FLAT_BRANCHES.x, FLAT_BRANCHES.y, rng(state));
-            l = Limb(stem, t, base, way * size, max(0.3 * radius, 0.0006), 3u, 3u, 3u, 0.04, 0.0);
+            l = Limb(stem, t, base, way * size, shoot_radius(radius), 3u, 3u, 3u, 0.04, 0.0);
         }
         limb(first + j, state, l);
 

@@ -210,11 +210,15 @@ fn above_petiole(f: f32) -> f32 {
     return paint.petiole + f * (0.999 - paint.petiole);
 }
 
+// Height where a leaf's stalk meets the twig. It is a little below the picture's stalk,
+// which starts at 0.
+const STALK_FOOT = -0.0167;
+
 // Join the twig to the broad part of the leaf with a narrow stalk that ends at height `join`.
 fn petiole(blade: Blade, join: f32, leaf: u32) {
     let width = 0.022;
     let stalk = array<Point, 4>(
-        leaf_point(blade, 0.0, -width), leaf_point(blade, 0.0, width),
+        leaf_point(blade, STALK_FOOT, -width), leaf_point(blade, STALK_FOOT, width),
         leaf_point(blade, join, width), leaf_point(blade, join, -width),
     );
     leaf_triangle(stalk[0], stalk[1], stalk[2], leaf);

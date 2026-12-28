@@ -13,7 +13,7 @@
 import package::flora_paint_common::p as paint;
 import package::flora_common::{p, axes, bounds, density, vertices, UP, PI, unit, rng, signed, voxel, deposit_leaf, CARD_SPRIGS, LEAF_SPRIGS, SHOOT_SPRIGS, SNOW};
 import package::flora_sprig_fans::{grow_fan, has_fans};
-import package::flora_buds::{flat_angle, group_size, FLAT_BRANCHES, FLAT_RANK, FLAT_ROLL, FLAT_TILT};
+import package::flora_buds::{cane_share, flat_angle, group_size, shoot_radius, FLAT_BRANCHES, FLAT_RANK, FLAT_ROLL, FLAT_TILT};
 import package::flora_limb::axis_at;
 import package::flora_spray::{Blade, fresh_tint, model_length, organ_tile, roll_about, autumn_tint};
 import package::flora_sprig_leaves::unfold_leaf;
@@ -97,6 +97,15 @@ struct Twig {
 fn along(twig: Twig, t: f32) -> vec3f {
     let wander = p.twist * 0.049 * (sin(5.0 * t + twig.phase) - sin(twig.phase));
     return twig.length * (twig.chord * t + UP * (0.16 * sin(PI * t)) + vec3f(0, 0, wander));
+}
+
+// Middle of the drawn twig at `t`. Its sections are straight, so they pass a little inside
+// the curve that `along` follows.
+fn on_twig(twig: Twig, t: f32) -> vec3f {
+    let row = min(floor(t * f32(TWIG_ROWS)), f32(TWIG_ROWS - 1u));
+    let start = along(twig, row / f32(TWIG_ROWS));
+    let end = along(twig, (row + 1.0) / f32(TWIG_ROWS));
+    return mix(start, end, t * f32(TWIG_ROWS) - row);
 }
 
 // Number of leaves on a sprig. Version 0 has 12.5% fewer than the recipe asks
@@ -223,7 +232,7 @@ fn shoot_twig(id: u32, state: ptr<function, u32>) -> Twig {
         vec3f(cos(slope), sin(slope), 0),
         length_of(id / VERSIONS % LENGTHS),
         signed(state) * PI,
-        max(0.0011 * p.height / 10.0, 0.017 * p.radius),
+        select(max(0.0011 * p.height / 10.0, 0.017 * p.radius), shoot_radius(p.radius * cane_share()), p.bush != 0u),
     );
 }
 
@@ -252,7 +261,8 @@ fn twig_point(twig: Twig, row: u32, column: u32) -> Point {
     let dir = unit(along(twig, t + 0.02) - along(twig, t - 0.02));
     let across = unit(vec3f(0, 0, 1) - dir * dir.z);
     let normal = across * cos(2.0 * PI * f) + cross(dir, across) * sin(2.0 * PI * f);
-    let tip = clamp(p.tip_radius, 0.01, 0.5);
+    // A shrub's twig stays thick enough at its tip to hold the last leaf.
+    let tip = clamp(p.tip_radius, select(0.01, 0.4, p.bush != 0u), 0.5);
     let radius = twig.radius * (tip + (1.0 - tip) * pow(max(0.0, 1.0 - t), 0.86));
 
     // Match the bark texture size and young wood colour used for ordinary shoots.
@@ -294,12 +304,12 @@ fn leaf_on(twig: Twig, i: u32, count: u32, turn: f32, state: ptr<function, u32>)
         rank = f32(i) + FLAT_RANK;
         angle = flat_angle(i, count) + signed(state) * 0.2;
     }
-    let base = along(twig, 0.045 + 0.955 * rank / f32(count));
     let tilt = signed(state) * select(0.74, FLAT_TILT, flat) + select(0.39, 0.08, flat) - p.droop;
     let dir = unit(vec3f(cos(angle), tilt, sin(angle)) + twig.chord * 0.47);
     let side = roll_about(vec3f(-sin(angle), 0, cos(angle)), dir, signed(state) * select(0.97, FLAT_ROLL, flat));
     let size = p.s.blade_length * (1.0 + signed(state) * 0.31);
     let normal = unit(twig.chord * 0.7 + UP * 0.65 + dir * 0.32);
+    let base = on_twig(twig, 0.045 + 0.955 * rank / f32(count));
 
     // Vary brightness and the mix of leaf and tip colours from leaf to leaf. Plants
     // with flowers keep the tip colour for their petals. In autumn, each placement
