@@ -6,9 +6,9 @@
 
 import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI, unit};
-import package::flora_organ::{calyx, elder_heads, fruit, wattle_sprays};
+import package::flora_organ::{calyx, fruit, ELDER_HEADS, WATTLE_HEADS, WATTLE_SPIKES, WATTLE_SPRAYS};
 import package::flora_sprig_elder::grow_elder_head;
-import package::flora_sprig_wattle::grow_wattle_spray;
+import package::flora_sprig_wattle::{grow_wattle_heads, grow_wattle_spike, grow_wattle_spray};
 import package::flora_sprig_flowers::{
     grow_ball_flower, grow_blossom, grow_bract, grow_burst, grow_golden_bell, grow_head, grow_spiked_flower, grow_tuft,
 };
@@ -38,7 +38,6 @@ const PENDANT = 6u;
 const BRACTS = 7u;
 
 // Values of `paint.cutout`: species with a picture of their own.
-const BABUL = 3u;
 const COAST_BANKSIA = 4u;
 const FIREWOOD_BANKSIA = 5u;
 const SICKLE_BUSH = 7u;
@@ -62,15 +61,26 @@ struct Lathe {
 }
 
 // Adds the model of the flower, fruit or cone in picture `tile`, 2 or 3. Plants where
-// `varied_flowers` holds have `FLOWER_MODELS` models instead, numbered from 2.
+// `varied_flowers` holds have `flower_models` of them instead, numbered from 2.
 fn grow_organ(tile: u32) {
-    if elder_heads() {
-        grow_elder_head(tile - 2u);
-        return;
-    }
-    if wattle_sprays() {
-        grow_wattle_spray(tile - 2u);
-        return;
+    switch paint.blossom {
+        case WATTLE_SPRAYS: {
+            grow_wattle_spray(tile - 2u);
+            return;
+        }
+        case WATTLE_HEADS: {
+            grow_wattle_heads(tile - 2u);
+            return;
+        }
+        case WATTLE_SPIKES: {
+            grow_wattle_spike(tile - 2u);
+            return;
+        }
+        case ELDER_HEADS: {
+            grow_elder_head(tile - 2u);
+            return;
+        }
+        default: {}
     }
     if paint.organ == CONES {
         grow_cone(tile);

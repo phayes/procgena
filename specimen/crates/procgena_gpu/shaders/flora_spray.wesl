@@ -1,6 +1,6 @@
 import package::flora_paint_common::{p as paint, noise};
 import package::flora_common::{tag,p, axes, vertices, voxel, next_word, rng, signed, UP, PI, radial, unit, emit, Point, Vertex, reserve, deposit_leaf, CARD_SPRIGS, LEAF_SPRIGS, SHOOT_SPRIGS};
-import package::flora_organ::{varied_flowers, FLOWER_MODELS};
+import package::flora_organ::{flower_models, varied_flowers};
 import package::flora_sprig_organs::organ_length;
 import package::streams::{axis_angle,qmul};
 import package::surface::rotate;
@@ -121,7 +121,7 @@ fn record_card(id: u32, base: vec3f, dir: vec3f, side: vec3f, size: f32, tile: u
     // Where flowers have several shapes, choose one by the card's number.
     var model = tile;
     if varied_flowers() && organ_tile(tile) {
-        model = 2u + ((id * 2654435761u) >> 16u) % FLOWER_MODELS;
+        model = 2u + ((id * 2654435761u) >> 16u) % flower_models();
     }
 
     vertices[id] = Vertex(

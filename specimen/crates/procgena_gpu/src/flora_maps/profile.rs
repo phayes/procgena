@@ -76,17 +76,31 @@ pub(super) fn organ(r: &Recipe) -> u32 {
     )
 }
 
-/// Whether the plant's sprigs carry sprays of fluffy heads and buds, with pictures of
-/// their own: those in `flora_sprig_wattle.wesl` and `flora_heads.wesl`.
-pub(crate) fn wattle_sprays(r: &Recipe) -> bool {
-    let wattle = matches!(r.species.as_str(), "Golden Wattle" | "Silver Wattle");
-    wattle && organ(r) == 6
+/// Modelled flowers that come in several shapes and have close-up pictures of their own, in
+/// `flora_heads.wesl`. The values match the constants in `flora_organ.wesl`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u32)]
+pub(crate) enum Blossom {
+    /// Fluffy heads and buds along a drooping stem.
+    WattleSprays = 1,
+    /// Fluffy heads and buds on long stalks of their own.
+    WattleHeads = 2,
+    /// Fluffy spikes.
+    WattleSpikes = 3,
+    /// Flat heads of tiny white flowers.
+    ElderHeads = 4,
 }
 
-/// The same for flat heads of tiny white flowers: those in `flora_sprig_elder.wesl` and
-/// `flora_heads.wesl`.
-pub(crate) fn elder_heads(r: &Recipe) -> bool {
-    r.species == "American Elderberry" && r.organ == "native" && organ(r) == 1
+/// The flowers of that sort on the plant's sprigs, or `None` if it has others or none.
+pub(crate) fn blossom(r: &Recipe) -> Option<Blossom> {
+    let native = r.organ == "native";
+    match (r.species.as_str(), organ(r)) {
+        ("Golden Wattle" | "Silver Wattle", 6) => Some(Blossom::WattleSprays),
+        ("Babul" | "Vachellia caven" | "Vachellia macracantha", 6) => Some(Blossom::WattleHeads),
+        ("Coastal Wattle", 1) if native => Some(Blossom::WattleSpikes),
+        ("American Elderberry", 1) if native => Some(Blossom::ElderHeads),
+        _ => None,
+    }
 }
 
 pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
@@ -499,8 +513,6 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
         native && organ == 1 && s("axillary") == "longstalk",
         native && organ == 1 && s("axillary") == "ulmo",
         matches!(name, "Black Chokeberry" | "Black Cherry"),
-        wattle_sprays(r),
-        elder_heads(r),
     ]
     .into_iter()
     .enumerate()
@@ -523,7 +535,10 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
         flags,
         bits(n("bracts", 0.)),
         bits(n("gumWax", 0.)),
-        u32::from(r.uses_sprigs()),
+        // Flat cards keep pictures of whole flowers.
+        blossom(r)
+            .filter(|_| r.uses_sprigs())
+            .map_or(0, |b| b as u32),
         0,
     ]);
     if !layout.is_empty() {

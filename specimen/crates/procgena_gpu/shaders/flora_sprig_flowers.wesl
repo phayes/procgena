@@ -8,7 +8,7 @@ import package::flora_organ::{petal_count, petal_rim, petal_wave};
 import package::flora_sprig_leaves::{above_petiole, cell_at};
 import package::flora_sprig_mesh::{triangle, PETAL};
 import package::flora_sprig_organs::{
-    grow_stalk, organ_length, BABUL, BRUSH, FIREBUSH, FORSYTHIA, KING_PROTEA, POINSETTIA, SILK,
+    grow_stalk, organ_length, BRUSH, FIREBUSH, FORSYTHIA, KING_PROTEA, POINSETTIA, SILK,
 };
 import package::surface::Point;
 
@@ -287,11 +287,6 @@ fn grow_ball_flower(tile: u32) {
         // A flower on a long stalk of its own.
         grow_stalk(tile, 0.8, 0.012, STALK);
         ball(tile, vec3f(0.86, 0, 0), vec3f(0.1, 0.11, 0.11), vec2f(0.0, 0.85), vec2f(0.1, 0.05), vec3f(1));
-        return;
-    }
-    if paint.cutout == BABUL {
-        grow_stalk(tile, 0.45, 0.013, STALK);
-        ball(tile, vec3f(0.64, 0, 0), vec3f(0.26), vec2f(0.0, 0.64), vec2f(0.12, 0.05), vec3f(1.1));
         return;
     }
     grow_stalk(tile, 0.85, 0.012, STALK);

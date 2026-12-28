@@ -1,5 +1,6 @@
 //! GPU buffers and commands for building sprigs and placing them on a plant.
 use super::Request;
+use crate::flora_maps::Blossom;
 use crate::{Placement, Sprigs, Vertex};
 use procgena_flora::Settings;
 use std::sync::OnceLock;
@@ -10,7 +11,7 @@ use wgpu::*;
 const SHOOT_KINDS: u32 = 24;
 // Models of flowers, stalks or fruit: one for each of the two pictures they use.
 const ORGAN_KINDS: u32 = 2;
-// The same for plants whose flowers come in more shapes: `FLOWER_MODELS` in
+// The same for plants whose flowers come in more shapes: `flower_models` in
 // `flora_organ.wesl`.
 const VARIED_KINDS: u32 = 4;
 // Models of the small branches that take the place of leaf cards: one for each picture
@@ -347,21 +348,27 @@ fn leaf_triangles(r: &Request, rows: u32) -> u32 {
 fn organ_triangles(r: &Request) -> [u64; 3] {
     let head = matches!(
         r.p.species.as_str(),
-        "Serviceberry" | "Common Ninebark" | "American Elderberry" | "Staghorn Sumac"
+        "Serviceberry" | "Common Ninebark" | "Staghorn Sumac"
     );
+    // The largest of the models in `flora_sprig_wattle.wesl` and `flora_sprig_elder.wesl`.
+    if let Some(blossom) = crate::flora_maps::blossom(&r.p) {
+        return match blossom {
+            Blossom::WattleSprays => [726, 246, 160],
+            Blossom::WattleHeads => [164, 88, 60],
+            // A stalk, the rod and its threads.
+            Blossom::WattleSpikes => [2 + 48 + 180, 2 + 30 + 90, 2 + 16 + 36],
+            // Seven thick stems, the branches of six rays, and the flowers on their stalks.
+            Blossom::ElderHeads => [(7, 9, 15), (5, 6, 10), (4, 3, 10)]
+                .map(|(branches, flowers, each)| 7 * 6 + 6 * branches * (2 + flowers * (1 + each))),
+        };
+    }
     match crate::flora_maps::painted_organ(&r.p) {
         0 => [0; 3],
-        // Seven thick stems, the branches of six rays, and the flowers on their stalks:
-        // `branches` and `flowers` in `flora_sprig_elder.wesl`.
-        1 if crate::flora_maps::elder_heads(&r.p) => [(7, 9, 15), (5, 6, 10), (4, 3, 10)]
-            .map(|(branches, flowers, each)| 7 * 6 + 6 * branches * (2 + flowers * (1 + each))),
         1 if head => [2118, 726, 150],
         // Three triangles for each thread of the spike, then its core and its stalk.
         10 if matches!(r.p.species.as_str(), "Coast Banksia" | "Firewood Banksia") => {
             [260 * 3 + 48 + 6, 110 * 3 + 30 + 6, 40 * 3 + 12 + 6]
         }
-        // The largest of the sprays that `spray` in `flora_sprig_wattle.wesl` lists.
-        6 if crate::flora_maps::wattle_sprays(&r.p) => [726, 246, 160],
         // Flowers made of threads or balls.
         1 | 6 | 10 | 12 | 13 => [246, 156, 66],
         _ => [206, 123, 30],
@@ -428,11 +435,10 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
     let forks = p.branches as u64 * p.forks as u64;
     let leaf = leaf_triangles(r, detail.pinnule_rows);
     let organ = organ_triangles(r)[detail.organs as usize];
-    let varied = crate::flora_maps::wattle_sprays(p) || crate::flora_maps::elder_heads(p);
-    let more = if varied {
-        VARIED_KINDS - ORGAN_KINDS
-    } else {
-        0
+    let blossom = crate::flora_maps::blossom(p);
+    let more = match blossom {
+        None | Some(Blossom::WattleHeads) => 0,
+        Some(_) => VARIED_KINDS - ORGAN_KINDS,
     };
     let (kinds, triangles, copies, total, organs) = match kind {
         Kind::Shoots => {
@@ -471,7 +477,7 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
         }
         // Canes carry one head at the end of each stem, fork and shoot, so leaves far
         // outnumber them.
-        Kind::Leaves if crate::flora_maps::elder_heads(p) => {
+        Kind::Leaves if blossom == Some(Blossom::ElderHeads) => {
             let heads = p.branches as u64 * (1 + p.forks as u64 * (1 + CANE_SHOOTS));
             let leaf = u64::from(leaf);
             let total = cards * leaf + heads * organ;

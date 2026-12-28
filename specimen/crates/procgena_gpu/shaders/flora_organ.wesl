@@ -9,21 +9,21 @@ struct Organ {
 fn shape(inside:bool,vein:f32)->Organ {
     return Organ(inside,vein,0.0,0.0);
 }
-// Models of flowers on a plant where `varied_flowers` holds.
-const FLOWER_MODELS = 4u;
+// Number of flower models on a plant where `varied_flowers` holds. Plants with heads on
+// long stalks have fewer, to leave room for their finely divided leaves.
+fn flower_models()->u32 {
+    return select(4u,2u,p.blossom==WATTLE_HEADS);
+}
 // Whether the plant's modelled flowers come in several shapes, and its flower pictures
 // show their parts close up. Flat cards keep a picture of a whole flower.
 fn varied_flowers()->bool {
-    return wattle_sprays() || elder_heads();
+    return p.blossom!=0u;
 }
-// Whether they are sprays of fluffy heads and buds.
-fn wattle_sprays()->bool {
-    return p.sprigs!=0u && (p.organ_flags&64u)!=0u;
-}
-// Whether they are flat heads of tiny white flowers.
-fn elder_heads()->bool {
-    return p.sprigs!=0u && (p.organ_flags&128u)!=0u;
-}
+// Values of `p.blossom`, which match `Blossom` in `src/flora_maps/profile.rs`.
+const WATTLE_SPRAYS = 1u;
+const WATTLE_HEADS = 2u;
+const WATTLE_SPIKES = 3u;
+const ELDER_HEADS = 4u;
 fn fruit()->bool {
     return p.organ==2u || p.organ==3u || (p.organ_flags&1u)!=0u;
 }

@@ -1,5 +1,6 @@
-// Models of a wattle's flowering sprays: fluffy round heads along a drooping stem, with
-// closed buds towards its tip.
+// Models of the fluffy flowers of wattles and their relatives: sprays of round heads along
+// a drooping stem, with closed buds towards its tip; heads on long stalks of their own;
+// and long spikes.
 //
 // Like the other models of flowers, each starts at the origin and points along +X, with
 // +Y up. Lengths are fractions of `organ_length`.
@@ -60,22 +61,117 @@ fn grow_wattle_spray(version: u32) {
         let level = unit(cross(along, vec3f(0, 0, 1)));
         let out = unit(level * cos(turn) + cross(along, level) * sin(turn) + 0.45 * along);
 
-        var radius = 0.032 + 0.006 * vary(roll + 9u);
-        var threads = 0u;
-        var picture = BUD;
-        if i < shape.open {
-            radius = 0.07 + 0.012 * vary(roll + 9u);
-            threads = array<u32, 3>(60u, 14u, 8u)[p.organ_detail];
-            picture = OPEN;
-        } else if i < shape.open + shape.half {
-            radius = 0.05 + 0.008 * vary(roll + 9u);
-            threads = array<u32, 3>(24u, 8u, 4u)[p.organ_detail];
-            picture = OPEN;
-        }
+        let radius = head_size(shape, i) * (0.92 + 0.16 * vary(roll + 9u));
         let centre = base + out * (radius + 0.035 + 0.03 * vary(roll + 17u));
         grow_pedicel(base, centre);
-        grow_core(centre, out, radius * select(1.0, 0.91, picture == OPEN), picture, roll);
-        grow_fuzz(centre, radius, threads, roll);
+        grow_puff(centre, out, radius, shape, i, roll);
+    }
+}
+
+// Radius of head `i` of a spray, before it varies.
+fn head_size(shape: Spray, i: u32) -> f32 {
+    return select(select(0.035, 0.054, i < shape.open + shape.half), 0.076, i < shape.open);
+}
+
+// Grows head `i` of a spray, which points along `out`: a fluffy ball or a closed bud.
+fn grow_puff(centre: vec3f, out: vec3f, radius: f32, shape: Spray, i: u32, roll: u32) {
+    if i >= shape.open + shape.half {
+        grow_core(centre, out, radius, BUD, roll);
+        return;
+    }
+    let threads = select(
+        array<u32, 3>(24u, 8u, 4u)[p.organ_detail], array<u32, 3>(60u, 14u, 8u)[p.organ_detail], i < shape.open,
+    );
+    grow_core(centre, out, 0.91 * radius, OPEN, roll);
+    grow_fuzz(centre, radius, threads, roll);
+}
+
+// Grows cluster `version`, 0 or 1: two or three heads, each on a long stalk that starts at
+// the origin. Keep the counts in step with `organ_triangles`.
+fn grow_wattle_heads(version: u32) {
+    var shape = Spray(2, 2, 0, 1);
+    if version == 1u {
+        shape = Spray(3, 1, 1, 1);
+        if p.organ_detail == 2u {
+            shape = Spray(2, 1, 0, 1);
+        }
+    }
+    for (var i = 0u; i < shape.heads; i++) {
+        let roll = 40u * version + i;
+        let turn = 2.0 * PI * f32(i) / 3.0 + 6.0 * vary(roll);
+        let lean = 0.26 + 0.3 * vary(roll + 5u);
+        let out = vec3f(cos(lean), 0, 0) + sin(lean) * round_about(turn);
+        let radius = 1.5 * head_size(shape, i) * (0.92 + 0.16 * vary(roll + 9u));
+        let centre = out * (0.5 + 0.34 * vary(roll + 17u));
+        grow_pedicel(vec3f(0), centre);
+        grow_puff(centre, out, radius, shape, i, roll);
+    }
+}
+
+// Grows spike `version`, from 0 to 3: three fluffy ones of different lengths, and a thin
+// one that is still in bud. Keep the counts in step with `organ_triangles`.
+fn grow_wattle_spike(version: u32) {
+    let open = version < 3u;
+    let length = array<f32, 4>(0.96, 0.8, 0.64, 0.6)[version];
+    let radius = select(0.045, 0.082, open);
+    let start = 0.07;
+    grow_pedicel(vec3f(0), vec3f(start + 0.5 * radius, 0, 0));
+    grow_rod(start, length, select(1.0, 0.9, open) * radius, select(BUD, OPEN, open), version);
+    if !open {
+        return;
+    }
+
+    // Equal steps along the axis spread the threads evenly over the sides and both ends.
+    let count = array<u32, 3>(180u, 90u, 36u)[p.organ_detail];
+    for (var i = 0u; i < count; i++) {
+        let x = mix(start, length, (f32(i) + 0.5) / f32(count));
+        let middle = clamp(x, start + radius, length - radius);
+        let lean = (x - middle) / radius;
+        let out = vec3f(lean, 0, 0) + sqrt(max(0.0, 1.0 - lean * lean)) * round_about(GOLDEN * f32(i));
+        grow_thread(spike_axis(middle, version), out, radius * spike_taper(middle), i, version);
+    }
+}
+
+// The point at height `x` of a spike's axis, which curves gently upwards.
+fn spike_axis(x: f32, version: u32) -> vec3f {
+    return vec3f(x, (0.1 + 0.16 * vary(version + 2u)) * x * x, 0);
+}
+
+// Width of a spike at height `x`, as a fraction of its full width.
+fn spike_taper(x: f32) -> f32 {
+    return 1.0 - 0.38 * x * x;
+}
+
+// The solid part of a spike between heights `low` and `high` of its axis: a rod with
+// pointed ends. `roll` is the number of the spike.
+fn grow_rod(low: f32, high: f32, radius: f32, picture: u32, roll: u32) {
+    let sides = array<u32, 3>(6u, 5u, 4u)[p.organ_detail];
+    let bands = array<u32, 3>(3u, 2u, 1u)[p.organ_detail];
+    let shoulder = 0.7 * radius;
+    for (var row = 0u; row < bands + 2u; row++) {
+        for (var side = 0u; side < sides; side++) {
+            // Each face shows its own part of the picture, at one scale.
+            let own = 50u * roll + 8u * row + side;
+            let corner = vec2f(0.1 + 0.3 * vary(own), 0.1 + 0.1 * vary(own + 400u));
+            var corners: array<Point, 4>;
+            for (var i = 0u; i < 4u; i++) {
+                let ring = row + i / 2u;
+                let end = ring == 0u || ring == bands + 2u;
+                let inner = mix(low + shoulder, high - shoulder, (f32(ring) - 1.0) / f32(bands));
+                let x = select(inner, select(high, low, ring == 0u), end);
+                let around = round_about(2.0 * PI * f32(side + i % 2u) / f32(sides));
+                let place = spike_axis(x, roll) + select(radius * spike_taper(x), 0.0, end) * around;
+                let normal = select(around, vec3f(select(1.0, -1.0, ring == 0u), 0, 0), end);
+                let spot = corner + vec2f(0.34 * f32(i % 2u), 0.7 * f32(i / 2u));
+                corners[i] = Point(organ_length() * place, normal, vec3f(1), cell(picture, spot), 2u);
+            }
+            if row > 0u {
+                triangle(corners[0], corners[1], corners[3], PETAL, 0u);
+            }
+            if row <= bands {
+                triangle(corners[0], corners[3], corners[2], PETAL, 0u);
+            }
+        }
     }
 }
 
@@ -161,23 +257,29 @@ fn core_face(centre: vec3f, radius: f32, a: vec3f, b: vec3f, c: vec3f, picture: 
 
 // Fine threads all over a head, which soften its outline.
 fn grow_fuzz(centre: vec3f, radius: f32, count: u32, roll: u32) {
-    let size = organ_length();
     for (var i = 0u; i < count; i++) {
         let height = 1.0 - 2.0 * (f32(i) + 0.5) / f32(count);
         let turn = GOLDEN * f32(i) + f32(roll);
         let out = vec3f(height, 0, 0) + sqrt(1.0 - height * height) * round_about(turn);
-        let level = unit(cross(out, select(vec3f(0, 1, 0), vec3f(0, 0, 1), abs(out.y) > 0.7)));
-        let angle = PI * vary(i + roll);
-        let side = 0.11 * radius * (level * cos(angle) + cross(out, level) * sin(angle));
-
-        let spot = cell(OPEN, vec2f(0.2) + 0.6 * vec2f(vary(i + 7u), vary(i + 71u)));
-        let foot = centre + 0.76 * radius * out;
-        let tip = centre + (0.99 + 0.06 * vary(i + 31u)) * radius * out;
-        triangle(
-            Point(size * (foot - side), out, vec3f(0.95), spot, 2u),
-            Point(size * (foot + side), out, vec3f(0.95), spot, 2u),
-            Point(size * tip, out, vec3f(1.15), spot, 2u),
-            PETAL, 0u,
-        );
+        grow_thread(centre, out, radius, i, roll);
     }
+}
+
+// Thread `i` of a head or spike: it points along `out` and ends about `radius` from
+// `middle`.
+fn grow_thread(middle: vec3f, out: vec3f, radius: f32, i: u32, roll: u32) {
+    let size = organ_length();
+    let level = unit(cross(out, select(vec3f(0, 1, 0), vec3f(0, 0, 1), abs(out.y) > 0.7)));
+    let angle = PI * vary(i + roll);
+    let side = 0.11 * radius * (level * cos(angle) + cross(out, level) * sin(angle));
+
+    let spot = cell(OPEN, vec2f(0.2) + 0.6 * vec2f(vary(i + 7u), vary(i + 71u)));
+    let foot = middle + 0.76 * radius * out;
+    let tip = middle + (0.99 + 0.06 * vary(i + 31u)) * radius * out;
+    triangle(
+        Point(size * (foot - side), out, vec3f(0.95), spot, 2u),
+        Point(size * (foot + side), out, vec3f(0.95), spot, 2u),
+        Point(size * tip, out, vec3f(1.15), spot, 2u),
+        PETAL, 0u,
+    );
 }
