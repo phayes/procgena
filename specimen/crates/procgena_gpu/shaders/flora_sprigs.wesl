@@ -107,8 +107,8 @@ fn is_shoot(id: u32) -> bool {
     return p.sprigs == SHOOT_SPRIGS && id < SHOOT_KINDS;
 }
 
-// The picture that model `id` takes the place of, unless it is a leafy shoot. A wattle's
-// sprays count on from 2, past its last picture.
+// The picture that model `id` takes the place of, unless it is a leafy shoot. Where
+// `varied_flowers` holds, flowers count on from 2, past the last picture.
 fn tile_of(id: u32) -> u32 {
     return select(id, 2u + id - SHOOT_KINDS, p.sprigs == SHOOT_SPRIGS);
 }

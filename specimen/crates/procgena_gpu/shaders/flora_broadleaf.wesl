@@ -14,8 +14,8 @@ import package::flora_paint_common::{p, Texel, noise, rand, PI};
 import package::flora_compound::{leaflet,palmate};
 import package::flora_blade::{maple,outline_width,edge_offset,vein_pattern};
 
-import package::flora_heads::paint_head;
-import package::flora_organ::{paint_organ, pigment, fruit, wattle_sprays};
+import package::flora_heads::{paint_elder, paint_wattle};
+import package::flora_organ::{elder_heads, paint_organ, pigment, fruit, wattle_sprays};
 
 // Marks a setting that the recipe leaves to the species.
 const UNSET: f32 = -1.0;
@@ -65,7 +65,10 @@ fn paint_leaves(pixel: vec2u) -> Texel {
         return native_leaf(quadrant,fract(atlas*2.0),vec2f(pixel%(p.size/2u)),size*0.5);
     }
     if quadrant >= 2u && wattle_sprays() {
-        return paint_head(quadrant, fract(atlas * 2.0));
+        return paint_wattle(quadrant, fract(atlas * 2.0));
+    }
+    if quadrant >= 2u && elder_heads() {
+        return paint_elder(quadrant, fract(atlas * 2.0));
     }
     let variant = f32(quadrant);
     let u = fract(atlas.x * 2.0);

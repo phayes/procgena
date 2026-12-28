@@ -224,8 +224,10 @@ fn cane(id:u32,state:ptr<function,u32>){
         let dir=unit(radial(a)*select(0.38,1.0,w.bare!=0u)+UP*select(0.84,-0.2,w.bare!=0u));
         let size_head=p.height*head*(1.0+0.13*signed(state));
         for(var q=0u;q<planes;q++){
+            crossed=q>0u;
             let side=roll_about(radial(a+0.5*PI),dir,0.5*PI*f32(q));
             blade(state,first+axes[id].leaf_count+i*planes+q,base,dir,side,size_head,select(0.5,0.19,w.sumac!=0u),start,1.32,2u,vec3f(0));
         }
+        crossed=false;
     }
 }

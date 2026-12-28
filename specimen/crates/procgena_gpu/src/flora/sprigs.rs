@@ -10,8 +10,9 @@ use wgpu::*;
 const SHOOT_KINDS: u32 = 24;
 // Models of flowers, stalks or fruit: one for each of the two pictures they use.
 const ORGAN_KINDS: u32 = 2;
-// The same for wattles whose sprays vary more: `WATTLE_SPRAYS` in `flora_organ.wesl`.
-const WATTLE_KINDS: u32 = 4;
+// The same for plants whose flowers come in more shapes: `FLOWER_MODELS` in
+// `flora_organ.wesl`.
+const VARIED_KINDS: u32 = 4;
 // Models of the small branches that take the place of leaf cards: one for each picture
 // on a conifer's cards, and as many versions of the forked twig on other trees.
 const BRANCH_KINDS: u32 = 4;
@@ -39,6 +40,8 @@ const FINGER_STEPS: u32 = 8;
 const RIB_STEPS: u32 = 4;
 // Sections along each finger of a fan leaf in `flora_sprig_fans.wesl`.
 const FAN_ROWS: u32 = 4;
+// The most shoots on one fork of a cane shrub.
+const CANE_SHOOTS: u64 = 7;
 // The most rows along the small leaflets of a divided leaf.
 const PINNULE_STEPS: u32 = 5;
 // Leaves and stem triangles of a forked twig in `flora_sprig_twigs.wesl`: a main stem
@@ -348,6 +351,10 @@ fn organ_triangles(r: &Request) -> [u64; 3] {
     );
     match crate::flora_maps::painted_organ(&r.p) {
         0 => [0; 3],
+        // Seven thick stems, the branches of six rays, and the flowers on their stalks:
+        // `branches` and `flowers` in `flora_sprig_elder.wesl`.
+        1 if crate::flora_maps::elder_heads(&r.p) => [(7, 9, 15), (5, 6, 10), (4, 3, 10)]
+            .map(|(branches, flowers, each)| 7 * 6 + 6 * branches * (2 + flowers * (1 + each))),
         1 if head => [2118, 726, 150],
         // Three triangles for each thread of the spike, then its core and its stalk.
         10 if matches!(r.p.species.as_str(), "Coast Banksia" | "Firewood Banksia") => {
@@ -421,8 +428,9 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
     let forks = p.branches as u64 * p.forks as u64;
     let leaf = leaf_triangles(r, detail.pinnule_rows);
     let organ = organ_triangles(r)[detail.organs as usize];
-    let more = if crate::flora_maps::wattle_sprays(p) {
-        WATTLE_KINDS - ORGAN_KINDS
+    let varied = crate::flora_maps::wattle_sprays(p) || crate::flora_maps::elder_heads(p);
+    let more = if varied {
+        VARIED_KINDS - ORGAN_KINDS
     } else {
         0
     };
@@ -460,6 +468,15 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
             // Cones stand in for some of the branches.
             let branch = branch.max(organ);
             (BRANCH_KINDS, branch, cards, cards * branch, cards * organ)
+        }
+        // Canes carry one head at the end of each stem, fork and shoot, so leaves far
+        // outnumber them.
+        Kind::Leaves if crate::flora_maps::elder_heads(p) => {
+            let heads = p.branches as u64 * (1 + p.forks as u64 * (1 + CANE_SHOOTS));
+            let leaf = u64::from(leaf);
+            let total = cards * leaf + heads * organ;
+            let kinds = LEAF_KINDS + more;
+            (kinds, leaf.max(organ), cards, total, heads * organ)
         }
         Kind::Leaves => {
             let leaf = u64::from(leaf).max(organ);

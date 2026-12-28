@@ -1,7 +1,5 @@
-// Close-up pictures of a wattle's flower heads, for the models in `flora_sprig_wattle.wesl`.
-//
-// Quadrant 2 shows the surface of an open, fluffy head, and quadrant 3 that of a closed
-// bud. Neither has an outline or a direction, so a model can use any part of them.
+// Close-up pictures of flowers, for the models in `flora_sprig_wattle.wesl` and
+// `flora_sprig_elder.wesl`. Quadrant 2 shows an open flower, and quadrant 3 a closed bud.
 
 import package::flora_paint_common::{p, rand, noise, Texel};
 
@@ -44,8 +42,41 @@ fn nearest_mark(uv: vec2f, count: u32, jitter: f32, stretch: f32) -> Mark {
     return mark;
 }
 
-// Paints one texel at `uv`, from 0 to 1 across quadrant 2 or 3 of the leaf pictures.
-fn paint_head(quadrant: u32, uv: vec2f) -> Texel {
+// Leaves a transparent edge, which keeps neighbouring pictures apart at every size.
+fn framed(uv: vec2f) -> f32 {
+    let border = 4.0 / f32(p.size);
+    return select(0.0, 1.0, all(uv >= vec2f(border)) && all(uv <= vec2f(1.0 - border)));
+}
+
+// Paints one texel of an elder's flower, seen from the front with one of its five petals
+// towards +X, or of its bud. `uv` runs from 0 to 1 across quadrant 2 or 3 of the leaf
+// pictures. The petals have no outline, as the model's triangles give them one.
+fn paint_elder(quadrant: u32, uv: vec2f) -> Texel {
+    // Keep the radius in step with `PAINTED_RADIUS` in `flora_sprig_elder.wesl`.
+    let at = (uv - 0.5) / 0.45;
+    let r = length(at);
+    var colour = p.tips;
+    var raised = 0.0;
+    if quadrant == 2u {
+        // Petals shade towards the gaps between them, around a pale green centre.
+        let angle = atan2(at.y, at.x);
+        raised = saturate(r) * abs(cos(2.5 * angle));
+        let vein = exp(-14.0 * abs(sin(2.5 * angle)) * r);
+        colour *= 0.88 + 0.12 * raised - 0.04 * vein;
+        colour = mix(vec3f(0.8, 0.83, 0.42), colour, smoothstep(0.1, 0.32, r));
+    } else {
+        raised = sqrt(saturate(1.0 - r * r));
+        colour *= mix(vec3f(0.84, 0.88, 0.62), vec3f(0.98, 0.98, 0.9), raised);
+    }
+    return Texel(
+        vec4f(saturate(colour), framed(uv)), vec3f(0.85 + 0.15 * raised, 0.62, 0.0), 0.12 * raised,
+    );
+}
+
+// Paints one texel of a wattle's head. `uv` runs from 0 to 1 across quadrant 2 or 3 of the
+// leaf pictures. Neither picture has an outline or a direction, so a model can use any
+// part of them.
+fn paint_wattle(quadrant: u32, uv: vec2f) -> Texel {
     let gold = select(p.tips, p.organ_colour, p.custom_organ != 0u);
     let clump = noise(uv, 7u, 7u) - 0.5;
     var colour: vec3f;
@@ -65,11 +96,8 @@ fn paint_head(quadrant: u32, uv: vec2f) -> Texel {
         colour = green * (0.5 + 0.55 * raised);
     }
 
-    // A transparent edge keeps neighbouring pictures apart at every size.
-    let border = 4.0 / f32(p.size);
-    let visible = all(uv >= vec2f(border)) && all(uv <= vec2f(1.0 - border));
     return Texel(
-        vec4f(saturate(colour), select(0.0, 1.0, visible)),
+        vec4f(saturate(colour), framed(uv)),
         vec3f(0.75 + 0.25 * raised, 0.82 - 0.2 * raised * f32(quadrant - 2u), 0.0),
         select(0.14, 0.35, quadrant == 3u) * raised,
     );

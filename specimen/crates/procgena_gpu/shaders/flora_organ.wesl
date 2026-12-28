@@ -9,12 +9,20 @@ struct Organ {
 fn shape(inside:bool,vein:f32)->Organ {
     return Organ(inside,vein,0.0,0.0);
 }
-// Models of flowering sprays on a plant where `wattle_sprays` holds.
-const WATTLE_SPRAYS = 4u;
-// Whether the plant has modelled sprays of fluffy heads and buds, and its flower pictures
-// show those close up. Flat cards keep a picture of a whole flower.
+// Models of flowers on a plant where `varied_flowers` holds.
+const FLOWER_MODELS = 4u;
+// Whether the plant's modelled flowers come in several shapes, and its flower pictures
+// show their parts close up. Flat cards keep a picture of a whole flower.
+fn varied_flowers()->bool {
+    return wattle_sprays() || elder_heads();
+}
+// Whether they are sprays of fluffy heads and buds.
 fn wattle_sprays()->bool {
     return p.sprigs!=0u && (p.organ_flags&64u)!=0u;
+}
+// Whether they are flat heads of tiny white flowers.
+fn elder_heads()->bool {
+    return p.sprigs!=0u && (p.organ_flags&128u)!=0u;
 }
 fn fruit()->bool {
     return p.organ==2u || p.organ==3u || (p.organ_flags&1u)!=0u;

@@ -83,6 +83,12 @@ pub(crate) fn wattle_sprays(r: &Recipe) -> bool {
     wattle && organ(r) == 6
 }
 
+/// The same for flat heads of tiny white flowers: those in `flora_sprig_elder.wesl` and
+/// `flora_heads.wesl`.
+pub(crate) fn elder_heads(r: &Recipe) -> bool {
+    r.species == "American Elderberry" && r.organ == "native" && organ(r) == 1
+}
+
 pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
     let host = profile(&r.species).unwrap_or(&Value::Null);
     let donor = profile(leaf_donor(r)).unwrap_or(host);
@@ -494,6 +500,7 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
         native && organ == 1 && s("axillary") == "ulmo",
         matches!(name, "Black Chokeberry" | "Black Cherry"),
         wattle_sprays(r),
+        elder_heads(r),
     ]
     .into_iter()
     .enumerate()

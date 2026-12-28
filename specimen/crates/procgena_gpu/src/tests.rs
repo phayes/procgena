@@ -576,7 +576,8 @@ fn trees_of_one_recipe_share_their_sprigs() {
 }
 
 /// Built-in recipes that between them use most kinds of sprig.
-const SPRIG_PLANTS: [&str; 16] = [
+const SPRIG_PLANTS: [&str; 17] = [
+    "tg_american_elderberry",
     "tg_golden_wattle",
     "tg_silver_wattle",
     "tg_apple_tree",
