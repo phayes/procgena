@@ -760,6 +760,12 @@ impl Flora {
             run(&mut pass, finish, count.div_ceil(64));
         }
         let key = serde_json::to_string(&o).map_err(|e| e.to_string())?;
+        // Cards and sprigs have different pictures.
+        let leaf_key = if r.sprigs.is_some() {
+            key.clone()
+        } else {
+            serde_json::to_string(&o.without_sprigs()).map_err(|e| e.to_string())?
+        };
         let materials = Materials {
             roughness: Some(r.p.roughness as f32),
             leaf_roughness: Some(r.p.leaf_roughness as f32),
@@ -777,7 +783,7 @@ impl Flora {
                 if r.p.uses_card() && r.sprigs.is_none() {
                     format!("tree/leaves/{}-color-bc7.ktx2", r.p.leaf_card)
                 } else {
-                    format!("flora/leaf/{key}")
+                    format!("flora/leaf/{leaf_key}")
                 }
             }),
             // The triangles follow the leaf edges, so the texture need not hide any pixels.

@@ -10,6 +10,8 @@ use wgpu::*;
 const SHOOT_KINDS: u32 = 24;
 // Models of flowers, stalks or fruit: one for each of the two pictures they use.
 const ORGAN_KINDS: u32 = 2;
+// The same for wattles whose sprays vary more: `WATTLE_SPRAYS` in `flora_organ.wesl`.
+const WATTLE_KINDS: u32 = 4;
 // Models of the small branches that take the place of leaf cards: one for each picture
 // on a conifer's cards, and as many versions of the forked twig on other trees.
 const BRANCH_KINDS: u32 = 4;
@@ -351,6 +353,8 @@ fn organ_triangles(r: &Request) -> [u64; 3] {
         10 if matches!(r.p.species.as_str(), "Coast Banksia" | "Firewood Banksia") => {
             [260 * 3 + 48 + 6, 110 * 3 + 30 + 6, 40 * 3 + 12 + 6]
         }
+        // The largest of the sprays that `spray` in `flora_sprig_wattle.wesl` lists.
+        6 if crate::flora_maps::wattle_sprays(&r.p) => [726, 246, 160],
         // Flowers made of threads or balls.
         1 | 6 | 10 | 12 | 13 => [246, 156, 66],
         _ => [206, 123, 30],
@@ -417,6 +421,11 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
     let forks = p.branches as u64 * p.forks as u64;
     let leaf = leaf_triangles(r, detail.pinnule_rows);
     let organ = organ_triangles(r)[detail.organs as usize];
+    let more = if crate::flora_maps::wattle_sprays(p) {
+        WATTLE_KINDS - ORGAN_KINDS
+    } else {
+        0
+    };
     let (kinds, triangles, copies, total, organs) = match kind {
         Kind::Shoots => {
             let (shoots, spray) = if p.bush {
@@ -436,7 +445,7 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
             // Allow for the fuller sprig, which has 12.5% more leaves before rounding.
             let leaves = (1.125 * r.density() * spray).ceil() as u32 + 1;
             let sprig = u64::from(TWIG + leaves * leaf);
-            let kinds = SHOOT_KINDS + if organs > 0 { ORGAN_KINDS } else { 0 };
+            let kinds = SHOOT_KINDS + if organs > 0 { ORGAN_KINDS + more } else { 0 };
             let total = shoots * sprig + organs * organ;
             let largest = sprig.max(organ);
             (kinds, largest, shoots.max(organs), total, organs * organ)
@@ -454,7 +463,7 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
         }
         Kind::Leaves => {
             let leaf = u64::from(leaf).max(organ);
-            (LEAF_KINDS, leaf, cards, cards * leaf, cards * organ)
+            (LEAF_KINDS + more, leaf, cards, cards * leaf, cards * organ)
         }
     };
     Size {

@@ -76,6 +76,13 @@ pub(super) fn organ(r: &Recipe) -> u32 {
     )
 }
 
+/// Whether the plant's sprigs carry sprays of fluffy heads and buds, with pictures of
+/// their own: those in `flora_sprig_wattle.wesl` and `flora_heads.wesl`.
+pub(crate) fn wattle_sprays(r: &Recipe) -> bool {
+    let wattle = matches!(r.species.as_str(), "Golden Wattle" | "Silver Wattle");
+    wattle && organ(r) == 6
+}
+
 pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
     let host = profile(&r.species).unwrap_or(&Value::Null);
     let donor = profile(leaf_donor(r)).unwrap_or(host);
@@ -486,6 +493,7 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
         native && organ == 1 && s("axillary") == "longstalk",
         native && organ == 1 && s("axillary") == "ulmo",
         matches!(name, "Black Chokeberry" | "Black Cherry"),
+        wattle_sprays(r),
     ]
     .into_iter()
     .enumerate()
@@ -508,7 +516,7 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
         flags,
         bits(n("bracts", 0.)),
         bits(n("gumWax", 0.)),
-        0,
+        u32::from(r.uses_sprigs()),
         0,
     ]);
     if !layout.is_empty() {

@@ -31,7 +31,7 @@ struct Paint {
     shoot_length:f32, span:f32, blade_length:f32, radius:f32,
     weep:f32, shortest:f32, sweep:f32, thickness:f32,
     bloom_style:u32, head:u32, cutout:u32, organ_flags:u32,
-    bracts:f32, gum_wax:f32, _reserved:vec2u,
+    bracts:f32, gum_wax:f32, sprigs:u32, _reserved:u32,
 }
 @group(0) @binding(6) var<storage,read> p:Paint;
 struct Texel {albedo:vec4f, orm:vec3f, height:f32}

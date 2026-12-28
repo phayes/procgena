@@ -1,0 +1,76 @@
+// Close-up pictures of a wattle's flower heads, for the models in `flora_sprig_wattle.wesl`.
+//
+// Quadrant 2 shows the surface of an open, fluffy head, and quadrant 3 that of a closed
+// bud. Neither has an outline or a direction, so a model can use any part of them.
+
+import package::flora_paint_common::{p, rand, noise, Texel};
+
+// Grid cells across a picture. Each holds one thread's tip, or one bead of a bud.
+const THREADS = 30u;
+const BEADS = 9u;
+
+// The nearest mark at one point: the distance to it in grid cells, and a number from 0 to
+// 1 of its own.
+struct Mark {
+    distance: f32,
+    roll: f32,
+}
+
+// Finds the nearest of the marks that `count` rows of cells hold. `jitter` is how far
+// marks stray from the middle of their cells, and `stretch` how much longer than wide
+// they are.
+fn nearest_mark(uv: vec2f, count: u32, jitter: f32, stretch: f32) -> Mark {
+    let at = uv * f32(count);
+    let cell = vec2i(floor(at));
+    var mark = Mark(8.0, 0.0);
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            // Shift every second row, so that marks pack like cells of a honeycomb.
+            let near = cell + vec2i(x, y);
+            let key = 3u * (u32(near.y + 1) * 256u + u32(near.x + 1));
+            let shift = select(-0.25, 0.25, (near.y & 1) == 1);
+            let stray = vec2f(rand(p.seed + 977u, key), rand(p.seed + 977u, key + 1u)) - 0.5;
+            let away = at - vec2f(near) - 0.5 - vec2f(shift, 0) - 2.0 * jitter * stray;
+
+            let roll = rand(p.seed + 977u, key + 2u);
+            let along = vec2f(cos(6.283 * roll), sin(6.283 * roll));
+            let parts = vec2f(dot(away, along) / stretch, dot(away, vec2f(-along.y, along.x)));
+            let distance = length(parts);
+            if distance < mark.distance {
+                mark = Mark(distance, roll);
+            }
+        }
+    }
+    return mark;
+}
+
+// Paints one texel at `uv`, from 0 to 1 across quadrant 2 or 3 of the leaf pictures.
+fn paint_head(quadrant: u32, uv: vec2f) -> Texel {
+    let gold = select(p.tips, p.organ_colour, p.custom_organ != 0u);
+    let clump = noise(uv, 7u, 7u) - 0.5;
+    var colour: vec3f;
+    var raised: f32;
+    if quadrant == 2u {
+        // Bright, pollen-dusted tips of threads above a shaded middle.
+        let mark = nearest_mark(uv, THREADS, 0.42, 1.7);
+        raised = 1.0 - smoothstep(0.08, 0.62, mark.distance);
+        colour = mix(gold * vec3f(0.93, 0.86, 0.66), gold, raised);
+        colour = mix(colour, vec3f(1, 0.98, 0.62), 0.55 * raised * (0.4 + 0.6 * mark.roll));
+        colour *= 1.0 + 0.2 * clump;
+    } else {
+        // Packed beads that have yet to turn fully gold.
+        let mark = nearest_mark(uv, BEADS, 0.1, 1.0);
+        raised = sqrt(saturate(1.0 - pow(mark.distance / 0.6, 2.0)));
+        let green = mix(gold, 1.5 * p.leaf, 0.24 + 0.2 * mark.roll);
+        colour = green * (0.5 + 0.55 * raised);
+    }
+
+    // A transparent edge keeps neighbouring pictures apart at every size.
+    let border = 4.0 / f32(p.size);
+    let visible = all(uv >= vec2f(border)) && all(uv <= vec2f(1.0 - border));
+    return Texel(
+        vec4f(saturate(colour), select(0.0, 1.0, visible)),
+        vec3f(0.75 + 0.25 * raised, 0.82 - 0.2 * raised * f32(quadrant - 2u), 0.0),
+        select(0.14, 0.35, quadrant == 3u) * raised,
+    );
+}

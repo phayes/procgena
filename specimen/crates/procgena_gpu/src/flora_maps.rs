@@ -3,6 +3,7 @@ mod profile;
 use procgena_flora::{FloraOptions, Maps, card_leaf_colours, srgb};
 use procgena_texture::Pattern;
 pub use procgena_texture::TextureOptions;
+pub(crate) use profile::wattle_sprays;
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
 

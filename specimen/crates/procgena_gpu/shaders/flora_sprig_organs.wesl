@@ -6,7 +6,8 @@
 
 import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI, unit};
-import package::flora_organ::{calyx, fruit};
+import package::flora_organ::{calyx, fruit, wattle_sprays};
+import package::flora_sprig_wattle::grow_wattle_spray;
 import package::flora_sprig_flowers::{
     grow_ball_flower, grow_blossom, grow_bract, grow_burst, grow_golden_bell, grow_head, grow_spiked_flower, grow_tuft,
 };
@@ -59,8 +60,13 @@ struct Lathe {
     part: u32,
 }
 
-// Adds the model of the flower, fruit or cone in picture `tile`, 2 or 3.
+// Adds the model of the flower, fruit or cone in picture `tile`, 2 or 3. Plants where
+// `wattle_sprays` holds have `WATTLE_SPRAYS` models instead, numbered from 2.
 fn grow_organ(tile: u32) {
+    if wattle_sprays() {
+        grow_wattle_spray(tile - 2u);
+        return;
+    }
     if paint.organ == CONES {
         grow_cone(tile);
         return;

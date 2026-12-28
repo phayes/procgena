@@ -1,5 +1,6 @@
 import package::flora_paint_common::{p as paint, noise};
 import package::flora_common::{tag,p, axes, vertices, voxel, next_word, rng, signed, UP, PI, radial, unit, emit, Point, Vertex, reserve, deposit_leaf, CARD_SPRIGS, LEAF_SPRIGS, SHOOT_SPRIGS};
+import package::flora_organ::{wattle_sprays, WATTLE_SPRAYS};
 import package::flora_sprig_organs::organ_length;
 import package::streams::{axis_angle,qmul};
 import package::surface::rotate;
@@ -117,8 +118,14 @@ fn record_card(id: u32, base: vec3f, dir: vec3f, side: vec3f, size: f32, tile: u
     let roll = atan2(-dot(across, rotate(heading, UP)), dot(across, rotate(heading, vec3f(0, 0, 1))));
     let rotation = qmul(heading, axis_angle(vec3f(1, 0, 0), roll));
 
+    // Choose one of a wattle's sprays by the card's number.
+    var model = tile;
+    if wattle_sprays() && organ_tile(tile) {
+        model = 2u + ((id * 2654435761u) >> 16u) % WATTLE_SPRAYS;
+    }
+
     vertices[id] = Vertex(
-        base, 1u + tile, rotation.xyz, id, colour, carrier,
+        base, 1u + model, rotation.xyz, id, colour, carrier,
         vec2f(rotation.w, size / model_length(tile)), vec2u(carrier - 1u, 0u),
     );
 }

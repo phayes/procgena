@@ -482,6 +482,12 @@ fn oak_sprigs_follow_the_painted_leaves_and_fill_the_same_crown() {
     assert!(lower.sprigs.is_none());
     assert_eq!(lower.materials.cutoff, 0.43);
 
+    // Those cards use pictures painted for cards, even though the recipe asks for sprigs.
+    let picture = lower.materials.leaf.as_deref().unwrap();
+    let options = picture.strip_prefix("flora/leaf/").unwrap();
+    let options: procgena_flora::FloraOptions = serde_json::from_str(options).unwrap();
+    assert!(!options.recipe.uses_sprigs());
+
     // Sprigs use no transparency mask. Check that most of the leaf surface falls
     // inside the painted outline.
     assert_eq!(mesh.materials.cutoff, 0.);
@@ -569,8 +575,10 @@ fn trees_of_one_recipe_share_their_sprigs() {
     }
 }
 
-/// Every built-in recipe with sprigs, apart from the oak's.
-const SPRIG_PLANTS: [&str; 14] = [
+/// Built-in recipes that between them use most kinds of sprig.
+const SPRIG_PLANTS: [&str; 16] = [
+    "tg_golden_wattle",
+    "tg_silver_wattle",
     "tg_apple_tree",
     "tg_quaking_aspen",
     "tg_white_ash",
