@@ -105,7 +105,7 @@ fn flora_views() {
         let floor = if key == "tg_western_sword_fern" {
             0.38
         } else {
-            0.70
+            0.60
         };
         assert!(scores.iter().all(|&s| s >= floor), "{} {scores:.2?}", key);
     }

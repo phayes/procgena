@@ -49,17 +49,7 @@ fn position(b: Blade, x: f32, y: f32) -> vec3f {
 fn keep_leaf(id: u32) -> bool {
     if p.lod == 0u { return true; }
     let rank = id * 2654435769u + u32(f32(id) * 0.497682);
-    // Leaves of a wand stand apart, so more of them stay to keep the plant's outline.
-    if p.s.wand != 0u { return rank < select(2147483648u, 1610612736u, p.lod >= 2u); }
     return rank < select(1407249242u, 546456924u, p.lod >= 2u);
-}
-
-// How much larger the cards that stay at the plant's level of detail are drawn, to cover
-// about as much as all of them would.
-fn kept_scale() -> f32 {
-    if p.lod == 0u { return 1.0; }
-    if p.s.wand != 0u { return select(1.31, 1.51, p.lod >= 2u); }
-    return select(1.61574641, 2.42674246, p.lod >= 2u);
 }
 
 fn expand(b: Blade, id: u32, support:vec3f) {
@@ -68,7 +58,7 @@ fn expand(b: Blade, id: u32, support:vec3f) {
     let card=p.s.authored_card!=0u;
     let rows = select(1u, 2u, !card && p.close != 0u && p.lod == 0u);
     let columns = select(1u, 2u, !card && p.lod == 0u);
-    let scale = kept_scale();
+    let scale = select(select(1.61574641, 2.42674246, p.lod >= 2u), 1.0, p.lod == 0u);
     let start = reserve(rows * columns * 6u);
     let tile = vec2f(f32(b.tile % 2u), f32(b.tile / 2u));
     for (var i = 0u; i < rows * columns * 6u; i++) {
