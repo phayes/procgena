@@ -1256,11 +1256,11 @@ fn species(name: &str) -> Option<Flower> {
             stamens: 26,
             size: 0.4,
             breadth: 0.76,
-            lean: 0.28,
+            lean: 0.55,
             bend: 0.06,
             tip: 0.1,
             stalk: 0.75,
-            droop: 0.7,
+            droop: 0.95,
             throat: 0xe2a77c,
             barrel: 0.4,
             sepals: 0.6,
@@ -1503,7 +1503,13 @@ impl Flower {
             [0; 3]
         };
 
-        // The stem, then a stalk for each flower. Some flowers are still in bud.
-        std::array::from_fn(|i| [18, 12, 6][i] + count * (2 + cap[i] + flower[i].max(8)))
+        // The stem, then a stalk for each flower. Those of single flowers that hang are
+        // bent. Some flowers are still in bud.
+        let stalk = if self.truss == Truss::Single && self.droop > 0. {
+            [8, 2, 2]
+        } else {
+            [2; 3]
+        };
+        std::array::from_fn(|i| [18, 12, 6][i] + count * (stalk[i] + cap[i] + flower[i].max(8)))
     }
 }

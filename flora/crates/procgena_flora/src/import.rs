@@ -27,7 +27,7 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
     let salmonberry = &mut data["profiles"]["Salmonberry"];
     salmonberry["foliage"]["bramble"] = json!(true);
     salmonberry["foliage"]["lengthScale"] = json!(1.5);
-    salmonberry["shrub"]["flowerScale"] = json!(0.5);
+    salmonberry["shrub"]["flowerScale"] = json!(0.38);
     data["options"]["leafCard"] = json!(
         std::iter::once("native")
             .chain(crate::LEAF_KINDS)

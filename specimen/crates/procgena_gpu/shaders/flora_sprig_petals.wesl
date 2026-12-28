@@ -184,9 +184,14 @@ fn grow_truss(base: vec3f, dir: vec3f, length: f32, colour: vec3f, leaf: u32, sh
             // The stem already leads to the cap.
             reach = paint.stalk;
         }
-        let centre = foot + way * reach;
+        var centre = foot + way * reach;
         if capped() {
             grow_cap(posed(centre, way));
+        } else if kind == SINGLE && paint.droop > 0.0 {
+            // A single flower that hangs bends the end of its stalk down.
+            let bend = centre;
+            centre += hung(way) * (0.35 * paint.droop * reach);
+            bent_stalk(foot, bend, centre);
         } else {
             stalk(foot, centre);
         }
@@ -513,11 +518,14 @@ fn grow_barrel(pose: Pose, radius: f32, seed: u32) {
 // between its petals if `paint.sepals` sets their length.
 fn sepals(pose: Pose, length: f32) {
     let spread = paint.sepals > 0.0;
-    let reach = select(vec2f(0.72, 0.45), vec2f(0.96, 0.18), spread);
+    // Spread ones follow the backs of the petals, just clear of them.
+    let lean = paint.lean_forward - 0.15;
+    let along = vec2f(cos(lean), sin(lean));
+    let reach = select(vec2f(0.72, 0.45), along, spread);
     for (var k = 0u; k < 5u; k++) {
         let out = around(pose, 0.4 * PI * (f32(k) + 0.5));
         let side = cross(pose.face, out) * (0.32 * length);
-        let base = pose.base - pose.face * (select(0.12, 0.03, spread) * length);
+        let base = pose.base - pose.face * (0.12 * length);
         let normal = unit(select(out - pose.face, pose.face + 0.2 * out, spread));
         triangle(
             leafy(base - side, normal), leafy(base + side, normal),
@@ -652,6 +660,18 @@ fn stem(foot: vec3f, tip: vec3f, radius: f32) {
         }
         triangle(corners[0], corners[1], corners[3], FLOWER_STALK, source);
         triangle(corners[0], corners[3], corners[2], FLOWER_STALK, source);
+    }
+}
+
+// A stalk that leaves `foot` towards `bend` and curves round to `tip`.
+fn bent_stalk(foot: vec3f, bend: vec3f, tip: vec3f) {
+    let steps = select(1u, 4u, p.organ_detail == 0u);
+    var last = foot;
+    for (var i = 1u; i <= steps; i++) {
+        let t = f32(i) / f32(steps);
+        let next = mix(mix(foot, bend, t), mix(bend, tip, t), t);
+        stalk(last, next);
+        last = next;
     }
 }
 

@@ -22,8 +22,22 @@ flora:
   default_seed: 612228
   recipe:
     species: Salmonberry
-    # Bright spring leaves with deep veins, and magenta petals.
-    density: 0.5
-    leaf: '#5c9434'
-    tips: '#dd1f8a'
+    # Matt green leaves with deep veins, and magenta petals. The fine wrinkles between
+    # the veins need the larger pictures.
+    height: 1.7
+    radius: 0.02
+    branches: 40
+    stemForm: wand
+    stemSpacing: 0.15
+    forks: 9
+    spread: 0.6
+    lift: 0
+    leafSize: 0.6
+    density: 0.2
+    newGrowth: 0.5
+    leaf: '#5c9a38'
+    leafRoughness: 0.86
+    resolution: 1024
+    spots: 0.08
+    tips: '#cc2a80'
     veins: 1

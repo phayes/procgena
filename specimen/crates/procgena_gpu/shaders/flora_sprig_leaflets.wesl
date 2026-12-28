@@ -3,7 +3,8 @@
 
 import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI};
-import package::flora_compound::{arc, bramble_leaflet, bramble_width, BRAMBLE, BRAMBLE_ASPECT, BRAMBLE_TEETH};
+import package::flora_bramble::{bramble_leaflet, bramble_width, BRAMBLE, BRAMBLE_ASPECT, BRAMBLE_TEETH, BRAMBLE_VEINS};
+import package::flora_compound::arc;
 import package::flora_spray::Blade;
 import package::flora_sprig_leaves::{above_petiole, leaf_triangle, petiole, raised_point, STALK_FOOT};
 import package::surface::Point;
@@ -214,14 +215,15 @@ fn bramble_leaf(blade: Blade, leaf: u32) {
             let half = f32(h) * 2.0 - 1.0;
             var rib = posed_point(blade, foot);
             var edge = rib;
-            for (var j = 0u; j < 2u * BRAMBLE_TEETH; j++) {
+            let teeth = BRAMBLE_TEETH * BRAMBLE_VEINS;
+            for (var j = 0u; j < 2u * teeth; j++) {
                 // The two ends of each tooth, on either side of the step to the next.
-                let t = (f32(j / 2u) + select(0.02, 0.98, j % 2u == 1u)) / f32(BRAMBLE_TEETH);
+                let t = (f32(j / 2u) + select(0.02, 0.98, j % 2u == 1u)) / f32(teeth);
                 let width = bramble_width(l, t, i > 0u && h == 0u);
                 let next = posed_point(blade, foot + along * t + above * (half * width));
                 leaf_triangle(rib, edge, next, leaf);
                 edge = next;
-                if j % 4u == 3u {
+                if (j + 1u) % (2u * BRAMBLE_TEETH) == 0u {
                     let next_rib = posed_point(blade, foot + along * t);
                     leaf_triangle(rib, edge, next_rib, leaf);
                     rib = next_rib;

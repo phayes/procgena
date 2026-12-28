@@ -39,8 +39,10 @@ const LEAFLET_STEPS: u32 = 7;
 const FINGER_STEPS: u32 = 8;
 const RIB_STEPS: u32 = 4;
 const STALK_STEPS: u32 = 4;
-// Teeth along each edge of a bramble's leaflets in `flora_compound.wesl`.
-const BRAMBLE_TEETH: u32 = 10;
+// Side veins on each half of a bramble's leaflets in `flora_bramble.wesl`, and teeth for
+// each vein.
+const BRAMBLE_VEINS: u32 = 8;
+const BRAMBLE_TEETH: u32 = 3;
 // Sections along each finger of a fan leaf in `flora_sprig_fans.wesl`.
 const FAN_ROWS: u32 = 4;
 // The most shoots on one fork of a cane shrub.
@@ -297,8 +299,8 @@ fn leaf_triangles(r: &Request, rows: u32) -> u32 {
         2 * 2 * FAN_ROWS * fingers
     } else if leaflets && r.p.foliage["bramble"] == true {
         // Each half of the three leaflets has a triangle for both ends of every tooth, one
-        // for every second tooth along its middle, and one for the tip.
-        2 * (STALK_STEPS - 1) + 3 * 2 * (2 * BRAMBLE_TEETH + BRAMBLE_TEETH / 2 + 1)
+        // for every side vein along its middle, and one for the tip.
+        2 * (STALK_STEPS - 1) + 3 * 2 * ((2 * BRAMBLE_TEETH + 1) * BRAMBLE_VEINS + 1)
     } else if leaflets {
         let pairs = r.p.leaf_pairs.unwrap_or(native("pairs", 6.)).max(1.) as u32;
         let terminal = match r.p.terminal_leaf.as_str() {
