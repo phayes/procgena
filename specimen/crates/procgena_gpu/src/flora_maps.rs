@@ -1,8 +1,10 @@
 //! Procedural material generation for TreeGen specimens.
+mod flowers;
 mod profile;
 use procgena_flora::{FloraOptions, Maps, card_leaf_colours, srgb};
 use procgena_texture::Pattern;
 pub use procgena_texture::TextureOptions;
+pub(crate) use flowers::flower;
 pub(crate) use profile::{Blossom, blossom};
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};

@@ -1,6 +1,6 @@
 import package::flora_paint_common::{p as paint, noise};
 import package::flora_common::{tag,p, axes, vertices, voxel, next_word, rng, signed, UP, PI, radial, unit, emit, Point, Vertex, reserve, deposit_leaf, CARD_SPRIGS, LEAF_SPRIGS, SHOOT_SPRIGS};
-import package::flora_organ::{flower_models, varied_flowers};
+import package::flora_organ::{flower_models, varied_flowers, PETALS};
 import package::flora_sprig_organs::organ_length;
 import package::streams::{axis_angle,qmul};
 import package::surface::rotate;
@@ -118,9 +118,10 @@ fn record_card(id: u32, base: vec3f, dir: vec3f, side: vec3f, size: f32, tile: u
     let roll = atan2(-dot(across, rotate(heading, UP)), dot(across, rotate(heading, vec3f(0, 0, 1))));
     let rotation = qmul(heading, axis_angle(vec3f(1, 0, 0), roll));
 
-    // Where flowers have several shapes, choose one by the card's number.
+    // Where flowers have several shapes, choose one by the card's number. The pictures of
+    // flowers with petals may stand for different parts, so keep to the card's own.
     var model = tile;
-    if varied_flowers() && organ_tile(tile) {
+    if varied_flowers() && paint.blossom != PETALS && organ_tile(tile) {
         model = 2u + ((id * 2654435761u) >> 16u) % flower_models();
     }
 

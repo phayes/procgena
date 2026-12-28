@@ -4,10 +4,9 @@ import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI, unit, LEAF_SPRIGS};
 import package::flora_blade::{dip_count, dip_phase, dip_width, maple, outline_width, scallop_phase, scallop_width, scallops};
 import package::flora_broadleaf::{Point as Spot, heart_notch, heart_rim, midrib_shift, oak_lobes, oak_phase, oak_width, setting, tailed_width, trimmed};
-import package::flora_organ::{petal_rim, petal_wave};
 import package::flora_sprig_leaflets::{unfold_fingers, unfold_leaflets};
 import package::flora_spray::{Blade, position};
-import package::flora_sprig_mesh::{add_triangle, LEAF, PETAL};
+import package::flora_sprig_mesh::{add_triangle, LEAF};
 import package::surface::Point;
 
 // Maximum number of rounded lobes on each edge of an oak leaf. Keep in step with
@@ -24,9 +23,7 @@ const MAX_ROWS = BASE_ROWS + LOBE_ROWS * (MAX_LOBES + 1u);
 const SMOOTH_ROWS = 14u;
 const ROWS_PER_RIB = 4u;
 
-// Triangles around an open flower and a maple or heart-shaped leaf. Keep in step with
-// `src/flora/sprigs.rs`.
-const PETAL_STEPS = 32u;
+// Triangles around a maple or heart-shaped leaf. Keep in step with `src/flora/sprigs.rs`.
 const PALM_STEPS = 60u;
 // The same for a leaf whose species has coarse teeth, of which `maple` cuts 45.
 const RAGGED_STEPS = 135u;
@@ -54,7 +51,7 @@ const REDBUD = 7u;
 const SILK = 13u;
 const FLOSS = 15u;
 
-// Part class of the current leaf or flower.
+// Part class of the current leaf.
 var<private> part: u32;
 
 // 1 if the front of the current leaf is the side where its picture appears
@@ -77,16 +74,12 @@ fn leaf_triangle(a: Point, b: Point, c: Point, leaf: u32) {
     add_triangle(a, b, c, anticlockwise == (front > 0.0), part, leaf);
 }
 
-// Adds one leaf or open flower to the current model. `blade.tile` picks the picture
-// it copies: on plants with flowers, 2 and 3 are flowers.
+// Adds one leaf to the current model. `blade.tile` picks the picture it copies.
 fn unfold_leaf(blade: Blade, leaf: u32) {
     let up = 0.5 * (surface_normal(blade, vec2f(-0.4, 0.5)) + surface_normal(blade, vec2f(0.4, 0.5)));
     front = select(-1.0, 1.0, dot(up, blade.normal) >= 0.0);
     part = LEAF;
-    if paint.blooms != 0u && blade.tile >= 2u {
-        part = PETAL;
-        unfold_petals(blade, leaf);
-    } else if has_leaflets() {
+    if has_leaflets() {
         unfold_leaflets(blade, leaf);
     } else if has_fingers() {
         unfold_fingers(blade, leaf);
@@ -122,35 +115,6 @@ fn fan(blade: Blade, centre: vec2f, a: vec2f, b: vec2f, leaf: u32) {
         leaf_point(blade, above_petiole(a.y), a.x),
         leaf_point(blade, above_petiole(b.y), b.x), leaf,
     );
-}
-
-// An open flower: petals or bracts around a centre, on a short stalk.
-fn unfold_petals(blade: Blade, leaf: u32) {
-    let variant = f32(blade.tile);
-    petiole(blade, above_petiole(0.5), leaf);
-    var last: vec2f;
-    for (var i = 0u; i <= PETAL_STEPS; i++) {
-        let angle = 2.0 * PI * f32(i) / f32(PETAL_STEPS);
-        let rim = petal_rim(petal_wave(select(angle, angle - 2.0 * PI, angle > PI), variant));
-        let next = vec2f(rim * sin(angle), clamp(0.5 + rim * cos(angle) / 1.74, 0.002, 0.998));
-        if i > 0u {
-            leaf_triangle(
-                cupped(blade, vec2f(0, 0.5)), cupped(blade, last), cupped(blade, next), leaf,
-            );
-        }
-        last = next;
-    }
-}
-
-// A point on an open flower, whose petals rise towards their tips. Bracts, such as
-// a dogwood's, lie flatter.
-fn cupped(blade: Blade, at: vec2f) -> Point {
-    var pt = leaf_point(blade, above_petiole(at.y), at.x);
-    let out = vec2f(at.x * blade.width, at.y - 0.5);
-    let depth = select(0.75, 0.25, paint.bracts > 0.0);
-    pt.p += blade.normal * (blade.size * depth * dot(out, out));
-    pt.n = unit(pt.n - depth * (blade.side * out.x + blade.dir * out.y));
-    return pt;
 }
 
 // A maple leaf, whose lobes spread from the point where the stalk meets them.
@@ -211,6 +175,12 @@ fn unfold_heart(blade: Blade, leaf: u32) {
 // Locate a point from the base of the leaf stalk (`v = 0`) to the tip (`v = 1`).
 // Measure `across` from the central vein in units of half the image width.
 fn leaf_point(blade: Blade, v: f32, across: f32) -> Point {
+    return raised_point(blade, v, across, 0.0, vec2f(0.0));
+}
+
+// As `leaf_point`, but lifted off the leaf's surface by `lift` leaf lengths. `slope` is
+// how steeply the lift grows across the leaf, then along it, and tilts the normal.
+fn raised_point(blade: Blade, v: f32, across: f32, lift: f32, slope: vec2f) -> Point {
     let uv = cell_at(blade.tile, v, across);
     let cell = fract(2.0 * uv);
     let card = (cell - vec2f(0.5, 0.005)) / vec2f(0.495, 0.99);
@@ -218,9 +188,11 @@ fn leaf_point(blade: Blade, v: f32, across: f32) -> Point {
     // Blend the surface normal with the leaf's overall direction to soften the shading.
     // Leaves placed one by one soften more, as nothing else rounds off their crown.
     let soft = select(0.45, 0.75, p.sprigs == LEAF_SPRIGS);
-    let normal = unit(surface_normal(blade, card) * front * (1.0 - soft) + blade.normal * soft);
+    let tilted = surface_normal(blade, card) * front - blade.side * slope.x - blade.dir * slope.y;
+    let normal = unit(unit(tilted) * (1.0 - soft) + blade.normal * soft);
 
-    return Point(position(blade, card.x, card.y), normal, blade.colour, uv, 2u);
+    let at = position(blade, card.x, card.y) + blade.normal * (blade.size * lift);
+    return Point(at, normal, blade.colour, uv, 2u);
 }
 
 // Texture coordinates of a point on the leaf in picture `tile`, given as in `leaf_point`.

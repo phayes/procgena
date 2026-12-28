@@ -29,8 +29,7 @@ const LOBE_ROWS: u32 = 5;
 // The same for leaves without lobes: `SMOOTH_ROWS` and `ROWS_PER_RIB`.
 const SMOOTH_ROWS: u32 = 14;
 const ROWS_PER_RIB: u32 = 4;
-// `PETAL_STEPS`, `PALM_STEPS`, `RAGGED_STEPS` and `NOTCH_STEPS` in the same file.
-const PETAL_STEPS: u32 = 32;
+// `PALM_STEPS`, `RAGGED_STEPS` and `NOTCH_STEPS` in the same file.
 const PALM_STEPS: u32 = 60;
 const RAGGED_STEPS: u32 = 135;
 const NOTCH_STEPS: u32 = 4;
@@ -39,6 +38,7 @@ const NOTCH_STEPS: u32 = 4;
 const LEAFLET_STEPS: u32 = 7;
 const FINGER_STEPS: u32 = 8;
 const RIB_STEPS: u32 = 4;
+const STALK_STEPS: u32 = 4;
 // Sections along each finger of a fan leaf in `flora_sprig_fans.wesl`.
 const FAN_ROWS: u32 = 4;
 // The most shoots on one fork of a cane shrub.
@@ -60,6 +60,8 @@ const CONIFER_TRIANGLES: u64 = 20_000_000;
 const LEAF_BUDGET: u64 = 20_000_000;
 // The same for flowers, fruit and cones.
 const ORGAN_BUDGET: u64 = 6_000_000;
+// The same for trees whose flowers open in place of leaves.
+const BLOSSOM_BUDGET: u64 = 10_000_000;
 // The same for the size of all the models: the largest buffer that every GPU can bind.
 const MODEL_BYTES: u64 = 128 << 20;
 const TRIANGLE_BYTES: u64 = 3 * size_of::<Vertex>() as u64;
@@ -131,8 +133,11 @@ pub(super) enum Pass {
     Strokes,
     /// Builds the shared meshes of leafy shoots, forked twigs and single leaves.
     Model,
-    /// Builds the shared meshes of flowers, fruit and cones.
+    /// Builds the shared meshes of fruit, cones and flowers without petals.
     Organs,
+    /// Builds the shared meshes of flowers with petals, and adds those that open on leafy
+    /// shoots. Run it after `Model`.
+    Petals,
     /// Builds the shared meshes of a conifer's branches from their strokes.
     Needles,
     /// Assigns a sprig to each shoot after the leaf count is known and before
@@ -146,10 +151,11 @@ pub(super) enum Pass {
 }
 
 // The entry point of each pass and the buffer binding numbers that it uses.
-const STEPS: [(&str, &[u32]); 7] = [
+const STEPS: [(&str, &[u32]); 8] = [
     ("grow_shoot", &[0, 1, 2, 6]),
     ("model_sprigs", &[0, 6, 8, 10]),
     ("model_organs", &[0, 6, 8, 10]),
+    ("model_petals", &[0, 6, 8, 10]),
     ("model_needles", &[0, 6, 8, 10, 11, 12, 13]),
     ("arrange_sprigs", &[0, 1, 5, 6, 9, 10]),
     ("arrange_cards", &[0, 2, 9, 10]),
@@ -252,9 +258,12 @@ impl Kernels {
 
         let slots = sprigs.placements.size() / size_of::<Placement>() as u64;
         let groups = match step {
-            Pass::Strokes | Pass::Needles | Pass::Model | Pass::Organs | Pass::Gather => {
-                sprigs.kinds()
-            }
+            Pass::Strokes
+            | Pass::Needles
+            | Pass::Model
+            | Pass::Organs
+            | Pass::Petals
+            | Pass::Gather => sprigs.kinds(),
             Pass::Arrange => 1,
             Pass::Settle => slots.div_ceil(32) as u32,
         };
@@ -264,7 +273,7 @@ impl Kernels {
     }
 }
 
-// Upper bound on the triangles of one leaf, or of a flower that opens in its place.
+// Upper bound on the triangles of one leaf.
 // `rows` is the number of rows of points along each part of a divided leaf.
 fn leaf_triangles(r: &Request, rows: u32) -> u32 {
     // Defaults must match the ones that `flora_maps/profile.rs` paints with.
@@ -304,7 +313,7 @@ fn leaf_triangles(r: &Request, rows: u32) -> u32 {
             // Two or three rows of points for each of its parts.
             2 * (rows.min(3) * (pinnae + 1) + 1)
         };
-        end + 2 * pairs * leaflet
+        2 * (STALK_STEPS - 1) + end + 2 * pairs * leaflet
     } else if fingers {
         let fingers = r.p.leaf_fingers.unwrap_or(native("fingers", 5.)).max(2.);
         2 * FINGER_STEPS * (fingers.ceil() as u32 + 1)
@@ -339,20 +348,19 @@ fn leaf_triangles(r: &Request, rows: u32) -> u32 {
             .max(PALM_STEPS / 5 * lobes)
             .max(ragged)
     };
-    2 + blade.max(PETAL_STEPS)
+    2 + blade
 }
 
 // Upper bound on the triangles of one flower, fruit or cone at each level of detail, or
 // zeros if the plant has none. `flora_sprig_organs.wesl` and `flora_sprig_flowers.wesl`
 // build them.
 fn organ_triangles(r: &Request) -> [u64; 3] {
-    let head = matches!(
-        r.p.species.as_str(),
-        "Serviceberry" | "Common Ninebark" | "Staghorn Sumac"
-    );
     // The largest of the models in `flora_sprig_wattle.wesl` and `flora_sprig_elder.wesl`.
     if let Some(blossom) = crate::flora_maps::blossom(&r.p) {
         return match blossom {
+            Blossom::Petals => {
+                crate::flora_maps::flower(&r.p).map_or([0; 3], |flower| flower.triangles())
+            }
             Blossom::WattleSprays => [726, 246, 160],
             Blossom::WattleHeads => [164, 88, 60],
             // A stalk, the rod and its threads.
@@ -364,7 +372,6 @@ fn organ_triangles(r: &Request) -> [u64; 3] {
     }
     match crate::flora_maps::painted_organ(&r.p) {
         0 => [0; 3],
-        1 if head => [2118, 726, 150],
         // Three triangles for each thread of the spike, then its core and its stalk.
         10 if matches!(r.p.species.as_str(), "Coast Banksia" | "Firewood Banksia") => {
             [260 * 3 + 48 + 6, 110 * 3 + 30 + 6, 40 * 3 + 12 + 6]
@@ -405,7 +412,14 @@ impl Detail {
             pinnule_rows: 2,
             organs: 0,
         };
-        while detail.organs < 2 && measure(r, kind, detail).organs > ORGAN_BUDGET {
+        let opens = super::woody::opened(&r.p) > 0.;
+        let budget = if opens { BLOSSOM_BUDGET } else { ORGAN_BUDGET };
+        while detail.organs < 2 {
+            let size = measure(r, kind, detail);
+            let fits = !opens || size.model_bytes() <= MODEL_BYTES;
+            if fits && size.organs <= budget {
+                break;
+            }
             detail.organs += 1;
         }
         for pinnule_rows in [PINNULE_STEPS, 3] {
@@ -437,7 +451,7 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
     let organ = organ_triangles(r)[detail.organs as usize];
     let blossom = crate::flora_maps::blossom(p);
     let more = match blossom {
-        None | Some(Blossom::WattleHeads) => 0,
+        None | Some(Blossom::WattleHeads | Blossom::Petals) => 0,
         Some(_) => VARIED_KINDS - ORGAN_KINDS,
     };
     let (kinds, triangles, copies, total, organs) = match kind {
@@ -457,12 +471,19 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
             };
 
             // Allow for the fuller sprig, which has 12.5% more leaves before rounding.
-            let leaves = (1.125 * r.density() * spray).ceil() as u32 + 1;
-            let sprig = u64::from(TWIG + leaves * leaf);
+            let leaves = u64::from((1.125 * r.density() * spray).ceil() as u32 + 1);
+            let [twig, leaf] = [TWIG, leaf].map(u64::from);
             let kinds = SHOOT_KINDS + if organs > 0 { ORGAN_KINDS + more } else { 0 };
-            let total = shoots * sprig + organs * organ;
-            let largest = sprig.max(organ);
-            (kinds, largest, shoots.max(organs), total, organs * organ)
+
+            // Trusses may take the place of any of the leaves, so leave room in a model for
+            // the larger of the two. Across the whole tree, count the share that open.
+            let open = super::woody::opened(p);
+            let place = if open > 0. { leaf.max(organ) } else { leaf };
+            let trusses = ((shoots * leaves) as f64 * open).ceil() as u64;
+            let flowers = (organs + trusses) * organ;
+            let total = shoots * twig + (shoots * leaves - trusses) * leaf + flowers;
+            let largest = (twig + leaves * place).max(organ);
+            (kinds, largest, shoots.max(organs), total, flowers)
         }
         Kind::Cards => {
             let [least, most] = BRANCH_TRIANGLES;
@@ -477,7 +498,10 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
         }
         // Canes carry one head at the end of each stem, fork and shoot, so leaves far
         // outnumber them.
-        Kind::Leaves if blossom == Some(Blossom::ElderHeads) => {
+        Kind::Leaves
+            if matches!(blossom, Some(Blossom::ElderHeads | Blossom::Petals))
+                && super::woody::cane(p) =>
+        {
             let heads = p.branches as u64 * (1 + p.forks as u64 * (1 + CANE_SHOOTS));
             let leaf = u64::from(leaf);
             let total = cards * leaf + heads * organ;
@@ -563,9 +587,11 @@ impl Scratch {
     /// The passes that build the models, to run before anything is placed.
     pub fn models(&self) -> &'static [Pass] {
         match self.kind {
-            Kind::Shoots => &[Pass::Model, Pass::Organs, Pass::Arrange],
-            Kind::Cards if self.strokes.is_some() => &[Pass::Strokes, Pass::Needles, Pass::Organs],
-            Kind::Cards | Kind::Leaves => &[Pass::Model, Pass::Organs],
+            Kind::Shoots => &[Pass::Model, Pass::Organs, Pass::Petals, Pass::Arrange],
+            Kind::Cards if self.strokes.is_some() => {
+                &[Pass::Strokes, Pass::Needles, Pass::Organs, Pass::Petals]
+            }
+            Kind::Cards | Kind::Leaves => &[Pass::Model, Pass::Organs, Pass::Petals],
         }
     }
 }

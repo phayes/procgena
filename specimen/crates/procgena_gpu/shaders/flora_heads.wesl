@@ -1,5 +1,6 @@
-// Close-up pictures of flowers, for the models in `flora_sprig_wattle.wesl` and
-// `flora_sprig_elder.wesl`. Quadrant 2 shows an open flower, and quadrant 3 a closed bud.
+// Close-up pictures of flowers, for the models in `flora_sprig_petals.wesl`,
+// `flora_sprig_wattle.wesl` and `flora_sprig_elder.wesl`. Quadrant 2 shows an open flower
+// or its petal, and quadrant 3 a closed bud or the green and gold parts.
 
 import package::flora_paint_common::{p, rand, noise, Texel};
 
@@ -71,6 +72,33 @@ fn paint_elder(quadrant: u32, uv: vec2f) -> Texel {
     return Texel(
         vec4f(saturate(colour), framed(uv)), vec3f(0.85 + 0.15 * raised, 0.62, 0.0), 0.12 * raised,
     );
+}
+
+// Paints one texel of the pictures for `flora_sprig_petals.wesl`. Quadrant 2 is a petal,
+// with its base at `uv.y = 0`. Quadrant 3 is green on its left half, for stalks and
+// sepals, and has the colour of anthers or of a daisy's disc on its right half. Neither has
+// an outline, as the model's triangles give the parts theirs.
+fn paint_petal(quadrant: u32, uv: vec2f) -> Texel {
+    let throat = unpack4x8unorm(p.throat).zyx;
+    let clump = noise(uv, 9u, 9u) - 0.5;
+    if quadrant == 2u {
+        // Fine veins fan out from the base, whose colour fades into the petal's.
+        let hue = select(p.tips, p.organ_colour, p.custom_organ != 0u);
+        let across = 2.0 * uv.x - 1.0;
+        let fan = across * (1.35 - 0.5 * uv.y);
+        let vein = exp(-9.0 * abs(sin(17.0 * fan))) * smoothstep(0.95, 0.3, uv.y);
+        var colour = hue * (0.93 + 0.1 * uv.y + 0.07 * clump - 0.09 * vein);
+        colour = mix(colour, vec3f(1), 0.08 * smoothstep(0.7, 1.0, uv.y));
+        colour = mix(throat, colour, smoothstep(0.05, 0.36, uv.y + 0.05 * clump));
+        return Texel(vec4f(saturate(colour), framed(uv)), vec3f(1.0, 0.55, 0.0), 0.06 * vein);
+    }
+    var colour = mix(p.leaf, vec3f(0.5, 0.62, 0.3), 0.45);
+    if uv.x > 0.5 {
+        let disc = (p.flower & 15u) == 4u;
+        colour = select(vec3f(0.93, 0.74, 0.25), throat, disc);
+    }
+    colour *= 1.0 + 0.15 * clump;
+    return Texel(vec4f(saturate(colour), framed(uv)), vec3f(1.0, 0.68, 0.0), 0.0);
 }
 
 // Paints one texel of a wattle's head. `uv` runs from 0 to 1 across quadrant 2 or 3 of the

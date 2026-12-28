@@ -46,6 +46,12 @@ fn begin_model(kind: u32) {
     emitted = 0u;
 }
 
+// Call this instead of `begin_model` to add to a finished model.
+fn resume_model(kind: u32) {
+    first = kind * vertex_capacity();
+    emitted = sprig_draws[kind].vertices;
+}
+
 // A model that didn't fit is left empty.
 fn finish_model(kind: u32) {
     let fits = emitted <= vertex_capacity();

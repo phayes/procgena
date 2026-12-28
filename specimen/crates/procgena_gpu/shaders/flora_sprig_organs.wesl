@@ -10,7 +10,7 @@ import package::flora_organ::{calyx, fruit, ELDER_HEADS, WATTLE_HEADS, WATTLE_SP
 import package::flora_sprig_elder::grow_elder_head;
 import package::flora_sprig_wattle::{grow_wattle_heads, grow_wattle_spike, grow_wattle_spray};
 import package::flora_sprig_flowers::{
-    grow_ball_flower, grow_blossom, grow_bract, grow_burst, grow_golden_bell, grow_head, grow_spiked_flower, grow_tuft,
+    grow_ball_flower, grow_bract, grow_burst, grow_golden_bell, grow_spiked_flower, grow_tuft,
 };
 import package::flora_sprig_leaves::{above_petiole, cell_at};
 import package::flora_sprig_mesh::{triangle, CONE, FLOWER_STALK, FRUIT, PETAL};
@@ -46,8 +46,6 @@ const POINSETTIA = 9u;
 const KING_PROTEA = 10u;
 
 // Kinds of flower that `shrub_bloom` in `src/flora/woody.rs` numbers.
-const SPHERE = 4u;
-const CYLINDER = 15u;
 const CATKIN = 24u;
 
 // A shape turned about the model's axis.
@@ -60,7 +58,8 @@ struct Lathe {
     part: u32,
 }
 
-// Adds the model of the flower, fruit or cone in picture `tile`, 2 or 3. Plants where
+// Adds the model of the flower, fruit or cone in picture `tile`, 2 or 3, unless it is a
+// flower with petals, which `flora_sprig_petals.wesl` models. Plants where
 // `varied_flowers` holds have `flower_models` of them instead, numbered from 2.
 fn grow_organ(tile: u32) {
     switch paint.blossom {
@@ -90,10 +89,6 @@ fn grow_organ(tile: u32) {
         grow_fruit(tile);
         return;
     }
-    if paint.head != 0u {
-        grow_head(tile);
-        return;
-    }
     if (paint.organ_flags & 4u) != 0u || paint.organ == FIREBUSH {
         grow_burst(tile);
         return;
@@ -110,12 +105,8 @@ fn grow_organ(tile: u32) {
         grow_ball_flower(tile);
         return;
     }
-    if paint.organ != 1u {
-        grow_blossom(tile);
-        return;
-    }
 
-    // Flowers of shrubs, and those that a recipe adds.
+    // Flowers of shrubs with a shape of their own.
     let style = paint.bloom_style;
     let native = paint.custom_organ == 0u;
     if native && p.s.flower == CATKIN {
@@ -132,7 +123,8 @@ fn grow_organ(tile: u32) {
         grow_lathe(tile, Lathe(0.0, 1.0, 0.06, PETAL));
     } else if paint.cutout == KING_PROTEA && tile == 3u {
         grow_lathe(tile, Lathe(0.0, 1.0, 0.112, PETAL));
-    } else if paint.cutout == BUTTONBUSH {
+    } else if paint.cutout == BUTTONBUSH || (paint.cutout == SICKLE_BUSH && tile == 2u) {
+        // A sickle bush has long pink threads above its yellow spike.
         grow_tuft(tile);
     } else if paint.cutout == SICKLE_BUSH {
         grow_lathe(tile, Lathe(0.0, 1.0, 0.29, PETAL));
@@ -142,10 +134,9 @@ fn grow_organ(tile: u32) {
         grow_bract(tile);
     } else if (paint.organ_flags & 8u) != 0u {
         grow_ball_flower(tile);
-    } else if native && (p.s.flower == CYLINDER || p.s.flower == SPHERE) {
-        grow_tuft(tile);
     } else {
-        grow_blossom(tile);
+        // Bottlebrushes and powder puffs.
+        grow_tuft(tile);
     }
 }
 

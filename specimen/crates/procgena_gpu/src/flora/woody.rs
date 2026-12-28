@@ -328,6 +328,16 @@ pub(super) fn flowers_per_fork(p: &Settings) -> u64 {
     u64::from(shoots) * u64::from(shrub_flowers(p))
 }
 
+/// The share of a tree's leaves that trusses of flowers replace, or 0 if its flowers grow
+/// elsewhere. `opens` in `flora_sprigs.wesl` makes the same choice.
+pub(super) fn opened(p: &Settings) -> f64 {
+    if organ(p) == 1 && !p.bush && !p.foliage["axillary"].is_string() {
+        number(&p.foliage["bloom"], 0.7)
+    } else {
+        0.
+    }
+}
+
 pub(super) fn tree_flowers(p: &Settings) -> u32 {
     if p.density == 0. {
         return 0;

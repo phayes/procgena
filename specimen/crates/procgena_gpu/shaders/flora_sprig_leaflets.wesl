@@ -5,7 +5,7 @@ import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI};
 import package::flora_compound::arc;
 import package::flora_spray::Blade;
-import package::flora_sprig_leaves::{above_petiole, leaf_point, leaf_triangle, petiole};
+import package::flora_sprig_leaves::{above_petiole, leaf_triangle, petiole, raised_point};
 import package::surface::Point;
 
 // Rows of points along a leaflet and a finger, and how far along a leaflet each one is.
@@ -46,6 +46,11 @@ fn lobe_row(j: u32) -> f32 {
 // `src/flora/sprigs.rs`.
 const RIB_STEPS = 4u;
 
+// Sections along the stalk that carries the leaflets, and how strongly it arches. Keep
+// the sections in step with `src/flora/sprigs.rs`.
+const STALK_STEPS = 4u;
+const ARCH = 0.35;
+
 fn lobe_rows() -> u32 {
     return clamp(p.pinnule_rows, 3u, 4u);
 }
@@ -66,18 +71,74 @@ fn has_trait(bit: u32) -> bool {
     return (paint.traits & bit) != 0u;
 }
 
+// How the leaflet being built stands off the leaf's surface. Lengths are in leaf lengths,
+// and directions run across the leaf, then along it.
+struct Pose {
+    // Where the leaflet joins the stalk, the way it points, and its length.
+    foot: vec2f,
+    axis: vec2f,
+    length: f32,
+    // Slope at the foot, and how far the tip then sinks, as a share of the length.
+    rise: f32,
+    sag: f32,
+    // Slope from its left edge to its right edge.
+    roll: f32,
+    // Slope from its middle up to both edges.
+    fold: f32,
+    // How strongly the stalk that carries it arches.
+    arch: f32,
+}
+
+var<private> pose: Pose;
+
+// Lets the parts that follow lie along the leaf's stalk, which arches by `arch`.
+fn lie_flat(arch: f32) {
+    pose = Pose(vec2f(0.0), vec2f(0.0, 1.0), 1.0, 0.0, 0.0, 0.0, 0.0, arch);
+}
+
+// Poses a leaflet that runs from `foot` to `tip`, given as in `begin_strip`. No two
+// values of `seed` give quite the same pose.
+fn pose_leaflet(blade: Blade, foot: vec2f, tip: vec2f, fold: f32, seed: f32) {
+    let scale = vec2f(blade.width, 1.0);
+    let reach = (tip - foot) * scale;
+    let long = max(length(reach), 0.001);
+    let rise = 0.4 + 0.2 * sin(seed * 12.9 + 1.3);
+    let sag = 0.55 + 0.15 * sin(seed * 7.7 + 0.4);
+    let roll = 0.32 * sin(seed * 4.1 + 2.2);
+    pose = Pose(foot * scale, reach / long, long, rise, sag, roll, fold, pose.arch);
+}
+
+// A point of the leaflet being built: its distance from the leaf's central stalk,
+// negative on the left, then its height.
+fn posed_point(blade: Blade, at: vec2f) -> Point {
+    // Measure along the leaflet, and sideways from its middle.
+    let from_foot = at * vec2f(blade.width, 1.0) - pose.foot;
+    let sideways = vec2f(-pose.axis.y, pose.axis.x);
+    let t = dot(from_foot, pose.axis) / pose.length;
+    let aside = dot(from_foot, sideways);
+
+    var lift = pose.length * t * (pose.rise - pose.sag * t) + pose.roll * aside + pose.fold * abs(aside);
+    var slope = pose.axis * (pose.rise - 2.0 * pose.sag * t)
+        + sideways * (pose.roll + pose.fold * sign(aside));
+
+    // The stalk climbs from the twig, then bends over.
+    lift += pose.arch * at.y * (0.8 - 1.2 * at.y);
+    slope.y += pose.arch * (0.8 - 2.4 * at.y);
+    return raised_point(blade, at.y, at.x, lift, slope);
+}
+
 // The last two points of the strip of triangles being built.
 var<private> strip: array<Point, 2>;
 
 // Starts a strip with an edge from `a` to `b`. Each has its distance from the leaf's
 // central stalk, negative on the left, then its height.
 fn begin_strip(blade: Blade, a: vec2f, b: vec2f) {
-    strip = array<Point, 2>(leaf_point(blade, a.y, a.x), leaf_point(blade, b.y, b.x));
+    strip = array<Point, 2>(posed_point(blade, a), posed_point(blade, b));
 }
 
 // Continues the strip to a new edge.
 fn extend_strip(blade: Blade, a: vec2f, b: vec2f, leaf: u32) {
-    let next = array<Point, 2>(leaf_point(blade, a.y, a.x), leaf_point(blade, b.y, b.x));
+    let next = array<Point, 2>(posed_point(blade, a), posed_point(blade, b));
     leaf_triangle(strip[0], strip[1], next[1], leaf);
     leaf_triangle(strip[0], next[1], next[0], leaf);
     strip = next;
@@ -85,12 +146,20 @@ fn extend_strip(blade: Blade, a: vec2f, b: vec2f, leaf: u32) {
 
 // The stalk that carries all the leaflets.
 fn stalk(blade: Blade, width: f32, top: f32, leaf: u32) {
+    lie_flat(ARCH);
     begin_strip(blade, vec2f(-width, 0.004), vec2f(width, 0.004));
-    extend_strip(blade, vec2f(-width, top), vec2f(width, top), leaf);
+    for (var j = 1u; j <= STALK_STEPS; j++) {
+        let v = mix(0.004, top, f32(j) / f32(STALK_STEPS));
+        extend_strip(blade, vec2f(-width, v), vec2f(width, v), leaf);
+    }
 }
 
 // The leaflet at the end of the stalk, from height `base` to `tip`.
 fn end_leaflet(blade: Blade, base: f32, tip: f32, width: f32, power: f32, swell: f32, leaf: u32) {
+    // It carries on along the arch of the stalk, so it needs little bend of its own.
+    pose_leaflet(blade, vec2f(0.0, base), vec2f(0.0, tip), 0.0, f32(leaf));
+    pose.rise *= 0.3;
+    pose.sag *= 0.3;
     for (var j = 0u; j < LEAFLET_STEPS; j++) {
         let f = STEPS[j];
         let half = max(select(0.0, 0.022, j == 0u), width * arc(f, power) * (1.0 - swell + 2.0 * swell * f));
@@ -141,6 +210,9 @@ fn plain_leaflets(blade: Blade, leaf: u32) {
         let side = f32(i % 2u) * 2.0 - 1.0;
         let age = pair / max(1.0, pairs - 1.0);
         let reach = (0.91 - 0.28 * age * age) * (0.96 + 0.037 * sin(pair * 29.0 + variant + side));
+        let foot = start + pitch * (pair - 0.045 * side);
+        let tip = foot + reach * select(0.141, 0.28, single) + 0.015 * reach * reach;
+        pose_leaflet(blade, vec2f(0.0, foot), vec2f(side * reach, tip), 0.0, f32(i + 31u * leaf));
         for (var j = 0u; j < rows; j++) {
             var t = 0.0;
             var cut = 1.0;
@@ -153,7 +225,7 @@ fn plain_leaflets(blade: Blade, leaf: u32) {
             }
             let width = widest * arc(t, select(0.61, 0.34, divided)) * cut;
             let x = 0.01 + t * reach;
-            let middle = start + pitch * (pair - 0.045 * side) + x * select(0.141, 0.28, single) + 0.015 * x * x;
+            let middle = foot + x * select(0.141, 0.28, single) + 0.015 * x * x;
             let a = vec2f(side * x, middle - pitch * width);
             let b = vec2f(side * x, middle + pitch * width);
             if j == 0u {
@@ -182,10 +254,13 @@ fn equal_leaflets(blade: Blade, leaf: u32) {
         let pair = f32(i / 2u);
         let side = f32(i % 2u) * 2.0 - 1.0;
         let reach = 0.84 + 0.06 * sin(2.3 * pair + side + variant);
+        let foot = start + pitch * (pair + 0.046 * side);
+        let tip = vec2f(side * reach, foot + 0.048 * reach);
+        pose_leaflet(blade, vec2f(0.0, foot), tip, 0.0, f32(i + 31u * leaf));
         for (var j = 0u; j < LEAFLET_STEPS; j++) {
             let x = STEPS[j] * reach;
             let width = 0.39 * arc(STEPS[j], 0.48);
-            let middle = start + pitch * (pair + 0.046 * side) + 0.048 * x;
+            let middle = foot + 0.048 * x;
             let a = vec2f(side * x, middle - pitch * width);
             let b = vec2f(side * x, middle + pitch * width);
             if j == 0u {
@@ -243,6 +318,9 @@ fn shaped_leaflets(blade: Blade, leaf: u32) {
             * (0.976 + 0.024 * sin(4.8 * pair + variant + side));
         let along = start + pitch * (pair + 0.5 * paint.stagger * side);
         let leaflet = Leaflet(pair, side, variant, along, pitch, reach);
+        // The small parts of a divided leaflet stand up in a V along its middle.
+        let fold = select(0.0, 0.5, paint.pinnae > 0.0);
+        pose_leaflet(blade, vec2f(0.0, along), on_leaflet(leaflet, 1.0, 0.0), fold, f32(i + 31u * leaf));
         if has_trait(LOBED_PINNAE) {
             lobed_leaflet(blade, leaflet, age, leaf);
         } else if paint.pinnae > 0.0 {
@@ -365,6 +443,10 @@ fn unfold_fingers(blade: Blade, leaf: u32) {
         let finger = f32(i) - half_count;
         let dir = vec2f(sin(finger * interval), cos(finger * interval));
         let reach = 1.18 - 0.288 * abs(finger) / half_count;
+        let foot = vec2f(0.0, above_petiole(base));
+        let tip = vec2f(dir.x * reach, above_petiole(base + dir.y * reach / tall));
+        lie_flat(0.0);
+        pose_leaflet(blade, foot, tip, 0.0, f32(i + 31u * leaf));
         for (var j = 0u; j <= FINGER_STEPS; j++) {
             // Each finger may start with a short stalk of its own.
             let t = select(0.0, mix(paint.petiolule, 1.0, steps[max(j, 1u) - 1u]), j > 0u);

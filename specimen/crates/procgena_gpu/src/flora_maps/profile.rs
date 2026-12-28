@@ -89,6 +89,8 @@ pub(crate) enum Blossom {
     WattleSpikes = 3,
     /// Flat heads of tiny white flowers.
     ElderHeads = 4,
+    /// Flowers with petals, whose shape [`flower`](super::flower) gives.
+    Petals = 5,
 }
 
 /// The flowers of that sort on the plant's sprigs, or `None` if it has others or none.
@@ -97,9 +99,10 @@ pub(crate) fn blossom(r: &Recipe) -> Option<Blossom> {
     match (r.species.as_str(), organ(r)) {
         ("Golden Wattle" | "Silver Wattle", 6) => Some(Blossom::WattleSprays),
         ("Babul" | "Vachellia caven" | "Vachellia macracantha", 6) => Some(Blossom::WattleHeads),
+        ("Sunshine Wattle", 1) if native => Some(Blossom::WattleHeads),
         ("Coastal Wattle", 1) if native => Some(Blossom::WattleSpikes),
         ("American Elderberry", 1) if native => Some(Blossom::ElderHeads),
-        _ => None,
+        _ => super::flower(r).map(|_| Blossom::Petals),
     }
 }
 
@@ -539,8 +542,8 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
         blossom(r)
             .filter(|_| r.uses_sprigs())
             .map_or(0, |b| b as u32),
-        0,
     ]);
+    words.extend(super::flower(r).map_or([0; 9], |flower| flower.words()));
     if !layout.is_empty() {
         words[20] = bits(r.leaf_bend.unwrap_or_else(|| n("bend", 0.)));
         words[82] = bits(r.leaf_pairs.unwrap_or_else(|| n("pairs", 10.)));

@@ -10,9 +10,10 @@ fn shape(inside:bool,vein:f32)->Organ {
     return Organ(inside,vein,0.0,0.0);
 }
 // Number of flower models on a plant where `varied_flowers` holds. Plants with heads on
-// long stalks have fewer, to leave room for their finely divided leaves.
+// long stalks have fewer, to leave room for their finely divided leaves. Flowers with
+// petals have one for each picture.
 fn flower_models()->u32 {
-    return select(4u,2u,p.blossom==WATTLE_HEADS);
+    return select(4u,2u,p.blossom==WATTLE_HEADS || p.blossom==PETALS);
 }
 // Whether the plant's modelled flowers come in several shapes, and its flower pictures
 // show their parts close up. Flat cards keep a picture of a whole flower.
@@ -24,6 +25,7 @@ const WATTLE_SPRAYS = 1u;
 const WATTLE_HEADS = 2u;
 const WATTLE_SPIKES = 3u;
 const ELDER_HEADS = 4u;
+const PETALS = 5u;
 fn fruit()->bool {
     return p.organ==2u || p.organ==3u || (p.organ_flags&1u)!=0u;
 }

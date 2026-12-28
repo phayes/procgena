@@ -31,7 +31,11 @@ struct Paint {
     shoot_length:f32, span:f32, blade_length:f32, radius:f32,
     weep:f32, shortest:f32, sweep:f32, thickness:f32,
     bloom_style:u32, head:u32, cutout:u32, organ_flags:u32,
-    bracts:f32, gum_wax:f32, blossom:u32, _reserved:u32,
+    bracts:f32, gum_wax:f32, blossom:u32,
+    // The shape of flowers with petals, packed by flora_maps/flowers.rs.
+    flower:u32,
+    flower_size:f32, breadth:f32, lean_forward:f32, bend:f32,
+    tip:f32, stalk:f32, droop:f32, throat:u32,
 }
 @group(0) @binding(6) var<storage,read> p:Paint;
 struct Texel {albedo:vec4f, orm:vec3f, height:f32}

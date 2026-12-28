@@ -1,0 +1,226 @@
+//! Draws the flowers, fruit and cones of trees and shrubs on their own, away from
+//! the leaves that usually hide them.
+use super::*;
+use glam::{Quat, Vec3};
+use procgena_gpu::flora_rig::{binding, class_name};
+use procgena_gpu::{GpuMesh, PlacedSprig, Vertex};
+use wgpu::util::DeviceExt;
+
+/// Draws sheets of flower, fruit and cone models. Each plant gets four pictures in a
+/// row: its first model from the front, then from the side, its last model at an
+/// angle, and a few of them on the plant. Two plants share a row.
+///
+/// Set `PROCGENA_MODEL_GALLERY` to the folder for the sheets, or the test does
+/// nothing. `PROCGENA_MODEL_SPECIES` picks the plants: recipe keys separated by
+/// commas, or parts of keys. Set `PROCGENA_MODEL_LEAVES` to draw their leafy shoots
+/// instead.
+#[test]
+#[ignore = "requires a GPU and only draws pictures"]
+fn contact_sheets_of_flower_models() {
+    const N: u32 = 256;
+    const PLANTS: usize = 16;
+    let Some(folder) = std::env::var_os("PROCGENA_MODEL_GALLERY") else {
+        return;
+    };
+    let words = std::env::var("PROCGENA_MODEL_SPECIES").unwrap_or_default();
+    let words: Vec<_> = words.split(',').collect();
+    let leaves = std::env::var_os("PROCGENA_MODEL_LEAVES").is_some();
+    let i = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let a = block_on(i.request_adapter(&Default::default())).unwrap();
+    let (device, q) = block_on(a.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&device);
+    let library = asset_library();
+    let target = Target::new(&device, [N, N]);
+    let output = readable_output(&device, [N, N]);
+    let mut stage = Stage::new(&device);
+
+    let keys: Vec<_> = library
+        .entries("flora")
+        .into_iter()
+        .map(|entry| entry.key.clone())
+        .filter(|key| words.iter().any(|word| key.contains(word)))
+        .collect();
+    let mut plants = vec![];
+    for key in keys {
+        // Grow the plant, then find the models of its flowers, fruit and cones.
+        let mut plant = flora(&key);
+        std::sync::Arc::make_mut(&mut plant.value)["game_level"] = "full".into();
+        let mut e = device.create_command_encoder(&Default::default());
+        let mesh = match super::super::grow(&generator, &device, &mut e, &plant, &library) {
+            Ok(mesh) => mesh,
+            Err(error) => {
+                eprintln!("{key}: {error}");
+                continue;
+            }
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        mesh.measure(&device, &mut e, move |size| tx.send(size).unwrap());
+        q.submit([e.finish()]);
+        let (_, mut sprigs) = mesh.read_parts(&device, &q).unwrap();
+        let size = rx.recv().unwrap().unwrap();
+        if leaves {
+            // Some shoots carry flowers among their leaves. Take those off.
+            for sprig in &mut sprigs {
+                let shoots = sprig.vertices.iter().any(is_leaf);
+                sprig.vertices.retain(|v| shoots && !is_flower(v));
+            }
+        }
+        let wanted = |s: &&PlacedSprig| {
+            let shown = |v| if leaves { is_leaf(v) } else { is_flower(v) };
+            !s.placements.is_empty() && s.vertices.iter().any(shown)
+        };
+        let models: Vec<_> = sprigs.iter().filter(wanted).collect();
+        let [Some(first), Some(last)] = [models.first(), models.last()] else {
+            continue;
+        };
+
+        // Aim at a model on the near side of the plant that faces the camera.
+        let whole = View {
+            grid: false,
+            ..Default::default()
+        };
+        let [low, high] = [size.min, size.max].map(Vec3::from);
+        let extent = (high - low).max_element();
+        let eye = whole.axes()[2];
+        let facing = |place: &&procgena_gpu::Placement| {
+            let ahead = Quat::from_array(place.rotation) * Vec3::X;
+            (Vec3::from(place.position).dot(eye) / extent + 0.3 * ahead.dot(eye)).to_bits() as i32
+        };
+        let place = first.placements.iter().max_by_key(facing).unwrap();
+        let reach = |v: &Vertex| Vec3::from(v.position).length();
+        let reach = place.scale * first.vertices.iter().map(reach).fold(0., f32::max);
+        let mut close = View {
+            zoom: (0.72 * extent / (2.5 * reach)).clamp(1., 2048.),
+            ..whole
+        };
+        close.centre_on((Vec3::from(place.position) - 0.5 * (low + high)) / extent);
+
+        // Draw the models alone, then the plant.
+        let turned = |yaw, pitch| View {
+            yaw,
+            pitch,
+            zoom: 1.4 * whole.zoom,
+            ..whole
+        };
+        let front = turned(std::f32::consts::FRAC_PI_2, 0.);
+        let [one, two] = [first, last].map(|sprig| alone(&device, &mesh, sprig));
+        let views = [
+            (&one, front),
+            (&one, turned(0., 0.)),
+            (&two, turned(0.8, 0.5)),
+            (&mesh, close),
+        ];
+        let pictures = views
+            .map(|(mesh, view)| photograph(&device, &q, &mut stage, mesh, &target, &output, view));
+        let triangles = first.vertices.len() / 3;
+        let count: usize = models.iter().map(|s| s.placements.len()).sum();
+        plants.push((format!("{key} ({triangles} tris x {count})"), pictures));
+    }
+
+    // Lay out the sheets, and list their plants from left to right, row by row.
+    for (page, plants) in plants.chunks(PLANTS).enumerate() {
+        let rows = plants.len().div_ceil(2) as u32;
+        let mut sheet = image::RgbaImage::new(8 * N, rows * N);
+        for (at, (_, pictures)) in plants.iter().enumerate() {
+            for (column, picture) in pictures.iter().enumerate() {
+                let [x, y] = [4 * (at % 2) + column, at / 2].map(|at| at as i64 * i64::from(N));
+                image::imageops::replace(&mut sheet, picture, x, y);
+            }
+        }
+        let names: Vec<_> = plants.iter().map(|(name, _)| name.as_str()).collect();
+        eprintln!("sheet {page}: {}", names.join(", "));
+        let name = std::path::Path::new(&folder).join(format!("models_{page:02}.png"));
+        sheet.save(name).unwrap();
+    }
+}
+
+/// Whether a vertex belongs to a flower, fruit or cone.
+fn is_flower(v: &Vertex) -> bool {
+    matches!(class_name(binding(v).kind), "Flower" | "Fruit" | "Cone")
+}
+
+/// Whether a vertex belongs to a leaf.
+fn is_leaf(v: &Vertex) -> bool {
+    class_name(binding(v).kind) == "Blade"
+}
+
+/// A mesh of one model without its plant.
+fn alone(device: &Device, plant: &GpuMesh, sprig: &PlacedSprig) -> GpuMesh {
+    // The bounds hold the negated minimum, then the maximum, as ordered integers.
+    let mut far = [f32::NEG_INFINITY; 6];
+    for v in &sprig.vertices {
+        for (axis, x) in v.position.into_iter().enumerate() {
+            far[axis] = far[axis].max(-x);
+            far[axis + 3] = far[axis + 3].max(x);
+        }
+    }
+    let ordered = |x: f32| {
+        let bits = x.to_bits();
+        if bits >> 31 == 0 {
+            bits | 1 << 31
+        } else {
+            !bits
+        }
+    };
+    let mut bounds = [0; 8];
+    bounds[..6].copy_from_slice(&far.map(ordered));
+
+    let buffer = |contents: &[u8], usage| {
+        device.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("Flower model"),
+            contents,
+            usage,
+        })
+    };
+    GpuMesh {
+        vertices: buffer(bytemuck::cast_slice(&sprig.vertices), BufferUsages::VERTEX),
+        vertex_count: sprig.vertices.len() as u32,
+        indirect: None,
+        bounds: buffer(bytemuck::bytes_of(&bounds), BufferUsages::STORAGE),
+        materials: plant.materials.clone(),
+        sprigs: None,
+    }
+}
+
+/// Draws `mesh` and returns the picture. `output` must be square.
+fn photograph(
+    device: &Device,
+    q: &Queue,
+    stage: &mut Stage,
+    mesh: &GpuMesh,
+    target: &Target,
+    output: &Texture,
+    view: View,
+) -> image::RgbaImage {
+    let n = output.width();
+    let row = (n * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
+    let buffer = device.create_buffer(&BufferDescriptor {
+        label: Some("Flower model picture"),
+        size: u64::from(n * row),
+        usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut e = device.create_command_encoder(&Default::default());
+    let picture = output.create_view(&Default::default());
+    stage.draw(q, device, &mut e, mesh, target, &picture, view, None);
+    e.copy_texture_to_buffer(
+        output.as_image_copy(),
+        TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: None,
+            },
+        },
+        output.size(),
+    );
+    q.submit([e.finish()]);
+    buffer.map_async(MapMode::Read, .., |r| r.unwrap());
+    device.poll(PollType::wait_indefinitely()).unwrap();
+    let bytes = buffer.get_mapped_range(..).unwrap();
+    image::RgbaImage::from_fn(n, n, |x, y| {
+        let at = (y * row + 4 * x) as usize;
+        image::Rgba(bytes[at..at + 4].try_into().unwrap())
+    })
+}

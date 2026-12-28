@@ -1,10 +1,10 @@
-// Models of open flowers, single petals, and flowers made of threads or small balls.
+// Models of single petals, and of flowers made of threads or small balls. Flowers with
+// petals are in `flora_sprig_petals.wesl`.
 //
 // Like the other models of flowers, each starts at the origin and points along +X.
 
 import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI, unit};
-import package::flora_organ::{petal_count, petal_rim, petal_wave};
 import package::flora_sprig_leaves::{above_petiole, cell_at};
 import package::flora_sprig_mesh::{triangle, PETAL};
 import package::flora_sprig_organs::{
@@ -25,133 +25,6 @@ fn round_about(angle: f32) -> vec3f {
 // A number from 0 to 1 that depends only on `i`.
 fn vary(i: u32) -> f32 {
     return fract(sin(f32(i) * 12.9898 + 4.1) * 43758.547);
-}
-
-// Whether each flower has four round petals that overlap a crown of stamens.
-fn four_petals() -> bool {
-    return (paint.organ_flags & 16u) != 0u;
-}
-
-fn petals() -> u32 {
-    return select(u32(petal_count()), 4u, four_petals());
-}
-
-// Where a point of petal `k` is painted: its angle in the picture, and its distance from
-// the flower's centre. `r` runs from the centre to the tip, and `s` from -1 to 1 across.
-fn petal_spot(tile: u32, k: u32, r: f32, s: f32) -> vec2f {
-    let breadth = 0.5 + 0.42 * sin(PI * saturate(1.15 * r)) - 0.12 * r;
-    if four_petals() {
-        let angle = 0.5 * PI * f32(k) - 0.51 * f32(tile) + 0.3 * s * breadth;
-        return vec2f(angle, 0.8 * r);
-    }
-    // The painter bends the petals a little, so close in on this one's angle.
-    let q = f32(tile);
-    let turn = select(f32(k), f32(k) - petal_count(), 2.0 * f32(k) > petal_count());
-    let goal = 2.0 * PI * (turn + 0.5 * s * breadth);
-    var angle = goal / petal_count();
-    for (var i = 0u; i < 3u; i++) {
-        angle += (goal - petal_wave(angle, q)) / petal_count();
-    }
-    return vec2f(angle, 0.96 * r * petal_rim(goal));
-}
-
-// How far the petals lean forward, and how far they spread, as fractions of the length.
-fn cup() -> vec2f {
-    switch paint.organ {
-        // Magnolias are deep bowls.
-        case 8u: {
-            return vec2f(0.44, 0.44);
-        }
-        // Peas and other flowers of long clusters stay half closed.
-        case 5u, 7u, 14u: {
-            return vec2f(0.34, 0.42);
-        }
-        case 9u, 11u, 15u: {
-            return vec2f(0.38, 0.5);
-        }
-        default: {
-            return vec2f(0.17, 0.56);
-        }
-    }
-}
-
-fn petal_place(tile: u32, k: u32, r: f32, s: f32) -> vec3f {
-    let spot = petal_spot(tile, k, r, s);
-    let shape = cup();
-    // Petals rise steeply at first and then open out. Their edges curl forward.
-    let forward = 0.38 + shape.x * pow(r, 0.8) - 0.1 * r * r * r + 0.05 * s * s * r;
-    return organ_length() * (vec3f(forward, 0, 0) + round_about(spot.x) * (shape.y * spot.y));
-}
-
-fn petal_point(tile: u32, k: u32, r: f32, s: f32) -> Point {
-    let long = petal_place(tile, k, r + 0.04, s) - petal_place(tile, k, r - 0.04, s);
-    let wide = petal_place(tile, k, r, s + 0.1) - petal_place(tile, k, r, s - 0.1);
-    var normal = unit(cross(long, wide));
-    normal *= select(-1.0, 1.0, normal.x >= 0.0);
-
-    let spot = petal_spot(tile, k, r, s);
-    let height = above_petiole(0.5 + spot.y * cos(spot.x) / select(1.74, 1.86, four_petals()));
-    let cell = cell_at(tile, clamp(height, 0.01, 0.985), spot.y * sin(spot.x));
-    return Point(petal_place(tile, k, r, s), normal, vec3f(0.86 + 0.2 * r), cell, 2u);
-}
-
-// An open flower: separate petals in a shallow cup, around a centre with stamens.
-fn grow_blossom(tile: u32) {
-    let rows = 3u - p.organ_detail;
-    let steps = array<array<f32, 4>, 3>(
-        array<f32, 4>(0.1, 0.45, 0.8, 1.0), array<f32, 4>(0.1, 0.65, 1.0, 1.0), array<f32, 4>(0.05, 0.95, 1.0, 1.0),
-    )[p.organ_detail];
-    for (var k = 0u; k < petals(); k++) {
-        for (var j = 0u; j < rows; j++) {
-            if p.organ_detail == 2u {
-                let a = petal_point(tile, k, steps[j], 0.0);
-                let b = petal_point(tile, k, 0.75, -1.0);
-                let c = petal_point(tile, k, steps[j + 1u], 0.0);
-                let d = petal_point(tile, k, 0.75, 1.0);
-                triangle(a, b, c, PETAL, 0u);
-                triangle(a, c, d, PETAL, 0u);
-                continue;
-            }
-            for (var i = 0u; i < 2u; i++) {
-                let s = f32(i) - 1.0;
-                let a = petal_point(tile, k, steps[j], s);
-                let b = petal_point(tile, k, steps[j], s + 1.0);
-                let c = petal_point(tile, k, steps[j + 1u], s + 1.0);
-                let d = petal_point(tile, k, steps[j + 1u], s);
-                triangle(a, b, c, PETAL, 0u);
-                triangle(a, c, d, PETAL, 0u);
-            }
-        }
-    }
-    if p.organ_detail == 2u {
-        return;
-    }
-
-    // The centre, a low cone that closes the cup.
-    grow_stalk(tile, 0.4, 0.016, STALK);
-    let size = organ_length();
-    let cell = cell_at(tile, above_petiole(0.5), 0.0);
-    let gold = vec3f(1.15, 1.0, 0.5);
-    for (var i = 0u; i < 5u; i++) {
-        let a = 2.0 * PI * f32(i) / 5.0;
-        let b = 2.0 * PI * f32(i + 1u) / 5.0;
-        let front = vec3f(1, 0, 0);
-        triangle(
-            Point(size * vec3f(0.45, 0, 0), front, gold, cell, 2u),
-            Point(size * (vec3f(0.41, 0, 0) + 0.07 * round_about(a)), unit(front + round_about(a)), gold, cell, 2u),
-            Point(size * (vec3f(0.41, 0, 0) + 0.07 * round_about(b)), unit(front + round_about(b)), gold, cell, 2u),
-            PETAL, 0u,
-        );
-    }
-    if p.organ_detail > 0u {
-        return;
-    }
-    let reach = 0.12 + 0.55 * cup().x;
-    for (var i = 0u; i < 9u; i++) {
-        let out = round_about(GOLDEN * f32(i) + 0.3);
-        let top = vec3f(0.42 + reach * (0.8 + 0.4 * vary(i)), 0, 0) + out * (0.06 + 0.09 * vary(i + 9u));
-        thread(tile, vec3f(0.42, 0, 0) + 0.03 * out, top, 0.0, 0.012, gold);
-    }
 }
 
 // Adds a curved, tapering thread, three triangles long. Its ends and width are fractions
@@ -295,60 +168,6 @@ fn grow_ball_flower(tile: u32) {
         let hand = select(-1.0, 1.0, i % 2u == 1u);
         let out = round_about(GOLDEN * f32(i));
         ball(tile, vec3f(f, 0, 0) + 0.13 * out, vec3f(0.105), vec2f(0.27 * hand, f), vec2f(0.06, 0.02), vec3f(1.1));
-    }
-}
-
-// Half-width of a dense head of flowers or berries at fraction `f` of its height, and
-// the heights where it starts and ends.
-fn head_radius(f: f32) -> f32 {
-    let h = (f - 0.71) / select(0.29, 0.155, paint.head == 3u);
-    switch paint.head {
-        case 1u: {
-            return 0.34;
-        }
-        case 4u: {
-            return 0.8 * (1.0 - f * f);
-        }
-        default: {
-            return 0.94 * sqrt(max(0.0, 1.0 - h * h));
-        }
-    }
-}
-
-fn head_span() -> vec2f {
-    switch paint.head {
-        case 1u: {
-            return vec2f(0.2, 0.95);
-        }
-        case 2u: {
-            return vec2f(0.45, 0.96);
-        }
-        case 3u: {
-            return vec2f(0.6, 0.83);
-        }
-        default: {
-            return vec2f(0.17, 0.93);
-        }
-    }
-}
-
-// A head of many small flowers or berries on one stem, as elders and sumacs have.
-fn grow_head(tile: u32) {
-    let count = array<u32, 3>(44u, 24u, 12u)[p.organ_detail];
-    let lump = array<f32, 3>(0.058, 0.08, 0.11)[p.organ_detail];
-    let width = select(0.5, 0.19, paint.head == 4u);
-    let span = head_span();
-    grow_stalk(tile, mix(span.x, span.y, 0.6), 0.014, STALK);
-    for (var i = 0u; i < count; i++) {
-        let f = mix(span.x, span.y, (f32(i) + 0.5) / f32(count));
-        let radius = head_radius(f);
-        // Fill the inside of flat heads as well as their rim.
-        let inner = select(1.0, 0.55 + 0.45 * vary(i), paint.head != 4u);
-        let angle = GOLDEN * f32(i);
-        let centre = vec3f(f, 0, 0) + round_about(angle) * (width * radius * inner);
-        let half = lump * (0.8 + 0.4 * vary(i + 50u)) * select(1.0, 0.7, paint.head == 4u);
-        let shade = vec3f(0.85 + 0.25 * vary(i + 99u));
-        ball(tile, centre, vec3f(half), vec2f(0.5 * radius * sin(angle), clamp(f, 0.2, 0.8)), vec2f(0.05, 0.02), shade);
     }
 }
 

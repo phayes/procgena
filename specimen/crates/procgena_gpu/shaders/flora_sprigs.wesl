@@ -17,8 +17,10 @@ import package::flora_buds::group_size;
 import package::flora_limb::axis_at;
 import package::flora_spray::{Blade, model_length, organ_tile, roll_about, autumn_tint};
 import package::flora_sprig_leaves::unfold_leaf;
-import package::flora_sprig_mesh::{begin_model, finish_model, kinds, sprig_draws, sprig_vertices, triangle, SHOOT};
-import package::flora_sprig_organs::grow_organ;
+import package::flora_sprig_mesh::{begin_model, finish_model, kinds, resume_model, sprig_draws, sprig_vertices, triangle, SHOOT};
+import package::flora_organ::PETALS;
+import package::flora_sprig_organs::{grow_organ, organ_length};
+import package::flora_sprig_petals::{grow_truss, grow_trussless, trussless};
 import package::flora_sprig_twigs::{grow_spray, SPRAY_LEAVES};
 import package::streams::{qmul, axis_angle};
 import package::surface::{Point, rotate};
@@ -118,13 +120,60 @@ fn is_organ(id: u32) -> bool {
     return !is_shoot(id) && organ_tile(tile_of(id));
 }
 
-// Builds model `id` if it is a flower, fruit or cone.
+// Whether some leaves of each shoot are trusses of flowers instead.
+fn opens() -> bool {
+    return p.sprigs == SHOOT_SPRIGS && p.s.organ == 1u && p.bush == 0u && p.s.axillary == 0u;
+}
+
+// Builds model `id` if it is a flower, fruit or cone, other than a flower with petals.
 fn grow_organ_model(id: u32) {
-    if id >= kinds() || !is_organ(id) {
+    if id >= kinds() || !is_organ(id) || paint.blossom == PETALS {
         return;
     }
     begin_model(id);
     grow_organ(tile_of(id));
+    finish_model(id);
+}
+
+// Builds model `id` if it is a flower with petals, or adds the trusses of flowers to a
+// leafy shoot that `grow_sprig` has built.
+fn grow_petal_model(id: u32) {
+    let shoot = is_shoot(id);
+    if id >= kinds() || paint.blossom != PETALS || !(is_organ(id) || (shoot && opens())) {
+        return;
+    }
+    if !shoot && trussless(tile_of(id)) {
+        begin_model(id);
+        grow_trussless(tile_of(id));
+        finish_model(id);
+        return;
+    }
+
+    if shoot {
+        resume_model(id);
+    } else {
+        begin_model(id);
+    }
+    // Every leaf of a shoot may be a truss. Other models are a single one.
+    var state = shoot_seed(id);
+    let twig = shoot_twig(id, &state);
+    let count = select(1u, leaves_in(id % VERSIONS), shoot);
+    let turn = signed(&state) * PI;
+    for (var i = 0u; i < count; i++) {
+        var truss = Blade(
+            vec3f(0), vec3f(1, 0, 0), vec3f(0, 0, 1), organ_length(), 0.5, UP, 0.0, tile_of(id), vec3f(1), false, true,
+        );
+        var number = 0u;
+        var seed = tile_of(id);
+        if shoot {
+            truss = leaf_on(twig, i, count, turn, &state);
+            number = i;
+            seed = i;
+        }
+        if truss.tile >= 2u {
+            grow_truss(truss.base, truss.dir, truss.size, truss.colour, number, seed);
+        }
+    }
     finish_model(id);
 }
 
@@ -160,23 +209,35 @@ fn grow_single_leaf(tile: u32) {
     );
 }
 
-fn grow_leafy_shoot(id: u32) {
-    // Seed each sprig model by its index so changing the tree seed preserves its shape.
-    var state = 0x51ed270bu * (id + 1u);
-    let version = id % VERSIONS;
+// Seed each sprig model by its index so changing the tree seed preserves its shape.
+fn shoot_seed(id: u32) -> u32 {
+    return 0x51ed270bu * (id + 1u);
+}
+
+fn shoot_twig(id: u32, state: ptr<function, u32>) -> Twig {
     let slope = slope_of(id / (LENGTHS * VERSIONS));
-    let twig = Twig(
+    return Twig(
         vec3f(cos(slope), sin(slope), 0),
         length_of(id / VERSIONS % LENGTHS),
-        signed(&state) * PI,
+        signed(state) * PI,
         max(0.0011 * p.height / 10.0, 0.017 * p.radius),
     );
+}
+
+// Adds the twig and leaves of leafy shoot `id`. `grow_petal_model` adds the flowers that
+// open in place of some leaves.
+fn grow_leafy_shoot(id: u32) {
+    var state = shoot_seed(id);
+    let twig = shoot_twig(id, &state);
     grow_twig(twig);
 
-    let count = leaves_in(version);
+    let count = leaves_in(id % VERSIONS);
     let turn = signed(&state) * PI;
     for (var i = 0u; i < count; i++) {
-        grow_leaf(twig, i, count, turn, &state);
+        let blade = leaf_on(twig, i, count, turn, &state);
+        if blade.tile < 2u || !opens() {
+            unfold_leaf(blade, i);
+        }
     }
 }
 
@@ -212,9 +273,10 @@ fn grow_twig(twig: Twig) {
     }
 }
 
-// Place leaf `i` on the twig. As with leaf cards, measure its angle around
-// the vertical axis even when the shoot slopes.
-fn grow_leaf(twig: Twig, i: u32, count: u32, turn: f32, state: ptr<function, u32>) {
+// Returns the place of leaf `i` on the twig. As with leaf cards, measure its angle around
+// the vertical axis even when the shoot slopes. Where `opens` holds, a truss of flowers
+// takes the leaf's place if its picture is 2 or 3.
+fn leaf_on(twig: Twig, i: u32, count: u32, turn: f32, state: ptr<function, u32>) -> Blade {
     let group = group_size();
     var rank = f32(i) + rng(state);
     var angle = f32(i) * select(2.39996, PI, p.arrangement == 1u) + turn
@@ -248,13 +310,11 @@ fn grow_leaf(twig: Twig, i: u32, count: u32, turn: f32, state: ptr<function, u32
     // Flowers take two of the four pictures. On some trees they open in place of leaves.
     let tile = i % select(4u, 2u, blooms || p.organ_none != 0u);
     var blade = Blade(base, dir, side, size, p.leaf_width, normal, curl, tile, colour, false, false);
-    let opens = p.s.organ == 1u && p.bush == 0u && p.s.axillary == 0u;
-    if opens && rng(state) < p.s.bloom {
+    if opens() && rng(state) < p.s.bloom {
         blade.tile = 2u + tile;
-        blade.width = 0.52;
         blade.size *= p.s.bloom_scale;
     }
-    unfold_leaf(blade, i);
+    return blade;
 }
 
 // Assign a sprig to each leafy shoot once the crown, leaf counts and shared
