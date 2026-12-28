@@ -128,7 +128,7 @@ fn prepare_leaves() {
                 extras=n*u32(floor(p.density*each+0.5));
                 state+=DRAW*(extras*select(6u,5u,w.organ==5u)+(extras/n)*3u);
             } else if special && w.tree_flowers>0u && level==3u && w.organ!=10u && !clustered {
-                let odds=select(select(select(0.19,0.26,w.organ==7u)*p.density,select(0.95,0.72,w.silk!=0u),w.organ==8u),w.organ_density,w.axillary!=0u);
+                let odds=select(select(select(0.19,0.26,w.organ==7u)*p.density,select(select(0.95,0.72,w.silk!=0u),0.6,w.banksia!=0u),w.organ==8u),w.organ_density,w.axillary!=0u);
                 if rng(&state)<odds {extras=w.tree_flowers;}
                 state+=DRAW*extras*5u;
             }

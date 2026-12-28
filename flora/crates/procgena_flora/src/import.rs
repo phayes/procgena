@@ -15,6 +15,14 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
         .unwrap()
         .push(json!(crate::sprigs::DETAIL));
     data["profiles"]["Bigleaf Maple"]["settings"]["branching"] = json!("native");
+    // Golden wattles have long, sickle-shaped leaves that taper at both ends.
+    let wattle = data["profiles"]["Golden Wattle"]["foliage"]
+        .as_object_mut()
+        .unwrap();
+    wattle.insert("form".into(), json!("lance"));
+    wattle.insert("width".into(), json!(0.125));
+    wattle.insert("bend".into(), json!(0.47));
+    wattle.insert("lengthScale".into(), json!(1.9));
     data["options"]["leafCard"] = json!(
         std::iter::once("native")
             .chain(crate::LEAF_KINDS)

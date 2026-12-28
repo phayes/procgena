@@ -55,7 +55,8 @@ fn tree_cluster(id:u32,state:ptr<function,u32>,first:u32){
         let base=axis_at(id,select(1.0,0.75,w.axillary!=0u));
         for(var k=0u;k<n;k++){
             let a=phase+f32(k)*2.4;
-            let dir=unit(radial(a)+UP*(1.15+0.6*signed(state)));
+            // Banksia spikes stand upright.
+            let dir=unit(radial(a)+UP*(1.15+0.6*signed(state))*select(1.0,3.0,w.banksia!=0u));
             let size=scale*(1.03+0.2*signed(state))*select(1.0,w.organ_size,w.axillary!=0u);
             blade(state,first+k,base,dir,radial(a+0.5*PI),size,0.58,origin,light,2u+k%2u,vec3f(0));
         }

@@ -24,6 +24,7 @@ const BUD = 5u;
 const SINGLE_PETAL = 6u;
 const BURST = 7u;
 const FUCHSIA = 8u;
+const URN = 9u;
 
 // Kinds of truss, the next four bits.
 const SINGLE = 1u;
@@ -205,7 +206,7 @@ fn grow_flower(pose: Pose, closed: bool, seed: u32) {
         grow_bud(pose, radius * select(0.55, 1.0, kind == BUD));
         return;
     }
-    let tube = kind == TUBE || kind == FUCHSIA;
+    let tube = kind == TUBE || kind == FUCHSIA || kind == URN;
     if tube {
         grow_tube(pose);
     } else {
@@ -224,7 +225,7 @@ fn grow_flower(pose: Pose, closed: bool, seed: u32) {
         var axis = pose;
         if kind == PEA {
             axis.face = unit(pose.face + 0.25 * pose.up);
-        } else if kind == FUCHSIA {
+        } else if tube {
             axis.base = tube_axis(pose, 0.9);
         }
         grow_stamens(axis, radius, seed);
@@ -472,6 +473,10 @@ fn tube_axis(pose: Pose, t: f32) -> vec3f {
 }
 
 fn tube_radius(t: f32) -> f32 {
+    if form() == URN {
+        // Fullest near the stalk, and pinched in at the mouth.
+        return paint.breadth * paint.flower_size * (0.22 + 0.78 * sin(0.93 * PI * pow(t, 0.62)));
+    }
     return paint.breadth * paint.flower_size * (0.34 + 0.66 * pow(t, paint.lean_forward));
 }
 
@@ -488,7 +493,8 @@ fn tube_point(pose: Pose, t: f32, lip: bool, angle: f32) -> Point {
     }
 
     // Folds run along the tube, so its brightness varies around it.
-    let slope = 0.66 * paint.breadth * paint.lean_forward * pow(max(t, 0.05), paint.lean_forward - 1.0);
+    let near = max(t, 0.05);
+    let slope = (tube_radius(near + 0.02) - tube_radius(near - 0.02)) / (0.04 * paint.flower_size);
     let shade = 0.93 + 0.07 * cos(angle * lobes);
     return point(
         tube_axis(pose, t) + tube_radius(t) * out, unit(out - pose.face * min(slope, 2.0)), vec3f(shade),

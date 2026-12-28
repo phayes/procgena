@@ -24,6 +24,8 @@ pub(crate) enum Form {
     /// A fuchsia: a tube with spreading sepals, around a cup of petals in the throat's
     /// colour.
     Fuchsia = 8,
+    /// Petals joined into an urn with a narrow mouth, as on heaths.
+    Urn = 9,
 }
 
 /// How the flowers of one model are arranged.
@@ -255,6 +257,19 @@ const FUCHSIA: Flower = Flower {
     tip: 0.6,
     stalk: 0.2,
     throat: 0x5b2d86,
+    ..OPEN
+};
+// The plant itself hangs these flowers from stalks.
+const URN: Flower = Flower {
+    form: Form::Urn,
+    stamens: 0,
+    size: 0.85,
+    breadth: 0.33,
+    lean: 1.,
+    bend: 0.,
+    tip: 0.13,
+    stalk: 0.06,
+    throat: PALE,
     ..OPEN
 };
 const BURST: Flower = Flower {
@@ -719,6 +734,91 @@ fn species(name: &str) -> Option<Flower> {
             tip: 0.32,
             stalk: 0.25,
             ..FUNNEL
+        },
+        // Bells that hang from stalks. Species left out here have plain urns.
+        "Bell Heather" => Flower {
+            breadth: 0.36,
+            tip: 0.09,
+            petals: 4,
+            ..URN
+        },
+        "Winter Heath" => Flower {
+            petals: 4,
+            stamens: 8,
+            breadth: 0.22,
+            tip: 0.05,
+            throat: 0x5a1a2a,
+            ..URN
+        },
+        // Wide bells with lobes that spread, or no narrow mouth.
+        "White Arctic Heather" => Flower {
+            size: 0.75,
+            breadth: 0.4,
+            lean: 0.4,
+            bend: 0.,
+            tip: 0.1,
+            stalk: 0.1,
+            ..FUNNEL
+        },
+        "Lingonberry" => Flower {
+            petals: 4,
+            size: 0.75,
+            breadth: 0.4,
+            lean: 0.55,
+            bend: 0.,
+            tip: 0.2,
+            stalk: 0.08,
+            ..FUNNEL
+        },
+        // Long, narrow bells.
+        "Common Heath" => Flower {
+            size: 0.92,
+            breadth: 0.15,
+            lean: 0.7,
+            bend: 0.,
+            tip: 0.15,
+            stalk: 0.04,
+            ..FUNNEL
+        },
+        "Native Fuchsia" => Flower {
+            petals: 4,
+            stamens: 8,
+            size: 0.9,
+            breadth: 0.2,
+            lean: 0.8,
+            bend: 0.,
+            tip: 0.14,
+            stalk: 0.05,
+            throat: LIME,
+            ..FUNNEL
+        },
+        "Cavendishia bracteata" => Flower {
+            size: 0.92,
+            breadth: 0.21,
+            tip: 0.06,
+            ..URN
+        },
+        // Overlapping petals that stay half closed.
+        "Brachyotum ledifolium" | "Vallea stipularis" => Flower {
+            size: 0.75,
+            breadth: 1.25,
+            lean: 1.15,
+            bend: 0.1,
+            tip: 1.1,
+            stalk: 0.08,
+            ..OPEN
+        },
+        "Darwin’s Barberry" | "Indian Barberry" => Flower {
+            petals: 6,
+            stamens: 6,
+            size: 0.5,
+            breadth: 1.3,
+            lean: 0.85,
+            bend: 0.25,
+            tip: 1.,
+            stalk: 0.3,
+            throat: GOLD,
+            ..OPEN
         },
         // Small flowers between overlapping bracts.
         "Himalayan Honeysuckle" => Flower {
@@ -1282,7 +1382,8 @@ fn unnamed(r: &Recipe, host: &serde_json::Value) -> Option<Flower> {
         "bloom" => match host["shrub"]["bloom"].as_str().unwrap_or("") {
             "trumpets" => Some(FUNNEL),
             // `flora_sprig_organs.wesl` has models for these.
-            "bells" | "pendant" | "pincushion" | "sphere" | "cylinder" | "catkin" | "forsythia"
+            "bells" => Some(URN),
+            "pendant" | "pincushion" | "sphere" | "cylinder" | "catkin" | "forsythia"
             | "bracts" | "lantern" | "protea" => None,
             _ if host["foliage"]["axillary"] == "longstalk" => None,
             _ => Some(OPEN),
@@ -1326,7 +1427,7 @@ impl Flower {
         let middle = [stamens * 3 + 6 + 5, stamens / 2 + 4, 0];
         let flower = match self.form {
             Form::Open => std::array::from_fn(|i| [12, 8, 2][i] * petals + middle[i]),
-            Form::Tube | Form::Fuchsia => std::array::from_fn(|i| {
+            Form::Tube | Form::Fuchsia | Form::Urn => std::array::from_fn(|i| {
                 [22, 14, 4][i] * petals + [stamens * 3 + 5, stamens / 2, 0][i]
             }),
             Form::Pea => std::array::from_fn(|i| [12, 8, 2][i] * 5 + middle[i]),

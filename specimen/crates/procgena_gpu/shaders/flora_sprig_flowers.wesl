@@ -8,7 +8,7 @@ import package::flora_common::{p, PI, unit};
 import package::flora_sprig_leaves::{above_petiole, cell_at};
 import package::flora_sprig_mesh::{triangle, PETAL};
 import package::flora_sprig_organs::{
-    grow_stalk, organ_length, BRUSH, FIREBUSH, FORSYTHIA, KING_PROTEA, POINSETTIA, SILK,
+    grow_stalk, organ_length, BRUSH, FIREBUSH, FIREWOOD_BANKSIA, FORSYTHIA, KING_PROTEA, POINSETTIA, SILK,
 };
 import package::surface::Point;
 
@@ -80,14 +80,15 @@ fn grow_tuft(tile: u32) {
     }
 }
 
-// The dense flower spike of a banksia: a cylinder with a rounded tip, about twice as long
+// The dense flower spike of a banksia: a cylinder with a rounded tip, up to twice as long
 // as it is wide, on a short stalk. Fine threads cover all of it and hide its core.
 fn grow_spiked_flower(tile: u32) {
     // Keep these in step with `organ_triangles` in `src/flora/sprigs.rs`.
     let count = array<u32, 3>(260u, 110u, 40u)[p.organ_detail];
     let width = array<f32, 3>(0.0095, 0.015, 0.027)[p.organ_detail];
     let start = 0.3;
-    let radius = 0.17;
+    // Firewood banksias have fatter spikes.
+    let radius = select(0.17, 0.22, paint.cutout == FIREWOOD_BANKSIA);
 
     grow_stalk(tile, start, 0.016, STALK);
     ball(tile, vec3f(0.57, 0, 0), vec3f(0.31, 0.085, 0.085), vec2f(0.0, 0.5), vec2f(0.2, 0.2), vec3f(0.5));
@@ -101,6 +102,27 @@ fn grow_spiked_flower(tile: u32) {
         let middle = vec3f(min(x, bend), 0, 0);
         let reach = radius * (0.9 + 0.1 * vary(i));
         hair(tile, i, middle + 0.06 * out, middle + reach * out, width);
+    }
+}
+
+// One of the pieces of a sickle bush's flower, which hang one below another: long, wavy
+// pink threads for picture 2, or a short section of the dense yellow spike for picture 3.
+fn grow_sickle_flower(tile: u32) {
+    // Keep these in step with `organ_triangles` in `src/flora/sprigs.rs`.
+    let spike = tile == 3u;
+    let count = array<u32, 3>(24u, 10u, 4u)[p.organ_detail] * select(1u, 2u, spike);
+    let width = array<f32, 3>(0.011, 0.018, 0.034)[p.organ_detail];
+    if spike {
+        ball(tile, vec3f(0), vec3f(0.26), vec2f(0.0, 0.5), vec2f(0.05, 0.05), vec3f(0.6));
+    }
+    for (var i = 0u; i < count; i++) {
+        let lean = select(1.25, 1.7, spike) * sqrt((f32(i) + 0.3) / f32(count));
+        let dir = vec3f(cos(lean), 0, 0) + round_about(GOLDEN * f32(i)) * sin(lean);
+        if spike {
+            hair(tile, i, 0.2 * dir, dir * (0.36 + 0.07 * vary(i)), 1.5 * width);
+        } else {
+            thread(tile, vec3f(0), dir * (0.75 + 0.3 * vary(i)), 0.12 * vary(i + 11u) - 0.05, width, vec3f(1));
+        }
     }
 }
 

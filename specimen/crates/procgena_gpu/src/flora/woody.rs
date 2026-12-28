@@ -338,6 +338,11 @@ pub(super) fn opened(p: &Settings) -> f64 {
     }
 }
 
+// Whether the species is a tree with banksia spikes.
+fn banksia(name: &str) -> bool {
+    matches!(name, "Coast Banksia" | "Firewood Banksia")
+}
+
 pub(super) fn tree_flowers(p: &Settings) -> u32 {
     if p.density == 0. {
         return 0;
@@ -346,6 +351,8 @@ pub(super) fn tree_flowers(p: &Settings) -> u32 {
         4 => (p.density * 7. * 1.43).round() as u32 * 6,
         5 => (p.density * 2.).round() as u32 * 17,
         6 | 7 | 10 => 2,
+        // A banksia's shoot ends in a single spike.
+        8 if banksia(&p.species) => 1,
         8 => (p.density
             * if p.shape == "silk" {
                 3.
@@ -631,7 +638,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
             l["tipSpray"] == true,                              // tip_spray
             l["axillary"].is_string(),                          // axillary
             matches!(name, "Brazilian Coral Tree"),             // coral
-            matches!(name, "Coast Banksia" | "Firewood Banksia"), // banksia
+            banksia(name),                                      // banksia
             trumpet(p),                                         // trumpet
             s["caudex"].is_number(),                            // caudex
             s["bellSpike"] == true,                             // spike

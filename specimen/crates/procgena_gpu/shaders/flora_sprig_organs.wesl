@@ -10,7 +10,8 @@ import package::flora_organ::{calyx, fruit, ELDER_HEADS, WATTLE_HEADS, WATTLE_SP
 import package::flora_sprig_elder::grow_elder_head;
 import package::flora_sprig_wattle::{grow_wattle_heads, grow_wattle_spike, grow_wattle_spray};
 import package::flora_sprig_flowers::{
-    grow_ball_flower, grow_bract, grow_burst, grow_golden_bell, grow_spiked_flower, grow_tuft,
+    grow_ball_flower, grow_bract, grow_burst, grow_golden_bell, grow_sickle_flower, grow_spiked_flower,
+    grow_tuft,
 };
 import package::flora_sprig_leaves::{above_petiole, cell_at};
 import package::flora_sprig_mesh::{triangle, CONE, FLOWER_STALK, FRUIT, PETAL};
@@ -123,11 +124,10 @@ fn grow_organ(tile: u32) {
         grow_lathe(tile, Lathe(0.0, 1.0, 0.06, PETAL));
     } else if paint.cutout == KING_PROTEA && tile == 3u {
         grow_lathe(tile, Lathe(0.0, 1.0, 0.112, PETAL));
-    } else if paint.cutout == BUTTONBUSH || (paint.cutout == SICKLE_BUSH && tile == 2u) {
-        // A sickle bush has long pink threads above its yellow spike.
+    } else if paint.cutout == BUTTONBUSH {
         grow_tuft(tile);
     } else if paint.cutout == SICKLE_BUSH {
-        grow_lathe(tile, Lathe(0.0, 1.0, 0.29, PETAL));
+        grow_sickle_flower(tile);
     } else if style == FORSYTHIA {
         grow_golden_bell(tile);
     } else if style == BRACTS || paint.cutout == KING_PROTEA || (paint.cutout == POINSETTIA && native) {
@@ -176,9 +176,6 @@ fn lathe_radius(tile: u32, v: f32) -> f32 {
             return 0.179 + 0.274 * f + 0.512 * pow(f, 4.0);
         }
         return select(0.92 * pow(lobes, 0.46), 0.9 * pow(lobes, 0.78), tile == 2u);
-    }
-    if paint.cutout == SICKLE_BUSH {
-        return 0.68 * pow(lobes, 0.54);
     }
     return 0.91 - 0.16 * f;
 }
