@@ -58,7 +58,8 @@
 //! ```
 //!
 //! [`LeafOptions`] grows leafy shoots, ferns or shelf fungi out of the main
-//! stem, as see-through picture cards that a renderer textures.
+//! stem, as modelled shoots or see-through picture cards that a renderer
+//! textures.
 //!
 //! A piece's [`game_level`](DeadwoodOptions::game_level) is its real
 //! shape, drawn near the camera. Small on screen, renderers draw a coarser

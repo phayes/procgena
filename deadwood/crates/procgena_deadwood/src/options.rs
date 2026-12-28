@@ -117,8 +117,8 @@ pub struct DeadwoodOptions {
     pub hollow: HollowOptions,
     /// The flared base and surface roots. Used by [`PieceKind::Stump`] only.
     pub roots: RootOptions,
-    /// Leafy shoots, ferns or shelf fungi growing out of the main stem, drawn
-    /// as flat picture cards. Off by default.
+    /// Leafy shoots, ferns or shelf fungi growing out of the main stem. Off by
+    /// default.
     pub leaves: LeafOptions,
     /// Colours and surface appearance.
     pub material: MaterialOptions,
@@ -368,6 +368,10 @@ pub struct RootOptions {
 ///
 /// Each is a flat, see-through picture (a card) showing a shoot, a frond or
 /// a fungus shelf, from the texture set named by [`texture`](Self::texture).
+/// The `"maple"` set grows shoots modelled from triangles in place of its
+/// cards, except on a piece with room for more than 512 of them. The other
+/// settings treat a shoot as a card.
+///
 /// Cards grow in sprays: small fans of [`cards`](Self::cards) cards from
 /// one point on the main stem's surface. Placement is worked out after the
 /// piece has come to rest, so "up" means up in the world. Points below the

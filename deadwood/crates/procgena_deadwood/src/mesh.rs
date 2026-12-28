@@ -161,10 +161,11 @@ pub struct DeadwoodMesh {
     pub parts: Vec<PartRange>,
     /// Stems drawn as flat strips; `None` when there are none.
     pub ribbons: Option<Ribbons>,
-    /// Leaf cards ([`crate::LeafOptions`]); `None` when there are none at
-    /// this detail. Each card is a square showing the leaf texture, with
-    /// `v` running from 0 at the base, where it grows from the wood, to 1
-    /// at its tip. Draw them two-sided with alpha testing, using
+    /// Leaf cards or modelled shoots ([`crate::LeafOptions`]); `None` when
+    /// there are none at this detail. Each card is a square showing the leaf
+    /// texture, with `v` running from 0 at the base, where it grows from the
+    /// wood, to 1 at its tip. Each leaf and twig of a shoot shows a small
+    /// part of the same texture. Draw them two-sided with alpha testing, using
     /// [`crate::LeafMap::Color`]'s alpha to cut out the leaves. The vertex
     /// colour is [`crate::LeafOptions::tint`], and the wood values are
     /// unused (zero).

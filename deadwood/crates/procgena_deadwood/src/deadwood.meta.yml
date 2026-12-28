@@ -368,7 +368,7 @@ settings:
   leaves.texture:
     label: Texture
     part: leaves
-    description: "The picture drawn on each card."
+    description: "The leaves to grow. Maple grows modelled shoots, and the others are pictures on flat cards."
     choices: leaf_textures
     shown_if: "leaves.per_metre > 0"
   leaves.cards:

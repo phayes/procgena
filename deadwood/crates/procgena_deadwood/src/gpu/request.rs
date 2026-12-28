@@ -7,10 +7,18 @@ use crate::{
     seed_keys::*,
 };
 
+/// Vertices and triangles of a modelled shoot: `SPROUT_POINTS` and `SPROUT_TRIANGLES`
+/// in `shaders/sprout.wesl`.
+const SPROUT: [u64; 2] = [560, 460];
+/// Pieces that could have more shoots than this draw them as cards, to fit in memory.
+const MAX_SPROUTS: u32 = 512;
+
 #[derive(Clone, Copy)]
 pub(super) struct Reservation {
     pub limbs: u32,
     pub cards: u32,
+    /// Whether modelled maple shoots take the place of the cards.
+    pub sprouts: bool,
     pub patches: u32,
     pub retained: u64,
     pub bytes: u64,
@@ -77,6 +85,7 @@ impl Reservation {
         Ok(Self {
             limbs,
             cards,
+            sprouts: o.leaves.texture == "maple" && cards <= MAX_SPROUTS,
             patches,
             retained,
             bytes,
@@ -92,11 +101,14 @@ impl Reservation {
         let sides = u64::from(detail.sides);
         let rows = (16. * detail.segments_per_diameter).ceil() as u64;
         let caps = u64::from(detail.cap_rings);
+        // Each card or shoot can have a second one at right angles.
+        let [leaf_vertices, leaf_triangles] = if self.sprouts { SPROUT } else { [4, 2] };
         // One extra solid covers both the hollow and its blind cap.
         let solids = u64::from(self.limbs) + 1;
         let vertices = solids * ((sides + 1) * (rows + 1) + 2 * sides * (caps + 3))
-            + 8 * u64::from(self.cards);
-        let indices = solids * 6 * sides * (rows + 2 * (caps + 1)) + 12 * u64::from(self.cards);
+            + 2 * leaf_vertices * u64::from(self.cards);
+        let indices = solids * 6 * sides * (rows + 2 * (caps + 1))
+            + 2 * 3 * leaf_triangles * u64::from(self.cards);
         let budget = limit(d);
         let max_indices =
             (budget / 64).min(64 * u64::from(d.limits().max_compute_workgroups_per_dimension));
@@ -183,7 +195,12 @@ impl Reservation {
             [salt(HOLLOW_WALL), salt(LEAF_SPRAYS), salt(LEAF_KEEP), 0.],
             [l.per_metre, l.cards as f32, l.ends, l.top],
             [l.lean, l.up, l.spread, l.flatten],
-            [l.size, l.size_variance, f32::from(l.crossed), 0.],
+            [
+                l.size,
+                l.size_variance,
+                f32::from(l.crossed),
+                f32::from(self.sprouts),
+            ],
             [
                 detail.sides as f32,
                 detail.segments_per_diameter,

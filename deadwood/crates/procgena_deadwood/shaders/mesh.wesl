@@ -1,11 +1,12 @@
 // The indexed mesh is shared by native clients and the preview vertex stream.
 // All angle and slope samples use the settled, transported frames.
 import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
-import package::noise::noise;
+import package::noise::{noise, derive};
 import package::surface::{UP, PI, TAU, rotate, Patch};
 import package::streams::{axis_angle,qmul};
 import package::planning::{controls, headers, data, draw};
-import package::body::axis::{X, Z, limb, frame, card_at, safe, perpendicular, radial, nominal};
+import package::body::axis::{X, Z, limb, frame, card_at, safe, seed, perpendicular, radial, nominal};
+import package::body::sprout::{sprout_point, sprout_triangles, SPROUT_POINTS, SPROUT_TRIANGLES};
 import package::body::limb::{point, end_at, end_u, end_sign, end_point, plane, bare, wall,
     inner_point, inner_radius, bark_rho, hollow_rho, hollow_limit};
 
@@ -243,6 +244,30 @@ fn leaf(h: Patch, v0: u32, i0: u32, local: u32) -> Native {
     return Native(Vertex(p,4u,n,h.flags,controls[29].xyz,2u,uv,vec2u(0)),vec4f(w,sign),vec4f(0),vec4f(0),vec4f(0));
 }
 
+// A modelled maple shoot in place of a card. Like a card, it can have a second one at
+// right angles.
+fn sprout(h: Patch, v0: u32, i0: u32, local: u32) -> Native {
+    let k = card_at(h.instance);
+    let origin = data[k];
+    let pane = local / SPROUT_POINTS;
+    let corner = local % SPROUT_POINTS;
+    var q = data[k + 1u];
+    if pane > 0u { q = qmul(q,axis_angle(UP,0.5 * PI)); }
+
+    let list = sprout_triangles(corner);
+    for (var j = 0u; j < list.count; j++) {
+        let v = list.corners[j] + v0 + pane * SPROUT_POINTS;
+        triangle(i0 + 3u * (pane * SPROUT_TRIANGLES + list.first + j),v.x,v.y,v.z,true);
+    }
+
+    let shoot = derive(seed(controls[18].y),2u * h.instance + pane);
+    let s = sprout_point(shoot,corner);
+    let p = rotate(q,s.position * origin.w) + origin.xyz;
+    let w = vec4f(rotate(q,s.tangent.xyz),s.tangent.w);
+    return Native(Vertex(p,4u,rotate(q,s.normal),h.flags,controls[29].xyz,2u,s.uv,vec2u(0)),
+        w,vec4f(0),vec4f(0),vec4f(0));
+}
+
 @compute @workgroup_size(64)
 fn emit(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) count: vec3u) {
     if draw[6] != 0u || id.y >= draw[5] { return; }
@@ -255,6 +280,7 @@ fn emit(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) count
             case 1u: { v = cap(h,prev.end,prev.data,i); }
             case 3u: { v = blind(h,prev.end,prev.data,i); }
             case 5u: { v = leaf(h,prev.end,prev.data,i); }
+            case 7u: { v = sprout(h,prev.end,prev.data,i); }
             default: { v = ribbon(h,prev.end,prev.data,i); }
         }
         vertices[prev.end + i] = v;

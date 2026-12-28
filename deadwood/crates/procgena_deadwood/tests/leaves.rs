@@ -1,4 +1,4 @@
-//! Leaf card checks: placement, thinning by detail, and validation.
+//! Leaf shoot and card checks: placement, thinning by detail, and validation.
 
 mod common;
 
@@ -24,6 +24,17 @@ fn leaves(piece: &Piece, detail: &DeadwoodDetail) -> MeshBuffers {
         .expect("leaf cards at this detail")
 }
 
+/// Vertices and triangles of a modelled maple shoot.
+const SHOOT: [usize; 2] = [560, 460];
+
+/// The seedling log with flat cards, as every texture set but maple has, changed by `edit`.
+fn log_with_cards(edit: impl FnOnce(&mut LeafOptions)) -> DeadwoodOptions {
+    seedling_log(|l| {
+        l.texture = "european_aspen".into();
+        edit(l);
+    })
+}
+
 /// Returns the middle of each card's bottom edge, where it meets the wood.
 /// Each card has four vertices, the second and third at its base.
 fn card_bases(b: &MeshBuffers) -> Vec<Vec3> {
@@ -31,6 +42,13 @@ fn card_bases(b: &MeshBuffers) -> Vec<Vec3> {
         .chunks(4)
         .map(|c| (Vec3::from(c[1]) + Vec3::from(c[2])) / 2.0)
         .collect()
+}
+
+/// Returns where each maple shoot meets the wood: the middle of the triangle that its
+/// first three vertices make around the foot of its stem.
+fn shoot_bases(b: &MeshBuffers) -> Vec<Vec3> {
+    let foot = |c: &[[f32; 3]]| c[..3].iter().map(|&p| Vec3::from(p)).sum::<Vec3>() / 3.0;
+    b.positions.chunks(SHOOT[0]).map(foot).collect()
 }
 
 #[test]
@@ -45,13 +63,20 @@ fn leaves_are_off_by_default() {
 }
 
 #[test]
-fn leaf_recipes_grow_well_formed_cards() {
-    for recipe in [recipe("sprouting_stump"), recipe("seedling_log")] {
-        let piece = Piece::from_recipe(&recipe).unwrap();
+fn leaves_are_well_formed() {
+    let stump = recipe("sprouting_stump").deadwood.clone();
+    let shapes = [
+        (stump, SHOOT),
+        (seedling_log(|_| {}), SHOOT),
+        (log_with_cards(|_| {}), [4, 2]),
+    ];
+    for (options, [vertices, triangles]) in shapes {
+        let piece = Piece::new(options).unwrap();
         let b = leaves(&piece, &DeadwoodDetail::FULL);
         let n = b.vertex_count();
-        assert!(n >= 4, "{}", recipe.name);
-        assert_eq!(n % 4, 0);
+        assert!(n >= vertices);
+        assert_eq!(n % vertices, 0);
+        assert_eq!(b.triangle_count(), n / vertices * triangles);
         for len in [
             b.normals.len(),
             b.uvs.len(),
@@ -70,13 +95,35 @@ fn leaf_recipes_grow_well_formed_cards() {
 }
 
 #[test]
-fn cards_grow_above_the_ground() {
+fn leaves_grow_above_the_ground() {
     for recipe in [recipe("sprouting_stump"), recipe("seedling_log")] {
         let piece = Piece::from_recipe(&recipe).unwrap();
-        for base in card_bases(&leaves(&piece, &DeadwoodDetail::FULL)) {
-            assert!(base.y > 0.0, "{}: card base at {base}", recipe.name);
+        for base in shoot_bases(&leaves(&piece, &DeadwoodDetail::FULL)) {
+            assert!(base.y > 0.0, "{}: shoot base at {base}", recipe.name);
         }
     }
+    let piece = Piece::new(log_with_cards(|_| {})).unwrap();
+    for base in card_bases(&leaves(&piece, &DeadwoodDetail::FULL)) {
+        assert!(base.y > 0.0, "card base at {base}");
+    }
+}
+
+#[test]
+fn shoots_grow_where_cards_would() {
+    let [shoots, cards] = [seedling_log(|_| {}), log_with_cards(|_| {})]
+        .map(|o| leaves(&Piece::new(o).unwrap(), &DeadwoodDetail::FULL));
+    let [shoots, cards] = [shoot_bases(&shoots), card_bases(&cards)];
+    assert_eq!(shoots.len(), cards.len());
+    for (shoot, card) in shoots.iter().zip(&cards) {
+        assert!(shoot.distance(*card) < 0.01, "{shoot} against {card}");
+    }
+}
+
+#[test]
+fn a_piece_with_very_many_leaves_has_cards() {
+    let piece = Piece::new(seedling_log(|l| (l.per_metre, l.cards) = (20.0, 16))).unwrap();
+    let b = leaves(&piece, &DeadwoodDetail::FULL);
+    assert_eq!(b.triangle_count() * 2, b.vertex_count());
 }
 
 #[test]
@@ -118,18 +165,18 @@ fn top_preference_puts_sprays_on_the_upper_side() {
     });
     let middle = 0.5 * o.tip_radius();
     let piece = Piece::new(o).unwrap();
-    let bases = card_bases(&leaves(&piece, &DeadwoodDetail::FULL));
+    let bases = shoot_bases(&leaves(&piece, &DeadwoodDetail::FULL));
     let high = bases.iter().filter(|b| b.y > middle).count();
     assert!(
         high * 10 >= bases.len() * 9,
-        "{high} of {} cards on top",
+        "{high} of {} shoots on top",
         bases.len()
     );
 }
 
 #[test]
 fn flattened_cards_face_up() {
-    let piece = Piece::new(seedling_log(|l| l.flatten = 1.0)).unwrap();
+    let piece = Piece::new(log_with_cards(|l| l.flatten = 1.0)).unwrap();
     let b = leaves(&piece, &DeadwoodDetail::FULL);
     for n in &b.normals {
         assert!(n[1] > 0.99, "normal {n:?}");

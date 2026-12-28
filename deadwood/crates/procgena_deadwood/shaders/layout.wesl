@@ -7,6 +7,7 @@ import package::streams::{reset, rand, ranged, jitter, axis_angle};
 import package::planning::{controls, headers, data, draw};
 import package::body::axis::{X, Z, FIRST, limb, frame, card_at, safe, seed};
 import package::body::limb::{visible, point, end_at, hollow_limit};
+import package::body::sprout::{SPROUT_POINTS, SPROUT_TRIANGLES};
 
 fn basis(x: vec3f, y: vec3f, z: vec3f) -> vec4f {
     if z.z <= 0.0 {
@@ -166,7 +167,11 @@ fn layout_mesh() {
     for (var i = 0u; i < u32(data[0].y); i++) {
         if data[card_at(i) + 2u].y < controls[23].y {
             let panes = 1u + u32(controls[21].z > 0.0);
-            add(5u,card,1u,panes,3u,i,4u * panes,2u * panes);
+            if controls[21].w > 0.0 {
+                add(7u,card,1u,panes,3u,i,SPROUT_POINTS * panes,SPROUT_TRIANGLES * panes);
+            } else {
+                add(5u,card,1u,panes,3u,i,4u * panes,2u * panes);
+            }
             card++;
         }
     }
