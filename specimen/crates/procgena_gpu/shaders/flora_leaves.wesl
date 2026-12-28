@@ -3,7 +3,7 @@ import package::noise::derive;
 import package::streams::{axis_angle,qmul,reset,counter,rand,ranged};
 import package::flora_limb::axis_at;
 import package::flora_wood::shoot_anchor;
-import package::flora_common::{p,axes,rng,signed,UP,PI,unit};
+import package::flora_common::{p,axes,rng,signed,UP,PI,unit,SHOOT_SPRIGS};
 import package::flora_buds::group_size;
 import package::flora_spray::{blade,carrier,roll_about,keep_leaf};
 import package::flora_fronds::{palm,scales,rosette,trumpet};
@@ -69,7 +69,9 @@ fn continuation_leaves(id:u32){
 }
 fn leaves(id: u32) {
     if id >= p.axis_count || axes[id].spray <= 0.0 { return; }
-    carrier=1u+select(id,axes[id].parent,p.factor<0.03 && axes[id].level==3u);
+    // Shoots without wood of their own have no joint, so their parent carries the leaves.
+    let bare=p.factor<0.03 || p.sprigs==SHOOT_SPRIGS;
+    carrier=1u+select(id,axes[id].parent,bare && axes[id].level==3u);
     if p.s.continuation!=0u {continuation_leaves(id);return;}
     let count = axes[id].leaf_count;
     let first = axes[id].leaf_base;

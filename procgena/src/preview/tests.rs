@@ -1404,6 +1404,53 @@ fn flora_preview_bake_and_export() {
 }
 mod flora_views;
 
+/// A palm, a conifer and a fruit tree export with every modelled leaf and fruit.
+#[test]
+#[ignore = "requires a GPU"]
+fn modelled_leaves_export_to_glb() {
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&d);
+    for key in ["tg_date_palm", "tg_longleaf_pine", "tg_apple_tree"] {
+        let spec = flora(key);
+        assert_eq!(spec.value["recipe"]["detail"], "sprigs", "{key}");
+        let mut e = d.create_command_encoder(&Default::default());
+        let mesh = super::grow(&generator, &d, &mut e, &spec, &asset_library()).unwrap();
+        q.submit([e.finish()]);
+        let (wood, sprigs) = mesh.read_parts(&d, &q).unwrap();
+        let sprigs = sprigs.iter().map(|s| s.vertices.len() * s.placements.len());
+        let total = wood.len() + sprigs.sum::<usize>();
+
+        let vertices = mesh.read_vertices(&d, &q).unwrap();
+        let name = format!("procgena-{key}-{}.glb", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        super::export::write(
+            &path,
+            &vertices,
+            &mesh.materials,
+            &asset_library(),
+            Some((&d, &q)),
+            mesh.indirect.as_ref(),
+        )
+        .unwrap();
+        let file = gltf::Gltf::open(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+
+        // Both parts are there, and nothing hides pixels of the leaves.
+        let bytes = |_: gltf::Buffer<'_>| file.blob.as_deref();
+        let mut count = 0;
+        for primitive in file.meshes().next().unwrap().primitives() {
+            let positions = primitive.reader(bytes).read_positions().unwrap();
+            count += positions.len();
+            assert!(positions.flatten().all(f32::is_finite), "{key}");
+            let mode = primitive.material().alpha_mode();
+            assert_eq!(mode, gltf::material::AlphaMode::Opaque, "{key}");
+        }
+        assert_eq!(count, total, "{key}");
+    }
+}
+
 #[test]
 fn texture_references_follow_project_changes_and_respect_builtin_scope() {
     use procgena_texture::TextureOptions;

@@ -75,6 +75,19 @@ fn check_sprigs(
         fault(format!("{empty} models are empty"));
     }
 
+    // Each copy moves with a joint that the plant has.
+    let draw = mesh.indirect.as_ref().unwrap();
+    let joints = flora_rig::read_joints(d, q, draw)?;
+    let moved = |place: &Placement| {
+        let joint = joints.get(place.joint as usize);
+        joint.is_some_and(|joint| place.joint == 0 || joint.kind != 0)
+    };
+    let places = sprigs.iter().flat_map(|s| &s.placements);
+    let loose = places.filter(|place| !moved(place)).count();
+    if loose > 0 {
+        fault(format!("{loose} copies have no joint"));
+    }
+
     // The plant is about as large as with cards.
     let height = card_size.size()[1];
     for i in 0..3 {
