@@ -17,8 +17,9 @@ fn metres(x:f32) -> f32 {return x*number(n::METRE);}
 fn ray(a:f32) -> vec3f {return vec3f(cos(a),0.0,sin(a));}
 fn twig(a:vec3f,b:vec3f,r:f32,colour:vec3f) {tube(a,b,metres(r),0.74*metres(r),colour,4u);}
 
-// A leaflet from `at` along the angle `a`. It rises first and then bends over.
-fn leaflet(at:vec3f,a:f32) {
+// A leaflet from `at` along the angle `a`. It rises first and then bends over. `outer` is 0 for the
+// middle one, and -1 or 1 for those at a smaller or larger angle.
+fn leaflet(at:vec3f,a:f32,outer:f32) {
     let length=metres(0.049);
     let rise=metres(0.012);
     let arch=metres(0.007);
@@ -27,13 +28,14 @@ fn leaflet(at:vec3f,a:f32) {
     let last=atan2(rise-4.0*arch,length);
     let chord=sqrt(length*length+rise*rise);
     let dir=ray(a)*cos(first)+UP*sin(first);
-    own_leaf(at,dir,chord*cos(0.5*(first-last)),first-last,0.0,leaf_colour(),n::LEAFLET);
+    own_leaf(at,dir,chord*cos(0.5*(first-last)),first-last,outer,leaf_colour(),n::LEAFLET);
 }
 fn leaflets(at:vec3f,a:f32) {
     // Each has random numbers of its own, which don't change those of the rest of the plant.
     let after=state;
     for(var k=0u;k<3u;k++) {
-        leaflet(at,a+1.12*(f32(k)-1.0));
+        let side=f32(k)-1.0;
+        leaflet(at,a+1.12*side,side);
         state+=STEP;
     }
     state=after;

@@ -124,8 +124,8 @@ leaves, because the shapes and colours are in the shader. Such a plant has no ca
 same mesh at every `detail`. See `herb` in [plan-layout.mjs](tools/plan-layout.mjs).
 
 Raspberries, blackberries, currants, gooseberries, cloudberries, strawberries and the garden
-rose grow as in ProcThreeTree, with leaflets of Procgena's own: folded, with teeth cut into
-their edges.
+rose grow as in ProcThreeTree, with leaves of Procgena's own: folded, with teeth cut into
+their edges. Some of the berries differ in more, which `flora_plan_berries.wesl` lists.
 
 | What | Where |
 |---|---|

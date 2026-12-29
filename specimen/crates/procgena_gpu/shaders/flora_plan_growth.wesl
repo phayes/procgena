@@ -401,6 +401,24 @@ fn bulb_sample(q:Piece,at:Spot) -> Sample {
     return Sample(pos,vec2f(at.u,at.t),look_skin(look,at.t,a,q.colour,q.tip));
 }
 
+// The point on the flat faces of an upright `bulb`, measured from its middle. `y` is its height, from
+// -1 at the foot to 1 at the top, and `a` its angle for `polar`. The other arguments are those that
+// drew the bulb, whose look must not depend on the angle.
+fn on_bulb(y:f32,a:f32,w:f32,h:f32,rows:u32,cols:u32,look:u32) -> vec3f {
+    let row=(asin(y)/PI+0.5)*f32(rows);
+    // `around` starts elsewhere than `polar`, and runs the other way.
+    let column=fract(-a/TAU-0.25)*f32(cols);
+    let left=around(UP,TAU*floor(column)/f32(cols));
+    let right=around(UP,TAU*(floor(column)+1.0)/f32(cols));
+    let out=mix(left,right,fract(column));
+    return mix(out*bulb_ring(floor(row),w,rows,look)+UP*(h*bulb_height(floor(row),rows)),
+        out*bulb_ring(floor(row)+1.0,w,rows,look)+UP*(h*bulb_height(floor(row)+1.0,rows)),fract(row));
+}
+fn bulb_height(row:f32,rows:u32) -> f32 {return sin(PI*(row/f32(rows)-0.5));}
+fn bulb_ring(row:f32,w:f32,rows:u32,look:u32) -> f32 {
+    return w*max(0.004,cos(PI*(row/f32(rows)-0.5)))*look_radius(look,bulb_height(row,rows),0.0,vec3f(0.0));
+}
+
 // A small open star or saucer. `cup` is how deep it is, and `depth` that of the gaps between its
 // points.
 struct Saucer {points:u32, cup:f32, depth:f32, angle:f32, heart:vec3f}
