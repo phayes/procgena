@@ -243,5 +243,7 @@
 "Kidney Fern": {"stems":125,"layout":{"kind":"fronds","numbers":{"form":5,"count":125,"width":0.03},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[3500,0],"vertices":[126750,0]}}},
 "King Fern": {"stems":10,"layout":{"kind":"fronds","numbers":{"form":6,"count":8,"width":0.74},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[2718,0],"vertices":[178656,0]}}},
 "Button Fern": {"stems":26,"layout":{"kind":"fronds","numbers":{"form":7,"count":26,"width":0.017},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[1638,0],"vertices":[184080,0]}}},
-"Umbrella Fern": {"stems":16,"layout":{"kind":"fronds","numbers":{"form":8,"count":11,"width":0.33},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[12960,0],"vertices":[186624,0]}}}
+"Umbrella Fern": {"stems":16,"layout":{"kind":"fronds","numbers":{"form":8,"count":11,"width":0.33},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[12960,0],"vertices":[186624,0]}}},
+"Harakeke": {"stems":123,"layout":{"kind":"flax","numbers":{"form":0,"count":13,"width":0.047},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[6789,0],"vertices":[234396,0]}}},
+"Wharariki": {"stems":100,"layout":{"kind":"flax","numbers":{"form":1,"count":12,"width":0.029},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[2656,0],"vertices":[124728,0]}}}
 }
