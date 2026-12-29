@@ -2,7 +2,8 @@
 // flower. After ProcThreeTree 2.31.0, plants/herb.js. See flora/LICENSE-TreeGen. The toothed
 // leaflets are our own.
 //
-// This draws random numbers in the order of the original.
+// This draws random numbers in the same order as ProcThreeTree, so that equal seeds give equal
+// plants.
 import package::flora_common::p;
 import package::surface::{UP, unit};
 import package::flora_plan_data::{word, number, colour_at, around, rand, state, STEP};

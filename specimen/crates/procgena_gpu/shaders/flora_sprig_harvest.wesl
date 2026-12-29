@@ -72,8 +72,8 @@ const CUP = 32u;
 const DOWN = vec3f(0, -1, 0);
 const TURN = 2.39996323;
 const WOOD = vec3f(0.147, 0.093, 0.04);
-// All surfaces sample this white spot of the leaf pictures, which `harvest_patch` in
-// `flora_heads.wesl` paints.
+// All surfaces sample this white spot of the leaf pictures, which `paint_leaves` in
+// `flora_broadleaf.wesl` paints.
 const PATCH = vec2f(3.0 / 128.0);
 
 // The first model of a cluster. They follow all other models of the tree.

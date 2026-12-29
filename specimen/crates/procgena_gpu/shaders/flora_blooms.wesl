@@ -119,7 +119,7 @@ fn heads(id: u32, count: f32, range: vec2f, cluster: vec3f, bark: f32) {
         }
         let size = bloom.length * (0.86 + 0.28 * draw());
 
-        // The reference also draws the brightness and hue of a leaf here.
+        // Skip two random numbers, which ProcThreeTree uses for the brightness and hue of a leaf.
         draw();
         draw();
         let light = min(1.5 * bloom.light, bloom.most_light);
@@ -289,7 +289,7 @@ fn hang_racemes(id: u32, size: f32) {
     for (var k = 0u; k < 5u; k++) {
         let back = f32(k);
         let way = unit(radial(axes[id].flower_angle + 2.39996 * back) + (0.45 - 0.3 * back) * UP);
-        // The reference also draws the brightness and hue of a leaf here.
+        // Skip two random numbers, which ProcThreeTree uses for the brightness and hue of a leaf.
         draw();
         draw();
         let light = min(2.3, bloom.most_light) * (0.94 + 0.12 * draw());

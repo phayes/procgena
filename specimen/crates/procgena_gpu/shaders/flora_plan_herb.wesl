@@ -2,8 +2,9 @@
 // are in metres, and the plant is scaled to its height afterwards. After ProcThreeTree 2.31.0,
 // nature/{brush,parts,organs,new-zealand-alpine}.js. See flora/LICENSE-TreeGen.
 //
-// Each of these notes down one or more pieces, and draws random numbers in the order of the
-// original. `herb_sample` later finds the points of each piece.
+// Each of these notes down one or more pieces. They draw random numbers in the same order as
+// ProcThreeTree, so that equal seeds give equal plants. `herb_sample` later finds the points of
+// each piece.
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
 import package::flora_plan_data::{rand, vary, around, state, Piece, Sample, STEP};

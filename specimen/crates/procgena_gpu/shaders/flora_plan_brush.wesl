@@ -42,8 +42,9 @@ fn core_colour() -> vec3f {return colour_at(d::PLANT_CORE_COLOUR);}
 
 // The direction at the angle `a` around the upright axis.
 fn radial(a:f32) -> vec3f {return around(UP,a);}
+// The point `at` moved by `reach` along `dir` and by `rise` upwards.
 fn shift(at:vec3f,dir:vec3f,reach:f32,rise:f32) -> vec3f {return at+dir*reach+UP*rise;}
-// The same with the angle of the direction.
+// The point `at` moved by `reach` in the level direction at the angle `a`, and by `rise` upwards.
 fn beside(at:vec3f,a:f32,reach:f32,rise:f32) -> vec3f {return shift(at,radial(a),reach,rise);}
 // The direction `v` turned by the angle `a` around a unit axis.
 fn turned(v:vec3f,axis:vec3f,a:f32) -> vec3f {

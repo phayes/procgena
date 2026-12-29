@@ -1,7 +1,8 @@
 // Places orchids and other flowers with sword-shaped leaves. After ProcThreeTree 2.31.0,
 // plants/countries/uk-blades.js. See flora/LICENSE-TreeGen.
 //
-// This draws random numbers in the order of the original.
+// This draws random numbers in the same order as ProcThreeTree, so that equal seeds give equal
+// plants.
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
