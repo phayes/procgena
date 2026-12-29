@@ -182,10 +182,7 @@ fn every_piece_is_closed_at_each_level_and_cut() {
                 // A whole piece is as high as its recipe says, and coarser levels keep to it.
                 let coarse = matches!(game_level, ProduceDetail::Game | ProduceDetail::Mobile);
                 let own = height(&mesh);
-                assert!(
-                    own[0].abs() < if coarse { 0.1 * own[1] } else { 1e-6 },
-                    "{label} {own:?}"
-                );
+                assert!(own[0].abs() < 1e-6, "{label} floats {own:?}");
                 if game_level == ProduceDetail::Full {
                     full = own;
                 }

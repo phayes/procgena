@@ -66,6 +66,8 @@ struct State {
     // Metres to a centimetre, or 0 to fit the piece to its height.
     given_scale: f32,
     scale: f32,
+    // The lowest vertex that this level draws.
+    ground: f32,
     // The box around the settled piece.
     low: vec3f,
     high: vec3f,
@@ -120,6 +122,9 @@ fn part_of(id: u32) -> u32 {
     }
     return low;
 }
+
+// The row (or column) of a full grid of `all` that row `at` of `kept` stands on.
+fn sampled(at: vec2u, all: vec2u, kept: vec2u) -> vec2u { return (2u * at * all + kept) / (2u * kept); }
 
 // Whether `p` lies further than `room` behind the knife.
 fn beyond(p: vec3f, room: f32) -> bool {

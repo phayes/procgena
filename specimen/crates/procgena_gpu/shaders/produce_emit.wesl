@@ -3,7 +3,7 @@
 // levels. After ProcThreeTree 2.31.0, nature/brush.js and lod.js. See fruit/LICENSE-TreeGen.
 import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
 import package::produce_cut_shape::pierced;
-import package::produce_parts::{parts, state, verts, fates, part_of, direction, Part, DISC, WRAPS,
+import package::produce_parts::{parts, state, verts, fates, part_of, direction, sampled, Part, DISC, WRAPS,
     CLOSED_START, CLOSED_END};
 
 @group(0) @binding(6) var<storage, read_write> smooth_: array<vec4f>;
@@ -109,12 +109,12 @@ fn emit(@builtin(global_invocation_id) id: vec3u) {
     // Its corners, on the rows and columns that this level keeps.
     let cell = vec2u(t / 2u % p.kept_cols, t / 2u / p.kept_cols);
     let corners = array<vec2u, 6>(vec2u(0, 0), vec2u(1, 0), vec2u(1, 1), vec2u(0, 0), vec2u(1, 1), vec2u(0, 1));
-    let origin = vec3f((state.low.x + state.high.x) / 2.0, state.low.y, (state.low.z + state.high.z) / 2.0);
+    let origin = vec3f((state.low.x + state.high.x) / 2.0, state.ground, (state.low.z + state.high.z) / 2.0);
     let inward = fates[low].inward != 0u;
     for (var i = 0u; i < 3u; i++) {
         let corner = select(i, 2u - i, inward);
-        let at = vec2f(cell + corners[t % 2u * 3u + corner]);
-        let full = vec2u(floor(at * vec2f(vec2u(p.cols, p.rows)) / vec2f(vec2u(p.kept_cols, p.kept_rows)) + 0.5));
+        let at = cell + corners[t % 2u * 3u + corner];
+        let full = sampled(at, vec2u(p.cols, p.rows), vec2u(p.kept_cols, p.kept_rows));
         let k = p.start + full.y * (p.cols + 1u) + full.x;
         let v = verts[k];
         let position = (v.at - origin) * state.scale;

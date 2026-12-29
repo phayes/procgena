@@ -2,7 +2,7 @@
 // weight rests over the points that carry it. After ProcThreeTree 2.31.0, nature/produce.js.
 // See fruit/LICENSE-TreeGen.
 import package::produce_figure::f;
-import package::produce_parts::{parts, state, verts, fates, part_of, turned, joined, rotation, TRIMMED, SOLID,
+import package::produce_parts::{parts, state, verts, fates, part_of, sampled, turned, joined, rotation, TRIMMED, SOLID,
     GONE, CARRIES};
 
 // Indirect draw arguments.
@@ -63,6 +63,18 @@ fn trim(@builtin(global_invocation_id) id: vec3u) {
         }
     }
     verts[id.x].at = at;
+}
+
+// Whether this level draws the vertex `id`. Coarser ones leave some rows and columns out.
+fn drawn(id: u32) -> bool {
+    let p = parts[part_of(id)];
+    let k = id - p.start;
+    let full = vec2u(k % (p.cols + 1u), k / (p.cols + 1u));
+    let size = vec2u(p.cols, p.rows);
+    let kept = vec2u(p.kept_cols, p.kept_rows);
+    let below = full * kept / size;
+    let above = min(below + 1u, kept);
+    return all((sampled(below, size, kept) == full) | (sampled(above, size, kept) == full));
 }
 
 const LANES=64u;
@@ -159,6 +171,7 @@ fn settle(@builtin(local_invocation_index) lane: u32) {
     let soft = 0.014 * f.wide / f.firm;
     var low = vec3f(1e30);
     var high = vec3f(-1e30);
+    var touch = 1e30;
     for (var i = lane; i < arrayLength(&verts); i += LANES) {
         if verts[i].role == GONE { continue; }
         var at = turned(pose, verts[i].at - centre);
@@ -167,17 +180,20 @@ fn settle(@builtin(local_invocation_index) lane: u32) {
         verts[i].at = at;
         low = min(low, at);
         high = max(high, at);
+        if drawn(i) { touch = min(touch, at.y); }
     }
-    found[lane] = vec4f(low, 0.0);
+    found[lane] = vec4f(low, touch);
     found_high[lane] = high;
     workgroupBarrier();
     if lane == 0u {
         for (var i = 1u; i < LANES; i++) {
             low = min(low, found[i].xyz);
             high = max(high, found_high[i]);
+            touch = min(touch, found[i].w);
         }
         state.low = low;
         state.high = high;
+        state.ground = touch;
         state.scale = f.height / (high.y - low.y);
         if state.given_scale > 0.0 { state.scale = state.given_scale; }
     }

@@ -39,7 +39,7 @@ struct State {
     knife_count: u32,
     given_scale: f32,
     scale: f32,
-    pad: f32,
+    ground: f32,
     low: [f32; 4],
     high: [f32; 4],
 }
