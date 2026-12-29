@@ -35,7 +35,7 @@ The strict `import_treegen` reader rejects the graph.
 ```yaml
 name: English Oak
 flora:
-  profile: treegen_2_17_2
+  profile: treegen_2_31_0
   default_seed: 334
   game_level: full
   recipe:
@@ -69,8 +69,6 @@ Set `detail: balanced` to draw a tree or shrub with leaf cards. A recipe that
 leaves out `detail` gets cards when sprigs can't show it, and one that asks for
 `sprigs` is refused. That applies to:
 
-- Royal poinciana, guanacaste and African locust bean, whose tiny leaflets
-  need too much memory, and bearberry.
 - Leaves borrowed from another species (`leafSource`, `shape`), and a
   `leafCard` of another shape.
 - `habit: uprooted`, where the ground flattens the crown.
@@ -238,7 +236,7 @@ PROCGENA_FLORA_BARK=<folder> cargo test -p procgena_gpu --lib bark_matches -- --
 
 ## Upstream data
 
-This port uses [ProcThreeTree 2.17.2](https://github.com/SamG-Coder/ProcThreeTree/tree/255c8568de9326f328588ce5be78ea827061c4a4)
+This port uses [ProcThreeTree 2.31.0](https://github.com/SamG-Coder/ProcThreeTree/tree/514ea2f9926d839d377fef7f5620336e8c9c1f63)
 under its [MIT licence](LICENSE-TreeGen). The tools read the pinned
 generator's species defaults and limits and record small conformance
 fixtures. The woodland oak fixture keeps the project intact so the tests
