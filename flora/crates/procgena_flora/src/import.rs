@@ -28,6 +28,10 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
     salmonberry["foliage"]["bramble"] = json!(true);
     salmonberry["foliage"]["lengthScale"] = json!(1.5);
     salmonberry["shrub"]["flowerScale"] = json!(0.38);
+    // These shrubs have leaves made of leaflets, not one simple blade.
+    for species in ["Dog Rose", "Red Elderberry"] {
+        data["profiles"][species]["foliage"]["compound"] = json!(true);
+    }
     data["options"]["leafCard"] = json!(
         std::iter::once("native")
             .chain(crate::LEAF_KINDS)
