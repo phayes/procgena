@@ -70,13 +70,15 @@ it is ready. Finished ones are saved, so the next time is quick. You can keep
 moving the camera and editing while the menu is open. Each edit builds the
 LODlet again. Press the button again or **Escape** to return to the usual view.
 
-- **High**, **Medium** and **Low** are the settings that **Quality** has for an
-  Ecotope. The sliders below change them one by one, and the menu then says
-  **Custom**. None of them build the LODlet again.
+- **Max**, **High**, **Medium** and **Low** are the settings that **Quality**
+  has for an Ecotope. The sliders below change them one by one, and the menu
+  then says **Custom**. None of them build the LODlet again.
 - **Show detail levels** colours triangles orange and cubes blue.
 - **Override viewing distance** draws the plant with the detail it has from
   that many metres away, while the camera stays where it is. Use it to look
   at a distant plant up close.
+- The status bar counts the triangles and voxels (the small cubes) drawn in the
+  current view, without shadows.
 
 **Parts**, **Wire** and **Isolate** need the usual view, so they are off while
 the LODlet is shown.
@@ -131,7 +133,7 @@ draws fewer triangles, then replaces leaves and thin branches with small
 cubes about two pixels wide. Trunks turn into cubes only much further away.
 Stones and logs stay triangles.
 
-- **Quality** in the viewport bar chooses High (default), Medium or Low.
+- **Quality** in the viewport bar chooses Max (default), High, Medium or Low.
   Lower settings use coarser shapes, so the view draws faster.
 - **Show detail levels** in the light menu colours each part by how it is
   drawn, which shows where triangles change to cubes.

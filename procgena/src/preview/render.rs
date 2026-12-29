@@ -50,14 +50,21 @@ pub enum AssetLod {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Quality {
     #[default]
+    Max,
     High,
     Medium,
     Low,
 }
 
+impl Quality {
+    /// Every quality, from the most detail to the least.
+    pub const ALL: [Self; 4] = [Self::Max, Self::High, Self::Medium, Self::Low];
+}
+
 impl From<Quality> for ViewQuality {
     fn from(quality: Quality) -> Self {
         match quality {
+            Quality::Max => Self::MAX,
             Quality::High => Self::HIGH,
             Quality::Medium => Self::MEDIUM,
             Quality::Low => Self::LOW,

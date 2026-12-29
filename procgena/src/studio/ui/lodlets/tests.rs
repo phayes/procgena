@@ -161,12 +161,12 @@ fn the_menu_stays_open_until_its_button_or_escape_closes_it() {
 
     // The usual view stays while the model is on its way.
     bench.click("LODlets");
-    let high = PlantLod {
-        quality: ViewQuality::HIGH,
+    let max = PlantLod {
+        quality: ViewQuality::MAX,
         distance: None,
         paint: false,
     };
-    assert_eq!(bench.editor.view.plant, Some(high));
+    assert_eq!(bench.editor.view.plant, Some(max));
     bench.grown(false, Some(PlantStatus::Building));
     assert!(bench.shows("Building LODlet…"));
     bench.grown(false, Some(PlantStatus::Drawn));
@@ -525,7 +525,7 @@ fn studio_draws_a_plant_with_lodlets_while_the_menu_is_open() {
     studio.editor().lodlets.distance = None;
     studio.wait("the finer picture", drawn);
     studio.shoot(folder, "drawn");
-    let near = studio.preview().plant_triangles().unwrap();
+    let near = studio.preview().plant_counts().unwrap();
 
     // Other settings don't bake again.
     studio.editor().lodlets.quality = ViewQuality::LOW;
@@ -536,8 +536,9 @@ fn studio_draws_a_plant_with_lodlets_while_the_menu_is_open() {
     }
     studio.wait("the far view", drawn);
     studio.shoot(folder, "far");
-    let far = studio.preview().plant_triangles().unwrap();
-    assert!(far < near, "{far} triangles from afar, {near} up close");
+    let far = studio.preview().plant_counts().unwrap();
+    eprintln!("{near:?} triangles and voxels up close, {far:?} from afar");
+    assert!(far[0] < near[0] && far[1] < near[1] && far[1] > 0);
 
     // An edit does.
     let seed = studio.editor().library.current().current.seed();
@@ -554,7 +555,7 @@ fn studio_draws_a_plant_with_lodlets_while_the_menu_is_open() {
     studio.app.update();
     studio.editor().lodlets.open = false;
     studio.wait("the usual view", |own| own.plant_status().is_none());
-    assert_eq!(studio.preview().plant_triangles(), None);
+    assert_eq!(studio.preview().plant_counts(), None);
     assert!(studio.editor().lodlets.offered);
 
     // A plant with cards closes it.

@@ -140,8 +140,8 @@ struct Feedback {
     smoothing: bool,
     baking: usize,
     plant: Option<PlantStatus>,
-    /// How many triangles LODlets draws of that plant.
-    plant_triangles: Option<u64>,
+    /// How many triangles and voxels LODlets draws of that plant.
+    plant_counts: Option<[u64; 2]>,
     /// The specimen that `cards` in its materials was last read of.
     cards: Option<(Subject, bool)>,
     measured: Option<(Specimen, Measured)>,
@@ -356,12 +356,12 @@ impl Preview {
     pub fn plant_status(&self) -> Option<PlantStatus> {
         self.feedback.lock().unwrap().plant.clone()
     }
-    /// How many triangles a recent frame of the main picture's plant had. `None`
-    /// unless its status is [`PlantStatus::Drawn`].
-    pub fn plant_triangles(&self) -> Option<u64> {
+    /// How many triangles and voxels a recent frame drew of the main picture's
+    /// plant. `None` unless its status is [`PlantStatus::Drawn`].
+    pub fn plant_counts(&self) -> Option<[u64; 2]> {
         let feedback = self.feedback.lock().unwrap();
         let drawn = feedback.plant == Some(PlantStatus::Drawn);
-        feedback.plant_triangles.filter(|_| drawn)
+        feedback.plant_counts.filter(|_| drawn)
     }
 
     pub fn resize(&self, images: &mut Assets<Image>, size: UVec2) {
@@ -1612,8 +1612,9 @@ impl Renderer {
                         }
                         let mut feedback = preview.feedback.lock().unwrap();
                         feedback.baking = usize::from(!sharp);
-                        feedback.plant_triangles =
-                            self.viewer.drawn().map(|own| own.meshlets.triangles);
+                        let drawn = self.viewer.drawn();
+                        feedback.plant_counts =
+                            drawn.map(|own| [own.meshlets.triangles, own.cells]);
                         feedback.smoothing = !self.viewer.settled();
                     }
                     // This covers a plant that isn't ready to be seen.

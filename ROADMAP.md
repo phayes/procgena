@@ -1752,7 +1752,7 @@ over.
 #### FF: The far field, drawn to the horizon (later)
 
 **Studio Biome and Ecotope previews.** Both draw point placements with
-LODlets, at three quality settings. Biomes can still draw them as full
+LODlets, at four quality settings. Biomes can still draw them as full
 meshes, a reduced mesh when available, then 25-view cards. Next, compare the
 two and delete the older one. Also open: shadows beyond the refined window,
 and frame times for dense regions. Dense cover has its own mesh allocation, 25-view cards and

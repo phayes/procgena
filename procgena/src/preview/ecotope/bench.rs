@@ -6,17 +6,17 @@
 //! PROCGENA_PROJECT=~/Documents/procgena/default \
 //! PROCGENA_BIOME=mountains_updated \
 //! LODLETS_VIEWS="far:zoom=1;near:zoom=64,pitch=0.2" \
-//! LODLETS_VARIANTS="high;low;big:voxel_size=3,voxel_switch=2" \
+//! LODLETS_VARIANTS="max;low;big:voxel_size=3,voxel_switch=2" \
 //! LODLETS_IMAGES=folder \
 //! cargo test --release -p procgena --bins -- \
 //!     --ignored --nocapture compare_settings
 //! ```
 //!
 //! Separate views and variants with semicolons. Give each a name and optionally
-//! append numeric settings, as in `near:zoom=64,pitch=0.2`. Use `medium` or
-//! `low` as the variant name, optionally followed by `+` and a label, to start
-//! from that preset. Other names use High. Add `empty=1` to measure the terrain
-//! alone.
+//! append numeric settings, as in `near:zoom=64,pitch=0.2`. Use `high`,
+//! `medium` or `low` as the variant name, optionally followed by `+` and a
+//! label, to start from that preset. Other names use Max. Add `empty=1` to
+//! measure the terrain alone.
 use super::*;
 use crate::preview::{
     Preview, lodlets,
@@ -47,15 +47,16 @@ fn parse(text: &str) -> (&str, Vec<(&str, f32)>) {
     (name.trim(), pairs.collect())
 }
 
-/// Applies overrides to the preset named before the first `+`. Only `low` and
-/// `medium` select a different preset from High. Panics on malformed or unknown
+/// Applies overrides to the preset named before the first `+`. Names other than
+/// `high`, `medium` and `low` select Max. Panics on malformed or unknown
 /// settings.
 fn tuned(text: &str) -> FrameSettings {
     let (name, pairs) = parse(text);
     let mut quality = match name.split('+').next().unwrap() {
         "low" => ViewQuality::LOW,
         "medium" => ViewQuality::MEDIUM,
-        _ => ViewQuality::HIGH,
+        "high" => ViewQuality::HIGH,
+        _ => ViewQuality::MAX,
     };
     let mut settings = FrameSettings {
         quality,
@@ -92,7 +93,7 @@ fn tuned(text: &str) -> FrameSettings {
 fn view_of(pairs: &[(&str, f32)]) -> View {
     let mut view = View {
         pitch: 0.6,
-        quality: Quality::High,
+        quality: Quality::Max,
         grid: false,
         ..Default::default()
     };
@@ -119,7 +120,7 @@ fn median(mut values: Vec<f64>) -> f64 {
 fn compare_settings() {
     let folder = std::env::var_os("LODLETS_IMAGES").map(PathBuf::from);
     let views = setting("LODLETS_VIEWS", "z4:zoom=4;z16:zoom=16;z64:zoom=64");
-    let variants = setting("LODLETS_VARIANTS", "high;medium;low");
+    let variants = setting("LODLETS_VARIANTS", "max;high;medium;low");
     let variants: Vec<&str> = variants.split(';').collect();
     let frames: usize = setting("LODLETS_FRAMES", "15").parse().unwrap();
     let rounds: usize = setting("LODLETS_ROUNDS", "2").parse().unwrap();

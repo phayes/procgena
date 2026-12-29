@@ -4,7 +4,8 @@ use crate::preview::{PlantLod, PlantStatus, distance};
 use ::lodlets::ViewQuality;
 use std::ops::RangeInclusive;
 
-const PRESETS: [(&str, ViewQuality); 3] = [
+const PRESETS: [(&str, ViewQuality); 4] = [
+    ("Max", ViewQuality::MAX),
     ("High", ViewQuality::HIGH),
     ("Medium", ViewQuality::MEDIUM),
     ("Low", ViewQuality::LOW),
@@ -123,7 +124,7 @@ impl Default for LodletsMenu {
             open: false,
             offered: false,
             recipe: None,
-            quality: ViewQuality::HIGH,
+            quality: ViewQuality::MAX,
             distance: None,
             paint: false,
             length: None,

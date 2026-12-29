@@ -231,7 +231,7 @@ impl Editor {
             .selected_text(format!("{:?}", self.view.quality))
             .width(80.)
             .show_ui(ui, |ui| {
-                for quality in [Quality::High, Quality::Medium, Quality::Low] {
+                for quality in Quality::ALL {
                     let label = format!("{quality:?}");
                     ui.selectable_value(&mut self.view.quality, quality, label);
                 }

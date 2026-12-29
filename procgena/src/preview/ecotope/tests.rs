@@ -566,7 +566,7 @@ fn biomes_are_drawn_with_models() {
 
         // Compare the qualities, and the same view without objects.
         use crate::preview::Quality;
-        for quality in [Quality::High, Quality::Medium, Quality::Low] {
+        for quality in Quality::ALL {
             let view = View { quality, ..still };
             let start = Instant::now();
             while !draw(view).1 && start.elapsed().as_secs() < 30 {}

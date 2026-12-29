@@ -60,9 +60,9 @@ wgpu = { version = "31", default-features = false }
 # Cargo.lock holds it at the commit in LODlets' own Cargo.lock: later ones need
 # another wgpu.
 pecania = { git = "https://github.com/phayes/pecania", branch = "master" }
-lodlets = { git = "https://github.com/phayes/lodlets", rev = "35ad9e121151b72acd9453e41c63f387ac0049a8" }
-lodlets_wesl = { git = "https://github.com/phayes/lodlets", rev = "35ad9e121151b72acd9453e41c63f387ac0049a8" }
-lodlets_wgpu = { git = "https://github.com/phayes/lodlets", rev = "35ad9e121151b72acd9453e41c63f387ac0049a8" }
+lodlets = { git = "https://github.com/phayes/lodlets", rev = "d3aeb0218a660c86ed30e58a0dadcd5d2635b2a2" }
+lodlets_wesl = { git = "https://github.com/phayes/lodlets", rev = "d3aeb0218a660c86ed30e58a0dadcd5d2635b2a2" }
+lodlets_wgpu = { git = "https://github.com/phayes/lodlets", rev = "d3aeb0218a660c86ed30e58a0dadcd5d2635b2a2" }
 
 # Every crate must share one copy of this wgpu fork. Cargo ignores this
 # section in dependencies, so a game that uses these crates needs the same

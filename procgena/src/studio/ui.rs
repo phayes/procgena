@@ -577,14 +577,14 @@ impl Editor {
                         preview.dimensions(displayed)
                     {
                         // With LODlets, count what this view draws.
-                        let drawn = preview.plant_triangles();
-                        let drawn = drawn.filter(|_| self.shows_lodlet(preview));
-                        let label = format!("{} triangles", drawn.unwrap_or(triangles.into()));
-                        let label = ui.weak(label);
-                        if drawn.is_some() {
-                            label.on_hover_text(format!(
-                                "Drawn with LODlets in this view. The whole mesh has {triangles}."
-                            ));
+                        let drawn = preview.plant_counts();
+                        if let Some([own, voxels]) = drawn.filter(|_| self.shows_lodlet(preview)) {
+                            ui.weak(format!("{own} triangles   ·   {voxels} voxels"))
+                                .on_hover_text(format!(
+                                    "Drawn with LODlets in this view, without shadows. The usual mesh has {triangles} triangles."
+                                ));
+                        } else {
+                            ui.weak(format!("{triangles} triangles"));
                         }
                         ui.separator();
                         let label = if width.max(height).max(depth) < 1.0 {

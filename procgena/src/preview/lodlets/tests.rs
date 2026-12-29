@@ -307,7 +307,7 @@ fn ecotopes_are_drawn_with_models() {
             let (empty, _) = shoot.draw(size, view, None, Content::Nothing);
             let (meshes, _) = shoot.draw(size, view, None, Content::Meshes);
             save(&format!("{label}_meshes"), &meshes);
-            for quality in [Quality::High, Quality::Medium, Quality::Low] {
+            for quality in Quality::ALL {
                 let view = View { quality, ..view };
                 let (picture, _) = shoot.draw(size, view, None, Content::Models);
                 save(&format!("{label}_{quality:?}"), &picture);
@@ -576,12 +576,9 @@ fn a_plant_is_drawn_alone_with_its_model() {
             }),
             ..Default::default()
         };
-        let high = view(ViewQuality::HIGH, None);
-        let empty = pot.draw_empty(high);
-        let usual = pot.draw(View {
-            plant: None,
-            ..high
-        });
+        let max = view(ViewQuality::MAX, None);
+        let empty = pot.draw_empty(max);
+        let usual = pot.draw(View { plant: None, ..max });
         save("normal", &usual);
 
         // The model takes up the same part of the picture as the mesh, whatever
@@ -601,19 +598,23 @@ fn a_plant_is_drawn_alone_with_its_model() {
             }
             (picture, work)
         };
-        let (near, (all, _)) = check("High", high);
+        let (near, (all, _)) = check("Max", max);
+        let (_, (many, _)) = check("High", view(ViewQuality::HIGH, None));
         let (_, (some, _)) = check("Medium", view(ViewQuality::MEDIUM, None));
         let (_, (few, _)) = check("Low", view(ViewQuality::LOW, None));
-        assert!(few <= some && some <= all, "{name}: {all}, {some}, {few}");
+        assert!(
+            few <= some && some <= many && many <= all,
+            "{name}: {all}, {many}, {some}, {few}"
+        );
         let painted = PlantLod {
             paint: true,
-            ..high.plant.unwrap()
+            ..max.plant.unwrap()
         };
         let (levels, _) = check(
             "levels",
             View {
                 plant: Some(painted),
-                ..high
+                ..max
             },
         );
         assert_ne!(levels, near, "{name}: the levels have no colours");
@@ -623,11 +624,11 @@ fn a_plant_is_drawn_alone_with_its_model() {
         let Frame::Plant { size, .. } = pot.frame else {
             unreachable!()
         };
-        let own = crate::preview::distance(high, size);
+        let own = crate::preview::distance(max, size);
         let mut last = u64::MAX;
         for times in [0.0625, 1., 4., 16., 64.] {
             let label = format!("from_{:.1}m", own * times);
-            let far = view(ViewQuality::HIGH, Some(own * times));
+            let far = view(ViewQuality::MAX, Some(own * times));
             let picture = pot.draw(far);
             save(&label, &picture);
             let drawn = pot.viewer.drawn().unwrap();
@@ -638,7 +639,7 @@ fn a_plant_is_drawn_alone_with_its_model() {
             );
             // Large cubes lose the thin tips of leaves, so compare whole shapes.
             // They can also move these by up to half a cube.
-            let most = 15_f32.max(ViewQuality::HIGH.voxel_size * times / 2.);
+            let most = 15_f32.max(ViewQuality::MAX.voxel_size * times / 2.);
             let [here, there] = [&picture, &near].map(|picture| extent(&covered(picture, &empty)));
             eprintln!("  middle and spread {here:.1?}, usually {there:.1?}");
             for (here, there) in here.into_iter().zip(there) {
