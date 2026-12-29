@@ -10,7 +10,7 @@ use wgpu::{util::DeviceExt, *};
 
 // Models of leafy shoots for each broadleaf plant. Keep in step with `SHOOT_KINDS`
 // in `flora_sprigs.wesl`.
-const SHOOT_KINDS: u32 = 24;
+pub(crate) const SHOOT_KINDS: u32 = 24;
 // Models of flowers, stalks or fruit: one for each of the two pictures they use.
 const ORGAN_KINDS: u32 = 2;
 // The same for plants whose flowers come in more shapes: `flower_models` in
@@ -329,9 +329,10 @@ impl Kernels {
             | Pass::Twiglets
             | Pass::Organs
             | Pass::Petals
+            | Pass::Blooms
             | Pass::Gather => sprigs.kinds(),
             Pass::Fruit => crate::flora_maps::HARVEST_VERSIONS,
-            Pass::Arrange | Pass::Blooms | Pass::Scatter | Pass::Hang => 1,
+            Pass::Arrange | Pass::Scatter | Pass::Hang => 1,
             Pass::Settle => slots.div_ceil(32) as u32,
         };
         pass.set_pipeline(kernel);
@@ -720,11 +721,11 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
         }
     };
     if let Some(bloom) = bloom {
-        // One model holds the head, past those of the leaves.
+        // The models of heads come past those of the leaves.
         let kinds = match kind {
             Kind::Shoots => SHOOT_KINDS,
             Kind::Cards | Kind::Leaves => ORGAN_KINDS,
-        } + 1;
+        } + bloom.versions();
         let shoots = forks * (p.shoots as u64 + u64::from(r.extra));
         let trunks = 1 + u64::from(super::woody::basal(p));
         let limbs = p.branches as u64;
@@ -803,6 +804,8 @@ pub(super) fn buffers(d: &Device, r: &Request, kind: Kind) -> Result<(Sprigs, Sc
             u64::from(kinds) * Sprigs::DRAW_BYTES,
             U::INDIRECT | U::COPY_SRC,
         ),
+        #[cfg(test)]
+        branches: None,
     };
     let settings = |label, words: Vec<u32>| {
         d.create_buffer_init(&util::BufferInitDescriptor {

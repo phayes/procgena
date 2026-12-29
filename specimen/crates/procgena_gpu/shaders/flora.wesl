@@ -92,7 +92,7 @@ fn model_organs(@builtin(workgroup_id) group:vec3u){grow_organ_model(group.x);}
 fn model_petals(@builtin(workgroup_id) group:vec3u){grow_petal_model(group.x);}
 
 @compute @workgroup_size(1)
-fn model_blooms(){grow_bloom();}
+fn model_blooms(@builtin(workgroup_id) group:vec3u){grow_bloom(group.x);}
 
 @compute @workgroup_size(1)
 fn arrange_blooms(){place_blooms();}

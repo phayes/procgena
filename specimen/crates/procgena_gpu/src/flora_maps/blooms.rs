@@ -70,8 +70,7 @@ impl Lathe {
     fn triangles(self, sides: u32) -> u64 {
         let rows = match self {
             Self::Ball | Self::Star => 4,
-            Self::Nut | Self::Cylinder => 5,
-            Self::Acorn => 6,
+            Self::Nut | Self::Cylinder | Self::Acorn => 5,
         };
         lathe(rows, sides)
     }
@@ -294,6 +293,11 @@ impl Bloom<'_> {
         })
     }
 
+    /// How many different heads the tree carries. Branched ones differ the most.
+    pub fn versions(&self) -> u32 {
+        if self.head() == Head::Cone { 3 } else { 1 }
+    }
+
     /// Triangles of one head at a level of detail, from 0 for the finest to 2.
     pub fn triangles(&self, detail: u32) -> u64 {
         let sides = |n| Self::sides(n, detail);
@@ -496,7 +500,7 @@ impl Bloom<'_> {
         words.extend(["per", "wood", "apex", "trunk"].map(|key| bits(self.number(key, 0.) * rate)));
         words.extend(pair("along", [0.88, 1.]));
         words.extend(pair("apexAt", [0.93, 0.965]));
-        words.extend([f("outer", 0.), f("crest", 0.), 0, 0]);
+        words.extend([f("outer", 0.), f("crest", 0.), self.versions(), 0]);
         debug_assert_eq!(words.len(), 76);
 
         // Colours, whose fourth number is 0 for a part that the flower doesn't have.
@@ -512,7 +516,13 @@ impl Bloom<'_> {
         paint(Some(named("stalk").unwrap_or_else(|| linear(&r.leaf))));
         paint(named("eye"));
         paint(named("boss"));
-        paint(Some(named("anther").unwrap_or_else(|| linear("#ffc94a"))));
+        // The threads of a ball have the petals' colour at their tips too.
+        let pollen = if kind == Kind::Puff {
+            petal
+        } else {
+            linear("#ffc94a")
+        };
+        paint(Some(named("anther").unwrap_or(pollen)));
         paint(named("filament"));
         paint(named("marked"));
         paint(named("tubeColour"));
