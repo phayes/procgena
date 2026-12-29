@@ -1,0 +1,22 @@
+name: Ross Lily
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- subantarctic
+- island
+- grassland
+- wetland
+- perennial
+- flowering
+- yellow
+- golden
+- strap
+- spike
+aliases:
+- Bulbinella rossii
+flora:
+  default_seed: 831476
+  recipe:
+    species: Ross Lily

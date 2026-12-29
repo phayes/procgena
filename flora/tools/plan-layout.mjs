@@ -32,7 +32,7 @@ const round = (x) => +x.toFixed(9)
  * and `stem` what each stem adds. `fading`, `crowd` and `core` are those of the plan, and
  * `tuft` that of the layout.
  */
-export function layout(kind, s, { numbers = {}, blades = {}, colours = {}, drift = 0, plant = nothing, stem, tuft, ...plan }) {
+export function layout(kind, s, { numbers = {}, blades = {}, colours = {}, drift = 0, plant = nothing, stem, tuft, measured, ...plan }) {
     const lengths = ['bladeLength', 'bladeWidth', 'stature', 'count', 'size'].filter((name) => name in s)
     const values = { ...Object.fromEntries(lengths.map((name) => [name, s[name]])), ...numbers }
     for (const [name, value] of Object.entries(values)) {
@@ -42,8 +42,20 @@ export function layout(kind, s, { numbers = {}, blades = {}, colours = {}, drift
     const pair = (field) => [plant[field], stem[field]].map(Math.ceil)
     return {
         stems: s.stems, core: s.core, ...plan,
-        layout: { kind, numbers: values, blades, colours, drift, tuft, space: { pieces: pair('pieces'), vertices: pair('vertices') } },
+        layout: { kind, numbers: values, blades, colours, drift, tuft, measured, space: { pieces: pair('pieces'), vertices: pair('vertices') } },
     }
+}
+
+/**
+ * The plan of a herb that is drawn at any size and then scaled, see `Layout::measured` in
+ * `procgena_flora::plan`. `s` is the recipe of the plant in src/nature/catalog.js of
+ * ProcThreeTree, and `form` the number that the shader has for it. `limbs` is how many leaves
+ * and stalks bend on their own, and `plant` the space for everything.
+ */
+export function herb(kind, s, form, limbs, plant) {
+    return layout(kind, { stems: limbs }, {
+        measured: true, numbers: { form, count: s.count, width: s.width }, plant, stem: nothing,
+    })
 }
 
 /** The space for a flat ribbon through this many points. */

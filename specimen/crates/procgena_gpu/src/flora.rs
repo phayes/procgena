@@ -77,11 +77,9 @@ impl Request {
         }
         let extra = (p.shoots as f64 * p.buds).ceil() as u32;
         let stride = if fern { 0 } else { woody::stride(&p, extra) };
-        let plan = if plant && p.close {
-            plans::pack(&p)
-        } else {
-            None
-        };
+        // A measured plant has no cards, so it is a mesh at every level of detail.
+        let plan = plant.then(|| plans::pack(&p)).flatten();
+        let plan = plan.filter(|plan| p.close || plan.measured);
         let axes = if let Some(plan) = &plan {
             plan.limbs
         } else if plant {
@@ -571,7 +569,7 @@ pub fn flora_limits(o: &FloraOptions, lower: bool) -> ([u32; 2], [f32; 3], f32) 
     )
 }
 
-const ENTRIES: [&str; 31] = [
+const ENTRIES: [&str; 33] = [
     "start_tree",
     "grow_crown",
     "count_sprays",
@@ -603,8 +601,11 @@ const ENTRIES: [&str; 31] = [
     "place_plan",
     "draw_plan",
     "finish_plan",
+    "measure_plan",
+    "scale_plan",
 ];
-// The first of the three passes for a plant with a plan.
+// The first of the three passes for a plant with a plan. A measured plant has the last two
+// entries as well, between the first pass and the second.
 const PLACE_PLAN: usize = 28;
 // Pieces that one workgroup of the second of these passes draws.
 const PIECES_PER_GROUP: u64 = 8;
@@ -648,7 +649,7 @@ impl Flora {
             layout,
             pipeline_layout,
             modules: Default::default(),
-            kernels: Default::default(),
+            kernels: std::array::from_fn(|_| OnceLock::new()),
             layouts: Default::default(),
             sprigs: OnceLock::new(),
         }
@@ -809,6 +810,10 @@ impl Flora {
                     pass.dispatch_workgroups(1, 1, 1);
                 } else {
                     run(&mut pass, PLACE_PLAN, 1);
+                }
+                if plan.measured {
+                    run(&mut pass, PLACE_PLAN + 3, pieces as u32);
+                    run(&mut pass, PLACE_PLAN + 4, 1);
                 }
                 run(&mut pass, PLACE_PLAN + 1, pieces as u32);
                 run(&mut pass, PLACE_PLAN + 2, 1);

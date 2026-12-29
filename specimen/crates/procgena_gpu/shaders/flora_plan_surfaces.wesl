@@ -1,12 +1,12 @@
 // Turns the pieces of a planned plant into triangles, one invocation for each piece. After
 // ProcThreeTree 2.31.0, plants/wild-organs.js and plants/wild-plan.js. See
 // flora/LICENSE-TreeGen.
-import package::flora_common::{p, vertices, bounds, Vertex, reserve, tag, skin_tag};
+import package::flora_common::{p, draw, vertices, bounds, Vertex, reserve, tag, skin_tag};
 import package::surface::{PI, UP, unit};
-import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
+import nibe_gpu::bits::float::ordered::{encode_ordered_vec3f, decode_ordered_vec3f};
 import package::flora_plan_data as d;
 import package::flora_plan_data::{word, number, numbers, colour_at, plan_scale, state, rand, vary, around, plane,
-    on_plane, stem_point, Plane, Piece, Sample, pieces, stems, STEP};
+    on_plane, stem_point, fit, fitted, Fit, Plane, Piece, Sample, pieces, stems, STEP};
 import package::flora_plan_brush::{CONE, RIBBED, PEAR, LEMON, ALMOND};
 import package::flora_plan_own::own_sample;
 
@@ -397,6 +397,7 @@ fn fill_row(row:u32) {
         }
         // Drooping leaves come to rest on the ground instead of growing through it.
         if v.pos.y<0.0 && (word(d::PLANT_FLAGS)&d::RESTS)!=0u {v.pos.y*=0.04;}
+        if is_measured {v.pos=fitted(v.pos,final_fit);}
         samples[row%3u][i]=v;
     }
 }
@@ -429,7 +430,19 @@ fn fill_normals(row:u32) {
         }
         normals[row%2u][i]=unit(n);
     }
+
+    // Both edges of a closed surface are in the same place.
+    if is_closed {
+        let seam=unit(normals[row%2u][0]+normals[row%2u][surface.cols]);
+        normals[row%2u][0]=seam;
+        normals[row%2u][surface.cols]=seam;
+    }
 }
+
+// Set while a measured plant is drawn, with its final size, and for each of its closed surfaces.
+var<private> is_measured:bool;
+var<private> final_fit:Fit;
+var<private> is_closed:bool;
 
 var<private> lowest:vec3f;
 var<private> highest:vec3f;
@@ -445,6 +458,11 @@ fn corner(index:u32,row:u32,i:u32) {
     var uv=v.uv;
     if surface.panel==0u && (word(d::PLANT_FLAGS)&d::LEAF_PICTURE)!=0u {uv.y*=0.025;}
     let tile=vec2f(f32(surface.panel%2u),f32(surface.panel/2u));
+    if is_measured {
+        uv=0.5*(tile+0.024+0.952*v.uv);
+        vertices[index]=Vertex(pos,2u,normals[row%2u][i],piece.limb,v.colour,2u,uv,skin_tag);
+        return;
+    }
     uv=0.5+0.25*(tile+0.055+0.89*uv);
 
     // Thin pale petals let light through, which would otherwise make their shaded sides look
@@ -727,11 +745,68 @@ fn draw_flower() {
 
 // Pieces -----------------------------------------------------------------------------------
 
+// Grows the bounds of the plant by those of the piece.
+fn widen_bounds() {
+    if highest.x<lowest.x {return;}
+    let low=encode_ordered_vec3f(-lowest);
+    let high=encode_ordered_vec3f(highest);
+    for(var j=0u;j<3u;j++) {
+        atomicMax(&bounds.extrema[j],low[j]);
+        atomicMax(&bounds.extrema[j+3u],high[j]);
+    }
+}
+
+// Finds the bounds of a piece of a measured plant, before the plant has its size.
+fn measure_piece(id:u32) {
+    if id>=min(stems.pieces,arrayLength(&pieces)) {return;}
+    piece=pieces[id];
+    lowest=vec3f(1e30);
+    highest=vec3f(-1e30);
+    for(var row=0u;row<=(piece.data&255u);row++) {
+        for(var i=0u;i<=((piece.data>>8u)&255u);i++) {
+            let at=own_sample(piece,row,i).pos;
+            lowest=min(lowest,at);
+            highest=max(highest,at);
+        }
+    }
+    widen_bounds();
+}
+
+// Turns the bounds of a measured plant into its final size, and starts them again.
+fn fit_plant() {
+    let low=-decode_ordered_vec3f(vec3u(atomicLoad(&bounds.extrema[0]),atomicLoad(&bounds.extrema[1]),
+        atomicLoad(&bounds.extrema[2])));
+    let high=decode_ordered_vec3f(vec3u(atomicLoad(&bounds.extrema[3]),atomicLoad(&bounds.extrema[4]),
+        atomicLoad(&bounds.extrema[5])));
+    for(var j=0u;j<6u;j++) {atomicStore(&bounds.extrema[j],0u);}
+
+    let up=p.height/max(1e-5,high.y-low.y);
+    let wide=up*p.spread*number(d::PLANT_SPREAD);
+    stems.list[0].root=vec3f(0.5*(low.x+high.x),low.y,0.5*(low.z+high.z));
+    stems.list[0].out=vec3f(wide,up,wide);
+
+    // The limbs bend at the same places as before.
+    let size=fit();
+    for(var i=1u;i<=p.axis_count;i++) {
+        var b=draw.bones[i];
+        if b.kind==0u {continue;}
+        let end=fitted(b.origin+b.tangent*b.rest,size);
+        b.origin=fitted(b.origin,size);
+        b.local=b.origin;
+        b.inverse=-b.origin;
+        b.rest=distance(b.origin,end);
+        b.tangent=unit(end-b.origin);
+        draw.bones[i]=b;
+    }
+}
+
 fn draw_piece(id:u32) {
     if id>=min(stems.pieces,arrayLength(&pieces)) {return;}
     piece=pieces[id];
     lowest=vec3f(1e30);
     highest=vec3f(-1e30);
+    is_measured=d::measured();
+    if is_measured {final_fit=fit();}
     tag(piece.class_of,(piece.limb<<16u)|(id&0xffffu),piece.limb+1u,1.0);
 
     switch piece.kind {
@@ -764,7 +839,8 @@ fn draw_piece(id:u32) {
             draw_surface();
         }
         case d::OWN:{
-            surface=Surface(OWN,piece.data&255u,(piece.data>>8u)&255u,(piece.data>>16u)&255u,piece.a.xyz,1.0,UP,0.0,
+            is_closed=(piece.data&d::CLOSED)!=0u;
+            surface=Surface(OWN,piece.data&255u,(piece.data>>8u)&255u,(piece.data>>16u)&127u,piece.a.xyz,1.0,UP,0.0,
                 piece.colour,0.0,piece.colour,0.0,0u,0u,0u);
             draw_surface();
         }
@@ -780,13 +856,5 @@ fn draw_piece(id:u32) {
         }
         default:{}
     }
-
-    // Grow the bounds of the plant by those of the piece.
-    if highest.x<lowest.x {return;}
-    let low=encode_ordered_vec3f(-lowest);
-    let high=encode_ordered_vec3f(highest);
-    for(var j=0u;j<3u;j++) {
-        atomicMax(&bounds.extrema[j],low[j]);
-        atomicMax(&bounds.extrema[j+3u],high[j]);
-    }
+    widen_bounds();
 }

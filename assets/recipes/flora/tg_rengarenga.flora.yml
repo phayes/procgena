@@ -1,0 +1,23 @@
+name: Rengarenga
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- coastal
+- rocky
+- cliff
+- forest
+- evergreen
+- perennial
+- flowering
+- white
+- strap
+- star
+- spray
+aliases:
+- Arthropodium cirratum
+flora:
+  default_seed: 829739
+  recipe:
+    species: Rengarenga

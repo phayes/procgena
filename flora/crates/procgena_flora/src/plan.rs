@@ -134,6 +134,10 @@ pub struct Layout {
     /// How far a windswept plant leans at its tips, as a fraction of its spread.
     pub drift: f64,
     pub space: LayoutSpace,
+    /// The shader draws the plant at any size, and it is then scaled to the height and spread of
+    /// the recipe. [`Plan::stems`] is the number of leaves and stalks that bend on their own,
+    /// whatever the density.
+    pub measured: bool,
     /// Makes the plant a tufted grass.
     pub tuft: Option<Tuft>,
 }

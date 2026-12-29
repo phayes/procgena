@@ -1,0 +1,22 @@
+name: Mount Cook Lily
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- alpine
+- mountain
+- grassland
+- streambank
+- perennial
+- flowering
+- white
+- yellow
+- round
+- glossy
+aliases:
+- Ranunculus lyallii
+flora:
+  default_seed: 829353
+  recipe:
+    species: Mount Cook Lily

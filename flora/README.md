@@ -118,6 +118,11 @@ shader, `flora_plan_<kind>.wesl`, places the leaves and flowers. The plan has th
 colours and the shapes of the leaves and petals, so that one shader draws them all.
 A tufted grass has a `tuft` in its layout, which counts its flower stems apart from its leaves.
 
+A `measured` layout draws the plant in metres at any size, and two more passes then find its
+bounds and scale it to the recipe's height. Its plan holds little more than the number of
+leaves, because the shapes and colours are in the shader. Such a plant has no cards: it is the
+same mesh at every `detail`. See `herb` in [plan-layout.mjs](tools/plan-layout.mjs).
+
 | What | Where |
 |---|---|
 | Every field of a plan, and its unit | `procgena_flora::plan`, in [plan.rs](crates/procgena_flora/src/plan.rs) |

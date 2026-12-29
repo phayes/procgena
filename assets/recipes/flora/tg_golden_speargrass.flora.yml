@@ -1,0 +1,23 @@
+name: Golden Speargrass
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- alpine
+- mountain
+- grassland
+- rocky
+- evergreen
+- perennial
+- flowering
+- golden
+- yellow
+- spiny
+- rosette
+aliases:
+- Aciphylla aurea
+flora:
+  default_seed: 830318
+  recipe:
+    species: Golden Speargrass

@@ -25,6 +25,8 @@ pub(super) struct Packed {
     pub words: Vec<u32>,
     /// The kind of a plan with a [`Layout`].
     pub layout: Option<&'static str>,
+    /// Whether the plant has to be measured before it is drawn, see [`Layout::measured`].
+    pub measured: bool,
     pub stems: u32,
     /// Stems and leaves at the base, each of which bends as one.
     pub limbs: u32,
@@ -263,8 +265,14 @@ impl Packer<'_> {
     fn tuft(&self) -> Option<&'static Tuft> {
         self.plan.layout.as_ref()?.tuft.as_ref()
     }
+    fn measured(&self) -> bool {
+        self.plan.layout.as_ref().is_some_and(|l| l.measured)
+    }
     /// Number of stems or, for a tuft, of leaves.
     fn stems(&self) -> u32 {
+        if self.measured() {
+            return whole(self.plan.stems.unwrap_or(1.));
+        }
         let density = self.density();
         if let Some(tuft) = self.tuft() {
             let more = if self.recipe.variant == "lush" {
@@ -378,8 +386,15 @@ impl Packer<'_> {
         let crop = match recipe.variant.as_str() {
             "ripe" => 8,
             "dry" => 16,
-            "lush" => 32,
+            "lush" => 128,
             _ => 0,
+        };
+        let measured = 256 * u32::from(self.measured());
+        // How much wider than usual a measured plant is.
+        let breadth = match recipe.variant.as_str() {
+            "compact" => 0.67,
+            "spreading" => 1.42,
+            _ => 1.,
         };
         let drift = match (&plan.layout, &plan.tiers) {
             (Some(layout), _) => layout.drift,
@@ -388,9 +403,13 @@ impl Packer<'_> {
         };
         let header = Record::default()
             .real(height)
-            .real(cover["spread"].as_f64().unwrap())
+            .real(if self.measured() {
+                breadth
+            } else {
+                cover["spread"].as_f64().unwrap()
+            })
             .int(stems)
-            .int(bud | picture | rests | crop)
+            .int(bud | picture | rests | crop | measured)
             .real(plan.stature.unwrap_or(0.9))
             .real(plan.uneven.unwrap_or(0.32))
             .real(plan.girth.unwrap_or(0.002))
@@ -427,6 +446,7 @@ impl Packer<'_> {
         self.words[..HEADER].copy_from_slice(&header.0);
         Packed {
             layout: plan.layout.as_ref().map(|layout| layout.kind.as_str()),
+            measured: self.measured(),
             words: self.words,
             stems,
             limbs: if stems > 0 { limbs } else { 0 },

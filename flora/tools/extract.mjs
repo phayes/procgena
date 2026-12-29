@@ -19,6 +19,7 @@ import { woodlands } from './plan-cz-woodland.mjs'
 import { fields } from './plan-cz-meadows.mjs'
 import { margins } from './plan-uk-margins.mjs'
 import { ponds } from './plan-uk-pond.mjs'
+import { lilies } from './plan-nz-lilies.mjs'
 import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
@@ -75,7 +76,7 @@ const pictured = Object.keys(wildPlans).filter((species) => nativeLeaf({ species
 const plans = {
     ...planData(wildPlans, outlines, new Set(pictured)), ...mints(cover), ...nettles(cover),
     ...pastures(cover), ...meadowGrasses(cover), ...wetlands(cover), ...tussocks(cover), ...spires(cover), ...bulbs(cover), ...orchids(cover), ...glades(cover), ...woodlands(cover),
-    ...fields(cover), ...margins(cover), ...ponds(cover),
+    ...fields(cover), ...margins(cover), ...ponds(cover), ...lilies(nature),
 }
 
 // Include only real botanical records. Missing recipes must fail here since

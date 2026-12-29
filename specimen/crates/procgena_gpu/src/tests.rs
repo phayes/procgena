@@ -814,6 +814,10 @@ fn planned_plants_fit_their_buffers() {
                 if input["detail"].is_null() {
                     input["detail"] = "closeup".into();
                 }
+                // Herbs that are scaled as a whole have no density.
+                if info["settings"]["density"].is_null() {
+                    input.as_object_mut().unwrap().remove("density");
+                }
                 let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
                 recipe.flora = procgena_flora::import_treegen(&input.to_string())
                     .unwrap()

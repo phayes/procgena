@@ -13,7 +13,7 @@ import package::flora_plants_epiphytes::epiphyte;
 import package::flora_plants_ground::{moss,ground};
 import package::flora_plants_meadow::meadow;
 import package::flora_plants_plan::grow_plan;
-import package::flora_plan_surfaces::draw_piece;
+import package::flora_plan_surfaces::{draw_piece, measure_piece, fit_plant};
 import package::flora_plan_tiers::grow_tiers;
 import package::flora_plan_nettles::grow_nettles;
 import package::flora_plan_pasture::grow_pasture;
@@ -28,6 +28,7 @@ import package::flora_plan_woodland::grow_woodland;
 import package::flora_plan_fields::grow_fields;
 import package::flora_plan_margins::grow_margins;
 import package::flora_plan_ponds::grow_ponds;
+import package::flora_plan_lilies::grow_lilies;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -86,11 +87,22 @@ fn place_fields() {draw.instances=1u; grow_fields();}
 fn place_margins() {draw.instances=1u; grow_margins();}
 @compute @workgroup_size(1)
 fn place_ponds() {draw.instances=1u; grow_ponds();}
+@compute @workgroup_size(1)
+fn place_lilies() {draw.instances=1u; grow_lilies();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {
     draw_piece(id.x);
 }
+
+// A measured plant takes these two passes before it is drawn. The first finds its bounds, and
+// the second works out the scale for it.
+@compute @workgroup_size(8)
+fn measure_plan(@builtin(global_invocation_id) id:vec3u) {
+    measure_piece(id.x);
+}
+@compute @workgroup_size(1)
+fn scale_plan() {fit_plant();}
 
 @compute @workgroup_size(1)
 fn finish_plan() {
