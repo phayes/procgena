@@ -1,0 +1,225 @@
+# What tools that edit produce recipes show for each setting. Kept in step
+# with ProduceOptions by tests/meta.rs.
+kind: produce
+name: Produce
+description: "One piece of fruit or a vegetable lying on a table, whole or cut open."
+parts:
+  piece:
+    name: Piece
+    description: "The fruit or vegetable itself, with its skin."
+  stalk:
+    name: Stalk and leaves
+    description: "The stalk, leaves, fibres and roots."
+  flesh:
+    name: Flesh
+    description: "The inside, where the piece is cut open."
+sections:
+  - title: Piece
+    part: piece
+    settings: [form, height, condition, variation]
+    groups:
+      - title: Proportions
+        settings: [shape.length, shape.girth, shape.taper, shape.shoulder, shape.bend, shape.bumps]
+  - title: Stalk and roots
+    part: stalk
+    settings: [shape.stem, shape.hairs, shape.tail]
+  - title: Skin
+    part: piece
+    settings: [color, accent, roughness]
+    groups:
+      - title: Wear
+        settings: [ageing, dirt]
+  - title: Cut open
+    part: flesh
+    settings: [cut.kind, cut.at, cut.size]
+  - title: Detail
+    part: piece
+    settings: [texture_size, game_level]
+# The same rules as the methods of ProduceForm.
+conditions:
+  stretches: "!(form in [cabbage, broccoli])"
+  outlined: "!(form in [banana_hand, broccoli, grapes, cabbage])"
+  stalked: "!(form in [potato, coconut, kiwi, garlic, cabbage, lychee, orange, lemon, lime, mushroom, leek, banana_finger, broccoli, dragon_fruit, onion])"
+  hairy: "form in [coconut, carrot, beetroot, onion, leek]"
+  tailed: "form in [carrot, beetroot]"
+  cuttable: "!(form in [banana_hand, broccoli, grapes])"
+settings:
+  default_seed:
+    label: Seed
+    description: "Decides the outline, the lean, the stalk and every mark on the skin of a piece built on its own."
+    hidden: true
+  form:
+    label: Form
+    description: "Which fruit or vegetable it is. The height and colours stay as they are, so start from a recipe to get those too."
+    choices:
+      - { value: apple, label: Apple }
+      - { value: aubergine, label: Aubergine }
+      - { value: avocado, label: Avocado }
+      - { value: banana_finger, label: Banana }
+      - { value: banana_hand, label: "Bananas, a hand" }
+      - { value: bean_pod, label: Bean pod }
+      - { value: beetroot, label: Beetroot }
+      - { value: broccoli, label: Broccoli }
+      - { value: butternut, label: Butternut squash }
+      - { value: cabbage, label: Cabbage }
+      - { value: carrot, label: Carrot }
+      - { value: chilli, label: Chilli }
+      - { value: coconut, label: Coconut }
+      - { value: courgette, label: Courgette }
+      - { value: cucumber, label: Cucumber }
+      - { value: dragon_fruit, label: Dragon fruit }
+      - { value: fig, label: Fig }
+      - { value: garlic, label: Garlic }
+      - { value: grapes, label: Grapes }
+      - { value: kiwi, label: Kiwi }
+      - { value: leek, label: Leek }
+      - { value: lemon, label: Lemon }
+      - { value: lime, label: Lime }
+      - { value: lychee, label: Lychee }
+      - { value: maize, label: Maize }
+      - { value: mango, label: Mango }
+      - { value: mushroom, label: Mushroom }
+      - { value: onion, label: Onion }
+      - { value: orange, label: Orange }
+      - { value: peach, label: Peach }
+      - { value: pear, label: Pear }
+      - { value: pepper, label: Pepper }
+      - { value: pineapple, label: Pineapple }
+      - { value: pomegranate, label: Pomegranate }
+      - { value: potato, label: Potato }
+      - { value: pumpkin, label: Pumpkin }
+      - { value: strawberry, label: Strawberry }
+      - { value: tomato, label: Tomato }
+      - { value: watermelon, label: Watermelon }
+  height:
+    label: Height
+    description: "Height in metres of the whole piece as it rests, before the proportions stretch it."
+    range: [0.005, 2]
+    step: 0.001
+    scale: exponential
+  condition:
+    label: Condition
+    description: "How ripe it is. Young fruit is paler or greener. Aged fruit is darker, with bruises and spots."
+    choices:
+      - { value: natural, label: Natural }
+      - { value: young, label: Young }
+      - { value: aged, label: Aged }
+  variation:
+    label: Colour Variation
+    description: "How uneven the colouring is, and how irregularly the piece has grown."
+    range: [0, 1]
+    step: 0.01
+  shape.length:
+    label: Length
+    description: "Stretches it from the foot to the stalk and leaves the thickness as it is."
+    range: [0.5, 1.8]
+    step: 0.01
+    shown_if: "@stretches"
+  shape.girth:
+    label: Thickness
+    description: "Stretches it across and leaves the length as it is."
+    range: [0.5, 1.7]
+    step: 0.01
+    shown_if: "@stretches"
+  shape.taper:
+    label: Taper
+    description: "Moves the weight towards the foot (below 0) or the stalk (above 0)."
+    range: [-1, 1]
+    step: 0.01
+    shown_if: "@outlined"
+  shape.shoulder:
+    label: Shoulders
+    description: "Rounds (below 0) or widens (above 0) the end at the stalk, such as the head of a carrot."
+    range: [-1, 1]
+    step: 0.01
+    shown_if: "@outlined"
+  shape.bend:
+    label: Bend
+    description: "Curves the piece along its length, one way or the other."
+    range: [-1, 1]
+    step: 0.01
+    shown_if: "@outlined"
+  shape.bumps:
+    label: Unevenness
+    description: "From perfectly even at 0, through how it grew at 1, to knobbly at 3."
+    range: [0, 3]
+    step: 0.01
+  shape.stem:
+    label: Stalk Length
+    description: "Length of the stalk, or of the husk on maize. 0 removes it."
+    range: [0, 2.5]
+    step: 0.01
+    shown_if: "@stalked"
+  shape.hairs:
+    label: Fine Roots
+    description: "Amount of fine roots, or of loose fibres on a coconut."
+    range: [0, 3]
+    step: 0.01
+    shown_if: "@hairy"
+  shape.tail:
+    label: Main Root Length
+    description: "Length of the thin end of the root."
+    range: [0, 2.5]
+    step: 0.01
+    shown_if: "@tailed"
+  color:
+    label: Skin Colour
+    description: "The main colour of the skin."
+    color: true
+  accent:
+    label: Accent Colour
+    description: "The second colour, such as the blush on an apple, the stripes on a watermelon or the stalk of a pepper."
+    color: true
+  roughness:
+    label: Roughness
+    description: "From glossy to matte."
+    range: [0.18, 1]
+    step: 0.01
+  ageing:
+    label: Ageing
+    description: "From fresh at 0 to spoilt at 1: spots spread, the skin wrinkles and dulls, and cut flesh turns brown."
+    range: [0, 1]
+    step: 0.01
+  dirt:
+    label: Dirt
+    description: "Leaves dust first, then crusts of soil in the hollows."
+    range: [0, 1]
+    step: 0.01
+  cut.kind:
+    label: Cut
+    description: "How the piece is cut open. What is left stays one closed solid."
+    shown_if: "@cuttable"
+    choices:
+      - { value: whole, label: Whole }
+      - { value: half, label: "Half, end to end" }
+      - { value: across, label: "Half, across" }
+      - { value: wedge, label: Wedge }
+      - { value: slice, label: Slice }
+  cut.at:
+    label: Cut Position
+    description: "Where the knife goes, as a share of the way from the foot to the stalk."
+    range: [0.2, 0.8]
+    step: 0.01
+    shown_if: "@cuttable && cut.kind in [across, slice]"
+  cut.size:
+    label: Cut Size
+    description: "Width of a wedge as a share of a full turn, or thickness of a slice as a share of the length."
+    range: [0.05, 0.5]
+    step: 0.01
+    shown_if: "@cuttable && cut.kind in [wedge, slice]"
+  texture_size:
+    label: Map Size
+    description: "Width and height of the painted maps in pixels. 512 is enough for pieces that stay small on screen."
+    choices:
+      - { value: 256, label: "256" }
+      - { value: 512, label: "512" }
+      - { value: 1024, label: "1024" }
+      - { value: 2048, label: "2048" }
+  game_level:
+    label: Game Level
+    description: "The detail it is drawn at up close. Studio always shows Full or finer."
+    choices:
+      - { value: closeup, label: Close-up }
+      - { value: full, label: Full }
+      - { value: game, label: Game }
+      - { value: mobile, label: Mobile }

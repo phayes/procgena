@@ -1,0 +1,20 @@
+name: Cabbage Head
+description: A round green cabbage, its outer leaves open at the rim.
+group: Roots, bulbs and heads
+tags:
+- vegetable
+- europe
+- garden
+- farmland
+- edible
+- green
+- layered
+aliases:
+- Brassica oleracea var. capitata
+produce:
+  default_seed: 74416
+  form: cabbage
+  height: 0.15
+  color: 0xa9c67d
+  accent: 0x5f8a4c
+  roughness: 0.55

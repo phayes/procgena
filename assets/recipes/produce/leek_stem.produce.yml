@@ -1,0 +1,21 @@
+name: Leek Stem
+description: A leek with a white shaft and its green leaves cut short.
+group: Roots, bulbs and heads
+tags:
+- vegetable
+- europe
+- mediterranean
+- garden
+- farmland
+- edible
+- green
+- white
+aliases:
+- Allium ampeloprasum
+produce:
+  default_seed: 88023
+  form: leek
+  height: 0.05
+  color: 0xe6ead0
+  accent: 0x4f7a45
+  roughness: 0.5

@@ -1,0 +1,20 @@
+name: Watermelon Fruit
+description: A long watermelon with dark, ragged stripes.
+group: Fruit
+tags:
+- fruit
+- africa
+- garden
+- farmland
+- edible
+- green
+- striped
+aliases:
+- Citrullus lanatus
+produce:
+  default_seed: 57098
+  form: watermelon
+  height: 0.234
+  color: 0x86a05c
+  accent: 0x23421f
+  roughness: 0.42

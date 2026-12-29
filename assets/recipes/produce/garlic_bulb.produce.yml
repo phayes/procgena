@@ -1,0 +1,20 @@
+name: Garlic Bulb
+description: A white bulb of garlic with violet veins in its papery skin.
+group: Roots, bulbs and heads
+tags:
+- vegetable
+- asia
+- garden
+- farmland
+- edible
+- white
+- bulb
+aliases:
+- Allium sativum
+produce:
+  default_seed: 73179
+  form: garlic
+  height: 0.073
+  color: 0xe9e2d3
+  accent: 0xa486a0
+  roughness: 0.6

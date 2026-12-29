@@ -1,0 +1,20 @@
+name: Tomato Fruit
+description: A glossy red tomato with a star of green sepals.
+group: Fruiting vegetables
+tags:
+- vegetable
+- south-america
+- garden
+- farmland
+- edible
+- red
+- glossy
+aliases:
+- Solanum lycopersicum
+produce:
+  default_seed: 60809
+  form: tomato
+  height: 0.068
+  color: 0xb91f14
+  accent: 0x4d7a2b
+  roughness: 0.24

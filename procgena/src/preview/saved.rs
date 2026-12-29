@@ -23,12 +23,13 @@ pub const PICTURE: u32 = 256;
 /// whenever code on the CPU changes how its pictures look, such as the
 /// terrain or placement code behind a Biome's picture. A kind that isn't
 /// listed, such as a World, is never saved.
-const REVISIONS: [(&str, u32); 11] = [
+const REVISIONS: [(&str, u32); 12] = [
     ("flora", 1),
     ("mushroom", 1),
     ("plant", 1),
     ("flower", 1),
     ("fruit", 1),
+    ("produce", 1),
     ("deadwood", 1),
     ("stone", 1),
     ("texture", 1),

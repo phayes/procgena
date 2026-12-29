@@ -1,0 +1,21 @@
+name: Butternut Squash
+description: A pale squash with a long neck, on its side.
+group: Fruiting vegetables
+tags:
+- vegetable
+- north-america
+- mexico
+- south-america
+- garden
+- farmland
+- edible
+- pale
+aliases:
+- Cucurbita moschata
+produce:
+  default_seed: 59572
+  form: butternut
+  height: 0.107
+  color: 0xcf9f68
+  accent: 0x86754a
+  roughness: 0.6
