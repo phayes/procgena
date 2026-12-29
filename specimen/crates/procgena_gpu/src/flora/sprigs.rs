@@ -643,7 +643,8 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
     };
     let blossom = crate::flora_maps::blossom(p);
     let more = match blossom {
-        None | Some(Blossom::WattleHeads | Blossom::Petals) => 0,
+        // Heads have a model of their own, on days that show them.
+        None | Some(Blossom::WattleHeads | Blossom::Petals | Blossom::Blooms) => 0,
         Some(_) => VARIED_KINDS - ORGAN_KINDS,
     };
     let (kinds, triangles, copies, total, organs) = match kind {

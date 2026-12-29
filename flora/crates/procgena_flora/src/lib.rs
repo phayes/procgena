@@ -19,7 +19,10 @@ pub use import::{
 };
 pub use recipe::Recipe;
 pub use recipes::FloraRecipe;
-pub use season::{Habit, Season, Stage, Winter, calendar_species, has_calendar, has_dead_stems};
+pub use season::{
+    Habit, Organs, Season, Stage, Winter, calendar_species, has_calendar, has_dead_stems,
+    seasonal_organs,
+};
 pub use settings::{Settings, growth_settings, leaf_donor};
 pub use sprigs::{fit as fits_sprigs, has_sprigs};
 

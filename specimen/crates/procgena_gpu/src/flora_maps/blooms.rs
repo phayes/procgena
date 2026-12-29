@@ -1,6 +1,6 @@
 //! Whole heads of flowers or fruit that a tree carries: how each head is built and where the
 //! heads grow. `profiles.json` describes them for each species.
-use procgena_flora::{Recipe, profile, srgb};
+use procgena_flora::{Recipe, Stage, profile, seasonal_organs, srgb};
 use serde_json::Value;
 
 /// How the flowers of a head are arranged. The values match the constants in
@@ -100,19 +100,57 @@ enum Pose {
 pub(crate) struct Bloom<'a> {
     spec: &'a Value,
     recipe: &'a Recipe,
+    /// How far the flowers are open or the fruit has grown, from 0 to 1. `None` if the tree
+    /// shows neither on its day.
+    open: Option<f64>,
+    /// The colour of heads whose description has none.
+    season_colour: Option<&'a str>,
 }
 
-/// Whether the recipe's tree carries whole heads of flowers or fruit as sprigs.
+/// Whether the recipe's tree carries whole heads of flowers or fruit as sprigs. A tree with a
+/// season does so all year, even on days without flowers or fruit.
 ///
 /// Trees drawn with leaf cards never do. Nor do those whose recipe asks for no flowers, or for
 /// flowers, fruit or cones that aren't the species' own.
 pub(crate) fn blooms(r: &Recipe) -> bool {
-    bloom(r).is_some()
+    heads(r).is_some()
 }
 
-/// The heads of flowers or fruit of the recipe's tree, or `None` where [`blooms`] is false.
+/// The heads of flowers or fruit that the recipe's tree shows, or `None` where [`blooms`] is
+/// false and on days without any.
 pub(crate) fn bloom(r: &Recipe) -> Option<Bloom<'_>> {
-    let spec = &profile(&r.species)?["bloom"];
+    heads(r).filter(|bloom| bloom.open.is_some())
+}
+
+/// Whether a tree of this habit is too damaged or bare for flowers and fruit in any season.
+pub(super) fn barren(r: &Recipe) -> bool {
+    matches!(r.habit.as_str(), "winter" | "dead" | "charred" | "uprooted")
+}
+
+fn heads(r: &Recipe) -> Option<Bloom<'_>> {
+    // On its day, a tree can have heads that its profile lacks.
+    let mut spec = &profile(&r.species)?["bloom"];
+    let mut open = Some(1.);
+    let mut season_colour = None;
+    if let Some(season) = &r.season {
+        let organs = seasonal_organs(&r.species);
+        let budding = season.stage == Stage::Bud;
+        let flowers = season.open_flowers();
+        open = (budding || flowers > 0.).then_some(flowers);
+        if let Some(heads) = organs.and_then(|organs| organs.heads.as_ref()) {
+            spec = heads;
+            season_colour = Some(season.flower_colour.as_str());
+        }
+        if let Some(fruit) = organs.and_then(|organs| organs.fruit_heads.as_ref())
+            && open.is_none()
+            && season.ripe_fruit() > 0.
+        {
+            spec = fruit;
+            open = Some(season.ripe_fruit());
+            season_colour = season.fruit_colour.as_deref();
+        }
+        open = open.filter(|_| !barren(r));
+    }
     if !spec.is_object() || !r.uses_sprigs() {
         return None;
     }
@@ -137,7 +175,12 @@ pub(crate) fn bloom(r: &Recipe) -> Option<Bloom<'_>> {
             | "rhododendron"
     );
     let shown = r.organ == organ && (flowering || spec["shaped"] != true);
-    shown.then_some(Bloom { spec, recipe: r })
+    shown.then_some(Bloom {
+        spec,
+        recipe: r,
+        open,
+        season_colour,
+    })
 }
 
 /// Red, green and blue in linear light.
@@ -230,6 +273,9 @@ impl Bloom<'_> {
 
     // The colour of the petals, and whether the recipe leaves it as the species has it.
     fn colour(&self) -> (&str, bool) {
+        if let Some(colour) = self.season_colour.filter(|_| self.spec["colour"].is_null()) {
+            return (colour, true);
+        }
         let own = self.spec["colour"].as_str();
         let (chosen, native) = if let Some(colour) = self.spec["organ"]["colour"].as_str() {
             (self.recipe.organ_colour.as_str(), Some(colour))
@@ -264,15 +310,36 @@ impl Bloom<'_> {
         (2 * n / (2 + detail)).max(3)
     }
 
-    /// Share of the leaves that the tree goes without while it flowers.
+    /// Share of the leaves that the tree goes without while it flowers. On its day, a tree has
+    /// the leaves of that day instead.
     pub fn leafless(&self) -> f64 {
-        self.number("bare", 0.)
+        if self.recipe.season.is_some() {
+            0.
+        } else {
+            self.number("bare", 0.)
+        }
+    }
+
+    // How many heads the tree carries compared with others. Heads can grow on bare wood.
+    fn fullness(&self) -> f64 {
+        let density = match &self.recipe.season {
+            Some(season) => season.full_density,
+            None => self.recipe.density,
+        };
+        density.min(1.4)
+    }
+
+    // Length of a head as a share of its full length, and how much further its petals fold up
+    // than those of an open flower. Buds are small and closed.
+    fn growth(&self) -> [f64; 2] {
+        let open = self.open.unwrap_or(0.);
+        [0.4 + 0.6 * open, (1. - 2. * open).max(0.)]
     }
 
     /// The most heads on a tree with so many leafy shoots, main limbs and trunks, and about
     /// how many it has.
     pub fn heads(&self, shoots: u64, limbs: u64, trunks: u64) -> [u64; 2] {
-        let rate = self.scale()[0] * self.recipe.density.min(1.4);
+        let rate = self.scale()[0] * self.fullness();
         if rate <= 0. {
             return [0; 2];
         }
@@ -370,6 +437,9 @@ impl Bloom<'_> {
         let head = self.head();
         let kind = self.kind();
         let count = self.count(detail);
+        let [grown, closed] = self.growth();
+        let season = r.season.as_ref();
+        let leaf_size = r.leaf_size / season.map_or(1., |season| season.leaf_scale);
         // Fewer flowers and threads are larger ones.
         let fuller = |all: f64, kept: u32| (all / f64::from(kept.max(1))).sqrt();
         let hub = matches!(head, Head::Ball | Head::Flat);
@@ -437,7 +507,7 @@ impl Bloom<'_> {
             self.number("petals", 5.) as u32,
             self.number("whorls", 1.) as u32,
             f("wide", wide),
-            f("cup", 0.3),
+            bits(self.number("cup", 0.3) + closed),
             f("curl", 0.),
             f("fold", 0.18),
             f("clawAt", 0.35),
@@ -479,7 +549,7 @@ impl Bloom<'_> {
 
         // Where the heads grow.
         let [rate, larger] = self.scale();
-        let rate = rate * r.density.min(1.4);
+        let rate = rate * self.fullness();
         let pair = |key: &str, default: [f64; 2]| {
             [0, 1].map(|i| bits(self.spec[key][i].as_f64().unwrap_or(default[i])))
         };
@@ -489,14 +559,19 @@ impl Bloom<'_> {
         let brightest = petal.into_iter().fold(0.05, f32::max);
         words.extend([
             pose as u32,
-            bits(r.height / 10. * r.leaf_size * self.number("size", 1.) * larger),
+            bits(r.height / 10. * leaf_size * self.number("size", 1.) * larger * grown),
             f("light", 1.),
             (WHITEST / brightest).to_bits(),
         ]);
         words.extend(["per", "wood", "apex", "trunk"].map(|key| bits(self.number(key, 0.) * rate)));
         words.extend(pair("along", [0.88, 1.]));
         words.extend(pair("apexAt", [0.93, 0.965]));
-        words.extend([f("outer", 0.), f("crest", 0.), 0, 0]);
+        words.extend([
+            f("outer", 0.),
+            f("crest", 0.),
+            bits(season.map_or(0., |_| grown)),
+            0,
+        ]);
         debug_assert_eq!(words.len(), 76);
 
         // Colours, whose fourth number is 0 for a part that the flower doesn't have.

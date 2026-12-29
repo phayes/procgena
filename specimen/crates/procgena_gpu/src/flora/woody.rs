@@ -568,7 +568,7 @@ pub(super) fn organ(p: &Settings) -> u32 {
     if p.organ != "native" {
         return 10;
     }
-    match p.shape.as_str() {
+    let own = match p.shape.as_str() {
         "bloom" => 1,
         "flame" | "floss" => 2,
         "magnolia" => 3,
@@ -578,7 +578,13 @@ pub(super) fn organ(p: &Settings) -> u32 {
         "citrus" => 7,
         "rhododendron" | "wattle" | "firebush" | "silk" | "brush" => 8,
         _ => 0,
+    };
+    // The flowers and fruit of a tree with a season grow apart from its leaves, which can be
+    // out at other times.
+    if own != 0 && p.season.is_some() && !p.bush {
+        return 11;
     }
+    own
 }
 
 pub(super) fn shrub_bloom(p: &Settings) -> u32 {

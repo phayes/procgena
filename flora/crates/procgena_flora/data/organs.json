@@ -1,0 +1,83 @@
+{
+"American Beech": {
+  "clusters": {"form": "stalked", "site": "tip", "count": 220, "size": 0.012, "group": 3},
+  "fruit": {"form": "burr", "site": "tip", "count": 120, "size": 0.02, "group": 3}
+},
+"Sassafras": {
+  "clusters": {"form": "axil", "site": "tip", "count": 260, "size": 0.011, "group": 12},
+  "fruit": {"form": "stalked", "site": "tip", "count": 110, "size": 0.012, "group": 4}
+},
+"Serviceberry": {
+  "fruit": {"form": "stalked", "site": "tip", "count": 170, "size": 0.011, "group": 5}
+},
+"Staghorn Sumac": {
+  "heads": {
+    "size": 2.1, "per": 1, "pose": "up", "head": "cone", "kind": "floret", "style": "round", "wide": 0.45, "cup": 0.5,
+    "n": 150, "f": 0.055, "r": 0.24, "from": 0.12, "lean": 0.35, "leanTip": 1.1, "stem": 0.1, "stalk": "#7f7a45", "fine": false
+  },
+  "fruitHeads": {
+    "size": 2.1, "per": 1, "pose": "up", "head": "cone", "kind": "fruit", "n": 170, "f": 0.058, "r": 0.21, "from": 0.1,
+    "lean": 0.35, "leanTip": 1.1, "sides": 6, "stem": 0.1, "stalk": "#75422a", "fine": false
+  }
+},
+"Black Cherry": {
+  "clusters": {"form": "string", "site": "twig", "count": 380, "size": 0.009, "group": 22},
+  "fruit": {"form": "string", "site": "twig", "count": 240, "size": 0.01, "group": 14}
+},
+"Pagoda Dogwood": {
+  "heads": {
+    "size": 1.5, "per": 1.1, "pose": "up", "head": "flat", "kind": "floret", "petals": 4, "style": "point", "wide": 0.3,
+    "cup": 0.25, "f": 0.085, "n": 60, "r": 0.42, "rise": 0.14, "stem": 0.5, "along": [0.4, 1], "fine": false
+  },
+  "fruit": {"form": "corymb", "site": "tip", "count": 170, "size": 0.008, "group": 20, "colour": "#182752"}
+},
+"Mulberry 'Illinois Everbearing'": {
+  "clusters": {"form": "knobbly", "site": "twig", "count": 260, "size": 0.016},
+  "fruit": {"form": "knobbly", "site": "twig", "count": 260, "size": 0.026}
+},
+"Quince 'Vranja'": {
+  "fruit": {"form": "round", "site": "tip", "count": 26, "size": 0.09}
+},
+"Shipova": {
+  "heads": {
+    "size": 1.5, "per": 1.1, "pose": "out", "head": "flat", "kind": "open", "style": "round", "wide": 0.47, "n": 16,
+    "f": 0.17, "r": 0.4, "rise": 0.2, "stem": 0.32, "cup": 0.36, "stamens": 8, "stamen": 0.5, "stamenSpread": 0.5,
+    "anther": "#d98a94", "along": [0.4, 1], "outer": 0.5, "fine": true
+  },
+  "fruit": {"form": "stalked", "site": "tip", "count": 110, "size": 0.026, "group": 2}
+},
+"Bohemian Whitebeam": {
+  "heads": {
+    "size": 1.35, "per": 1, "pose": "out", "head": "flat", "kind": "open", "style": "round", "wide": 0.47, "n": 24,
+    "f": 0.13, "r": 0.42, "rise": 0.18, "stem": 0.32, "cup": 0.3, "stamens": 7, "stamen": 0.5, "stamenSpread": 0.5,
+    "anther": "#e8dfb0", "along": [0.4, 1], "outer": 0.4, "fine": true
+  },
+  "fruit": {"form": "corymb", "site": "tip", "count": 100, "size": 0.012, "group": 14}
+},
+"Danube Whitebeam": {
+  "heads": {
+    "size": 1.6, "per": 1, "pose": "out", "head": "flat", "kind": "open", "style": "round", "wide": 0.47, "n": 24,
+    "f": 0.13, "r": 0.42, "rise": 0.18, "stem": 0.32, "cup": 0.3, "stamens": 7, "stamen": 0.5, "stamenSpread": 0.5,
+    "anther": "#e8dfb0", "along": [0.4, 1], "outer": 0.4, "fine": true
+  },
+  "fruit": {"form": "corymb", "site": "tip", "count": 90, "size": 0.012, "group": 14}
+},
+"Midland Hawthorn": {
+  "fruit": {"form": "corymb", "site": "tip", "count": 190, "size": 0.011, "group": 7}
+},
+"Saw-Toothed Hawthorn": {
+  "fruit": {"form": "corymb", "site": "tip", "count": 150, "size": 0.014, "group": 7}
+},
+"Almond Willow": {
+  "clusters": {"form": "knobbly", "site": "twig", "count": 320, "size": 0.036}
+},
+"Basket Willow": {
+  "clusters": {"form": "knobbly", "site": "twig", "count": 420, "size": 0.03}
+},
+"Cornelian Cherry": {
+  "fruit": {"form": "egg", "site": "twig", "count": 220, "size": 0.017}
+},
+"Black Elder": {
+  "fruit": {"form": "corymb", "site": "tip", "count": 90, "size": 0.007, "group": 60}
+}
+}

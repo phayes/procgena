@@ -86,9 +86,18 @@ struct Stage {
     seed: bool,
     fade: f64,
 }
+
+/// The name of the plant's stage: the one of its day, or else the recipe's variant.
+fn stage_name(recipe: &Recipe) -> &str {
+    let season = recipe.season.as_ref();
+    season
+        .and_then(|season| season.variant.as_deref())
+        .unwrap_or(&recipe.variant)
+}
+
 impl Stage {
     fn of(recipe: &Recipe) -> Self {
-        let variant = recipe.variant.as_str();
+        let variant = stage_name(recipe);
         let seed = matches!(variant, "dry" | "ripe");
         Self {
             in_bud: matches!(variant, "buds" | "young"),
@@ -200,7 +209,7 @@ pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
     let mut straw = [LEAF_STRAW, PETAL_STRAW, STEM_STRAW];
     if let Some(fading) = &plan.fading {
         straw = [&fading.leaf, &fading.petal, &fading.core];
-        stage.fade = match recipe.variant.as_str() {
+        stage.fade = match stage_name(recipe) {
             "faded" => fading.amount,
             "ripe" => fading.ripe.unwrap_or(stage.fade),
             "dry" => fading.dry.unwrap_or(stage.fade),
@@ -383,9 +392,12 @@ impl Packer<'_> {
         let bud = u32::from(self.stage.in_bud);
         let picture = 2 * u32::from(plan.leaf_picture);
         let rests = 4 * u32::from(plan.tiers.is_none() && plan.layout.is_none());
-        let state = match recipe.variant.as_str() {
+        let ripeness = match stage_name(recipe) {
             "ripe" => 8,
             "dry" => 16,
+            _ => 0,
+        };
+        let crowd = match recipe.variant.as_str() {
             "lush" => 32,
             "sparse" => 64,
             "peak" => 128,
@@ -411,7 +423,7 @@ impl Packer<'_> {
                 cover["spread"].as_f64().unwrap()
             })
             .int(stems)
-            .int(bud | picture | rests | state | measured)
+            .int(bud | picture | rests | ripeness | crowd | measured)
             .real(plan.stature.unwrap_or(0.9))
             .real(plan.uneven.unwrap_or(0.32))
             .real(plan.girth.unwrap_or(0.002))

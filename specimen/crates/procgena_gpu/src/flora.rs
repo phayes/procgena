@@ -66,7 +66,7 @@ struct Request {
 impl Request {
     fn new(o: &FloraOptions, lower: bool) -> Result<Self, String> {
         let level = o.level(lower);
-        let mut recipe = o.validated_recipe()?;
+        let mut recipe = o.validated_recipe()?.on_its_day();
         if level != GameLevel::Full {
             recipe.detail = "balanced".into();
         }
@@ -74,8 +74,11 @@ impl Request {
         let fern = plant || !recipe.planes.is_empty();
         let mut p = growth_settings(&recipe);
         p.recipe.branches = woody::limbs(&p);
-        // A bare tree has nothing for sprigs to model.
-        let sprigs = (recipe.uses_sprigs() && p.density > 0.).then(|| sprigs::Kind::of(&p));
+        // A bare tree has nothing for sprigs to model, unless it flowers or fruits on its day.
+        let maps =
+            |p| crate::flora_maps::bloom(p).is_some() || crate::flora_maps::harvest(p).is_some();
+        let leafy = p.density > 0. || (p.season.is_some() && maps(&p));
+        let sprigs = (recipe.uses_sprigs() && leafy).then(|| sprigs::Kind::of(&p));
         if fern {
             p.recipe = recipe;
         }

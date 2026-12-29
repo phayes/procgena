@@ -3,12 +3,41 @@
 //! flora/LICENSE-TreeGen.
 use crate::{FloraOptions, Recipe};
 use serde::Deserialize;
+use serde_json::Value;
 use std::{collections::HashMap, sync::LazyLock};
 
 /// Written by `flora/tools/calendar.mjs`.
 static CALENDAR: LazyLock<HashMap<String, Row>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/calendar.json")).expect("embedded calendar")
 });
+
+static ORGANS: LazyLock<HashMap<String, Organs>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../data/organs.json")).expect("embedded organs")
+});
+
+/// The flowers and fruit that a tree shows on some days of its year, where its profile has
+/// none for them.
+///
+/// Heads are written like `bloom` in a profile, and clusters and fruit like `fruit`. Those
+/// without a colour take the one of the [`Season`].
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Organs {
+    /// Whole heads of flowers.
+    pub heads: Option<Value>,
+    /// Small flowers without petals, such as catkins.
+    pub clusters: Option<Value>,
+    pub fruit: Option<Value>,
+    /// Fruit that stands in whole heads, as the flowers before it did.
+    pub fruit_heads: Option<Value>,
+}
+
+/// The flowers and fruit that a tree of this species shows on its days, or `None` if its
+/// profile holds them all. Pass the exact species name.
+#[must_use]
+pub fn seasonal_organs(species: &str) -> Option<&'static Organs> {
+    ORGANS.get(species)
+}
 
 /// Whether `day`, `cutback` and `siteDay` change plants of this species. Pass the exact
 /// species name, such as `English Oak`. Other species look the same all year.
@@ -79,6 +108,11 @@ pub struct Season {
     /// The stage of a field plant, by the name that `variant` uses for it. `None` for plants
     /// that have more stages than these.
     pub variant: Option<String>,
+    /// The `density` of the plant in full leaf. Flowers and fruit go by it, as they can grow
+    /// on bare wood.
+    pub full_density: f64,
+    /// Length of its leaves on this day, as a share of their full length. Never 0.
+    pub leaf_scale: f64,
     // Share of the full height.
     height: f64,
     flowers: f64,
@@ -347,6 +381,15 @@ impl Recipe {
         let mut season = Season::on(row, day as i32);
         recipe.height *= season.height;
         Plant { p: self, c: row }.grow(&mut recipe, &mut season);
+        season.full_density = self.density;
+        season.leaf_scale = recipe.leaf_size / self.leaf_size;
+
+        // Flowers and fruit that the recipe adds have the same dates as the species' own.
+        match recipe.organ.as_str() {
+            "flower" => recipe.organ_density *= season.flowers,
+            "fruit" => recipe.organ_density *= season.seed,
+            _ => {}
+        }
         recipe.season = Some(season);
         recipe
     }
@@ -477,6 +520,8 @@ impl Season {
             clusters: false,
             berries: None,
             variant: None,
+            full_density: 1.,
+            leaf_scale: 1.,
             height,
             flowers,
             seed,

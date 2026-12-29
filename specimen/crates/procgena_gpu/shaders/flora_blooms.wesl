@@ -249,12 +249,25 @@ fn heads_outside() {
 // them. ProcThreeTree 2.31.0 src/plants/woody-shoots.js, `cane`.
 fn racemes(id: u32) {
     // These random numbers follow those of the leaves, in the stream that `flora_buds.wesl`
-    // skips along.
+    // skips along. On a tree with a season they must not change with the number of leaves.
     var leaves = axes[id].leaf_seed + 7u * axes[id].leaf_count * DRAW;
-    if signed(&leaves) >= 0.71 {
+    if bloom.grown > 0.0 {
+        leaves = p.seed + 7717u + DRAW * 31u * id;
+    }
+    let chance = signed(&leaves);
+    if bloom.pose == UPRIGHT {
+        // One head at the end of the cane. Three out of four canes have it.
+        if chance < 0.5 {
+            place(axis_at(id, 1.0), unit(axis_at(id, 1.0) - axis_at(id, 0.7) + 0.5 * UP),
+                bloom.length * (1.0 + 0.13 * signed(&leaves)), 1.0, id);
+        }
         return;
     }
-    let size = 0.029 * p.height * (1.0 + 0.13 * signed(&leaves));
+    if chance >= 0.71 {
+        return;
+    }
+    let grown = select(1.0, bloom.grown, bloom.grown > 0.0);
+    let size = grown * 0.029 * p.height * (1.0 + 0.13 * signed(&leaves));
     for (var k = 0u; k < 5u; k++) {
         let back = f32(k);
         let way = unit(radial(axes[id].flower_angle + 2.39996 * back) + (0.45 - 0.3 * back) * UP);
@@ -270,9 +283,6 @@ fn racemes(id: u32) {
 fn place_blooms() {
     stream = p.seed + 7717u;
     placed = 0u;
-    if p.density <= 0.0 {
-        return;
-    }
     if p.s.cane != 0u {
         for (var id = p.s.first; id < p.axis_count; id++) {
             if axes[id].spray > 0.0 && p.organ_native != 0u {

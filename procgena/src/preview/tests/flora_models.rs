@@ -337,12 +337,12 @@ fn pictures_of_plants() {
 }
 
 /// Whether a vertex belongs to a flower, fruit or cone.
-fn is_flower(v: &Vertex) -> bool {
+pub(super) fn is_flower(v: &Vertex) -> bool {
     matches!(class_name(binding(v).kind), "Flower" | "Fruit" | "Cone")
 }
 
 /// Whether a vertex belongs to a leaf.
-fn is_leaf(v: &Vertex) -> bool {
+pub(super) fn is_leaf(v: &Vertex) -> bool {
     class_name(binding(v).kind) == "Blade"
 }
 
@@ -385,7 +385,7 @@ fn alone(device: &Device, plant: &GpuMesh, sprig: &PlacedSprig) -> GpuMesh {
 }
 
 /// Draws `mesh` and returns the picture. `output` must be square.
-fn photograph(
+pub(super) fn photograph(
     device: &Device,
     q: &Queue,
     stage: &mut Stage,
