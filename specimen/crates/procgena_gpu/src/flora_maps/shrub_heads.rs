@@ -12,9 +12,9 @@ const VERSIONS: u32 = 6;
 
 /// Length in metres that a shrub shows for each measured centimetre. Flowers are drawn a
 /// little larger than life, so that they still show from a few steps away.
-const PER_CENTIMETRE: f64 = 0.0122;
+pub(crate) const PER_CENTIMETRE: f64 = 0.0122;
 /// Share of a shrub's shoots that reach the outside of the crown, where most flowers open.
-const OUTER_SHARE: f64 = 0.42;
+pub(crate) const OUTER_SHARE: f64 = 0.42;
 /// Room that the last leaves of a shoot take up, as a share of the leaf size.
 const LEAF_ROOM: f64 = 0.156 * 0.42;
 

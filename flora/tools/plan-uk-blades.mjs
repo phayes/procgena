@@ -28,7 +28,7 @@ function orchid(s) {
         times(6, all(grid(12, 8), tube(4), bead(5, 3))))))
     const spike = times(s.count, all(when(eye, blade(blades.sideBract)), blade(blades.bract), times(eye ? 4 : 1, flower)))
     return layout('orchids', s, {
-        crowd: 1.4, drift: 0.22, fading: { amount: 0.53, leaf: '#b59954', petal: '#dcb88a', core: '#95612e' },
+        crowd: 1.4, drift: 0.22, fading: { amount: 0.53, dry: 0.94, leaf: '#b59954', petal: '#dcb88a', core: '#95612e' },
         numbers: { form: forms.indexOf(form), leaves, spikeStart: orchids ? 0.78 : eye ? 0.53 : 0.64 },
         blades,
         colours: { stalkTint: '#bdd272', ivory: '#fff7ec', pollen: '#f4be22' },

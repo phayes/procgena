@@ -4,11 +4,9 @@
 //! along its stems, a flower head, and the parts of one flower. `procgena_gpu` draws every
 //! plan with the same shaders, so a new plant needs no code of its own.
 //!
-//! The plans are in `data/plans.json`, which `flora/tools/extract.mjs` writes.
-//!
 //! Lengths are in metres on a plant of the height in the species catalogue, and angles in
 //! radians. Everything scales with the height of the recipe. A field that a plan leaves out
-//! is `None`, and the shader's packing code in `procgena_gpu` fills in the usual value.
+//! is `None`, and the plant is then drawn with the usual value for it.
 use crate::Recipe;
 use serde::Deserialize;
 use std::{collections::BTreeMap, sync::LazyLock};
@@ -196,6 +194,10 @@ pub struct Fading {
     pub leaf: String,
     pub petal: String,
     pub core: String,
+    /// The colour that petals take on in the variants `ripe` and `dry`, if it isn't `petal`.
+    pub dry_petal: Option<String>,
+    /// The colour of the stems in the variant `dry`, if it isn't [`Plan::stem`].
+    pub dry_stem: Option<Tint>,
 }
 
 /// A way to build a plant that only a few species share, with a shader of its own in
@@ -792,6 +794,7 @@ pub struct Flower {
     pub r: f64,
     pub open: Vec<Part>,
     pub closed: Vec<Part>,
+    /// The seed head. If this is empty, the plant keeps `open` when it has seeds, as bracts do.
     pub seed: Vec<Part>,
 }
 
@@ -810,12 +813,12 @@ pub enum PartKind {
     Tube,
     /// Other parts, drawn as if this were a flower.
     Group,
-    /// Nothing. Passes over `n` random numbers, so that the flowers which follow keep the
-    /// same shape as in ProcThreeTree.
+    /// Nothing. It uses up `n` random numbers, which changes the random choices of all parts
+    /// and flowers after it.
     Skip,
     /// A petal or bract with the shape of a [`Ribbon`].
     Ribbon,
-    /// A dark-footed ball for calyces, spikes and anthers.
+    /// A ball with a dark foot, for small parts such as the green cup below a flower.
     Bead,
 }
 

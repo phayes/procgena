@@ -24,7 +24,7 @@ use procgena_texture::Pattern;
 pub use procgena_texture::TextureOptions;
 pub(crate) use profile::{Blossom, blossom, cleft};
 use shrub_heads::petal_colour;
-pub(crate) use shrub_heads::shrub_heads;
+pub(crate) use shrub_heads::{OUTER_SHARE, PER_CENTIMETRE, shrub_heads};
 pub(crate) use sprays::sprayed_leaves;
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
@@ -289,8 +289,8 @@ pub fn painter_fingerprint() -> [u8; 8] {
 
 /// The text of every shader that the [`Painter`] paints procedural textures
 /// with: bark, rock, end grain, foliage and the others, and their mipmaps.
-/// The one for a plant's own cut stems ([`Painter::encode_cut_ends`]) is left
-/// out, as no texture uses it.
+/// The shader for a plant's own cut stems ([`Painter::encode_cut_ends`]) isn't
+/// included.
 #[must_use]
 pub fn painter_shaders() -> [&'static str; 4] {
     [MATERIAL, FERN, NEEDLES, MIPS]

@@ -6,7 +6,7 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plan_values::rosettes as n;
 import package::flora_plan_own::{LOBED_LEAF, LIGULE, LIGULE_BAND};
-import package::flora_plan_brush::{on, count_at, buds, fade, drift, leaf_colour, petal_colour, core_colour, radial, shift,
+import package::flora_plan_brush::{on, count_at, buds, dry, fade, drift, leaf_colour, petal_colour, core_colour, radial, shift,
     turned, flattened, power, CONE, RIBBED, tube, bead, bead_as, blade, blade_twisted, blade_tipped, own, Own, begin_layout,
     begin_stem, end_layout};
 import package::flora_plants_plan::{js_round, TAU, TURN};
@@ -45,7 +45,7 @@ fn pincushion(base:vec3f,axis:vec3f,r:f32,closed:bool) {
     let core=core_colour();
     let spread=number(n::CUSHION_WIDTH);
     let depth=number(n::CUSHION_DEPTH);
-    let colour=select(0.46*tips,stalk_colour(),closed);
+    let colour=select(select(0.46*tips,stalk_colour(),closed),colour_at(n::DRY_CUSHION),dry());
     let centre=base+axis*(r*select(0.18,0.52,devil));
     bead(centre,axis,r*spread,r*depth,colour,12u,6u);
     for(var j=0.0;j<9.0;j+=1.0) {
@@ -63,6 +63,12 @@ fn pincushion(base:vec3f,axis:vec3f,r:f32,closed:bool) {
         // The outermost quarter. A comparison without a division is exact at its edge.
         let rim=!devil && j+0.5>0.75*count;
         let mouth=start+normal*(r*select(0.09,0.146,rim));
+        if dry() {
+            // A seed with a bristle.
+            bead_as(mouth,normal,0.128*r,0.21*r,colour*(0.89+0.29*sin(17.0*j)),7u,4u,CONE);
+            tube(mouth,mouth+normal*(0.33*r),0.023*r,0.004*r,colour_at(n::STRAW),3u);
+            continue;
+        }
         if closed {
             bead_as(mouth,normal,0.128*r,0.135*r,colour*(0.89+0.29*sin(17.0*j)),7u,4u,CONE);
             continue;
@@ -82,6 +88,22 @@ fn pincushion(base:vec3f,axis:vec3f,r:f32,closed:bool) {
     }
 }
 
+// The ball of seeds of a hawkbit, each with a fan of seven bristles.
+fn seed_clock(centre:vec3f,axis:vec3f,r:f32) {
+    let seeds=number(n::CLOCK_SEEDS);
+    let stalk=stalk_colour();
+    let straw=colour_at(n::STRAW);
+    for(var j=0.0;j<seeds;j+=1.0) {
+        let z=1.0-1.61*(j+0.5)/seeds;
+        let dir=around(axis,TURN*j)*sqrt(1.0-z*z)+axis*z;
+        let seed=centre+dir*((0.54+0.039*sin(7.0*j))*r);
+        tube(centre,seed,0.021*r,0.01*r,stalk,3u);
+        for(var k=0.0;k<7.0;k+=1.0) {
+            tube(seed,seed+dir*(0.39*r)+around(dir,k*TAU/7.0)*(0.23*r),0.012*r,0.006*r,straw,3u);
+        }
+    }
+}
+
 // The head of a hawkbit: three rings of rays.
 fn ray_head(base:vec3f,axis:vec3f,r:f32,closed:bool) {
     let goat=on(n::GOAT);
@@ -97,6 +119,10 @@ fn ray_head(base:vec3f,axis:vec3f,r:f32,closed:bool) {
         let rise=select(select(0.62,0.33,goat),select(1.0,1.79,goat),closed);
         blade_tipped(base,axis,around(axis,j*TAU/bracts),r*reach,r*select(0.084,0.138,goat),r*rise,-0.13*r,stalk,
             word(n::BRACT),leaf);
+    }
+    if dry() {
+        seed_clock(centre,axis,r*number(n::CLOCK_WIDTH));
+        return;
     }
     if closed {
         bead_as(centre,axis,0.19*r,r*select(0.39,0.61,goat),stalk,9u,6u,CONE);
@@ -139,7 +165,7 @@ fn ray_head(base:vec3f,axis:vec3f,r:f32,closed:bool) {
 // A flower head on a stem, or on a side branch with `lateral`.
 fn head(foot:vec3f,a:f32,size:f32,lateral:bool) {
     var base=foot;
-    let closed=buds() || (lateral && sin(7.0*a)>0.54);
+    let closed=buds() || (!dry() && lateral && sin(7.0*a)>0.54);
     var axis=unit(UP+radial(a)*(0.21+0.54*rand()));
     if closed && on(n::ROUGH) {
         // The buds of rough hawkbit nod.

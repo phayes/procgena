@@ -30,4 +30,5 @@ const ANTHER=68u;
 const CREAM=71u;
 const DARK=74u;
 const GUIDE=77u;
-const STALK=80u;
+const NUTLET=80u;
+const STALK=83u;

@@ -2,8 +2,8 @@
 // flowers in tiers above them. After ProcThreeTree 2.31.0, plants/countries/uk-mints.js. See
 // flora/LICENSE-TreeGen.
 //
-// Like `flora_plants_plan`, this draws random numbers in the order of the original. Lengths
-// are fractions of the plant's height.
+// This draws random numbers in the same order as ProcThreeTree, so that equal seeds give equal
+// plants. Lengths are fractions of the plant's height.
 import package::flora_common::p;
 import package::surface::{PI, UP};
 import package::flora_plan_data as d;

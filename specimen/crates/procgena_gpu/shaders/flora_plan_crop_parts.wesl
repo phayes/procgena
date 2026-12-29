@@ -1,9 +1,10 @@
 // What the layouts of crops draw with: stems, tendrils, fruit, pods and leaves with veins. After
 // ProcThreeTree 2.31.0, plants/{crop-surfaces,crop-geometry}.js. See flora/LICENSE-TreeGen.
 //
-// Each of these notes down one or more pieces, and draws random numbers in the order of the
-// original. `crop_sample` later finds the points of each piece. Lengths are fractions of the
-// plant's height. The tables come from flora/tools/plan-crops.mjs.
+// Each of these notes down one or more pieces. They draw random numbers in the same order as
+// ProcThreeTree, so that equal seeds give equal plants. `crop_sample` later finds the points of
+// each piece. Lengths are fractions of the plant's height. The tables come from
+// flora/tools/plan-crops.mjs.
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
 import package::flora_plan_data::{number, rand, vary, around, Piece, Sample};

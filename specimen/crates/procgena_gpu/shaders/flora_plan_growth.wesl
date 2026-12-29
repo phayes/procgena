@@ -3,9 +3,10 @@
 // metres of any size, and the plant is scaled to its height afterwards. After ProcThreeTree
 // 2.31.0, nature/{brush,parts}.js. See flora/LICENSE-TreeGen.
 //
-// Each of these notes down one or more pieces, and draws random numbers in the order of the
-// original. `growth_sample` later finds the points of each piece. The tables come from
-// flora/tools/plan-growth.mjs, and `look` is a number of `flora_plan_looks`.
+// Each of these notes down one or more pieces. They draw random numbers in the same order as
+// ProcThreeTree, so that equal seeds give equal plants. `growth_sample` later finds the points
+// of each piece. The tables come from flora/tools/plan-growth.mjs, and `look` is a number of
+// `flora_plan_looks`.
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;

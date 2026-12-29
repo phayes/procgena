@@ -85,7 +85,7 @@ const MOST_TRIANGLES: u64 = u32::MAX as u64 / TRIANGLE_BYTES;
 // The smallest share of its leaves that a plant can be drawn with.
 const LEAST_LEAVES: f64 = 0.4;
 const BRANCH_TRIANGLES: [u64; 2] = [150, 4800];
-// The fewest for a pruned conifer, whose clipped surface has many more branches.
+// The fewest triangles for each branch of a pruned conifer, which has many more branches.
 const PRUNED_TRIANGLES: u64 = 90;
 
 // Strokes that can be painted on each picture, `CAPACITY` in `flora_shoot.wesl`.

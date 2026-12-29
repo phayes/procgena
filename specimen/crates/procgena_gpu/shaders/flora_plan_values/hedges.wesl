@@ -10,3 +10,4 @@ const LEAFLET=48u;
 const PETAL=49u;
 const STAMEN=50u;
 const BURR=51u;
+const DRY_BURR=54u;

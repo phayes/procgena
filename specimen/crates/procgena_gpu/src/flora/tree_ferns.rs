@@ -91,7 +91,7 @@ impl Parts {
         })
     }
 
-    /// How many axes they take.
+    /// How many axes the parts of one stem take: one for each part.
     pub fn axes(self) -> u32 {
         self.dead + self.ribs + self.stubs + self.croziers
     }

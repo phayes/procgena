@@ -1,8 +1,9 @@
 // Places the tussocks, sedges and rushes of New Zealand. After ProcThreeTree 2.31.0,
 // plants/countries/new-zealand/scrub-models.js. See flora/LICENSE-TreeGen.
 //
-// This draws random numbers in the order of the original. Lengths are in metres on a plant of
-// catalogue height, and `settled` turns them into fractions of the height.
+// This draws random numbers in the same order as ProcThreeTree, so that equal seeds give equal
+// plants. Lengths are in metres on a plant of catalogue height, and `settled` turns them into
+// fractions of the height.
 import package::flora_common::p;
 import package::surface::{PI, UP};
 import package::flora_plan_data as d;

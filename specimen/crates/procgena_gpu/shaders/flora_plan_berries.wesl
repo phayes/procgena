@@ -80,7 +80,8 @@ fn fruit_parts(at:vec3f,r:f32,phase:f32) {
     let centre=at-UP*(0.94*h);
     if f==RASPBERRY || f==BLACKBERRY {
         drupelets(centre,r,h,c,phase);
-        // The original gives every corner of its fruit a random brightness.
+        // Skip the random numbers that ProcThreeTree uses for the brightness of every corner of
+        // its fruit.
         state+=77u*STEP;
         fruit_calyx(at,UP,r,5u,1.25,0.24,0.3,phase);
     } else if f==WOODBERRY {
@@ -348,15 +349,16 @@ fn bush_leaf(at:vec3f,d:f32) {
     lobed_fan(end,d,0.95*r,base(),tilt,-0.02,n::OWN_LEAF);
 }
 
-fn strig(at:vec3f,out:vec3f,t:f32) -> vec3f {
+// The point at the share `t` along the curved stalk that a string of currants hangs on.
+fn berry_stalk(at:vec3f,out:vec3f,t:f32) -> vec3f {
     return at+out*sin(1.5*t)+UP*(0.012*sin(PI*t)-0.15*t*t);
 }
-// The same on the straight pieces that the string is drawn with.
-const STRIG_ROWS=4u;
-fn on_strig(at:vec3f,out:vec3f,t:f32) -> vec3f {
-    let row=min(floor(t*f32(STRIG_ROWS)),f32(STRIG_ROWS)-1.0);
-    let step=1.0/f32(STRIG_ROWS);
-    return mix(strig(at,out,row*step),strig(at,out,(row+1.0)*step),t*f32(STRIG_ROWS)-row);
+// The same point on the stalk as it is drawn, with straight pieces instead of a curve.
+const BERRY_STALK_ROWS=4u;
+fn on_berry_stalk(at:vec3f,out:vec3f,t:f32) -> vec3f {
+    let row=min(floor(t*f32(BERRY_STALK_ROWS)),f32(BERRY_STALK_ROWS)-1.0);
+    let step=1.0/f32(BERRY_STALK_ROWS);
+    return mix(berry_stalk(at,out,row*step),berry_stalk(at,out,(row+1.0)*step),t*f32(BERRY_STALK_ROWS)-row);
 }
 
 // The side shoots of a gooseberry or currant bush, with their leaves and fruit.
@@ -390,10 +392,10 @@ fn bush(s:Shoot,i:u32,wood:vec3f,phase:f32) {
         let many=select(6u,8u,red);
         let node=mix(root,tip,0.3);
         let out=polar(d+1.5,0.05,0.0);
-        begin_strand(STRIG_ROWS,0.003,mix(base(),accent(),0.2),0.3,BARK,strig(node,out,0.0),strig(node,out,1.0),0.0);
-        for(var k=0u;k<=STRIG_ROWS;k++) {mark(k,strig(node,out,f32(k)/f32(STRIG_ROWS)),UP,0.0);}
+        begin_strand(BERRY_STALK_ROWS,0.003,mix(base(),accent(),0.2),0.3,BARK,berry_stalk(node,out,0.0),berry_stalk(node,out,1.0),0.0);
+        for(var k=0u;k<=BERRY_STALK_ROWS;k++) {mark(k,berry_stalk(node,out,f32(k)/f32(BERRY_STALK_ROWS)),UP,0.0);}
         for(var k=0u;k<many;k++) {
-            let from_at=on_strig(node,out,0.3+0.7*f32(k)/f32(many-1u));
+            let from_at=on_berry_stalk(node,out,0.3+0.7*f32(k)/f32(many-1u));
             let at=beyond(from_at,f32(k)*TURN,0.0135,-0.002);
             stem(from_at,at,0.0011,0.0009,mix(base(),accent(),0.2),4u);
             fruit(at,select(0.0145,0.0125,red)*(1.0-0.045*f32(k)),phase);

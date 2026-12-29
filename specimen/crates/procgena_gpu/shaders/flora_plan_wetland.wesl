@@ -7,7 +7,7 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around};
 import package::flora_plants_plan::{limb, attach, straight as rod, TAU, TURN, STEM, BLADE, FLOWER, FLOWER_STALK};
 import package::flora_plan_brush::{begin_layout, end_layout, radial, shift, power, bead, blade_with, Whim, count_at,
-    drift, fade, leaf_colour, petal_colour};
+    drift, fade, buds, leaf_colour, petal_colour};
 import package::flora_plan_grass::{head_count, strip3};
 import package::flora_plan_values::wetland as n;
 
@@ -167,8 +167,8 @@ fn globe(base:vec3f,radius:f32,colour:vec3f) {
     }
 }
 
-// A loose ball of long silky hairs around a small flower head, above dark scales.
-fn cotton_head(base:vec3f,long:f32,axis:vec3f) {
+// A loose ball of long silky hairs around a small flower head.
+fn silk(base:vec3f,long:f32,axis:vec3f) {
     let middle=base+axis*(long*0.38);
     let white=tips*1.5;
     bead(middle,axis,long*0.33,long*0.34,white*0.86,8u,5u);
@@ -181,6 +181,24 @@ fn cotton_head(base:vec3f,long:f32,axis:vec3f) {
         strip3(root,root+dir*(reach*0.55),shift(root,dir,reach,-0.1*reach),long*0.016,long*0.017,long*0.002,
             across,white*vary(0.5),FLOWER);
     }
+}
+// The same head in bud: slim, with a few short green hairs.
+fn silk_bud(base:vec3f,long:f32,axis:vec3f) {
+    let middle=base+axis*(long*0.38);
+    bead(middle,axis,long*0.15,long*0.3,stalk,8u,5u);
+    for(var j=0u;j<40u;j++) {
+        let z=1.0-1.72*(f32(j)+0.5)/40.0;
+        let dir=around(axis,f32(j)*TURN)*sqrt(1.0-z*z)+axis*z;
+        let reach=long*0.3;
+        let root=middle+dir*(long*0.15);
+        let across=around(dir,6.28*rand());
+        strip3(root,root+dir*(reach*0.55),shift(root,dir,reach,-0.1*reach),long*0.016,long*0.017,long*0.002,
+            across,stalk,FLOWER);
+    }
+}
+// The head of cottongrass, above dark scales.
+fn cotton_head(base:vec3f,long:f32,axis:vec3f) {
+    if buds() {silk_bud(base,long,axis);} else {silk(base,long,axis);}
     for(var j=0u;j<7u;j++) {
         let dir=around(axis,f32(j)*TURN);
         strip3(base,base+dir*(long*0.13),base+dir*(long*0.17)+axis*(long*0.16),long*0.02,long*0.045,long*0.004,
@@ -195,7 +213,8 @@ fn spray(base:vec3f,long:f32,a:f32) {
     for(var j=0u;j<rays;j++) {
         let f=(f32(j)+0.5)/f32(rays);
         let angle=a+TURN*f32(j);
-        let reach=long*select(0.59,0.84,club)*f;
+        var reach=long*select(0.59,0.84,club)*f;
+        if buds() {reach*=0.37;}
         let fork=shift(base,radial(angle),reach,long*(0.78-0.42*f)*vary(0.66));
         rod(base,fork,0.0017,0.001,stalk,3u,FLOWER_STALK);
         for(var k=0u;k<select(3u,6u,club);k++) {
@@ -214,7 +233,7 @@ fn spray(base:vec3f,long:f32,a:f32) {
                 let heart=end+axis*0.0051;
                 rod(end,heart,0.002,0.0027,select(pale,husk,fade()>0.0),4u,FLOWER);
                 for(var q=0u;q<6u;q++) {
-                    let point=heart+around(axis,f32(q)*PI/3.0)*0.0045;
+                    let point=heart+around(axis,f32(q)*PI/3.0)*select(0.0045,0.001,buds());
                     rod(heart,point+axis*0.003,0.0021,0.00012,shade,3u,FLOWER);
                 }
             }
@@ -233,7 +252,7 @@ fn sedge_spike(base:vec3f,axis:vec3f,long:f32,radius:f32,male:bool) {
         let edge=node+around(axis,TURN*f32(j))*(radius*vary(0.54));
         let tip=edge+axis*(long*select(0.16,0.063,slender));
         rod(node,tip,radius*0.69,radius*0.13,select(tips,colour,j%4u>0u)*vary(1.0),3u,FLOWER);
-        if j%4u==0u && (male || !slender) {
+        if !buds() && j%4u==0u && (male || !slender) {
             rod(tip,tip+axis*0.0037,0.00056,0.00019,pale,3u,FLOWER);
         }
     }
@@ -274,9 +293,9 @@ fn panicle(base:vec3f,axis:vec3f,long:f32,a:f32) {
         let t=f32(j)/f32(tiers);
         let node=base+axis*(t*long);
         for(var k=0u;k<branches;k++) {
-            // A branch hangs a little between its foot and its tip.
+            // A branch hangs a little between its foot and its tip. In bud it lies along the stem.
             let angle=a+TURN*f32(j)+f32(k)*TAU/f32(branches)+0.74*rand();
-            let reach=long*number(n::WIDTH)*(1.0-0.88*t)*vary(1.0);
+            let reach=long*select(number(n::WIDTH),0.07,buds())*(1.0-0.88*t)*vary(1.0);
             let rise=long*min(1.0-t,select(0.31,0.268,reed)*vary(1.43));
             let end=node+axis*rise+around(axis,angle)*reach;
             let joint=mix(node,end,0.49)+axis*(reach*select(-0.076,-0.21,marsh));
@@ -398,9 +417,9 @@ fn grow_wetland() {
     straw=colour_at(n::STRAW);
     leaf=leaf_colour();
     stalk=mix(leaf,colour_at(n::PALE_STALK),number(n::STALK_MIX));
-    tips=petal_colour();
+    tips=select(petal_colour(),stalk,buds());
     husk=mix(colour_at(n::HUSK),straw,fade()*0.58);
-    pale=mix(colour_at(n::PALE),stalk,0.18);
+    pale=mix(colour_at(n::PALE),stalk,select(0.18,0.83,buds()));
     phase=rand()*TAU;
     wind=p.lean+drift();
     grow_leaves();

@@ -6,8 +6,8 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plan_values::sunny as n;
 import package::flora_plan_own::ROUND_LEAF;
-import package::flora_plan_brush::{on, count_at, buds, drift, leaf_colour, petal_colour, core_colour, radial, beside, power,
-    RIBBED, tube, bead, bead_as, blade, blade_twisted, blade_with, Whim, own, Own, begin_layout, begin_stem, end_layout};
+import package::flora_plan_brush::{on, count_at, buds, dry, drift, leaf_colour, petal_colour, core_colour, radial, beside,
+    power, CONE, RIBBED, tube, bead, bead_as, blade, blade_twisted, blade_with, Whim, own, Own, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{js_round, TAU, TURN};
 
 fn stalk_colour() -> vec3f {return mix(leaf_colour(),colour_at(n::STALK),number(n::STALK_MIX));}
@@ -44,7 +44,7 @@ fn foliage_in(base:vec3f,a:f32,scale:f32,lift:f32,colour:vec3f) {
     }
     blade_twisted(base,UP,radial(a),length,half,rise,0.124*length,shade,word(select(n::LEAF,n::SMALL_LEAF,scale<0.6)),
         select(0.6*sin(a),0.0,wort));
-    if !wort || scale<=0.6 {return;}
+    if !wort || dry() || scale<=0.6 {return;}
     // The small dots of St John's wort.
     let dot=mix(shade,stalk_colour(),0.95);
     for(var j=1.0;j<=6.0;j+=1.0) {
@@ -101,8 +101,16 @@ fn bloom(base:vec3f,a:f32,scale:f32,late:bool) {
         blade(base-axis*(0.14*r),axis,around(axis,phase+(j+0.5)*TAU/sepals),r*select(0.58,0.27,closed),0.126*r,
             r*select(0.14,0.7,closed),-0.049*r,stem,word(n::SEPAL));
     }
-    if closed {
-        bead_as(base+axis*(0.34*r),axis,0.34*r,0.34*r,mix(stem,tips,select(0.24,0.64,marsh)),7u,4u,RIBBED);
+    if closed || dry() {
+        // One bud or capsule, or a ball of eleven fruits.
+        let coat=select(mix(stem,tips,select(0.24,0.64,marsh)),core,dry());
+        let shape=select(RIBBED,CONE,dry() && !on(n::RUNNER));
+        let many=dry() && (heart || marsh);
+        for(var j=0u;j<select(1u,11u,many);j++) {
+            var dir=axis;
+            if many {dir=unit(axis+around(axis,f32(j)*TURN)*0.56);}
+            bead_as(base+dir*(0.34*r),dir,select(0.34,0.132,many)*r,0.34*r,coat,7u,4u,shape);
+        }
         return;
     }
 
@@ -254,7 +262,7 @@ fn grow_sunny() {
 
         // Yellow bracts around the flowers of the saxifrage.
         let leaf=leaf_colour();
-        let bract=select(mix(leaf,petal_colour(),0.68),leaf,buds());
+        let bract=select(mix(leaf,petal_colour(),0.68),leaf,buds() || dry());
         for(var k=0.0;k<5.0;k+=1.0) {
             let dir=a+k*TURN;
             let reach=0.065*vary(0.5);

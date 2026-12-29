@@ -3,8 +3,8 @@
 // their flowers and fruit, and `flora_plan_dated_woods` the plants of the forest floor and of
 // ponds. After ProcThreeTree 2.31.0, plants/herb.js. See flora/LICENSE-TreeGen.
 //
-// This draws random numbers in the order of the original. Lengths are in metres on a plant of
-// catalogue height.
+// This draws random numbers in the same order as ProcThreeTree, so that equal seeds give equal
+// plants. Lengths are in metres on a plant of catalogue height.
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
@@ -469,7 +469,9 @@ fn grow_dated_tufts() {
             // The outer blades fall over first, and each by another distance.
             let s=place_stem(i,count,phase);
             let lodging=number(n::LODGING);
-            let bend=min(1.28,lodging)*(0.5+0.28*sin(f32(i)*31.0+phase)+0.22*cos(s.a));
+            // The steps are of 31 less five whole turns, because large angles lose digits.
+            let step=-0.415926536;
+            let bend=min(1.28,lodging)*(0.5+0.28*sin(f32(i)*step+phase)+0.22*cos(s.a));
             var end=s.end;
             end.y*=1.0-bend*(0.17+0.39*s.f);
             if lodging>0.0 {end+=ray(s.a)*(0.13*tall()*bend);}

@@ -2,13 +2,14 @@
 // spring pea. After ProcThreeTree 2.31.0, plants/countries/cz-woodland.js. See
 // flora/LICENSE-TreeGen.
 //
-// This draws random numbers in the order of the original.
+// This draws random numbers in the same order as ProcThreeTree, so that equal seeds give equal
+// plants.
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plants_plan::{TAU, TURN};
-import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, radial, shift, power, tube, bead, blade,
-    blade_tipped, blade_with, own, Own, Whim, count_at, buds, drift, fade, leaf_colour as faded_leaf_colour,
+import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, radial, shift, power, tube, bead, bead_as, blade,
+    blade_tipped, blade_with, own, Own, Whim, RIBBED, count_at, buds, dry, drift, fade, leaf_colour as faded_leaf_colour,
     petal_colour, core_colour};
 import package::flora_plan_values::woodland as n;
 
@@ -201,13 +202,14 @@ fn bud(base:vec3f,axis:vec3f,r:f32,colour:vec3f) {
 
 fn paris_flower(base:vec3f,axis:vec3f,r:f32,colour:vec3f) {
     let core=core_colour();
-    bead(base+axis*(0.21*r),axis,0.162*r,0.21*r,core,12u,7u);
+    bead(base+axis*(0.21*r),axis,select(0.162,0.31,dry())*r,0.21*r,select(core,colour_at(n::BERRY),dry()),12u,7u);
     for(var j=0u;j<8u;j++) {
         // Four green sepals and four thin petals.
         let odd=j%2u==1u;
         let dir=around(axis,f32(j)*0.25*PI);
         blade(base,axis,dir,r,r*select(0.142,0.027,odd),r*select(-0.28,0.23,odd),0.19*r,select(leaf_colour(),colour,odd),
             word(n::SEPAL));
+        if dry() {continue;}
         let tip=base+around(axis,(f32(j)+0.33)*0.25*PI)*(r*0.48)+axis*(0.49*r);
         let wire=0.023*r;
         tube(base,tip,wire,wire,colour,4u);
@@ -254,6 +256,10 @@ fn violet_flower(base:vec3f,a:f32,r:f32,colour:vec3f) {
     let axis=unit(dir+UP*0.24);
     let side=radial(a+0.5*PI);
     let vertical=unit(UP-dir*0.24);
+    if dry() {
+        bead_as(base,UP,r*0.19,r*0.38,leaf_colour(),8u,4u,RIBBED);
+        return;
+    }
     if buds() {
         bud(base,axis,r,colour);
         return;
@@ -298,6 +304,7 @@ fn cyme(node:vec3f,a:f32) {
         let rim=base+axis*(0.79*r);
         let colour=mix(petal_colour(),core_colour(),power(t,1.5));
         tube(base,base+axis*(0.56*r),0.142*r,0.208*r,leaf_colour(),6u);
+        if dry() {continue;}
         if buds() || j>=4u {
             bud(base,axis,r,colour);
             continue;
@@ -325,6 +332,10 @@ fn pea_flowers(s:Stalk) {
         let r=number(n::SIZE)*(1.0-0.22*t);
         let axis=unit(dir-UP*0.56);
         let colour=mix(petal_colour(),core,power(1.0-t,1.5));
+        if dry() {
+            tube(base,at(base,b,0.047,-0.179),0.009,0.005,colour_at(n::POD),5u);
+            continue;
+        }
         if buds() || j+1u==count {
             bud(base,axis,0.69*r,colour);
             continue;
@@ -356,8 +367,14 @@ fn stars(s:Stalk,i:u32) {
         let colour=petal_colour()*some();
         if buds() {bud(base,axis,r,colour);}
         else if paris {paris_flower(base,axis,r,colour);}
-        else if is(VINCA) {vinca_flower(base,axis,r,colour);}
-        else {anemone_flower(base,axis,r,colour);}
+        else if is(VINCA) {
+            // Periwinkle drops its flowers whole.
+            if !dry() {vinca_flower(base,axis,r,colour);}
+        } else if dry() {
+            bead_as(base+axis*(0.196*r),axis,0.17*r,0.22*r,stalk_colour(),9u,5u,RIBBED);
+        } else {
+            anemone_flower(base,axis,r,colour);
+        }
     }
 }
 

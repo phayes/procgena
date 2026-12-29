@@ -52,7 +52,7 @@ function meadow(name, s) {
     const top = tops[form]?.()
         ?? all(tube(4), times(tiers * branches, all(tube(3), times(grains, all(tube(3), floret)))))
     return grass('meadow', s, {
-        drift: 0.31, fading: { amount: 0, dry: 0.94, leaf: '#c39e60', petal: '#dec08c', core: '#c39e60' },
+        drift: 0.31, fading: { amount: 0.47, dry: 0.94, leaf: '#c39e60', petal: '#dec08c', core: '#c39e60' },
         lush: [1.27, 0.4], seeded: 1.5,
         numbers, blades: { leaf },
         colours: { straw: '#c39e60', paleStalk: '#c3c976', ivory: '#fff0c4', redFoot: '#904444' },

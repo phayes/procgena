@@ -207,8 +207,8 @@ fn grow_needles(kind: u32) {
         }
     }
 
-    // Give the stems up to half of the triangles, but on a pruned branch no more of them than
-    // on the same branch before.
+    // Give the stems up to half of the triangles. On a pruned plant, they get no larger share
+    // than on the same branch before pruning.
     let triangles = vertex_capacity() / 3u;
     let whole = max(triangles, p.cut.unpruned_branch);
     let before = share_out(whole, stems, whole / 2u);
@@ -220,8 +220,8 @@ fn grow_needles(kind: u32) {
     let stem_keep = budget.stem_keep;
     let room = budget.room;
 
-    // Thin the needles evenly to fit, and widen those that stay. On a pruned branch they cover
-    // as much as they did before.
+    // Thin the needles evenly to fit, and widen those that stay. On a pruned plant, they cover
+    // as much as on the same branch before pruning.
     let keep = min(1.0, f32(room) / f32(max(wanted, 1u)));
     var widen = min(1.0 / keep, WIDEST);
     if whole > triangles {

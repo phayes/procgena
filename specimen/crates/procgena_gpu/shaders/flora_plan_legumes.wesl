@@ -5,7 +5,7 @@ import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around};
 import package::flora_plan_values::legumes as n;
-import package::flora_plan_brush::{on, count_at, buds, fade, drift, leaf_colour, petal_colour, core_colour, radial, beside,
+import package::flora_plan_brush::{on, count_at, buds, gone_over, fade, drift, leaf_colour, petal_colour, core_colour, radial, beside,
     power, CONE, PEAR, LEMON, tube, bead, bead_as, blade, blade_twisted, blade_tipped, blade_with, Whim, begin_layout,
     begin_stem, end_layout};
 import package::flora_plants_plan::{TAU, TURN};
@@ -101,7 +101,8 @@ fn cluster(node:vec3f,a:f32,top:vec3f,older:bool) {
         let t=f32(i)/f32(total);
         let offset=select(TAU*t,select(-0.89,0.89,i%2u==1u)+0.41*t,vetch);
         let angle=a+offset+0.18*rand();
-        pea(top+UP*(rise*t),angle,r*vary(0.46),buds() || (i+1u==total && !low),!buds() && older && fade()>0.0,1.0-t);
+        let seeded=gone_over() || (!buds() && older && fade()>0.0);
+        pea(top+UP*(rise*t),angle,r*vary(0.46),buds() || (i+1u==total && !low),seeded,1.0-t);
     }
 }
 
@@ -117,7 +118,7 @@ fn lip(node:vec3f,a:f32,t:f32) {
     let r=number(n::SIZE)*(1.0-0.35*power(t,4.0))*vary(0.28);
     let dir=radial(a);
     let closed=buds() || t>0.75;
-    let seeded=fade()>0.0 && t<0.53;
+    let seeded=gone_over() || (fade()>0.0 && t<0.53);
     let base=beside(node,a,r*select(0.29,0.51,flax),0.29*r);
     tube(node,base,0.075*r,0.105*r,stem,5u);
 

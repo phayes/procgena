@@ -21,7 +21,7 @@ function glade(s) {
         basalLeaf: { rows: 7, cols: 2 }, stemLeaf: { rows: 6, cols: 2 }, small, tiny, hair: { rows: 2, cols: 1 },
         frond: { rows: 4, cols: 2, shape: 0.64 }, sepal: { rows: 4, cols: 2, flare: -0.55 },
         headBract: { rows: 5, cols: 2, flare: -0.65 }, cup: { rows: 5, cols: 4, shape: 0.42, flare: -0.57, fold: 0.34 },
-        petalSepal: { panel: 1, rows: 9, shape: 0.84, ripple: 0.051 },
+        plume: { rows: 5, cols: 1 }, petalSepal: { panel: 1, rows: 9, shape: 0.84, ripple: 0.051 },
     }
 
     const stalk = tube(5)
@@ -45,7 +45,10 @@ function glade(s) {
     const branches = form === 'maiden' || form === 'repens' || columbine ? times(2, all(times(2, stalk), columbine ? nodding : bloom)) : nothing
     return layout('glades', s, {
         crowd: 1.3, drift: 0.17,
-        fading: { amount: 0.39, leaf: '#c6a46c', petal: spurge ? '#df7054' : '#c6a46c', core: '#c6a46c' },
+        fading: {
+            amount: 0.39, ripe: 0.94, dry: 0.94, leaf: '#c6a46c', petal: spurge ? '#df7054' : '#c6a46c', dryPetal: '#c6a46c',
+            core: '#c6a46c',
+        },
         numbers, blades,
         colours: { straw: '#c6a46c', stalkTint: '#bcb876', silk: '#eee6d7', husk: '#703942', bract: '#532b35' },
         stem: all(when(runner, all(times(2, stalk), foliage)), times(numbers.basal, basal), times(numbers.nodes, stalk),

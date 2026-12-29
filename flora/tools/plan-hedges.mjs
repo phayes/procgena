@@ -10,8 +10,8 @@ function agrimony(s) {
     const burr = all(bead(16, 3), times(8, blade(blades.hook)))
     const open = all(times(s.count, all(blade(blades.petal), blade(blades.stamen))), bead(7, 3))
     return layout('hedges', s, {
-        crowd: 1, drift: 0.095, fading: { amount: 0.53, leaf: '#a98a50', petal: '#e3bc75', core: s.core }, blades,
-        colours: { burr: '#8d8543' },
+        crowd: 1, drift: 0.095, fading: { amount: 0.53, dry: 1, leaf: '#a98a50', petal: '#e3bc75', core: s.core }, blades,
+        colours: { burr: '#8d8543', dryBurr: '#946633' },
         stem: all(times(12, tube(5)), times(8, all(tube(4), times(11, blade(blades.leaflet)))),
             times(29, all(tube(4), either(burr, open, bead(8, 3))))),
     })

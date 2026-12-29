@@ -2,13 +2,14 @@
 // spike-rush, water plantain, bogbean, bistort and watercress. After ProcThreeTree 2.31.0,
 // plants/countries/uk-margins.js. See flora/LICENSE-TreeGen.
 //
-// This draws random numbers in the order of the original.
+// This draws random numbers in the same order as ProcThreeTree, so that equal seeds give equal
+// plants.
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary};
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, radial, shift, turned, flattened, tube, bead,
-    bead_as, blade, blade_tipped, blade_twisted, blade_with, Whim, CONE, count_at, buds, drift, fade, leaf_colour,
+    bead_as, seed_ring, blade, blade_tipped, blade_twisted, blade_with, Whim, CONE, count_at, buds, gone_over, drift, fade, leaf_colour,
     petal_colour, core_colour};
 import package::flora_plan_values::margins as n;
 
@@ -109,8 +110,28 @@ fn whiskers(base:vec3f,axis:vec3f,dir:vec3f,r:f32,a:f32) {
     }
 }
 
+// What is left of a flower: a ring of small fruits, a pod or a dry husk.
+fn fruit(base:vec3f,axis:vec3f,r:f32) {
+    let rush=is(RUSH);
+    if is(CRESS) {
+        stalk(base,base+axis*(r*3.8),0.0026);
+        return;
+    }
+    if !rush && !is(PLANTAIN) {
+        bead_as(base+axis*(r*0.36),axis,0.39*r,0.6*r,stem_colour(),6u,4u,CONE);
+        return;
+    }
+    bead(base,axis,0.34*r,0.12*r,stem_colour(),7u,4u);
+    seed_ring(base+axis*(r*0.16),axis,select(12u,6u,rush),0.29*r,select(0.091,0.145,rush)*r,select(0.126,0.31,rush)*r,
+        sheath_colour(),CONE);
+}
+
 fn floret(base:vec3f,a:f32,r:f32,tilt:f32,closed:bool) {
     let axis=unit(radial(a)*tilt+UP);
+    if gone_over() {
+        fruit(base,axis,r);
+        return;
+    }
     if closed || buds() {
         bead_as(base+axis*(r*0.36),axis,0.39*r,0.6*r,bud_colour(),6u,4u,CONE);
         return;

@@ -1,15 +1,10 @@
 //! How large the flowers and fruit of a shrub are and how many it bears, from the
 //! measurements in `profiles.json`.
 use super::woody::{bell_spike, shrub_bloom, wand};
-use crate::flora_maps::{Blossom, Truss, blossom, flower};
+use crate::flora_maps::{Blossom, OUTER_SHARE, PER_CENTIMETRE, Truss, blossom, flower};
 use procgena_flora::Settings;
 use serde_json::Value;
 
-/// Length in metres that a shrub shows for each measured centimetre. Flowers are drawn a
-/// little larger than life, so that they still show from a few steps away.
-const PER_CENTIMETRE: f64 = 0.0122;
-/// Share of a shrub's shoots that reach the outside of the crown, where flowers open.
-const OUTER_SHARE: f64 = 0.42;
 /// The most flowers in one narrow spike.
 const FULLEST: u32 = 60;
 /// The least girth of a spike. Flowers of thinner ones would be too small to see.

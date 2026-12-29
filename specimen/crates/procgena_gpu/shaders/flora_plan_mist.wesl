@@ -6,8 +6,8 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plan_values::mist as n;
 import package::flora_plan_own::HEART_LEAF;
-import package::flora_plan_brush::{on, count_at, buds, drift, leaf_colour, petal_colour, core_colour, radial, beside, turned,
-    flattened, power, CONE, tube, bead, bead_as, blade, blade_tipped, blade_with, Whim, own, Own, begin_layout, begin_stem,
+import package::flora_plan_brush::{on, count_at, buds, dry, drift, leaf_colour, petal_colour, core_colour, radial, beside,
+    turned, flattened, power, BALL, CONE, RIBBED, tube, bead, bead_as, seed_ring, blade, blade_tipped, blade_with, Whim, own, Own, begin_layout, begin_stem,
     end_layout};
 import package::flora_plants_plan::{TAU, TURN};
 
@@ -148,14 +148,22 @@ fn bloom(base:vec3f,axis:vec3f,r:f32,young:bool) {
     let closed=buds() || young;
     let colour=petal_colour()*vary(0.6);
     bead(base-axis*(0.137*r),axis,0.207*r,0.141*r,leaf,6u,3u);
-    if on(n::BORAGE) {
+    if on(n::BORAGE) || dry() {
         let down=flattened(-UP,axis);
+        let long=select(0.47,0.91,on(n::BORAGE));
         for(var j=0.0;j<5.0;j+=1.0) {
-            blade(base-axis*(0.086*r),axis,turned(down,axis,(2.0*j+1.0)*PI/5.0),r*select(0.91,0.24,closed),0.107*r,
-                r*select(-0.22,0.91,closed),-0.085*r,leaf,word(n::SEPAL));
+            blade(base-axis*(0.086*r),axis,turned(down,axis,(2.0*j+1.0)*PI/5.0),r*select(long,0.24,closed),0.107*r,
+                r*select(-0.22,long,closed),-0.085*r,leaf,word(n::SEPAL));
         }
     }
-    if closed {
+    if dry() {
+        // Four nutlets, or a capsule.
+        if on(n::HONEY) || on(n::BARREN) || on(n::SPEEDWELL) {
+            bead_as(base+axis*(0.23*r),axis,0.28*r,r*select(0.42,0.16,on(n::SPEEDWELL)),stalk_colour(),7u,4u,RIBBED);
+        } else {
+            seed_ring(base+axis*(0.19*r),axis,4u,0.17*r,0.122*r,0.21*r,colour_at(n::NUTLET),BALL);
+        }
+    } else if closed {
         bead_as(base+axis*(0.31*r),axis,0.257*r,0.42*r,mix(leaf,colour,select(0.59,0.24,buds())),7u,4u,CONE);
     } else if on(n::HONEY) {
         pendant(base,axis,r,colour);

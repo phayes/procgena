@@ -2,8 +2,8 @@
 // and stems with heads of seed. After ProcThreeTree 2.31.0, plants/meadow.js. See
 // flora/LICENSE-TreeGen.
 //
-// This draws random numbers in the order of the original. The limbs are the leaves of the tuft,
-// then the leafy shoots, then the flower stems.
+// This draws random numbers in the same order as ProcThreeTree, so that equal seeds give equal
+// plants. The limbs are the leaves of the tuft, then the leafy shoots, then the flower stems.
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
 import package::flora_plan_data::{word, number, colour_at, rand, vary, ray, around, stems};

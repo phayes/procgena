@@ -6,7 +6,7 @@ import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around};
 import package::flora_plan_values::beds as n;
-import package::flora_plan_brush::{on, count_at, buds, fade, drift, leaf_colour, petal_colour, core_colour, radial, beside,
+import package::flora_plan_brush::{on, count_at, buds, dry, fade, drift, leaf_colour, petal_colour, core_colour, radial, beside,
     turned, flattened, CONE, RIBBED, tube, bead, bead_as, blade, blade_twisted, blade_with, Whim, begin_layout, begin_stem,
     end_layout};
 import package::flora_plants_plan::{js_round, TAU, TURN};
@@ -14,7 +14,8 @@ import package::flora_plants_plan::{js_round, TAU, TURN};
 fn stem_colour() -> vec3f {
     return mix(leaf_colour(),colour_at(n::STEM),number(n::STEM_MIX)*select(1.0,1.0-fade(),on(n::GAURA)));
 }
-fn bud_colour() -> vec3f {return select(mix(stem_colour(),petal_colour(),0.26),core_colour(),on(n::GAURA));}
+fn bud_colour() -> vec3f {return select(mix(stem_colour(),petal_colour(),0.26),core_colour(),on(n::GAURA) && !dry());}
+fn seed_colour() -> vec3f {return mix(stem_colour(),colour_at(n::HUSK),select(0.17,0.77,dry()));}
 fn stalk(a:vec3f,b:vec3f,r0:f32,r1:f32) {tube(a,b,r0,r1,stem_colour(),select(6u,4u,on(n::CENTAURY)));}
 
 // Leaves -----------------------------------------------------------------------------------
@@ -65,7 +66,7 @@ fn cyme(base:vec3f,a:f32) {
     let centaury=on(n::CENTAURY);
     let leaf=leaf_colour();
     let stem=stem_colour();
-    let bud=bud_colour();
+    let bud=select(bud_colour(),seed_colour(),dry());
     let tips=petal_colour();
     let core=core_colour();
     let girth=number(n::GIRTH);
@@ -90,7 +91,7 @@ fn cyme(base:vec3f,a:f32) {
             tube(cap,foot,0.002,0.0014,stem,3u);
             let mouth=foot+axis*select(0.003,0.024,centaury);
             tube(foot,mouth,0.002,0.29*size,bud,4u);
-            if buds() || k==flowers-1.0 {
+            if buds() || dry() || k==flowers-1.0 {
                 bead(mouth,axis,0.49*size,0.67*size,bud,5u,3u);
                 continue;
             }
@@ -116,7 +117,7 @@ fn mist(base:vec3f,a:f32,side:bool) {
     let stem=stem_colour();
     let r=number(n::SIZE);
     let axis=unit(UP+0.85*radial(a));
-    let pod=side && fade()>0.0;
+    let pod=dry() || (side && fade()>0.0);
     let colour=mix(tips,colour_at(n::BLUSH),0.7*rand());
     for(var j=0.0;j<8.0;j+=1.0) {
         // The bracts on the near side hang below the tilted flower.
@@ -205,9 +206,9 @@ fn raceme(base:vec3f,a:f32,side:bool) {
         stalk(node,end,girth*(0.65-0.41*t),girth*(0.65-0.41*(j+1.0)/count));
         let axis=unit(UP+radial(b)*((1.0-t)*vary(0.44)*select(1.36,1.0,gaura)));
         let size=r*vary(0.35);
-        if !buds() && j<3.0 {
+        if dry() || (!buds() && j<3.0) {
             let length=size*select(select(1.29,4.33,willow),0.45,gaura);
-            bead_as(node+axis*(0.49*length),axis,0.14*size,0.53*length,mix(stem,colour_at(n::HUSK),0.17),6u,4u,RIBBED);
+            bead_as(node+axis*(0.49*length),axis,0.14*size,0.53*length,seed_colour(),6u,4u,RIBBED);
         } else {
             let mouth=node+axis*(select(select(2.32,3.96,willow),1.56,gaura)*size*(1.0-0.58*t));
             tube(node,mouth,0.136*r,0.075*r,stem,5u);

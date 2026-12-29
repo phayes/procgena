@@ -228,11 +228,52 @@ fn mismatch(
     (off.map(|n| n as f32 / recorded.len() as f32), first)
 }
 
+/// A stalk without its flower has no thickness here. ProcThreeTree leaves it out.
+const UNSEEN_STALK: &str = "only the number of triangles differs, by a stalk without thickness";
+/// ProcThreeTree raises sin(PI), which is 1e-16 there and at most 0 here, to the power 0.08.
+const PAD_TIPS: &str = "a rounding error widens the tips of the pads by 0.2 mm in the original";
+/// Here, as with other bulbs in winter, a tiny blade 5 cm under the ground keeps the mesh from
+/// being empty.
+const BURIED_BLADE: &str = "the original draws nothing in winter";
+/// The number of stubs is 176 * 15 / 22 rounded up, and the original gets a little over 120.
+const ONE_STUB: &str = "a rounding error gives the original one more stub";
+
+/// Plants that differ from ProcThreeTree on some days of the year, and why.
+const EXCEPTIONS: [(&str, &[u32], &str); 9] = [
+    (
+        "Bloodroot",
+        &[155, 170, 185, 200, 215, 230, 245],
+        UNSEEN_STALK,
+    ),
+    (
+        "Sharp-lobed Hepatica",
+        &[
+            155, 170, 185, 200, 215, 230, 245, 260, 275, 290, 305, 320, 335, 350,
+        ],
+        UNSEEN_STALK,
+    ),
+    (
+        "Foamflower",
+        &[95, 215, 230, 245, 260, 275, 290, 305, 320, 335, 350],
+        UNSEEN_STALK,
+    ),
+    ("Broad-leaved Arrowhead", &[290], UNSEEN_STALK),
+    ("Fragrant White Water Lily", &[275, 290], UNSEEN_STALK),
+    ("Fragrant White Water Lily", &[125, 140, 260], PAD_TIPS),
+    ("Nodding Wild Onion", &[20, 75, 95, 350], BURIED_BLADE),
+    ("Indian Grass", &[140], ONE_STUB),
+    ("Prairie Dropseed", &[140], ONE_STUB),
+];
+
 /// Checks the plants that are drawn from a plan against those of ProcThreeTree.
 ///
 /// Record them first with `flora/tools/plants.mjs`, and set `PROCGENA_FLORA_PLANTS` to the
 /// folder, or the test does nothing. The plants grow with the settings in its `settings.json`.
 /// `PROCGENA_FLORA_SPECIES` picks the species: parts of names, separated by commas.
+///
+/// The variant `natural@year` records every plant with a calendar on days all through the year.
+/// Record it without snow, as `flora/README.md` shows, because plants here have none. Those of
+/// `EXCEPTIONS` have to differ, so that the list stays true.
 #[test]
 #[ignore = "requires a GPU and recorded plants"]
 fn plants_match_treegen() {
@@ -255,7 +296,7 @@ fn plants_match_treegen() {
     files.sort();
     let settings: serde_json::Map<_, _> =
         serde_json::from_slice(&std::fs::read(folder.join("settings.json")).unwrap()).unwrap();
-    let mut checked = 0;
+    let [mut checked, mut exceptions] = [0; 2];
     let mut wrong = vec![];
     for file in files {
         let label = file.file_stem().unwrap().to_str().unwrap();
@@ -273,8 +314,8 @@ fn plants_match_treegen() {
             .map_or((variant, None), |(variant, day)| (variant, Some(day)));
         input.insert("species".into(), species.into());
         input.insert("variant".into(), variant.into());
+        let day: Option<u32> = day.map(|day| day.parse().unwrap());
         if let Some(day) = day {
-            let day: u32 = day.parse().unwrap();
             let dates = input.entry("phenology").or_insert(serde_json::json!({}));
             dates["day"] = day.into();
         }
@@ -331,14 +372,25 @@ fn plants_match_treegen() {
             100. * share[2],
             100. * share[3],
         );
-        eprintln!("{report}");
-        if share.iter().any(|&share| share > 0.005) || triangles[0] != triangles[1] {
-            wrong.push(report);
+        let differs = share.iter().any(|&share| share > 0.005) || triangles[0] != triangles[1];
+        let excepted = EXCEPTIONS
+            .iter()
+            .find(|(name, days, _)| *name == species && day.is_some_and(|day| days.contains(&day)));
+        match excepted {
+            Some((_, _, reason)) if differs => {
+                eprintln!("{report}, an exception: {reason}");
+                exceptions += 1;
+            }
+            Some(_) => wrong.push(format!("{label} matches, so it is no exception")),
+            None if differs => wrong.push(report),
+            None => eprintln!("{report}"),
         }
     }
+    assert!(checked > 0, "no recorded plants of these species");
+    eprintln!("{checked} plants compared, {exceptions} of them exceptions");
     assert!(
         wrong.is_empty(),
-        "{} of {checked} plants differ:\n{}",
+        "{} of {checked} plants are wrong:\n{}",
         wrong.len(),
         wrong.join("\n")
     );

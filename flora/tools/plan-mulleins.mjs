@@ -33,7 +33,7 @@ function mullein(s) {
         : mullein ? blade(leaf) : times(2, all(when(!teasel, tube(4)), blade(leaf)))
     const branch = all(times(2, tube()), times(2, blade(blades.bractLeaf)), burr)
     return layout('mulleins', s, {
-        crowd: 1.55, drift: 0.1, fading: { amount: 0.49, leaf: '#af894d', petal: '#d0a56d', core: s.core },
+        crowd: 1.55, drift: 0.1, fading: { amount: 0.49, dry: 0.92, leaf: '#af894d', petal: '#d0a56d', core: s.core },
         numbers: { vetch, ivy, mullein, teasel, nodes, girth: ivy ? 0.011 : mullein ? 0.009 : vetch ? 0.004 : 0.006 }, blades,
         stem: all(times(nodes, all(tube(vetch || mullein || teasel ? 6 : 4), leaves)), mullein ? tall : when(!teasel, times(3 * s.count, axil)),
             when(teasel, all(times(12 * nodes, blade(blades.prickle)), burr, times(4, branch)))),

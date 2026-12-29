@@ -6,13 +6,15 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around};
 import package::flora_plan_values::mustards as n;
 import package::flora_plan_compass::compass_leaf;
-import package::flora_plan_brush::{on, count_at, buds, fade, drift, leaf_colour, petal_colour, core_colour, radial, beside,
-    turned, power, RIBBED, tube, bead, bead_as, blade, blade_twisted, blade_with, Whim, begin_layout, begin_stem, end_layout};
+import package::flora_plan_brush::{on, count_at, buds, dry, gone_over, fade, drift, leaf_colour, petal_colour, core_colour,
+    radial, beside, turned, power, LEMON, RIBBED, tube, bead, bead_as, blade, blade_twisted, blade_with, Whim, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{js_round, TAU, TURN};
 
 fn stalk_colour() -> vec3f {return mix(leaf_colour(),colour_at(n::STALK),0.29);}
 fn pod_colour() -> vec3f {
-    return select(mix(stalk_colour(),colour_at(n::STRAW),fade()),colour_at(n::SILIQUE),on(n::HONESTY));
+    if on(n::HONESTY) {return colour_at(select(n::SILIQUE,n::DRY_SILIQUE,dry()));}
+    if on(n::WOAD) && gone_over() {return colour_at(n::KEY);}
+    return mix(stalk_colour(),colour_at(n::STRAW),fade());
 }
 
 // A leaf at `t` of the way up a stem.
@@ -25,7 +27,7 @@ fn foliage(base:vec3f,a:f32,t:f32,scale:f32) {
     let width=number(n::BLADE_WIDTH)*length/number(n::BLADE_LENGTH);
     let rise=length*(0.04+0.54*t+0.41*rand());
     var colour=leaf_colour()*vary(0.45);
-    if honesty {colour=mix(colour,colour_at(n::SHADE),0.46*(0.5+0.5*sin(a)));}
+    if honesty && !dry() {colour=mix(colour,colour_at(n::SHADE),0.46*(0.5+0.5*sin(a)));}
     if on(n::CUCKOO) {
         // Pairs of leaflets, which are round near the ground and narrow above.
         let basal=t<0.1;
@@ -76,16 +78,34 @@ fn foliage(base:vec3f,a:f32,t:f32,scale:f32) {
 fn fruit(base:vec3f,a:f32,r:f32) {
     let pod=pod_colour();
     let honesty=on(n::HONESTY);
-    if on(n::WELD) {
-        bead_as(base+UP*(0.55*r),UP,0.65*r,0.85*r,pod,8u,4u,RIBBED);
+    if on(n::WELD) || on(n::TURKISH) {
+        bead_as(base+UP*(0.55*r),UP,0.65*r,0.85*r,pod,8u,4u,select(LEMON,RIBBED,on(n::WELD)));
         return;
     }
-    // Flat round pods. Those of honesty show their seeds.
-    let radius=r*select(1.07,0.8,honesty);
+    if on(n::WOAD) {
+        blade(base,radial(a+0.5*PI),UP,-4.5*r,0.86*r,0.0,0.24*r,pod,word(n::KEY_BLADE));
+        return;
+    }
+    if !honesty && !on(n::DRAGON) {
+        // A long thin pod, with two horns on that of stock.
+        let cuckoo=on(n::CUCKOO);
+        let stock=on(n::STOCK);
+        let length=r*select(select(5.3,4.4,stock),3.4,cuckoo);
+        let end=beside(base,a,length*select(0.64,0.22,cuckoo),0.78*length);
+        tube(base,end,0.1*r,0.054*r,pod,5u);
+        if !stock {return;}
+        for(var side=-1.0;side<=1.0;side+=2.0) {
+            tube(end,beside(end,a+1.1*side,0.22*r,0.29*r),0.054*r,0.012*r,pod,3u);
+        }
+        return;
+    }
+
+    // Flat round pods. Those of honesty show their seeds until they are dry.
+    let radius=r*select(1.07,select(0.8,1.28,gone_over()),honesty);
     let centre=beside(base,a,0.32*radius,0.91*radius);
     let normal=radial(a+0.5*PI);
     bead(centre,normal,radius,0.12*radius,pod,select(7u,16u,honesty),4u);
-    if !honesty {return;}
+    if !honesty || dry() {return;}
     for(var i=-1.0;i<=1.0;i+=1.0) {
         bead(beside(centre,a,0.48*radius*i,0.38*radius*sin(2.0*i+a)),normal,0.15*radius,0.17*radius,0.63*pod,6u,3u);
     }
@@ -126,7 +146,10 @@ fn raceme(base:vec3f,a:f32,scale:f32) {
     let stalk=stalk_colour();
     let tips=petal_colour();
     let length=(1.0-number(n::STATURE))*scale;
-    let tip=beside(base,a,length*select(0.17,0.35,on(n::DRAGON)),0.94*length);
+    let over=gone_over();
+    // Long pods stand up above the end of the stalk.
+    let tall=over && !on(n::HONESTY) && !weld && !on(n::SMALL);
+    let tip=beside(base,a,length*select(0.17,0.35,on(n::DRAGON)),select(0.94,0.49,tall)*length);
     let girth=select(0.0019,0.0026,weld);
     if !weld {tube(base,tip,girth,0.69*girth,stalk,5u);}
     let count=js_round(number(n::COUNT)*scale*vary(0.24));
@@ -144,9 +167,11 @@ fn raceme(base:vec3f,a:f32,scale:f32) {
             last=joint;
         }
         let r=number(n::SIZE)*vary(0.3)*(0.87+0.13*scale);
-        let seeded=!buds() && t<number(n::FRUITING);
+        let seeded=over || (!buds() && t<number(n::FRUITING));
         let bud=buds() || t>number(n::BUDDING);
-        let reach=number(n::PEDICEL)*select(1.0,0.47,bud)*(1.0-0.65*t*t)*vary(0.45);
+        let reach=number(n::PEDICEL)*select(1.0,0.47,bud && !over)*(1.0-0.65*t*t)*vary(0.45);
+        // Half as many of the broad pods of honesty ripen.
+        if over && on(n::HONESTY) && u32(j)%2u==1u {continue;}
         let rise=select(reach*select(0.58+0.49*t,0.36,seeded),0.004,weld);
         let end=beside(joint,b,reach,rise);
         tube(joint,end,0.001,0.00065,stalk,4u);

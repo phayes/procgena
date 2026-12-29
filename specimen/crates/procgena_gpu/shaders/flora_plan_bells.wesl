@@ -5,8 +5,8 @@ import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, ray, around};
 import package::flora_plan_values::bells as n;
-import package::flora_plan_brush::{on, count_at, buds, drift, leaf_colour, petal_colour, core_colour, shift, power,
-    tube, bead, blade, blade_tipped, blade_with, Whim, begin_layout, begin_stem, end_layout};
+import package::flora_plan_brush::{on, count_at, buds, dry, drift, leaf_colour, petal_colour, core_colour, shift, power,
+    BALL, RIBBED, tube, bead, bead_as, seed_ring, blade, blade_tipped, blade_with, Whim, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{TAU, TURN};
 
 fn girth(j:u32) -> f32 {return number(n::GIRTH)*(1.0-f32(j)/15.0);}
@@ -65,6 +65,19 @@ fn tepal(base:vec3f,axis:vec3f,side:vec3f,r:f32,colour:vec3f) {
     }
 }
 
+// What is left when a flower has fallen: a capsule, or four nutlets.
+fn fruit(base:vec3f,axis:vec3f,r:f32) {
+    let leaf=leaf_colour();
+    let centre=base+axis*(0.18*r);
+    if on(n::CROCUS) || on(n::FRITILLARY) {
+        bead_as(base+axis*(0.28*r),axis,0.158*r,0.3*r,leaf,12u,6u,RIBBED);
+    } else if on(n::HAREBELL) {
+        bead(centre,axis,0.078*r,0.126*r,leaf,7u,4u);
+    } else if on(n::FORGET) {
+        seed_ring(centre,axis,4u,0.096*r,0.072*r,0.134*r,colour_at(n::NUTLET),BALL);
+    }
+}
+
 // A flower with its foot at `base`, which opens along `axis`.
 fn flower(base:vec3f,axis:vec3f,r:f32,closed:bool) {
     var colour=petal_colour()*(1.0+(rand()-0.5)*p.variation);
@@ -77,7 +90,11 @@ fn flower(base:vec3f,axis:vec3f,r:f32,closed:bool) {
     let centre=base+axis*(0.47*r);
     let core=core_colour();
     let petals=count_at(n::COUNT);
-    if comfrey || harebell || (forget && (buds() || closed)) {calyx(base,axis,r);}
+    if comfrey || harebell || (forget && (buds() || closed || dry())) {calyx(base,axis,r);}
+    if dry() {
+        fruit(base,axis,r);
+        return;
+    }
 
     if buds() || closed {
         if forget || closed {colour=mix(colour,colour_at(n::BLUSH),0.71);}
@@ -126,10 +143,11 @@ fn flower(base:vec3f,axis:vec3f,r:f32,closed:bool) {
     }
 }
 
-struct Stalk {angle:f32, spread:f32, height:f32}
+// A stem. `slant` is how far that of a crocus leans out, as a fraction of a living one.
+struct Stalk {angle:f32, spread:f32, height:f32, slant:f32}
 fn along(s:Stalk,t:f32) -> vec3f {
     var reach=0.15+0.41*t;
-    if on(n::CROCUS) {reach=0.31+0.25*t;}
+    if on(n::CROCUS) {reach=0.31+0.25*(t*s.slant);}
     var at=ray(s.angle)*(s.spread*reach)+ray(s.angle+0.5*PI)*(0.12*p.variation*s.spread*sin(PI*t));
     if drift()>0.0 {at.x=at.x*(1.0-0.27*t)+drift()*t*t;}
     at.y=s.height*t;
@@ -162,7 +180,7 @@ fn grow_leaves(s:Stalk,i:u32) {
         if crocus {
             let reach=length*(0.18+0.49*rand());
             blade(foot,UP,side,reach,wide,length,0.07,tint,word(n::LEAF));
-            blade(foot,UP,side,reach,0.0022,length,0.071,colour_at(n::STRIPE_COLOUR),word(n::STRIPE));
+            blade(foot,UP,side,reach,0.0022,length,0.071,colour_at(select(n::STRIPE_COLOUR,n::DRY_STRIPE,dry())),word(n::STRIPE));
             continue;
         }
         if on(n::HAREBELL) && k<2u {
@@ -214,7 +232,7 @@ fn grow_sprays(s:Stalk) {
             var axis:vec3f;
             if comfrey {axis=unit(cross(side,UP)*select(-1.0,1.0,j%2u==1u)-1.79*UP);}
             else {axis=unit(ray(s.angle+TURN*f32(j))+UP*(0.59+rand()));}
-            let base=joint+axis*(size*select(1.12,0.7,comfrey));
+            let base=joint+axis*(size*select(select(1.12,1.65,dry()),0.7,comfrey));
             tube(joint,base,0.0019,0.0014,leaf,4u);
             flower(base,axis,size*(1.0-0.24*t),j+2u>=flowers);
         }
@@ -227,13 +245,15 @@ fn grow_bells() {
     if count==0u {return;}
     let crocus=on(n::CROCUS);
     var stalk=leaf_colour();
-    if crocus {stalk=mix(stalk,colour_at(n::STALK),0.75);}
+    if crocus && !dry() {stalk=mix(stalk,colour_at(n::STALK),0.75);}
     let phase=TAU*rand();
     for(var i=0u;i<count;i++) {
         let angle=phase+TURN*f32(i)+0.24*rand();
         let spread=p.spread*sqrt((f32(i)+0.24)/f32(count));
-        let height=number(n::STATURE)*(0.78+0.22*rand())*select(1.0,0.81,buds());
-        let s=Stalk(angle,spread,height);
+        var stature=number(n::STATURE);
+        if dry() {stature=number(n::DRY_STATURE);}
+        let height=stature*(0.78+0.22*rand())*select(1.0,0.81,buds());
+        let s=Stalk(angle,spread,height,select(1.0,0.16,dry()));
         begin_stem(i,along(s,0.0),along(s,1.0));
         for(var j=0u;j<7u;j++) {
             tube(along(s,f32(j)/7.0),along(s,f32(j+1u)/7.0),girth(j),girth(j+1u),stalk,6u);
@@ -241,6 +261,8 @@ fn grow_bells() {
         grow_leaves(s,i);
 
         if crocus {flower(along(s,1.0),unit(UP+ray(angle)*(0.31*rand())),number(n::SIZE),false);}
+        // A fritillary holds its capsule upright.
+        else if on(n::FRITILLARY) && dry() {flower(along(s,1.0),UP,number(n::SIZE)*(0.89+0.11*rand()),false);}
         else if on(n::FRITILLARY) || on(n::HAREBELL) {grow_nodding(s,i);}
         else {grow_sprays(s);}
     }

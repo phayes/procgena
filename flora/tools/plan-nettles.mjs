@@ -41,7 +41,7 @@ function nettle(name, s) {
         return all(times(nodes, tube(4)), leaves, times(tiers * s.count, floret))
     }
     return layout('nettles', s, {
-        crowd: 1.4, drift: 0.22, fading: { amount: 0.42, leaf: '#b39254', petal: '#e4c5af', core: '#b39254' },
+        crowd: 1.4, drift: 0.22, fading: { amount: 0.42, dry: 0.94, leaf: '#b39254', petal: '#e4c5af', core: '#b39254' },
         numbers, blades,
         colours: {
             straw: '#b39254', pale: '#fff5ee', silver: '#ccd7bf', stalk: mother || hedge ? '#83394b' : '#a4b85b',
