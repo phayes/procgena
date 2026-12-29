@@ -34,7 +34,7 @@ const round = (x) => +x.toFixed(9)
  * needs, and `stem` what each stem adds. `fading`, `crowd` and `core` are those of the plan, and
  * `tuft` that of the layout.
  */
-export function layout(kind, s, { numbers = {}, blades = {}, colours = {}, tables = {}, drift = 0, plant = nothing, stem, tuft, measured, cactus, ...plan }) {
+export function layout(kind, s, { numbers = {}, blades = {}, colours = {}, tables = {}, drift = 0, plant = nothing, stem, tuft, measured, cactus, stretched, young, metres, ...plan }) {
     const lengths = ['bladeLength', 'bladeWidth', 'stature', 'count', 'size'].filter((name) => name in s)
     const values = { ...Object.fromEntries(lengths.map((name) => [name, s[name]])), ...numbers }
     for (const [name, value] of Object.entries(values)) {
@@ -48,7 +48,7 @@ export function layout(kind, s, { numbers = {}, blades = {}, colours = {}, table
     const pair = (field) => [plant[field], stem[field]].map(Math.ceil)
     return {
         stems: s.stems, core: s.core, ...plan,
-        layout: { kind, numbers: values, blades, colours, ...(Object.keys(tables).length ? { tables } : {}), drift, tuft, measured, cactus, space: { pieces: pair('pieces'), vertices: pair('vertices') } },
+        layout: { kind, numbers: values, blades, colours, ...(Object.keys(tables).length ? { tables } : {}), drift, tuft, measured, cactus, stretched, young, metres, space: { pieces: pair('pieces'), vertices: pair('vertices') } },
     }
 }
 
@@ -72,20 +72,21 @@ export const strip = (points) => grid(points - 1, 1)
  * The plan of a tufted grass. `head` is the space for a flower stem with its leaves, and
  * `stem` that for a leaf. `lush` holds how many more leaves and flower stems the lush variant
  * has, and `seeded` how many more flower stems the one in seed has. `rounded` is for numbers that
- * are rounded to the nearest instead of up. The shader also gets `tall`, the height of the
- * species in metres.
+ * are rounded to the nearest instead of up. `shoots` is for grasses with leafy stems: their
+ * number, how many times as many the lush variant has, and the space for each. The shader also
+ * gets `tall`, the height of the species in metres.
  */
-export function grass(kind, s, { numbers, head, lush, seeded, rounded, ...more }) {
+export function grass(kind, s, { numbers, head, lush, seeded, rounded, shoots, ...more }) {
     return layout(kind, s, {
         ...more,
         stems: s.count,
         numbers: { rise: s.rise, arch: s.arch, panicle: s.panicle, tall: s.height, ...numbers },
-        tuft: { heads: s.heads, lush, seeded, rounded, short: 0.58, pieces: Math.ceil(head.pieces), vertices: Math.ceil(head.vertices) },
+        tuft: { heads: s.heads, lush, seeded, rounded, shoots, short: 0.58, pieces: Math.ceil(head.pieces), vertices: Math.ceil(head.vertices) },
     })
 }
 
 // Words of the plant's own record, which come before those of the layout.
-const header = 41
+const header = 42
 
 /**
  * WESL constants for the place of every number, blade, colour and table of the layouts in

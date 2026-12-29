@@ -555,8 +555,13 @@ fn grow_head(record:u32,axis:vec3f,a:f32,size:f32) {
 // The plant --------------------------------------------------------------------------------
 
 fn attach(from_at:vec3f,to_at:vec3f) {
-    let k=plan_scale();
-    bone(limb+1u,0u,3u,k*from_at,k*to_at,vec3f(0.0),k*distance(from_at,to_at),0.0);
+    var foot=plan_scale()*from_at;
+    var tip=plan_scale()*to_at;
+    if d::is_stretched() {
+        foot=d::stretched(foot);
+        tip=d::stretched(tip);
+    }
+    bone(limb+1u,0u,3u,foot,tip,vec3f(0.0),distance(foot,tip),0.0);
 }
 
 fn grow_basal(phase:f32,root:f32) {

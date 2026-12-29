@@ -12,6 +12,7 @@ import package::flora_plan_leaves::{begin_leaf, begin_half, crease};
 import package::flora_plan_brush::{CONE, RIBBED, PEAR, LEMON, ALMOND};
 import package::flora_plan_own::own_sample;
 import package::flora_plan_cacti::cactus_place;
+import package::flora_plants_surfaces::translucent;
 
 const TAU=6.28318530717959;
 
@@ -404,6 +405,7 @@ fn fill_row(row:u32) {
         // Drooping leaves come to rest on the ground instead of growing through it.
         if v.pos.y<0.0 && (word(d::PLANT_FLAGS)&d::RESTS)!=0u {v.pos.y*=0.04;}
         if is_measured {v.pos=fitted(v.pos,final_fit);}
+        if d::is_stretched() {v.pos=d::stretched(v.pos);}
         samples[row%3u][i]=v;
     }
 }
@@ -445,7 +447,7 @@ fn fill_normals(row:u32) {
     }
 }
 
-// Set while a measured plant is drawn, with its final size, and for each of its closed surfaces.
+// Set while a measured plant is drawn, with its final size, and for each closed surface.
 var<private> is_measured:bool;
 var<private> final_fit:Fit;
 var<private> is_closed:bool;
@@ -472,15 +474,9 @@ fn corner(index:u32,row:u32,i:u32) {
     }
     uv=0.5+0.25*(tile+0.055+0.89*uv);
 
-    // Thin pale petals let light through, which would otherwise make their shaded sides look
-    // beige.
-    var c=v.colour;
-    if uv.x>=0.75 && uv.y<=0.75 {
-        let bright=max(c.x,max(c.y,c.z));
-        let pale=saturate((min(c.x,min(c.y,c.z))/max(bright,1e-4)-0.45)/0.35);
-        let lift=1.0+0.34*pale*min(1.0,2.0*bright);
-        c*=lift*(1.0+pale*vec3f(0.0,0.08,0.25));
-    }
+    // The petals of stretched plants, which are grasses and crops, let no light through.
+    let petal=uv.x>=0.75 && uv.y<=0.75 && !d::is_stretched();
+    let c=select(v.colour,translucent(v.colour),petal);
     vertices[index]=Vertex(pos,2u,normals[row%2u][i],piece.limb,c,2u,uv,skin_tag);
 }
 
@@ -782,6 +778,9 @@ fn draw_leaf() {
                     pos=fitted(v.pos,final_fit);
                     normal=fitted_normal(v.normal,final_fit);
                     uv=0.5*(vec2f(1.0,0.0)+0.024+0.952*v.uv);
+                } else if d::is_stretched() {
+                    pos=d::stretched(v.pos)*plan_scale();
+                    normal=d::stretched_normal(v.normal);
                 }
                 lowest=min(lowest,pos);
                 highest=max(highest,pos);
@@ -815,7 +814,7 @@ fn measure_piece(id:u32) {
         widen_bounds();
     }
     if piece.kind!=d::OWN {return;}
-    for(var row=0u;row<=(piece.data&255u);row++) {
+    for(var row=0u;row<=d::own_rows(piece);row++) {
         for(var i=0u;i<=((piece.data>>8u)&255u);i++) {
             let at=own_sample(piece,row,i).pos;
             lowest=min(lowest,at);
@@ -876,7 +875,8 @@ fn draw_piece(id:u32) {
             knots[2]=piece.c.xyz;
             knots[3]=piece.d.xyz;
             knot_count=piece.data&255u;
-            draw_tube(piece.a.w,piece.b.w,piece.colour,piece.colour,(piece.data>>8u)&255u,piece.data>>16u);
+            is_closed=(piece.data&d::CLOSED)!=0u;
+            draw_tube(piece.a.w,piece.b.w,piece.colour,piece.colour,(piece.data>>8u)&255u,(piece.data>>16u)&127u);
         }
         case d::SHEET:{
             let at=plane(piece.a.xyz,piece.b.xyz,piece.c.xyz,piece.a.w,piece.c.w,piece.d.x,piece.d.y);
@@ -887,13 +887,14 @@ fn draw_piece(id:u32) {
                 piece.d.y,piece.d.z,piece.colour);
         }
         case d::BEAD:{
+            is_closed=(piece.data&d::CLOSED)!=0u;
             surface=Surface(BEAD,(piece.data>>8u)&255u,piece.data&255u,3u,piece.a.xyz,1.0,piece.b.xyz,0.0,
-                piece.colour,piece.a.w,piece.colour,piece.b.w,piece.data>>16u,0u,0u);
+                piece.colour,piece.a.w,piece.colour,piece.b.w,(piece.data>>16u)&127u,0u,0u);
             draw_surface();
         }
         case d::OWN:{
             is_closed=(piece.data&d::CLOSED)!=0u;
-            surface=Surface(OWN,piece.data&255u,(piece.data>>8u)&255u,(piece.data>>16u)&127u,piece.a.xyz,1.0,UP,0.0,
+            surface=Surface(OWN,d::own_rows(piece),(piece.data>>8u)&255u,(piece.data>>16u)&3u,piece.a.xyz,1.0,UP,0.0,
                 piece.colour,0.0,piece.colour,0.0,0u,0u,0u);
             draw_surface();
         }

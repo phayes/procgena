@@ -8,6 +8,48 @@ import { bellflowers } from './plan-bells.mjs'
 import { layoutConstants } from './plan-layout.mjs'
 import { mints } from './plan-mints.mjs'
 import { nettles } from './plan-nettles.mjs'
+import { pastures } from './plan-pasture.mjs'
+import { meadowGrasses } from './plan-cz-grasses.mjs'
+import { wetlands } from './plan-cz-wetlands.mjs'
+import { tussocks as hillGrasses } from './plan-nz-tussocks.mjs'
+import { swards } from './plan-swards.mjs'
+import { prairieHerbs } from './plan-herbs.mjs'
+import { paramoGrasses } from './plan-paramo.mjs'
+import { spires } from './plan-cz-spires.mjs'
+import { bulbs } from './plan-cz-bulbs.mjs'
+import { orchids } from './plan-uk-blades.mjs'
+import { glades } from './plan-cz-glades.mjs'
+import { woodlands } from './plan-cz-woodland.mjs'
+import { fields } from './plan-cz-meadows.mjs'
+import { margins } from './plan-uk-margins.mjs'
+import { ponds } from './plan-uk-pond.mjs'
+import { lilies } from './plan-nz-lilies.mjs'
+import { alpines } from './plan-nz-alpines.mjs'
+import { groundFerns } from './plan-nz-fronds.mjs'
+import { flaxes } from './plan-nz-flax.mjs'
+import { berries } from './plan-berries.mjs'
+import { kitchen } from './plan-kitchen.mjs'
+import { wayside } from './plan-wayside.mjs'
+import { garden } from './plan-garden.mjs'
+import { plantation } from './plan-plantation.mjs'
+import { moss } from './plan-moss.mjs'
+import { understory } from './plan-understory.mjs'
+import { thicket } from './plan-thicket.mjs'
+import { succulents } from './plan-succulents.mjs'
+import { jungle } from './plan-jungle.mjs'
+import { warmOrchids } from './plan-warm-orchids.mjs'
+import { epiphytes } from './plan-epiphytes.mjs'
+import { tropics } from './plan-tropics.mjs'
+import { waters } from './plan-waters.mjs'
+import { traps } from './plan-traps.mjs'
+import { wilds } from './plan-wilds.mjs'
+import { outcrops } from './plan-outcrops.mjs'
+import { treeFerns } from './plan-tree-ferns.mjs'
+import { climbers } from './plan-climbers.mjs'
+import { bamboos } from './plan-bamboos.mjs'
+import { grains, vegetables, gardenCrops, bushCrops } from './plan-crops.mjs'
+import { strawberries } from './plan-strawberry.mjs'
+import { cacti } from './plan-cacti.mjs'
 import { parsleys } from './plan-parsley.mjs'
 import { mulleins } from './plan-mulleins.mjs'
 import { umbels } from './plan-umbels.mjs'
@@ -26,33 +68,6 @@ import { mists } from './plan-mist.mjs'
 import { sunnies } from './plan-sunny.mjs'
 import { campions } from './plan-campions.mjs'
 import { allotments } from './plan-allotment.mjs'
-import { pastures } from './plan-pasture.mjs'
-import { meadowGrasses } from './plan-cz-grasses.mjs'
-import { wetlands } from './plan-cz-wetlands.mjs'
-import { tussocks } from './plan-nz-tussocks.mjs'
-import { spires } from './plan-cz-spires.mjs'
-import { bulbs } from './plan-cz-bulbs.mjs'
-import { orchids } from './plan-uk-blades.mjs'
-import { glades } from './plan-cz-glades.mjs'
-import { woodlands } from './plan-cz-woodland.mjs'
-import { fields } from './plan-cz-meadows.mjs'
-import { margins } from './plan-uk-margins.mjs'
-import { ponds } from './plan-uk-pond.mjs'
-import { lilies } from './plan-nz-lilies.mjs'
-import { alpines } from './plan-nz-alpines.mjs'
-import { groundFerns } from './plan-nz-fronds.mjs'
-import { flaxes } from './plan-nz-flax.mjs'
-import { berries } from './plan-berries.mjs'
-import { strawberries } from './plan-strawberry.mjs'
-import { kitchen } from './plan-kitchen.mjs'
-import { wayside } from './plan-wayside.mjs'
-import { garden } from './plan-garden.mjs'
-import { plantation } from './plan-plantation.mjs'
-import { moss } from './plan-moss.mjs'
-import { understory } from './plan-understory.mjs'
-import { thicket } from './plan-thicket.mjs'
-import { succulents } from './plan-succulents.mjs'
-import { cacti } from './plan-cacti.mjs'
 import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
@@ -81,8 +96,10 @@ const { foliageProfile } = await load('foliage.js')
 const { nature } = await load('nature/catalog.js')
 const { cactusCoat } = await load('nature/cactus-skin.js')
 const { meadowProfile } = await load('plants/meadow.js')
+const { seedHeads, leafyShoots, tussocks } = await load('plants/seed-heads.js')
 const { wildflowerProfile } = await load('plants/wildflowers.js')
 const { fieldHeads, basalLeaves } = await load('plants/field-flowers.js')
+const { cropCover } = await load('plants/crops.js')
 const { resolveSpecies } = await load('plants/names.js')
 const { wildPlans } = await load('plants/wild-plans.js')
 const { outlines } = await load('plants/wild-organs.js')
@@ -119,12 +136,15 @@ for (const [recipes, families] of [
         mints, nettles, bellflowers, umbels, parsleys, mulleins, whorls, towers, composites, rosettes, legumes, vines,
         mustards, chicories, greens, beds, hedges, mists, sunnies,
         campions, allotments,
-        pastures, meadowGrasses, wetlands, tussocks, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
-        strawberries,
+        pastures, meadowGrasses, wetlands, hillGrasses, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
+        prairieHerbs, paramoGrasses, strawberries,
     ]],
+    [cropCover, [grains, vegetables, gardenCrops, bushCrops]],
     [nature, [
-        lilies, alpines, groundFerns, flaxes, berries, kitchen, wayside, garden, plantation, moss, understory,
-        thicket, succulents, cacti(cactusCoat),
+        lilies, alpines, groundFerns, flaxes,
+        berries, kitchen, wayside, garden, plantation, moss, understory, thicket, succulents,
+        jungle, warmOrchids, epiphytes, tropics, waters, traps, wilds, outcrops, treeFerns, climbers, bamboos,
+        cacti(cactusCoat),
     ]],
 ])
     for (const family of families)
@@ -132,6 +152,11 @@ for (const [recipes, families] of [
             if (plans[name]) throw Error('Two plans for ' + name)
             plans[name] = plan
         }
+
+// ProcThreeTree draws every other grass with the code for meadows.
+const meadow = speciesCatalog.filter(({ name, kind }) => kind === 'grass' && cover[name] && !plans[name]
+    && !undrawn.has(name) && cover[name].form !== 'paramo' && !cover[name].tuft).map(({ name }) => name)
+Object.assign(plans, swards(meadow, meadowProfile, seedHeads, leafyShoots, tussocks)(cover))
 
 // The flowers or fruit that a tree carries as whole heads, or undefined if it has none.
 // Flora always draws them in full, so leave out what only applies to ProcThreeTree's reduced
@@ -207,6 +232,8 @@ for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
     const settings = rules({ species: name })
     for (const field of [...ignored, ...pending.settings]) delete settings[field]
     if (settings.species !== name) throw Error('Missing recipe for ' + name)
+    // Flora shows small plants in close-up detail by default, which gives crops a larger texture.
+    if (settings.planes) settings.resolution = rules({ species: name, detail: 'closeup' }).resolution
     // A recipe file's key may have at most 32 characters.
     const shortened = {
         'Rocky Mountain Bristlecone Pine': 'Rocky Mtn Bristlecone Pine',
@@ -251,8 +278,6 @@ for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
     } else {
         const s = cover[name]
         plant = { cover: s }
-        if (kind === 'grass' && s.form !== 'paramo' && !s.tuft)
-            plant.meadow = meadowProfile(s)
         if (kind === 'flower' && !plans[name]) {
             plant.wild = wildflowerProfile(name)
             const rays = s.form === 'spire' ? 3 : s.form === 'umbel' ? 5 : s.count
@@ -289,9 +314,8 @@ for (const [alias, name] of Object.entries(aliases)) {
 
 // Intern form names for selection in the compute shaders. Keep the original
 // strings on the material and catalogue records for inspectors and export.
-const formNames = [...new Set(Object.values(profiles).flatMap(({ nature, cover, meadow }) =>
-    [nature?.form, cover?.form, cover?.head, cover?.tuft, meadow?.form]
-        .filter((form) => typeof form === 'string')))].sort()
+const formNames = [...new Set(Object.values(profiles).flatMap(({ nature, cover }) =>
+    [nature?.form, cover?.form].filter((form) => typeof form === 'string')))].sort()
 const constants = ['// Generated by flora/tools/extract.mjs with profiles.json.']
 for (const [index, label] of formNames.entries())
     constants.push('const ' + label.replace(/([A-Z])/g, '_$1').toUpperCase() + ' = ' + (index + 1) + 'u;')
@@ -299,8 +323,7 @@ writeFileSync(new URL('../../specimen/crates/procgena_gpu/shaders/flora_plants_f
     constants.join('\n') + '\n')
 for (const plant of Object.values(profiles)) {
     if (plant.nature || plant.cover) {
-        plant.form = formNames.indexOf((plant.nature ?? plant.meadow ?? plant.cover).form) + 1
-        plant.head = formNames.indexOf(plant.cover?.head ?? plant.cover?.tuft) + 1
+        plant.form = formNames.indexOf((plant.nature ?? plant.cover).form) + 1
     }
 }
 // Offer only the settings and donor plants that Flora has.

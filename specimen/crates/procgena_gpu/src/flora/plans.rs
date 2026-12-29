@@ -27,6 +27,7 @@ pub(super) struct Packed {
     pub layout: Option<&'static str>,
     /// Whether the plant has to be measured before it is drawn, see [`Layout::measured`].
     pub measured: bool,
+    /// The number of records that the shader keeps, one for each stem or leafy shoot.
     pub stems: u32,
     /// Stems and leaves at the base, each of which bends as one.
     pub limbs: u32,
@@ -207,12 +208,14 @@ pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
             _ => 0.,
         };
     }
+    let fading = plan.fading.as_ref();
+    let petal_fade = stage.fade * fading.and_then(|f| f.petal_share).unwrap_or(1.);
     let faded = |colour: &str, straw: &str| linear(colour).lerp(linear(straw), stage.fade);
     let mut packer = Packer {
         recipe,
         plan,
         leaf: faded(&recipe.leaf, straw[0]),
-        petal: faded(&recipe.tips, straw[1]),
+        petal: linear(&recipe.tips).lerp(linear(straw[1]), petal_fade),
         core: plan
             .core
             .as_ref()
@@ -237,7 +240,7 @@ pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
 }
 
 /// Words of the record of the plant itself, at the start.
-const HEADER: usize = 41;
+const HEADER: usize = 42;
 /// Words of the record of a part of a flower.
 const PART: usize = 69;
 
@@ -307,6 +310,18 @@ impl Packer<'_> {
             } else {
                 count.ceil() as u32
             }
+        })
+    }
+
+    /// Number of leafy shoots of a tuft.
+    fn leafy_shoots(&self) -> u32 {
+        self.tuft().map_or(0, |tuft| {
+            let more = if self.recipe.variant == "lush" {
+                tuft.shoots.lush
+            } else {
+                1.
+            };
+            (tuft.shoots.count * self.density() * more).ceil() as u32
         })
     }
 
@@ -393,6 +408,13 @@ impl Packer<'_> {
         };
         let measured = 256 * u32::from(self.measured());
         let cactus = 512 * u32::from(plan.layout.as_ref().is_some_and(|l| l.cactus));
+        let stretched_layout = plan.layout.as_ref().filter(|l| l.stretched);
+        let stretched = 1024 * u32::from(stretched_layout.is_some());
+        let stature = match stretched_layout {
+            Some(layout) if recipe.variant == "young" => layout.young.unwrap_or(1.),
+            Some(_) => 1.,
+            None => plan.stature.unwrap_or(0.9),
+        };
         // How much wider than usual a measured plant is.
         let breadth = match recipe.variant.as_str() {
             "compact" => 0.67,
@@ -412,8 +434,8 @@ impl Packer<'_> {
                 cover["spread"].as_f64().unwrap()
             })
             .int(stems)
-            .int(bud | picture | rests | state | measured | cactus)
-            .real(plan.stature.unwrap_or(0.9))
+            .int(bud | picture | rests | state | measured | cactus | stretched)
+            .real(stature)
             .real(plan.uneven.unwrap_or(0.32))
             .real(plan.girth.unwrap_or(0.002))
             .real(plan.fine.unwrap_or(0.5))
@@ -445,8 +467,10 @@ impl Packer<'_> {
             .int(links.tiers)
             .colour(self.core)
             .real(self.stage.fade)
-            .int(self.tuft_heads());
+            .int(self.tuft_heads())
+            .int(self.leafy_shoots());
         self.words[..HEADER].copy_from_slice(&header.0);
+        let stems = stems.max(self.leafy_shoots());
         Packed {
             layout: plan.layout.as_ref().map(|layout| layout.kind.as_str()),
             measured: self.measured(),
@@ -484,18 +508,28 @@ impl Packer<'_> {
             vertices: most(layout.space.vertices),
         };
         let heads = self.tuft_heads();
-        let mut height = 1.;
+        let mut height = if layout.metres {
+            let cover = &profile(&self.recipe.species).unwrap()["cover"];
+            cover["height"].as_f64().unwrap()
+        } else {
+            1.
+        };
         if let Some(tuft) = &layout.tuft {
             let head = Space {
                 pieces: tuft.pieces,
                 vertices: tuft.vertices,
             };
-            space += head * u64::from(heads);
+            let shoot = Space {
+                pieces: tuft.shoots.pieces,
+                vertices: tuft.shoots.vertices,
+            };
+            space += head * u64::from(heads) + shoot * u64::from(self.leafy_shoots());
             if self.recipe.variant == "short" {
                 height /= tuft.short;
             }
         }
-        self.finish(height, stems + heads, Links::default(), space)
+        let limbs = stems + self.leafy_shoots() + heads;
+        self.finish(height, limbs, Links::default(), space)
     }
 
     // Tiers ------------------------------------------------------------------------------

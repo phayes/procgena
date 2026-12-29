@@ -52,11 +52,13 @@ const PLANT_TIERS=35u;
 const PLANT_CORE_COLOUR=36u;
 const PLANT_FADE=39u;
 const PLANT_HEADS=40u;
+const PLANT_SHOOTS=41u;
 // Bits of `PLANT_FLAGS`: all flowers are closed, leaves have a picture of their own, and
 // drooping leaves come to rest on the ground. The next ones say that the plant is ripe, dried
 // up, lush, which gives grasses more leaves and fewer flowers, sparse, or in full flower. The
 // pieces of a `MEASURED` plant can have any size: the plant is scaled to its height at the end,
-// and its texture has four quarters for the four materials instead of only the last one.
+// and its texture has four quarters for the four materials instead of only the last one. A
+// `STRETCHED` plant is placed with the spread of its species, and `stretched` widens and leans it.
 const IN_BUD=1u;
 const LEAF_PICTURE=2u;
 const RESTS=4u;
@@ -68,6 +70,7 @@ const PEAK=128u;
 const MEASURED=256u;
 // The skin of a cactus takes most of its texture, and the four materials a strip above it.
 const CACTUS=512u;
+const STRETCHED=1024u;
 
 const TIERS_N=0u;
 const TIERS_SIZE=1u;
@@ -354,9 +357,8 @@ const RANDOM_AGAIN=64u;
 // BEAD: a: its middle, and its radius. b: its axis, and half its length. The sides, the rows
 //   and the shape, one of those of `flora_plan_brush`, are the bytes of `data`.
 // OWN: a surface that one layout has for itself. The rows, the columns, the material and the
-//   number of the surface in `flora_plan_own` are the bytes of `data`. In a measured plant,
-//   which has nothing but these and leaves, `CLOSED` is set in it if the first and the last
-//   column are one edge.
+//   number of the surface in `flora_plan_own` are the bytes of `data`. More than 255 rows need
+//   `rows_word`. A measured plant has nothing but these and leaves.
 // LEAF: a toothed or lobed leaf of `flora_plan_leaves`, with the shape at `data`. a: where it
 //   starts, and its size. b: the way it grows, and how far it bends over. c: its upper side,
 //   and the way that its foot faces.
@@ -372,7 +374,13 @@ struct Piece {
     state:u32,
     tip:vec3f, extra:f32,
 }
+// Set in the `data` of a `TUBE`, `BEAD` or `OWN` piece whose first and last column are one edge, so
+// that its shading has no seam there.
 const CLOSED=0x800000u;
+// The number of rows of an `OWN` piece, which can have up to 8191. `rows_word` gives the bits of
+// `data` for it. The high ones are above the material, which has two bits.
+fn rows_word(rows:u32) -> u32 {return (rows&255u)|((rows>>8u)<<18u);}
+fn own_rows(q:Piece) -> u32 {return (q.data&255u)|((q.data>>10u)&0x1f00u);}
 const STEM=1u;
 const TUBE=2u;
 const SHEET=3u;
@@ -422,6 +430,22 @@ fn stem_point(s:Stem,t:f32) -> vec3f {
 // Metres of the finished plant for each metre in the plan.
 fn plan_scale() -> f32 {return select(p.height/number(PLANT_HEIGHT),1.0,measured());}
 fn measured() -> bool {return (word(PLANT_FLAGS)&MEASURED)!=0u;}
+
+fn is_stretched() -> bool {return (word(PLANT_FLAGS)&STRETCHED)!=0u;}
+// Where a point of a stretched plant ends up, both as fractions of the height. Its
+// `PLANT_STATURE` is how tall it is at its stage, as a share of a grown plant.
+fn stretched(at:vec3f) -> vec3f {
+    let wide=p.spread/number(PLANT_SPREAD);
+    let high=at.y*number(PLANT_STATURE);
+    return vec3f(at.x*wide+(p.lean+number(PLANT_DRIFT))*high,high,at.z*wide);
+}
+// The normal of a surface after its points went through `stretched`.
+fn stretched_normal(normal:vec3f) -> vec3f {
+    let wide=p.spread/number(PLANT_SPREAD);
+    var n=normal/vec3f(wide,number(PLANT_STATURE),wide);
+    n.y-=n.x*(p.lean+number(PLANT_DRIFT));
+    return unit(n);
+}
 
 // How a measured plant gets its final size: `centre` moves to the origin, and everything is
 // scaled after that. `scale_plan` leaves both in the first record of `stems`.

@@ -602,7 +602,7 @@ pub fn flora_limits(o: &FloraOptions, lower: bool) -> ([u32; 2], [f32; 3], f32) 
     )
 }
 
-const ENTRIES: [&str; 33] = [
+const ENTRIES: [&str; 15] = [
     "start_tree",
     "grow_crown",
     "count_sprays",
@@ -613,24 +613,6 @@ const ENTRIES: [&str; 33] = [
     "shade_canopy",
     "trunk_cache",
     "finish_plants",
-    "grow_meadow",
-    "grow_flowers",
-    "grow_crops",
-    "grow_ferns",
-    "grow_succulent",
-    "grow_bamboo",
-    "grow_tropical",
-    "grow_moss",
-    "grow_ground",
-    "grow_carnivore",
-    "grow_water",
-    "grow_water",
-    "grow_climber",
-    "grow_epiphyte",
-    "grow_marsh",
-    "grow_scrub",
-    "grow_vine",
-    "grow_rock_daisy",
     "place_plan",
     "draw_plan",
     "finish_plan",
@@ -639,19 +621,21 @@ const ENTRIES: [&str; 33] = [
 ];
 // The first of the three passes for a plant with a plan. A measured plant has the last two
 // entries as well, between the first pass and the second.
-const PLACE_PLAN: usize = 28;
+const PLACE_PLAN: usize = 10;
 // Pieces that one workgroup of the second of these passes draws.
 const PIECES_PER_GROUP: u64 = 8;
-// The two water families share an entry point. Indices after the
-// finishing pass are the botanical family codes from plants::family.
+// The last pass for a field plant without a plan. This entry and those after it belong to the
+// module for field plants.
 const FINISH_PLANTS: usize = 9;
 pub struct Flora {
     layout: BindGroupLayout,
     pipeline_layout: PipelineLayout,
     modules: [OnceLock<ShaderModule>; 2],
     kernels: [OnceLock<ComputePipeline>; ENTRIES.len()],
-    // The first pass for plans of each layout kind, which take the place of `PLACE_PLAN`.
-    layouts: Mutex<HashMap<&'static str, ComputePipeline>>,
+    // The first pass for a field plant, by the name of its entry point. Each layout kind of a
+    // plan has one, which takes the place of `PLACE_PLAN`, and so has each family of plants
+    // without plans.
+    growers: Mutex<HashMap<String, ComputePipeline>>,
     sprigs: OnceLock<sprigs::Kernels>,
 }
 impl Flora {
@@ -683,7 +667,7 @@ impl Flora {
             pipeline_layout,
             modules: Default::default(),
             kernels: std::array::from_fn(|_| OnceLock::new()),
-            layouts: Default::default(),
+            growers: Default::default(),
             sprigs: OnceLock::new(),
         }
     }
@@ -713,12 +697,12 @@ impl Flora {
         })
     }
 
-    /// The pass that places a plan of the layout `kind`. Its entry point is `place_<kind>`.
-    fn layout_pipeline(&self, d: &Device, kind: &'static str) -> ComputePipeline {
-        let mut layouts = self.layouts.lock().unwrap();
-        layouts
-            .entry(kind)
-            .or_insert_with(|| self.compile(d, true, &format!("place_{kind}")))
+    /// The first pass for a field plant, whose entry point is `entry`.
+    fn grower(&self, d: &Device, entry: String) -> ComputePipeline {
+        let mut growers = self.growers.lock().unwrap();
+        growers
+            .entry(entry)
+            .or_insert_with_key(|entry| self.compile(d, true, entry))
             .clone()
     }
 
@@ -836,11 +820,14 @@ impl Flora {
                 pass.set_bind_group(0, &group, &[]);
                 pass.dispatch_workgroups(n, 1, 1);
             };
+            let grow = |pass: &mut ComputePass<'_>, entry: String, n: u32| {
+                pass.set_pipeline(&self.grower(d, entry));
+                pass.set_bind_group(0, &group, &[]);
+                pass.dispatch_workgroups(n, 1, 1);
+            };
             if let Some(plan) = &r.plan {
                 if let Some(kind) = plan.layout {
-                    pass.set_pipeline(&self.layout_pipeline(d, kind));
-                    pass.set_bind_group(0, &group, &[]);
-                    pass.dispatch_workgroups(1, 1, 1);
+                    grow(&mut pass, format!("place_{kind}"), 1);
                 } else {
                     run(&mut pass, PLACE_PLAN, 1);
                 }
@@ -851,9 +838,7 @@ impl Flora {
                 run(&mut pass, PLACE_PLAN + 1, pieces as u32);
                 run(&mut pass, PLACE_PLAN + 2, 1);
             } else if r.plant {
-                let info = procgena_flora::profile(&r.p.species).expect("validated plant profile");
-                let family = plants::family(info) as usize;
-                run(&mut pass, FINISH_PLANTS + family, r.axes);
+                grow(&mut pass, format!("grow_{}", plants::entry(&r.p)), r.axes);
             } else if r.fern {
                 run(&mut pass, 6, r.axes);
             } else {
