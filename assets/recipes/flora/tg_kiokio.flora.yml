@@ -1,0 +1,22 @@
+name: Kiokio
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- riparian
+- bank
+- wetland
+- shade
+- evergreen
+- fern
+- arching
+- red
+aliases:
+- Blechnum novae-zelandiae
+flora:
+  default_seed: 824528
+  recipe:
+    species: Kiokio

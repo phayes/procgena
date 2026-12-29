@@ -13,6 +13,7 @@ import package::flora_plan_ponds::{LILY_PAD, lily_pad};
 import package::flora_plan_herb::{FIRST_HERB, LAST_HERB, herb_sample};
 import package::flora_plan_lilies::{DISH, KEELED, SPINE, STARLET, lily_sample};
 import package::flora_plan_alpines::{WOOL_LOBE, MAT, FELT_BRACT, TUBER, alpine_sample};
+import package::flora_plan_fronds::{LEAFLET, RIB, CROZIER, STUMP, KIDNEY_BLADE, frond_sample};
 import package::flora_plan_nettles::{nettle_leaf, nettle_calyx, nettle_lip};
 
 const NETTLE_LEAF=1u;
@@ -25,6 +26,7 @@ fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
     switch surface {
         case DISH,KEELED,SPINE,STARLET:{return lily_sample(q,row,column);}
         case WOOL_LOBE,MAT,FELT_BRACT,TUBER:{return alpine_sample(q,row,column);}
+        case LEAFLET,RIB,CROZIER,STUMP,KIDNEY_BLADE:{return frond_sample(q,row,column);}
         case NETTLE_LEAF:{return nettle_leaf(q,row,column);}
         case NETTLE_CALYX:{return nettle_calyx(q,row,column);}
         case NETTLE_LIP:{return nettle_lip(q,row,column);}

@@ -1,0 +1,20 @@
+name: Prince of Wales Feathers
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- mountain
+- wetland
+- shade
+- evergreen
+- fern
+- feathery
+aliases:
+- Leptopteris superba
+flora:
+  default_seed: 825107
+  recipe:
+    species: Prince of Wales Feathers

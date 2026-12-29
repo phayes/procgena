@@ -1,0 +1,22 @@
+name: King Fern
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- australia
+- temperate
+- rainforest
+- lowland
+- shade
+- riparian
+- evergreen
+- fern
+- large
+- glossy
+aliases:
+- Ptisana salicina
+flora:
+  default_seed: 825493
+  recipe:
+    species: King Fern

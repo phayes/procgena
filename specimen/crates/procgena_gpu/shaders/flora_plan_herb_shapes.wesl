@@ -208,6 +208,7 @@ const FLUTED_BUD=3u;
 const DARK_BASE=4u;
 const FLOWER_SPIKE=5u;
 const WARM_HEART=6u;
+const KNOBBLY=7u;
 
 // Its radius as a fraction of the usual one. `z` runs from -1 at the foot to 1 at the top.
 fn ball_shape(id:u32,z:f32,a:f32) -> f32 {
@@ -215,6 +216,7 @@ fn ball_shape(id:u32,z:f32,a:f32) -> f32 {
         case CAPSULE:{return 1.0+0.08*cos(3.0*a);}
         case FLUTED_BUD:{return 1.0+0.08*cos(5.0*a);}
         case FLOWER_SPIKE:{return 1.0+0.2*sin(4.0*a+13.0*z);}
+        case KNOBBLY:{return 1.0+0.12*cos(5.0*a+3.0*z);}
         default:{return 1.0;}
     }
 }

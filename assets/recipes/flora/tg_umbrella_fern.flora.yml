@@ -1,0 +1,21 @@
+name: Umbrella Fern
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- mountain
+- bank
+- shade
+- evergreen
+- fern
+- layered
+- spreading
+aliases:
+- Sticherus cunninghamii
+flora:
+  default_seed: 825879
+  recipe:
+    species: Umbrella Fern

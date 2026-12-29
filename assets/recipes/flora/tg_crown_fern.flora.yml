@@ -1,0 +1,19 @@
+name: Crown Fern
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- shade
+- understorey
+- forest
+- evergreen
+- fern
+aliases:
+- Blechnum discolor
+flora:
+  default_seed: 824335
+  recipe:
+    species: Crown Fern
