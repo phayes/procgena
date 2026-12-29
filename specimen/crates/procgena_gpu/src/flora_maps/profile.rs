@@ -96,8 +96,12 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
     let b = |key: &str| f[key].as_bool().unwrap_or(false);
     let bits = |x: f64| (x as f32).to_bits();
     let shape = r.shape.as_str();
+    let native_leaf = matches!(r.leaf_form.as_str(), "" | "native");
     let form = match r.leaf_form.as_str() {
-        "" | "native" => s("form"),
+        "" | "native" => match s("form") {
+            "elliptic" | "oval" => "ellipse",
+            form => form,
+        },
         v => v,
     };
     let kind = host["plantKind"].as_str().unwrap_or("");
@@ -220,7 +224,8 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
                 "needle",
             ],
         ),
-        select(
+        // Species with an outline of their own count on from the common forms.
+        super::native_form(r).map(|i| 26 + i).unwrap_or(select(
             form,
             &[
                 "ovate",
@@ -249,7 +254,7 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
                 "scale",
                 "sword",
             ],
-        ),
+        )),
         palm,
         select(s("oak"), &["round", "pointed", "waist"]),
         select(
@@ -542,7 +547,12 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
         bits(0.001 * q("gap", 3.)),
         u32::from(shoot["square"] == true),
         bits(cleft(r).unwrap_or(0.)),
+        bits(n("acuminate", 0.) * f64::from(native_leaf)),
+        bits(n("marble", 0.)),
+        bits(n("wave", 0.)),
+        super::marks(r),
     ]);
+    words.extend(super::native_teeth(r).map_or([0; 9], |teeth| teeth.words()));
     if !layout.is_empty() {
         words[20] = bits(r.leaf_bend.unwrap_or_else(|| n("bend", 0.)));
         words[82] = bits(r.leaf_pairs.unwrap_or_else(|| n("pairs", 10.)));

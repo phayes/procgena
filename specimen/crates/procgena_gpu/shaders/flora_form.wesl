@@ -58,6 +58,11 @@ struct Wood {
     burst:u32, shoot_weep:f32,
     // How strongly leaves reach up instead of out.
     upright:f32,
+    // How sunny a spot in the crown must be for its leaves to show the second picture, or 0
+    // where leaves show any picture anywhere.
+    sun_tile:f32,
+    // Roots that clasp the trunk: `flora_ropes.wesl`.
+    ropes:u32,
     // Twiglets: `Twiglet` in `src/flora/twiglets.rs`.
     twig_style:u32, twig_chance:f32, twig_span:f32, twig_leaf:f32, twig_width:f32, twig_forks:u32,
     twig_angle:f32, twig_gap:f32, twig_turn:f32, twig_paired:u32,

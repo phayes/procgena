@@ -1,0 +1,21 @@
+name: Mountain Holly
+group: Flowering trees
+tags:
+- flowering
+- tree
+- oceania
+- new-zealand
+- montane
+- scrub
+- forest
+- evergreen
+- white
+- spiny
+- lance-leaf
+- scroll-bark
+aliases:
+- Olearia ilicifolia
+flora:
+  default_seed: 822598
+  recipe:
+    species: Mountain Holly

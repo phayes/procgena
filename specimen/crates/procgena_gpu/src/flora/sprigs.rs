@@ -30,7 +30,9 @@ const LOBE_ROWS: u32 = 5;
 // The same for leaves without lobes: `SMOOTH_ROWS` and `ROWS_PER_RIB`.
 const SMOOTH_ROWS: u32 = 14;
 const ROWS_PER_RIB: u32 = 4;
-// `PALM_STEPS`, `RAGGED_STEPS`, `NOTCH_STEPS` and `CLEFT_STEPS` in the same file.
+// `PALM_STEPS`, `RAGGED_STEPS`, `NOTCH_STEPS`, `CLEFT_STEPS` and `BITTEN_STEPS` in the same
+// file.
+const BITTEN_STEPS: u32 = 160;
 const CLEFT_STEPS: u32 = 12;
 const PALM_STEPS: u32 = 60;
 const RAGGED_STEPS: u32 = 135;
@@ -391,11 +393,18 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
         (PALM_STEPS / 5 * lobes)
             .max((4. * teeth).ceil() as u32)
             .max(if ragged { RAGGED_STEPS } else { 0 })
+    } else if crate::flora_maps::has_bites(&r.p) {
+        // One triangle in the middle of each slice, and two beyond each hole that it meets.
+        // Half of the slices meet one hole at most, and none more than three.
+        4 * BITTEN_STEPS
     } else {
         // A leaf with a central vein, or an open flower whose lobes spread from its stalk.
         let teeth = r.p.leaf_teeth.unwrap_or(native("teeth", 0.)).max(1.);
         let per_tooth = ((f64::from(SMOOTH_ROWS) / teeth).ceil() as u32).max(2);
-        let rows = (teeth.ceil() as u32 + 1) * per_tooth;
+        let mut rows = (teeth.ceil() as u32 + 1) * per_tooth;
+        if let Some(teeth) = crate::flora_maps::native_teeth(&r.p) {
+            rows = rows.max((teeth.count.ceil() as u32 + 1) * teeth.steps.len() as u32);
+        }
         let lobes = r.p.leaf_lobes.unwrap_or(native("lobes", 5.)).max(5.).ceil() as u32;
         let ragged = if native("tooth", 0.) > 0.05 {
             RAGGED_STEPS

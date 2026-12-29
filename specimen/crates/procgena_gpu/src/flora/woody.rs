@@ -396,7 +396,12 @@ pub(super) fn basal(p: &Settings) -> u32 {
                 + crown_stems(p).saturating_sub(1)
         }
     };
-    roots(p) + leader_shoots(p) + leaders + arm_slots(p) + p.stems.saturating_sub(1)
+    roots(p) + leader_shoots(p) + ropes(p) + leaders + arm_slots(p) + p.stems.saturating_sub(1)
+}
+
+// Roots that clasp the trunk of a tree that began its life on the branches of another.
+fn ropes(p: &Settings) -> u32 {
+    number(&p.host["crown"]["ropes"], 0.) as u32
 }
 
 // Leafy twigs around the tip of a stem, which grow with its highest limb.
@@ -1089,6 +1094,8 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         u32::from(p.shoot["burst"] == true),
         bits(number(&p.shoot["weep"], 0.)),
         bits(number(&l["upright"], 0.)),
+        bits(number(&l["sunTile"], 0.)),
+        ropes(p),
     ]);
     data.extend(Twiglet::words(Twiglet::of(p)));
 }

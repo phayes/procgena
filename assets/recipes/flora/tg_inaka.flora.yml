@@ -1,0 +1,21 @@
+name: Inaka
+group: Shrubs
+tags:
+- shrub
+- bush
+- oceania
+- new-zealand
+- subalpine
+- scrub
+- coastal
+- evergreen
+- bronze
+- upright
+- bloom-leaf
+- fine-bark
+aliases:
+- Dracophyllum longifolium
+flora:
+  default_seed: 823370
+  recipe:
+    species: Inaka

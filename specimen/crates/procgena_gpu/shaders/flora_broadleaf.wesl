@@ -8,7 +8,9 @@
 // The arithmetic keeps the operand order of the JavaScript source, so that the
 // two can be compared texel by texel.
 
+import package::flora_leaf_marks::{eaten,leaf_mark};
 import package::flora_native_leaf::native_leaf;
+import package::flora_native_outlines::native_foot;
 import package::flora_paint_common::{p, Texel, noise, rand, PI};
 
 import package::flora_compound::{leaflet,palmate};
@@ -163,7 +165,8 @@ fn paint_leaves(pixel: vec2u) -> Texel {
             cover.vein=max(cover.vein,0.93*exp(-abs(f-basal)*86.0));
         }
         if p.form==21u && f>0.965-0.093*exp(-x*11.0) {cover.inside=false;}
-        if !stem && f<p.basal_notch*exp(-x*5.0) {cover.inside=false;}
+        if !stem && f<max(p.basal_notch*exp(-x*5.0),native_foot(x)) {cover.inside=false;}
+        if eaten(across,f,variant) {cover.inside=false;}
         if p.cleft>0.0 {
             // One blade with two round lobes. Its ribs spread from the stalk.
             let edges=cleft_edges(x);
@@ -236,6 +239,10 @@ fn paint_leaves(pixel: vec2u) -> Texel {
         let wax = p.gum_wax * (0.57 + 0.37 * mottled + 0.11 * variant);
         rough += 0.17 * wax;
         colour = mix(colour, vec3f(0.53, 0.64, 0.68), wax);
+    } else if p.marble > 0.0 {
+        // Pale islands between the veins.
+        let islands = ease(saturate((0.55 * mottled + 0.45 * mottling - 0.43) * 7.0));
+        colour = mix(colour, 1.12 * p.tips, p.marble * islands * saturate(1.0 - 1.2 * vein));
     }
     if (p.organ_flags & 32u) != 0u { rough *= 0.63; }
     // Fade broad leaves toward a pale atlas so the vertex pigments can
@@ -245,6 +252,10 @@ fn paint_leaves(pixel: vec2u) -> Texel {
         let fade = vec3f(0.91,1.19,1.19) + vec3f(0.12,-0.46,-0.61)*age;
         let parchment = vec3f(0.94,0.88,0.69)*(0.93+0.17*blend+mottle)*fade;
         colour = mix(colour,parchment,smoothstep(0.0,0.32,p.autumn));
+    }
+    if p.marks != 0u && !flower {
+        let mark = leaf_mark(x, side, f, outline, variant);
+        colour = mix(colour, mark.tint, mark.amount) * mark.light;
     }
     colour = mix(colour, RUST_COLOUR, freckles * 0.84);
 
@@ -266,7 +277,12 @@ fn midrib_shift(v: f32, variant: f32, column: u32) -> f32 {
 // Adjust the distance from the central vein to one edge at fraction `f` along the leaf.
 // The recipe controls the teeth, taper, asymmetry and sharpness of the tip.
 fn trimmed(width: f32, f: f32, side: f32) -> f32 {
-    var outline=width+edge_offset(f*setting(p.leaf_teeth,12.0)+0.19*side);
+    var outline=width;
+    if p.drip_tip>0.0 {
+        let narrow=saturate((1.0-f)/p.drip_tip);
+        outline*=0.27+0.73*ease(narrow);
+    }
+    outline+=edge_offset(f*setting(p.leaf_teeth,12.0)+0.19*side);
     outline*=1.0+p.taper*(f-0.5)+side*p.asymmetry*sin(PI*f);
     if p.apex>0.0 {outline*=1.0-0.91*saturate((f-1.0+p.apex)*2.0/p.apex);}
     return min(0.974,outline);

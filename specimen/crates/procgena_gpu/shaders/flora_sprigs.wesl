@@ -275,7 +275,11 @@ fn grow_leafy_shoot(id: u32) {
     let count = leaves_in(id % VERSIONS);
     let turn = signed(&state) * PI;
     for (var i = 0u; i < count; i++) {
-        let blade = leaf_on(twig, i, count, turn, &state);
+        var blade = leaf_on(twig, i, count, turn, &state);
+        if p.s.sun_tile > 0.0 {
+            // `place_sprigs` puts each version where its picture belongs.
+            blade.tile = id % VERSIONS;
+        }
         if !blade.twig && (blade.tile < 2u || !opens()) {
             unfold_leaf(blade, i);
         }
@@ -406,6 +410,13 @@ fn place_sprigs() {
         var version = min(VERSIONS - 1u, u32(rng(&state) * f32(VERSIONS)));
         if p.bush != 0u && axes[id].level < 3u {
             version = 0u;
+        }
+        if p.s.sun_tile > 0.0 {
+            // Leaves that get the most light, high up and at the edge of the crown, differ
+            // from the others.
+            let height = origin.y / p.height;
+            let out = length(origin.xz) / (p.height * p.spread);
+            version = u32(height + 0.7 * out + 0.3 * (rng(&state) - 0.5) > p.s.sun_tile);
         }
         let kind = (slope_id * LENGTHS + length_id) * VERSIONS + version;
 

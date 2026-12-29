@@ -56,6 +56,12 @@ struct Paint {
     cord_angle:f32, cord_fingers:f32, cord_tilt:f32, cord_gap:f32, square_cords:u32,
     // How deeply a leaf with two round lobes is parted, from 0 (not such a leaf) to 1.
     cleft:f32,
+    // Share of the leaf that its long tip takes up, how strongly pale islands marble it, how
+    // far its edge waves up and down, and the marks on it: `flora_leaf_marks.wesl`.
+    drip_tip:f32, marble:f32, wave:f32, marks:u32,
+    // The teeth of `flora_native_outlines.wesl`, packed by flora_maps/outlines.rs.
+    native_teeth:f32, native_lean:f32, native_side:f32, native_variant:f32, native_start:f32,
+    native_steps:array<f32,4>,
     // The shape and colouring of the bark, packed by flora_maps/barks.rs.
     bark_form:BarkForm,
 }

@@ -1,0 +1,25 @@
+name: Rangiora
+group: Shrubs
+tags:
+- shrub
+- bush
+- oceania
+- new-zealand
+- coastal
+- forest
+- margins
+- banks
+- evergreen
+- white
+- flowering
+- lobed
+- large
+- leaves
+- bloom-leaf
+- fine-bark
+aliases:
+- Brachyglottis repanda
+flora:
+  default_seed: 821247
+  recipe:
+    species: Rangiora

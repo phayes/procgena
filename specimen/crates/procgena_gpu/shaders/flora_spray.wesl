@@ -36,12 +36,19 @@ fn position(b: Blade, x: f32, y: f32) -> vec3f {
     } else {
         if !b.blossom {
             let lift = b.width * (p.leaf_fold * abs(x) + p.leaf_cup * x*x * (0.5 + y)
-                + p.leaf_twist * x*y) - p.leaf_curl * y*y;
+                + p.leaf_twist * x*y + edge_wave(b, x, y)) - p.leaf_curl * y*y;
             pos += b.normal * (b.size * lift);
         }
         pos.y += b.size * (abs(x)*b.width*(0.21+0.1*y)-y*b.curl+sin(PI*y)*(0.087+b.curl*0.22));
     }
     return pos;
+}
+
+// How far the crisped edge of some leaves rises and falls, as a fraction of the leaf's half
+// width. The two edges are out of step.
+fn edge_wave(b: Blade, x: f32, y: f32) -> f32 {
+    let phase = 2.4 * f32(b.tile) + select(0.0, 1.6, x < 0.0);
+    return paint.wave * x * abs(x) * sin(22.0 * y + phase);
 }
 
 // TreeGen samples fract(id * 0.61803398875). Fixed point prevents f32 from

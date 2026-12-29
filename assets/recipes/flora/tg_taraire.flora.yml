@@ -1,0 +1,19 @@
+name: Taraire
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- evergreen
+- edible
+- oval-leaf
+- smooth-bark
+aliases:
+- Beilschmiedia tarairi
+flora:
+  default_seed: 815650
+  recipe:
+    species: Taraire

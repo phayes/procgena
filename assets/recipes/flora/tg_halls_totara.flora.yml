@@ -1,0 +1,21 @@
+name: Hall’s Tōtara
+group: Conifers
+tags:
+- conifer
+- tree
+- oceania
+- new-zealand
+- mountain
+- forest
+- temperate
+- rainforest
+- evergreen
+- edible
+- needle-leaf
+- scroll-bark
+aliases:
+- Podocarpus laetus
+flora:
+  default_seed: 815264
+  recipe:
+    species: Hall’s Tōtara

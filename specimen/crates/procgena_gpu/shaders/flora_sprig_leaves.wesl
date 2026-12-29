@@ -4,6 +4,8 @@ import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI, unit, LEAF_SPRIGS};
 import package::flora_blade::{dip_count, dip_phase, dip_width, maple, outline_width, scallop_phase, scallop_width, scallops};
 import package::flora_broadleaf::{Point as Spot, cleft_edges, heart_notch, heart_rim, midrib_shift, oak_lobes, oak_phase, oak_width, setting, tailed_width, tip_split, trimmed, CLEFT_LOBE};
+import package::flora_leaf_marks::{bite, bite_edge, BITES, KAWAKAWA};
+import package::flora_native_outlines::{native_foot, native_fraction, native_phase};
 import package::flora_lobes::{lobed_angle, lobed_points, lobed_rim, nearest_lobe, BLUNT_LOBES, LOBE_TOP};
 import package::flora_sprig_leaflets::{unfold_fingers, unfold_leaflets};
 import package::flora_spray::{Blade, position};
@@ -23,6 +25,11 @@ const MAX_ROWS = BASE_ROWS + LOBE_ROWS * (MAX_LOBES + 1u);
 // share one point on the central vein. Keep in step with `src/flora/sprigs.rs`.
 const SMOOTH_ROWS = 14u;
 const ROWS_PER_RIB = 4u;
+// Edge points for each tooth of a species' own outline: the length of `p.native_steps`.
+const NATIVE_STEPS = 4u;
+// Rays from the top of the stalk to the edge of a leaf with holes. Keep in step with
+// `src/flora/sprigs.rs`.
+const BITTEN_STEPS = 160u;
 
 // Triangles around a maple or heart-shaped leaf. Keep in step with `src/flora/sprigs.rs`.
 const PALM_STEPS = 60u;
@@ -272,8 +279,10 @@ fn unfold_heart(blade: Blade, leaf: u32) {
     let tall = select(1.27, 1.46, pointed);
     petiole(blade, above_petiole(base), leaf);
     var last: vec2f;
-    for (var i = 0u; i <= PALM_STEPS; i++) {
-        let angle = PI * (1.998 * f32(i) / f32(PALM_STEPS) - 0.999);
+    let bitten = paint.marks == KAWAKAWA;
+    let steps = select(PALM_STEPS, BITTEN_STEPS, bitten);
+    for (var i = 0u; i <= steps; i++) {
+        let angle = PI * (1.998 * f32(i) / f32(steps) - 0.999);
         // The rim depends a little on the distance from the central vein, so close in on it.
         var rim = 0.7;
         for (var j = 0u; j < 6u; j++) {
@@ -283,10 +292,67 @@ fn unfold_heart(blade: Blade, leaf: u32) {
             clamp(rim * sin(angle), -0.985, 0.985),
             clamp(base + rim * cos(angle) / tall, 0.002, 0.998),
         );
-        if i > 0u {
+        if i > 0u && bitten {
+            bitten_slice(blade, vec2f(0, base), last, next, leaf);
+        } else if i > 0u {
             fan(blade, vec2f(0, base), last, next, leaf);
         }
         last = next;
+    }
+}
+
+// As `fan`, but leaves out the holes that `bite` in `flora_leaf_marks.wesl` lists.
+fn bitten_slice(blade: Blade, centre: vec2f, a: vec2f, b: vec2f, leaf: u32) {
+    // Lay strips outwards from the centre, each from the far side of one hole to the near
+    // side of the next. `low` is where the current strip starts on each of the two rays.
+    var low = vec2f(0.0);
+    for (var i = 0u; i < BITES; i++) {
+        let hole = bite(f32(blade.tile), i);
+        let left = bite_span(hole, centre, a);
+        let right = bite_span(hole, centre, b);
+        if left.x >= left.y && right.x >= right.y {
+            continue;
+        }
+        let near = clamp(vec2f(left.x, right.x), low, vec2f(1.0));
+        strip(blade, centre, a, b, low, near, leaf);
+        low = clamp(vec2f(left.y, right.y), near, vec2f(1.0));
+    }
+    strip(blade, centre, a, b, low, vec2f(1.0), leaf);
+}
+
+// The part of the line from `centre` to `rim` that lies in a hole, as fractions of the line.
+// Both ends are at the spot closest to the hole where the line misses it.
+fn bite_span(hole: vec3f, centre: vec2f, rim: vec2f) -> vec2f {
+    let along = rim - centre;
+    let nearest = saturate(dot(hole.xy - centre, along) / dot(along, along));
+    var span = vec2f(nearest);
+    let middle = mix(centre, rim, nearest);
+    if bite_edge(hole, middle.x, middle.y) >= 0.0 {
+        return span;
+    }
+    // Close in on both sides of the hole, from just outside it.
+    let reach = 1.3 * hole.z / length(along);
+    for (var s = 0u; s < 2u; s++) {
+        var inside = nearest;
+        var outside = nearest + (2.0 * f32(s) - 1.0) * reach;
+        for (var i = 0u; i < 7u; i++) {
+            let t = 0.5 * (inside + outside);
+            let at = mix(centre, rim, t);
+            if bite_edge(hole, at.x, at.y) < 0.0 { inside = t; } else { outside = t; }
+        }
+        span[s] = inside;
+    }
+    return span;
+}
+
+// The part of a triangle between `start` and `end`, which are fractions of the way from
+// `centre` to `a` and to `b`.
+fn strip(blade: Blade, centre: vec2f, a: vec2f, b: vec2f, start: vec2f, end: vec2f, leaf: u32) {
+    let near = array<vec2f, 2>(mix(centre, a, start.x), mix(centre, b, start.y));
+    let far = array<vec2f, 2>(mix(centre, a, end.x), mix(centre, b, end.y));
+    fan(blade, near[0], far[0], far[1], leaf);
+    if any(start > vec2f(0.0)) {
+        fan(blade, near[0], far[1], near[1], leaf);
     }
 }
 
@@ -376,8 +442,12 @@ fn simple_width(variant: f32, side: f32, f: f32) -> f32 {
         return max(0.0, tailed_width(f));
     }
     let bend = setting(paint.leaf_bend, 0.0);
-    let width = outline_width(f, above_petiole(f), 0.4, side, variant, bend, 0.5).x;
-    return max(0.0, trimmed(width, f, side));
+    // Teeth that lean depend on the distance from the vein, so close in on it.
+    var x = 0.4;
+    for (var i = 0u; i < select(1u, 4u, paint.native_lean != 0.0); i++) {
+        x = max(0.0, trimmed(outline_width(f, above_petiole(f), x, side, variant, bend, 0.5).x, f, side));
+    }
+    return x;
 }
 
 // Lowest point of the leaf at distance `x` from the central vein. It is above zero
@@ -386,7 +456,7 @@ fn base_notch(x: f32) -> f32 {
     if paint.form == CORDATE {
         return heart_notch(x);
     }
-    return paint.basal_notch * exp(-x * 5.0);
+    return max(paint.basal_notch * exp(-x * 5.0), native_foot(x));
 }
 
 // Highest point of the leaf at distance `x` from the central vein. It is below one
@@ -396,13 +466,26 @@ fn tip_notch(x: f32) -> f32 {
     return select(top, min(top, 0.965 - 0.093 * exp(-x * 11.0)), paint.form == NOTCHED);
 }
 
+// Fraction of the leaf at which its edge reaches `phase` in the row of teeth that
+// `flora_native_outlines.wesl` describes.
+fn native_edge(phase: f32, side: f32, variant: f32) -> f32 {
+    var f = native_fraction(phase, 0.4, side, variant);
+    if paint.native_lean != 0.0 {
+        for (var i = 0u; i < 4u; i++) {
+            f = native_fraction(phase, simple_width(variant, side, saturate(f)), side, variant);
+        }
+    }
+    return f;
+}
+
 // Trace a leaf without lobes. Edge points fall on the tip and foot of every tooth,
 // or are spread evenly where the edge is smooth.
 fn unfold_simple(blade: Blade, leaf: u32) {
     let variant = f32(blade.tile);
-    let toothed = paint.leaf_teeth >= 1.0 && (paint.margin >= 2u || paint.form != 0u);
-    let teeth = select(1.0, paint.leaf_teeth, toothed);
-    let per_tooth = max(2u, u32(ceil(f32(SMOOTH_ROWS) / teeth)));
+    let native = paint.native_teeth > 0.0 && paint.margin < 2u;
+    let toothed = !native && paint.leaf_teeth >= 1.0 && (paint.margin >= 2u || paint.form != 0u);
+    let teeth = select(select(1.0, paint.leaf_teeth, toothed), paint.native_teeth, native);
+    let per_tooth = select(max(2u, u32(ceil(f32(SMOOTH_ROWS) / teeth))), NATIVE_STEPS, native);
     let rows = u32(ceil(teeth) + 1.0) * per_tooth;
     let saw = toothed && (paint.margin == 2u || paint.margin == 3u);
 
@@ -419,6 +502,7 @@ fn unfold_simple(blade: Blade, leaf: u32) {
             offset = (0.44 * side + variant) / (2.0 * PI);
         }
         offset = select(0.0, offset, toothed);
+        let first_tooth = floor(native_phase(0.0, 0.4, side, variant));
 
         var rib = leaf_point(blade, join, 0.0);
         var edge = leaf_point(blade, above_petiole(0.004), side * simple_width(variant, side, 0.004));
@@ -446,7 +530,10 @@ fn unfold_simple(blade: Blade, leaf: u32) {
                 within = 0.02 + 0.96 * f32(i % per_tooth) / f32(per_tooth - 1u);
             }
             within += select(0.0, 0.25, toothed && paint.margin == 6u);
-            let f = (f32(i / per_tooth) + within - offset) / teeth;
+            var f = (f32(i / per_tooth) + within - offset) / teeth;
+            if native {
+                f = native_edge(f32(i / per_tooth) + first_tooth + paint.native_steps[i % per_tooth], side, variant);
+            }
             if f < last + 0.002 || f > 0.996 {
                 continue;
             }
