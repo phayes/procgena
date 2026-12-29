@@ -68,8 +68,8 @@ fn panicle(at:vec3f,dir:vec3f) {
             let side=radial(f32(k)*TURN+f32(j));
             let grain=shift(place,side,0.0085*sqrt(f32(k%5u)/4.0),0.005*cos(2.1*f32(k)));
             bead(grain,UP,0.0049,0.0052,yield_colour*vary(0.84),4u,3u);
-            // The ones that don't touch the side branch have short stalks.
-            if k%5u>=3u {tube(place,grain,0.0006,0.0005,green,3u);}
+            // The ones beside the branch have short stalks. The others sit on it.
+            if k%5u>0u {tube(place,grain,0.0006,0.0005,green,3u);}
         }
     }
 }

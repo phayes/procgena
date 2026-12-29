@@ -94,7 +94,7 @@ fn on_sheet(q: vec3f, slope: vec2f, shade: f32) -> LeafPoint {
         2.0 * sheet.cup * q.y + sheet.fold * sign(q.y),
     );
     let normal = unit(sheet.up - sheet.dir * climb.x - sheet.side * climb.y);
-    // This part of the atlas has no veins of its own for these plants.
+    // `on_leaflet` in `flora_crop_surface.wesl` paints the strawberry's veins to match this layout.
     let uv = saturate(vec2f(0.5) + 0.45 * q.yx * vec2f(1.0, 0.98));
     return LeafPoint(pos, normal, uv, sheet.colour * shade);
 }

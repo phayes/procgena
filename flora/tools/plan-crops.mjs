@@ -97,7 +97,7 @@ export const grains = plans('grains', Object.keys(cereals), (kind, s, form) => {
         husk: { fold: 0.75, rows: 9, shape: 0.5 },
     }
     const ear = maize ? times(11, all(stem(), times(13, bead(4, 3))))
-        : s.form === 'sorghum' ? all(stem(), times(23, all(tube(3), times(12, bead(4, 3)), times(4, tube(3)))))
+        : s.form === 'sorghum' ? all(stem(), times(23, all(tube(3), times(12, bead(4, 3)), times(9, tube(3)))))
             : head.seeds ? all(stem(9), times(head.n, all(stem(3), times(head.seeds, bead(5, 3)))))
                 : all(stem(9), times(head.n, all(bead(6, 4), when(head.awn, times(2, tube(3))))))
     const cob = when(maize, all(fruit('cucumber'), times(8, blade(blades.husk)), times(30, stem(4))))

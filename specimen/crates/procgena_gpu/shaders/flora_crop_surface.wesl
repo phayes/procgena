@@ -121,9 +121,10 @@ fn leaflet_vein(v:f32) -> vec3f {
 // The place on such a leaflet that uses this part of the texture: how far it is from the foot, how
 // far from the middle to the edge, and the number of the vein there, which isn't whole between two.
 fn on_leaflet(uv:vec2f) -> vec3f {
-    // As `on_sheet` in `flora_leaf_halves.wesl` lays it out.
-    let along=saturate((uv.y-0.5)/0.441);
-    let aside=abs(uv.x-0.5)/0.45;
+    // As `on_sheet` in `flora_leaf_halves.wesl` lays it out, inside the picture's margin.
+    let inner=(uv-0.055)/0.89;
+    let along=saturate((inner.y-0.5)/0.441);
+    let aside=abs(inner.x-0.5)/0.45;
     var low=0.0;
     var high=1.0;
     for(var i=0u;i<10u;i++) {
@@ -162,7 +163,7 @@ fn veined_finish(uv:vec2f) -> Finish {
         place=on_leaflet(uv);
         v=place.x;
         half=place.y;
-        main=0.8*abs(u-0.5)/(0.45*LEAFLET_HALF);
+        main=0.8*abs(u-0.5)/(0.89*0.45*LEAFLET_HALF);
         thick=1.0-0.62*v;
     }
     if palmate {
