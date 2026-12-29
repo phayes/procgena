@@ -1,0 +1,32 @@
+name: Black Medick
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- india
+- czechia
+- dry
+- grassland
+- chalk
+- pasture
+- roadside
+- legume
+- yellow
+- trailing
+- trifoliate
+- black
+- pods
+- wildlife
+- farm
+- cutout
+aliases:
+- Medicago lupulina
+flora:
+  default_seed: 724940
+  recipe:
+    species: Black Medick

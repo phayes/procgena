@@ -1,0 +1,29 @@
+name: Common Mallow
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- roadside
+- field
+- verge
+- waste
+- ground
+- mauve
+- purple
+- veined
+- palmate
+- wildlife
+- farm
+- cutout
+aliases:
+- Malva sylvestris
+flora:
+  default_seed: 739608
+  recipe:
+    species: Common Mallow

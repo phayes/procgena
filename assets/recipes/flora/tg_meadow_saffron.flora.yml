@@ -1,0 +1,26 @@
+name: Meadow Saffron
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- meadow
+- damp
+- floodplain
+- woodland
+- perennial
+- corm
+- autumn
+- lilac
+- purple
+- bohemia
+- cutout
+aliases:
+- Colchicum autumnale
+flora:
+  default_seed: 767400
+  recipe:
+    species: Meadow Saffron

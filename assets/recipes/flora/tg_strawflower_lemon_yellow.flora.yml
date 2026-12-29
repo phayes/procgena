@@ -1,0 +1,26 @@
+name: Strawflower 'Lemon Yellow'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- dry
+- border
+- garden
+- annual
+- lemon
+- yellow
+- papery
+- everlasting
+- wildlife
+- farm
+- cutout
+aliases:
+- Xerochrysum bracteatum
+flora:
+  default_seed: 752346
+  recipe:
+    species: Strawflower 'Lemon Yellow'

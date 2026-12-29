@@ -1,0 +1,30 @@
+name: Herb Robert
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- north-america
+- usa
+- canada
+- asia
+- china
+- uk
+- woodland
+- shade
+- hedge
+- rocky
+- annual
+- pink
+- lobed
+- spreading
+- bohemia
+- cutout
+aliases:
+- Geranium robertianum
+flora:
+  default_seed: 773190
+  recipe:
+    species: Herb Robert

@@ -1,0 +1,30 @@
+name: Flat Top Aster
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- wet
+- meadow
+- marsh
+- woodland
+- edge
+- perennial
+- white
+- yellow
+- corymb
+- lanceolate
+- wildlife
+- farm
+- cutout
+aliases:
+- Doellingeria umbellata
+flora:
+  default_seed: 745591
+  recipe:
+    species: Flat Top Aster

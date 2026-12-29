@@ -780,6 +780,67 @@ fn small_plants_with_toothed_leaves_fit_their_buffers() {
     }
 }
 
+/// Every plant with a plan draws something, in every state it can be in and with the settings
+/// that make it largest. A plant that needs more room than its plan promises has no triangles
+/// at all.
+#[test]
+#[ignore = "requires a GPU"]
+fn planned_plants_fit_their_buffers() {
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    let mut largest = (0, String::new());
+    let mut emptiest = (1_f64, String::new());
+    for species in procgena_flora::plan::planned_species() {
+        let info = procgena_flora::profile(species).unwrap();
+        for variant in info["catalogue"]["variants"].as_array().unwrap() {
+            for settings in [
+                serde_json::json!({}),
+                serde_json::json!({"density": 1.8, "variation": 1, "spread": 1.5, "seed": 5}),
+                serde_json::json!({"density": 0.05, "variation": 0, "height": 0.08, "lean": 1}),
+                serde_json::json!({"detail": "balanced"}),
+            ] {
+                let name = format!("{species}, {variant}, {settings}");
+                let mut input = settings;
+                input["species"] = species.into();
+                input["variant"] = variant.clone();
+                if input["detail"].is_null() {
+                    input["detail"] = "closeup".into();
+                }
+                let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
+                recipe.flora = procgena_flora::import_treegen(&input.to_string())
+                    .unwrap()
+                    .options;
+                recipe.flora.game_level = procgena_flora::GameLevel::Full;
+                let mut encoder = d.create_command_encoder(&Default::default());
+                let mesh = generator
+                    .encode_flora(&d, &mut encoder, &Specimen::of(&recipe), None, false)
+                    .unwrap_or_else(|error| panic!("{name}: {error}"));
+                q.submit([encoder.finish()]);
+                let vertices = mesh
+                    .read_vertices(&d, &q)
+                    .unwrap_or_else(|error| panic!("{name}: {error}"));
+                assert!(!vertices.is_empty(), "{name}");
+                assert!(
+                    vertices
+                        .iter()
+                        .flat_map(|v| v.position.iter().chain(&v.normal).chain(&v.colour))
+                        .all(|x| x.is_finite()),
+                    "{name}"
+                );
+                let space = mesh.vertices.size() as usize / size_of::<Vertex>();
+                let used = vertices.len() as f64 / space as f64;
+                if used < emptiest.0 {
+                    emptiest = (used, name.clone());
+                }
+                if vertices.len() > largest.0 {
+                    largest = (vertices.len(), name);
+                }
+            }
+        }
+    }
+    eprintln!("most vertices {largest:?}, smallest share of the space used {emptiest:?}");
+}
+
 #[test]
 #[ignore = "requires a GPU"]
 fn maple_stems_and_authored_branch_cards() {

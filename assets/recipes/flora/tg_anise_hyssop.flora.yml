@@ -1,0 +1,32 @@
+name: Anise Hyssop
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- sunny
+- border
+- garden
+- meadow
+- well
+- drained
+- herb
+- perennial
+- aromatic
+- lavender
+- spike
+- toothed
+- wildlife
+- farm
+- cutout
+aliases:
+- Agastache foeniculum
+flora:
+  default_seed: 724554
+  recipe:
+    species: Anise Hyssop

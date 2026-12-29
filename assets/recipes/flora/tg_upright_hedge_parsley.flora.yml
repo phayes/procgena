@@ -1,0 +1,33 @@
+name: Upright Hedge-Parsley
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- japan
+- china
+- india
+- czechia
+- hedgerow
+- woodland
+- edge
+- verge
+- field
+- margin
+- white
+- pinnate
+- bristly
+- fruit
+- umbel
+- wildlife
+- farm
+- cutout
+aliases:
+- Torilis japonica
+flora:
+  default_seed: 755048
+  recipe:
+    species: Upright Hedge-Parsley

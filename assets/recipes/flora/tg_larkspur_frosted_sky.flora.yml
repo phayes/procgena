@@ -1,0 +1,27 @@
+name: Larkspur 'Frosted Sky'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- cultivated
+- garden
+- border
+- annual
+- white
+- blue
+- spurred
+- divided
+- branching
+- wildlife
+- farm
+- cutout
+aliases:
+- Consolida 'Frosted Sky'
+flora:
+  default_seed: 750416
+  recipe:
+    species: Larkspur 'Frosted Sky'

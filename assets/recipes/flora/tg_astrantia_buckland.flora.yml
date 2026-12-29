@@ -1,0 +1,28 @@
+name: Astrantia 'Buckland'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- moist
+- garden
+- border
+- partial
+- shade
+- perennial
+- pink
+- white
+- bracts
+- palmate
+- umbel
+- wildlife
+- farm
+- cutout
+aliases:
+- Astrantia major
+flora:
+  default_seed: 747328
+  recipe:
+    species: Astrantia 'Buckland'

@@ -1,0 +1,28 @@
+name: Bugle
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- woodland
+- damp
+- meadow
+- shade
+- grassland
+- perennial
+- stolons
+- rosette
+- blue
+- purple
+- wildlife
+- farm
+- cutout
+aliases:
+- Ajuga reptans
+flora:
+  default_seed: 726677
+  recipe:
+    species: Bugle

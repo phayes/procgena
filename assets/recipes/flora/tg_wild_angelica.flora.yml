@@ -1,0 +1,32 @@
+name: Wild Angelica
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- damp
+- meadow
+- riverside
+- ditch
+- woodland
+- edge
+- white
+- pink
+- domed
+- umbel
+- purple
+- stems
+- wildlife
+- farm
+- cutout
+aliases:
+- Angelica sylvestris
+flora:
+  default_seed: 736327
+  recipe:
+    species: Wild Angelica

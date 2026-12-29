@@ -1,0 +1,29 @@
+name: Wood Sage
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- woodland
+- heath
+- hedge
+- dry
+- acidic
+- bank
+- perennial
+- pale
+- green
+- yellow
+- wrinkled
+- wildlife
+- farm
+- cutout
+aliases:
+- Teucrium scorodonia
+flora:
+  default_seed: 731502
+  recipe:
+    species: Wood Sage

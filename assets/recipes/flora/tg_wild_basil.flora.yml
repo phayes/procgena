@@ -1,0 +1,29 @@
+name: Wild Basil
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- dry
+- grassland
+- chalk
+- bank
+- woodland
+- edge
+- herb
+- perennial
+- pink
+- violet
+- whorls
+- wildlife
+- farm
+- cutout
+aliases:
+- Clinopodium vulgare
+flora:
+  default_seed: 722624
+  recipe:
+    species: Wild Basil

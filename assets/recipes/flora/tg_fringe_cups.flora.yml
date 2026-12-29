@@ -1,0 +1,30 @@
+name: Fringe Cups
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- woodland
+- garden
+- damp
+- shade
+- perennial
+- spring
+- green
+- white
+- purple
+- fringed
+- wildlife
+- farm
+- cutout
+aliases:
+- Tellima grandiflora
+flora:
+  default_seed: 743275
+  recipe:
+    species: Fringe Cups

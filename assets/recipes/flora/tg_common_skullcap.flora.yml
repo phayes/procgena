@@ -1,0 +1,33 @@
+name: Common Skullcap
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- asia
+- japan
+- china
+- czechia
+- wetland
+- marsh
+- ditch
+- pond
+- margin
+- perennial
+- blue
+- hooded
+- toothed
+- wildlife
+- farm
+- cutout
+aliases:
+- Scutellaria galericulata
+flora:
+  default_seed: 733432
+  recipe:
+    species: Common Skullcap

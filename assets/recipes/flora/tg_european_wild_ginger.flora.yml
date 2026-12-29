@@ -1,0 +1,24 @@
+name: European Wild Ginger
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- woodland
+- forest
+- shade
+- perennial
+- evergreen
+- spring
+- brown
+- creeping
+- bohemia
+- cutout
+aliases:
+- Asarum europaeum
+flora:
+  default_seed: 765470
+  recipe:
+    species: European Wild Ginger

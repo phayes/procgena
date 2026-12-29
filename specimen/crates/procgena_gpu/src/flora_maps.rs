@@ -130,7 +130,7 @@ fn paint_buffer(
     words.extend(
         [
             r.height,
-            r.spread,
+            r.spread * procgena_flora::plan::reach(&r.species),
             r.lean,
             r.variation,
             r.groove_scale,

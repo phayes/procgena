@@ -1,0 +1,30 @@
+name: Marsh Pennywort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- marsh
+- bog
+- wet
+- grassland
+- pond
+- margin
+- aquatic
+- creeping
+- round
+- peltate
+- white
+- umbel
+- wildlife
+- farm
+- cutout
+aliases:
+- Hydrocotyle vulgaris
+flora:
+  default_seed: 729958
+  recipe:
+    species: Marsh Pennywort

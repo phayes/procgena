@@ -1,0 +1,27 @@
+name: Common Hogweed
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- meadow
+- grassland
+- hedgerow
+- roadside
+- ditch
+- perennial
+- white
+- lobed
+- umbel
+- wildlife
+- farm
+- cutout
+aliases:
+- Heracleum sphondylium
+flora:
+  default_seed: 744819
+  recipe:
+    species: Common Hogweed

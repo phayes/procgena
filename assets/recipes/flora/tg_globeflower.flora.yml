@@ -1,0 +1,26 @@
+name: Globeflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- damp
+- meadow
+- stream
+- bank
+- woodland
+- perennial
+- yellow
+- palmate
+- globe
+- wildlife
+- farm
+- cutout
+aliases:
+- Trollius europaeus
+flora:
+  default_seed: 729186
+  recipe:
+    species: Globeflower

@@ -1,0 +1,27 @@
+name: Rose Campion 'Alba'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- dry
+- gravel
+- garden
+- border
+- perennial
+- white
+- silver
+- felted
+- rosette
+- wildlife
+- farm
+- cutout
+aliases:
+- Silene coronaria
+flora:
+  default_seed: 751188
+  recipe:
+    species: Rose Campion 'Alba'

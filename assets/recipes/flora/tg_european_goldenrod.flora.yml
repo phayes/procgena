@@ -1,0 +1,28 @@
+name: European Goldenrod
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- japan
+- india
+- uk
+- woodland
+- edge
+- heath
+- grassland
+- perennial
+- yellow
+- panicle
+- toothed
+- bohemia
+- cutout
+aliases:
+- Solidago virgaurea
+flora:
+  default_seed: 769330
+  recipe:
+    species: European Goldenrod

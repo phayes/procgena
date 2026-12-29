@@ -1,0 +1,28 @@
+name: Betony
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- meadow
+- hedge
+- woodland
+- ride
+- grassland
+- perennial
+- purple
+- red
+- rosette
+- spike
+- wildlife
+- farm
+- cutout
+aliases:
+- Betonica officinalis
+flora:
+  default_seed: 727835
+  recipe:
+    species: Betony

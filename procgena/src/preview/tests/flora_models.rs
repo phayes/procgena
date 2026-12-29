@@ -229,7 +229,8 @@ fn close_ups_of_leaves() {
 
 /// Draws every plant twice, side by side: whole, and close to its nearest leaves or
 /// flowers. Each plant gets a picture named after its recipe key, so that two runs can be
-/// compared plant by plant. Plants keep their recipe's own detail.
+/// compared plant by plant. Plants keep their recipe's own detail, unless
+/// `PROCGENA_PLANT_DETAIL` names another, such as `balanced`.
 ///
 /// Set `PROCGENA_PLANT_PICTURES` to the folder for the pictures, or the test does
 /// nothing. `PROCGENA_PLANT_KEYS` picks the plants: parts of recipe keys, separated by
@@ -269,7 +270,11 @@ fn pictures_of_plants() {
     let mut failed = String::new();
     for key in keys {
         let mut plant = flora(&key);
-        std::sync::Arc::make_mut(&mut plant.value)["game_level"] = "full".into();
+        let options = std::sync::Arc::make_mut(&mut plant.value);
+        options["game_level"] = "full".into();
+        if let Ok(detail) = std::env::var("PROCGENA_PLANT_DETAIL") {
+            options["recipe"]["detail"] = detail.into();
+        }
         let mut e = device.create_command_encoder(&Default::default());
         let mesh = match super::super::grow(&generator, &device, &mut e, &plant, &library) {
             Ok(mesh) => mesh,

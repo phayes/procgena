@@ -1,0 +1,26 @@
+name: Common Dog-Violet
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- woodland
+- hedge
+- grassland
+- shade
+- perennial
+- spring
+- violet
+- spur
+- wildlife
+- farm
+- cutout
+aliases:
+- Viola riviniana
+flora:
+  default_seed: 726098
+  recipe:
+    species: Common Dog-Violet

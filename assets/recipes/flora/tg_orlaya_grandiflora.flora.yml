@@ -1,0 +1,27 @@
+name: Orlaya grandiflora
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- garden
+- border
+- chalk
+- grassland
+- annual
+- white
+- lace
+- fernlike
+- umbel
+- wildlife
+- farm
+- cutout
+aliases:
+- Orlaya grandiflora
+flora:
+  default_seed: 724168
+  recipe:
+    species: Orlaya grandiflora

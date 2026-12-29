@@ -1,0 +1,762 @@
+// Turns the pieces of a planned plant into triangles, one invocation for each piece. After
+// ProcThreeTree 2.31.0, plants/wild-organs.js and plants/wild-plan.js. See
+// flora/LICENSE-TreeGen.
+import package::flora_common::{p, vertices, bounds, Vertex, reserve, tag, skin_tag};
+import package::surface::{PI, UP, unit};
+import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
+import package::flora_plan_data as d;
+import package::flora_plan_data::{word, number, numbers, colour_at, plan_scale, state, rand, vary, around, plane,
+    on_plane, stem_point, Plane, Piece, pieces, stems, STEP};
+
+const TAU=6.28318530717959;
+
+// The surface that `sample` computes: a grid of `rows` by `cols` quads.
+const TUBE=1u;
+const FLAT=2u;
+const OUTLINE=3u;
+const LATHE=4u;
+const BALL=5u;
+const SPATHE=6u;
+const HOOD=7u;
+const RIBBON=8u;
+const BEAD=9u;
+struct Surface {
+    kind:u32, rows:u32, cols:u32, panel:u32,
+    // Middle, axis and direction at angle 0 of a round surface. Flat ones use `sheet_plane`.
+    base:vec3f, size:f32, axis:vec3f, width:f32,
+    // Colour at the foot and, for a tube, at the tip.
+    colour:vec3f, r0:f32, end:vec3f, r1:f32,
+    // The sheet record of a flat surface, or the profile of a lathe.
+    data:u32,
+    shade:u32, shades:u32,
+}
+var<private> surface:Surface;
+var<private> sheet_plane:Plane;
+var<private> piece:Piece;
+
+// The points of the current tube.
+const MOST_KNOTS=24u;
+var<private> knots:array<vec3f,MOST_KNOTS>;
+var<private> knot_count:u32;
+
+struct Sample {pos:vec3f, uv:vec2f, colour:vec3f}
+// Three rows of samples, which is enough to find the normals of the middle one, and the
+// normals of two rows.
+const WIDEST=72u;
+var<private> samples:array<array<Sample,WIDEST>,3>;
+var<private> normals:array<array<vec3f,WIDEST>,2>;
+
+// Tubes ------------------------------------------------------------------------------------
+
+// A cubic between b and c whose speed follows the distances to a and d, as in three.js's
+// centripetal CatmullRomCurve3.
+fn spline(a:vec3f,b:vec3f,c:vec3f,e:vec3f,t:f32) -> vec3f {
+    var step=vec3f(sqrt(distance(a,b)),sqrt(distance(b,c)),sqrt(distance(c,e)));
+    if step.y<1e-4 {step.y=1.0;}
+    if step.x<1e-4 {step.x=step.y;}
+    if step.z<1e-4 {step.z=step.y;}
+    let into=((b-a)/step.x-(c-a)/(step.x+step.y)+(c-b)/step.y)*step.y;
+    let out=((c-b)/step.y-(e-b)/(step.y+step.z)+(e-c)/step.z)*step.y;
+    return b+t*(into+t*(3.0*(c-b)-2.0*into-out+t*(2.0*(b-c)+into+out)));
+}
+fn along_knots(t:f32) -> vec3f {
+    if knot_count==2u {return mix(knots[0],knots[1],t);}
+    let last=knot_count-1u;
+    let at=f32(last)*t;
+    let i=min(u32(floor(at)),last-1u);
+    let b=knots[i];
+    let c=knots[i+1u];
+    var a=2.0*b-c;
+    if i>0u {a=knots[i-1u];}
+    var e=2.0*c-b;
+    if i+2u<knot_count {e=knots[i+2u];}
+    return spline(a,b,c,e,at-f32(i));
+}
+
+// Each ring of a tube takes its first direction from the ring before, so that the tube
+// doesn't twist.
+var<private> ring_middle:vec3f;
+var<private> ring_side:vec3f;
+var<private> ring_across:vec3f;
+fn next_ring(row:u32) {
+    let t=f32(row)/f32(surface.rows);
+    let dir=unit(along_knots(min(1.0,t+0.02))-along_knots(max(0.0,t-0.02)));
+    if row==0u {ring_side=around(dir,0.0);}
+    ring_side=unit(ring_side-dir*dot(ring_side,dir));
+    ring_across=cross(dir,ring_side);
+    ring_middle=along_knots(t);
+}
+
+// Markings ---------------------------------------------------------------------------------
+
+// `t` runs from foot to tip, `x` across, and `y` is the distance from the stalk of a sheet
+// with an outline, or `t`. `column` counts the corners of the mesh across the surface.
+fn marked(colour:vec3f,t:f32,x:f32,y:f32,column:u32) -> vec3f {
+    var c=colour;
+    for(var i=0u;i<surface.shades;i++) {
+        let at=surface.shade+i*d::SHADE_WORDS;
+        let mixes=word(at+d::SHADE_MIXES)!=0u;
+        let ramp=numbers(at+d::SHADE_RAMP);
+        let limits=numbers(at+d::SHADE_LIMITS);
+        let s=numbers(at+d::SHADE_SCALE);
+        let a=abs(x);
+        var strength=number(at+d::SHADE_STRENGTH);
+        var amount=dot(ramp,vec4f(1.0,t,a,t*t));
+        if mixes {amount=saturate(amount);}
+
+        var top=limits.y;
+        var shown=true;
+        switch word(at+d::SHADE_PATTERN) {
+            case 1u:{shown=abs(cos(s.x*PI*x))>0.9;}
+            case 2u:{shown=column%u32(s.x)==u32(s.y);}
+            case 3u:{strength+=s.z*sin(s.x*t+s.y*x);}
+            case 4u:{shown=sin(s.x*t+s.y*x)*cos(s.z*x+s.w*t)>0.34;}
+            case 5u:{shown=sin(s.x*t+s.y*x)>0.1 && abs(sin(s.z*x))>0.3;}
+            case 6u:{
+                let u=3.1*x+1.7;
+                let v=y*s.x/26.0;
+                let n=sin(2.3*u+1.9*sin(1.3*v))+sin(1.7*v+2.1*sin(1.9*u));
+                amount*=saturate(2.0*(n-0.35));
+            }
+            case 7u:{shown=abs(sin(s.x*atan2(x,y)))<s.y*(s.z-t)+s.w;}
+            case 8u:{amount=s.z/strength+max(0.0,(max(a,1.05*t)-s.x)/s.y);}
+            case 9u:{amount*=max(0.0,1.0-length(vec2f((t-s.x)/s.y,x/s.z)));}
+            case 10u:{shown=x<0.0;}
+            case 11u:{shown=abs(t-s.x+s.y*a)<s.z;}
+            case 12u:{shown=t<s.x-s.y*x*x;}
+            case 13u:{top+=s.x*cos(s.y*x);}
+            default:{}
+        }
+        if !shown || t<=limits.x || t>=top || a<=limits.z || a>=limits.w {continue;}
+        if mixes {
+            c=mix(c,colour_at(at+d::SHADE_COLOUR),min(1.0,strength*amount));
+        } else {
+            c*=strength*amount;
+        }
+    }
+    return c;
+}
+
+// Sheets -----------------------------------------------------------------------------------
+
+// Half the width of a sheet at `t`, as a fraction of the widest point. The order is that of
+// `procgena_flora::plan::Shape`.
+fn half_width(shape:u32,t:f32) -> f32 {
+    switch shape {
+        case 0u:{return pow(max(0.0,sin(PI*pow(t,0.78))),0.95);}
+        case 1u:{return pow(max(0.0,sin(PI*pow(t,0.9))),0.62);}
+        case 2u:{return min(1.0,0.45+3.0*t)*sqrt(max(0.0,1.0-pow(t,4.0)));}
+        case 3u:{return min(1.0,0.6+4.0*t)*pow(max(0.0,1.0-t*t),0.8);}
+        case 4u:{
+            if t<0.72 {return 0.2+0.8*pow(sin(0.5*PI*max(0.0,(t-0.25)/0.47)),1.6);}
+            return sqrt(max(0.0,1.0-pow((t-0.72)/0.28,2.4)));
+        }
+        case 5u:{return (0.1+0.9*pow(t,0.8))*sqrt(max(0.0,1.0-pow(t,9.0)));}
+        case 6u:{return 0.1+0.9*pow(t,0.8);}
+        case 7u:{return (0.1+0.9*pow(t,0.7))*pow(max(0.0,1.0-pow(t,12.0)),0.4);}
+        case 8u:{
+            let x=2.0*t-1.0;
+            return pow(max(0.0,1.0-x*x),0.4);
+        }
+        case 9u:{
+            let foot=0.13+0.87*sin(0.5*PI*min(1.0,t/0.68));
+            if t<0.68 {return foot;}
+            return foot*sqrt(max(0.0,1.0-pow((t-0.68)/0.32,2.2)));
+        }
+        case 10u:{
+            let foot=0.35+0.65*sin(0.5*PI*min(1.0,t/0.45));
+            if t<0.45 {return foot;}
+            return foot*pow(max(0.0,cos(0.5*PI*(t-0.45)/0.55)),0.7);
+        }
+        default:{return min(1.0,0.35+2.4*t)*sqrt(max(0.0,1.0-pow(t,7.0)));}
+    }
+}
+
+// The cross-section of a fleshy leaf: flat above, with a keel below.
+const KEEL=array<vec2f,7>(vec2f(-1.0,0.0),vec2f(0.0,0.12),vec2f(1.0,0.0),vec2f(0.55,-0.62),
+    vec2f(0.0,-1.15),vec2f(-0.55,-0.62),vec2f(-1.0,0.0));
+
+fn sheet_number(field:u32) -> f32 {return number(surface.data+field);}
+
+fn flat_sample(row:u32,column:u32) -> Sample {
+    let t=f32(row)/f32(surface.rows);
+    let u=f32(column)/f32(surface.cols);
+    let last=row==surface.rows;
+    let length=sheet_plane.length;
+    let shape=word(surface.data+d::SHEET_SHAPE);
+
+    let thick=sheet_number(d::SHEET_THICK);
+    if thick>0.0 {
+        let w=surface.width*select(max(0.1,half_width(shape,t)),0.12,last);
+        var keel=KEEL;
+        let q=keel[column];
+        var c=surface.colour*(0.82+0.24*t+select(0.0,0.08,q.y==0.0));
+        if word(surface.data+d::SHEET_HAS_EDGE)!=0u {
+            c=mix(c,colour_at(surface.data+d::SHEET_EDGE),0.8*max(0.0,3.4*t-2.4));
+        }
+        return Sample(on_plane(sheet_plane,q.x*w,length*t,q.y*w*thick),vec2f(0.15+0.1*u,0.06*t),c);
+    }
+
+    // Lobes, teeth and cuts change the width of alternate rows, or the end of alternate
+    // columns.
+    let x=2.0*u-1.0;
+    var w=surface.width*max(select(0.06,0.02,last),half_width(shape,t));
+    if shape==6u && last {w*=0.94;}
+    let lobes=word(surface.data+d::SHEET_LOBES);
+    if lobes>0u {
+        w*=1.0-sheet_number(d::SHEET_DEPTH)*(0.5+0.5*cos(0.5*PI*f32(row%4u)))*min(1.0,6.0*t);
+    } else if row%2u==1u {
+        w*=1.0-sheet_number(d::SHEET_TEETH);
+    }
+    var y=length*t;
+    if lobes>0u && t<0.98 {y+=sheet_number(d::SHEET_SWEEP)*abs(x)*w;}
+    y-=length*sheet_number(d::SHEET_NOTCH)*pow(t,5.0)*pow(1.0-abs(x),1.4);
+    if shape==6u {y-=length*0.13*t*x*x;}
+    if column%2u==1u {y-=length*sheet_number(d::SHEET_FRINGE)*pow(t,8.0);}
+
+    let lift=w*(2.0*sheet_number(d::SHEET_FOLD)*x*x+sheet_number(d::SHEET_RIPPLE)*sin(9.0*t+5.0*x));
+    let pale=select(0.0,0.1,abs(x)<0.05 && surface.panel==0u);
+    let c=marked(surface.colour*(0.8+0.24*t+pale),t,x,t,column);
+    return Sample(on_plane(sheet_plane,x*w,y,lift),vec2f(u,0.04+0.92*t),c);
+}
+
+fn outline_sample(row:u32,column:u32) -> Sample {
+    let t=f32(row)/f32(surface.rows);
+    let length=sheet_plane.length;
+    // One half of the outline is stored. The other mirrors it.
+    let points=word(surface.data+d::SHEET_POINTS);
+    let mirrored=column>=points;
+    let index=select(column,2u*points-2u-column,mirrored);
+    var q=colour_at(word(surface.data+d::SHEET_OUTLINE)+3u*index);
+    if mirrored {q.x=-q.x;}
+
+    let tooth=row==surface.rows && column%2u==1u;
+    let s=t*select(1.0,1.0-sheet_number(d::SHEET_TEETH),tooth);
+    let x=q.x*s*sheet_number(d::SHEET_WIDTH);
+    let y=q.y*s;
+    // The corners at the foot are in one place. Markings that depend on the direction still
+    // need the side that each corner belongs to.
+    let side=select(y,select(1e-6,-1e-6,q.y<0.0),row==0u);
+    let c=marked(surface.colour*(0.88+0.16*t+sheet_number(d::SHEET_NERVE)*q.z),t,x,side,column);
+    let lift=1.6*sheet_number(d::SHEET_CUP)*x*x+sheet_number(d::SHEET_WAVE)*t*t*sin(1.7*f32(column));
+
+    let extent=colour_at(surface.data+d::SHEET_EXTENT);
+    var uv=vec2f(0.5+0.46*q.x*s/extent.x,(q.y*s-extent.y)/extent.z);
+    if word(surface.data+d::SHEET_PALMATE)!=0u {uv=vec2f(f32(column)/f32(surface.cols),0.45+0.02*t);}
+    return Sample(on_plane(sheet_plane,x*length,y*length,lift*length),uv,c);
+}
+
+// A leaf that is folded along an arched midrib. `sheet_plane` holds its rise as the pitch, its
+// arch as the droop and its twist as the roll.
+fn ribbon_sample(row:u32,column:u32) -> Sample {
+    let t=f32(row)/f32(surface.rows);
+    let u=f32(column)/f32(surface.cols);
+    let x=2.0*u-1.0;
+    let b=sheet_plane;
+    let phase=surface.size;
+
+    // Half the width here, which teeth take from every second row.
+    let tooth=select(1.0,1.0-number(surface.data+d::RIBBON_SERRATION),row%2u==1u);
+    let blunt=pow(max(0.0,sin(PI*t)),number(surface.data+d::RIBBON_SHAPE));
+    let half=surface.width*(0.022+blunt*(1.0+number(surface.data+d::RIBBON_FLARE)*(t-0.5)))*tooth;
+
+    let waves=sin(12.0*t+phase+6.0*x)+0.41*sin(27.0*t+13.0*x);
+    let lift=number(surface.data+d::RIBBON_FOLD)*x*x+number(surface.data+d::RIBBON_RIPPLE)*waves*t;
+    let twist=b.roll*t*t;
+    let notch=number(surface.data+d::RIBBON_NOTCH);
+    let out=b.length*(t-notch*pow(t,6.0)*(1.0-x*x));
+    let pos=b.base+b.dir*out+b.axis*(b.pitch*t+4.0*b.droop*t*(1.0-t))
+        +b.across*(x*half*cos(twist))+b.axis*(half*(lift+x*sin(twist)));
+
+    let light=(0.65+0.48*sqrt(t))*(1.0-0.11*abs(x)+0.045*sin(12.0*x+phase+6.0*t));
+    var c=surface.colour*light;
+    if word(surface.data+d::RIBBON_HAS_TIP)!=0u {
+        c=mix(c,colour_at(surface.data+d::RIBBON_TIP),min(1.0,1.3*pow(t,1.4)));
+    }
+    if surface.panel==1u && notch>0.0 && t>0.86 && abs(x)<0.45 {c*=0.46;}
+    return Sample(pos,vec2f(u,t),c);
+}
+
+// Round surfaces ---------------------------------------------------------------------------
+
+fn round_sample(row:u32,column:u32) -> Sample {
+    let t=f32(row)/f32(surface.rows);
+    let u=f32(column)/f32(surface.cols);
+    if surface.kind==TUBE {
+        let r=mix(surface.r0,surface.r1,t);
+        let pos=ring_middle+ring_side*(r*cos(TAU*u))+ring_across*(r*sin(TAU*u));
+        return Sample(pos,vec2f(u,0.01+0.02*t),mix(surface.colour,surface.end,t));
+    }
+
+    var rise:f32;
+    var r:f32;
+    var c=surface.colour;
+    if surface.kind==BALL {
+        let a=PI*(t-0.5);
+        rise=surface.r1*sin(a);
+        r=max(0.02*surface.r0,surface.r0*cos(a));
+        c*=0.8+0.3*t;
+    } else {
+        rise=surface.size*number(surface.data+2u*row);
+        r=surface.size*number(surface.data+2u*row+1u);
+        c=marked(c,t,u,t,column);
+    }
+    return Sample(surface.base+surface.axis*rise+around(surface.axis,TAU*u)*r,vec2f(u,0.1+0.8*t),c);
+}
+
+// A ball that stops just short of its poles. As a cone it is knobbly, and narrower on top.
+fn bead_sample(row:u32,column:u32) -> Sample {
+    let u=f32(column)/f32(surface.cols);
+    let a=PI*((f32(row)+0.016)/(f32(surface.rows)+0.032)-0.5);
+    let z=sin(a);
+    var r=surface.r0*cos(a);
+    if surface.data!=0u {r*=1.0-0.29*z+0.061*cos(6.0*TAU*u+14.0*a);}
+    let t=f32(row)/f32(surface.rows);
+    let pos=surface.base+surface.axis*(z*surface.r1)+around(surface.axis,TAU*u)*r;
+    return Sample(pos,vec2f(u,t),surface.colour*(0.74+0.4*t));
+}
+
+// The pulpit of a jack-in-the-pulpit: a tube whose rim rolls outwards at the front, and a
+// hood that rises from its back and folds over the opening.
+const PULPIT_PALE=vec3f(0.485149940,0.623960392,0.238397574);
+const PULPIT_TALL=0.07;
+const PULPIT_WIDE=0.019;
+const HOOD_LENGTH=0.135;
+fn hood_bend() -> f32 {return select(2.25,2.7,(word(d::PLANT_FLAGS)&d::IN_BUD)!=0u);}
+
+fn spathe_sample(row:u32,column:u32) -> Sample {
+    let t=f32(row)/f32(surface.rows);
+    let u=f32(column)/f32(surface.cols);
+    let front=0.5-0.5*cos(TAU*u);
+    let lip=max(0.0,(t-0.82)/0.18);
+    let radius=surface.size*PULPIT_WIDE*(0.5+0.5*pow(t,0.8)+0.45*lip*lip*front);
+    let side=-cross(surface.axis,UP);
+    let rise=surface.size*(PULPIT_TALL*t-0.004*pow(lip,3.0)*front);
+    let pos=surface.base+UP*rise-surface.axis*(radius*cos(TAU*u))+side*(radius*sin(TAU*u));
+    let c=mix(PULPIT_PALE,surface.colour,select(0.0,0.55,column%4u==2u));
+    return Sample(pos,vec2f(u,t),c*(0.85+0.2*t));
+}
+
+fn hood_sample(row:u32,column:u32) -> Sample {
+    let t=f32(row)/f32(surface.rows);
+    let u=f32(column)/f32(surface.cols);
+    // The back of the hood, one step at a time.
+    var spine=vec2f(-PULPIT_WIDE,0.97*PULPIT_TALL);
+    let bend=hood_bend();
+    for(var j=0u;j<row;j++) {
+        let e=bend*pow((f32(j)+0.5)/f32(surface.rows),0.95);
+        spine+=vec2f(sin(e),cos(e))*(HOOD_LENGTH/f32(surface.rows));
+    }
+
+    // Each row is part of a circle that opens forwards.
+    let e=bend*pow(t,0.95);
+    let half=1.75*pow(max(0.0,1.0-pow(t,1.7)),0.9)+0.02;
+    let radius=PULPIT_WIDE*(1.0+0.45*sin(PI*min(1.0,1.15*t)));
+    let phi=(2.0*u-1.0)*half;
+    let side=-cross(surface.axis,UP);
+    let inward=surface.axis*cos(e)-UP*sin(e);
+    let at=surface.axis*spine.x+UP*spine.y+side*(radius*sin(phi))+inward*(radius*(1.0-cos(phi)));
+    let stripe=select(PULPIT_PALE,surface.colour,column%2u==1u)*(0.85+0.2*t);
+    return Sample(surface.base+at*surface.size,vec2f(u,t),mix(stripe,surface.colour,0.4+0.6*t));
+}
+
+// The mesh ---------------------------------------------------------------------------------
+
+fn fill_row(row:u32) {
+    if surface.kind==TUBE {next_ring(row);}
+    for(var i=0u;i<=surface.cols;i++) {
+        var v:Sample;
+        switch surface.kind {
+            case FLAT:{v=flat_sample(row,i);}
+            case OUTLINE:{v=outline_sample(row,i);}
+            case SPATHE:{v=spathe_sample(row,i);}
+            case HOOD:{v=hood_sample(row,i);}
+            case RIBBON:{v=ribbon_sample(row,i);}
+            case BEAD:{v=bead_sample(row,i);}
+            default:{v=round_sample(row,i);}
+        }
+        // Drooping leaves come to rest on the ground instead of growing through it.
+        if v.pos.y<0.0 && (word(d::PLANT_FLAGS)&d::RESTS)!=0u {v.pos.y*=0.04;}
+        samples[row%3u][i]=v;
+    }
+}
+
+// Twice the area of a triangle, along its normal.
+fn face(a:vec3f,b:vec3f,c:vec3f) -> vec3f {return cross(c-b,a-b);}
+
+fn fill_normals(row:u32) {
+    let above=(row+2u)%3u;
+    let here=row%3u;
+    let below=(row+1u)%3u;
+    for(var i=0u;i<=surface.cols;i++) {
+        let at=samples[here][i].pos;
+        var n=vec3f(0.0);
+        if row>0u {
+            let b=samples[above][i].pos;
+            if i>0u {
+                let a=samples[above][i-1u].pos;
+                n+=face(a,b,at)+face(a,at,samples[here][i-1u].pos);
+            }
+            if i<surface.cols {n+=face(b,samples[here][i+1u].pos,at);}
+        }
+        if row<surface.rows {
+            let e=samples[below][i].pos;
+            if i>0u {n+=face(samples[here][i-1u].pos,at,e);}
+            if i<surface.cols {
+                let c=samples[below][i+1u].pos;
+                n+=face(at,samples[here][i+1u].pos,c)+face(at,c,e);
+            }
+        }
+        normals[row%2u][i]=unit(n);
+    }
+}
+
+var<private> lowest:vec3f;
+var<private> highest:vec3f;
+
+fn corner(index:u32,row:u32,i:u32) {
+    if index>=arrayLength(&vertices) {return;}
+    let v=samples[row%3u][i];
+    let pos=v.pos*plan_scale();
+    lowest=min(lowest,pos);
+    highest=max(highest,pos);
+
+    // The texture holds four plain materials in its last quarter, each with a margin.
+    var uv=v.uv;
+    if surface.panel==0u && (word(d::PLANT_FLAGS)&d::LEAF_PICTURE)!=0u {uv.y*=0.025;}
+    let tile=vec2f(f32(surface.panel%2u),f32(surface.panel/2u));
+    uv=0.5+0.25*(tile+0.055+0.89*uv);
+
+    // Thin pale petals let light through, which would otherwise make their shaded sides look
+    // beige.
+    var c=v.colour;
+    if uv.x>=0.75 && uv.y<=0.75 {
+        let bright=max(c.x,max(c.y,c.z));
+        let pale=saturate((min(c.x,min(c.y,c.z))/max(bright,1e-4)-0.45)/0.35);
+        let lift=1.0+0.34*pale*min(1.0,2.0*bright);
+        c*=lift*(1.0+pale*vec3f(0.0,0.08,0.25));
+    }
+    vertices[index]=Vertex(pos,2u,normals[row%2u][i],piece.limb,c,2u,uv,skin_tag);
+}
+
+fn draw_surface() {
+    let rows=surface.rows;
+    let cols=surface.cols;
+    var next=reserve(rows*cols*6u);
+    fill_row(0u);
+    fill_row(1u);
+    fill_normals(0u);
+    for(var j=1u;j<=rows;j++) {
+        if j<rows {fill_row(j+1u);}
+        fill_normals(j);
+        for(var i=1u;i<=cols;i++) {
+            corner(next,j-1u,i-1u);
+            corner(next+1u,j-1u,i);
+            corner(next+2u,j,i);
+            corner(next+3u,j-1u,i-1u);
+            corner(next+4u,j,i);
+            corner(next+5u,j,i-1u);
+            next+=6u;
+        }
+    }
+}
+
+// Shapes -----------------------------------------------------------------------------------
+
+fn draw_tube(r0:f32,r1:f32,colour:vec3f,end:vec3f,sides:u32,steps:u32) {
+    surface=Surface(TUBE,steps,sides,0u,vec3f(0.0),1.0,UP,0.0,colour,r0,end,r1,0u,0u,0u);
+    draw_surface();
+}
+fn draw_ball(at:vec3f,axis:vec3f,w:f32,h:f32,colour:vec3f,sides:u32,rows:u32,panel:u32) {
+    surface=Surface(BALL,rows,sides,panel,at,1.0,axis,0.0,colour,w,colour,h,0u,0u,0u);
+    draw_surface();
+}
+fn draw_sheet(sheet:u32,at:Plane,width:f32,colour:vec3f) {
+    sheet_plane=at;
+    let kind=select(FLAT,OUTLINE,word(sheet+d::SHEET_OUTLINE)!=0u);
+    surface=Surface(kind,word(sheet+d::SHEET_ROWS),word(sheet+d::SHEET_COLS),word(sheet+d::SHEET_PANEL),
+        at.base,1.0,at.axis,width,colour,0.0,colour,0.0,sheet,word(sheet+d::SHEET_SHADE),word(sheet+d::SHEET_SHADES));
+    draw_surface();
+}
+
+fn draw_ribbon(record:u32,at:vec3f,dir:vec3f,axis:vec3f,length:f32,width:f32,rise:f32,arch:f32,twist:f32,phase:f32,colour:vec3f) {
+    sheet_plane=plane(at,dir,axis,length,rise,arch,twist);
+    surface=Surface(RIBBON,word(record+d::RIBBON_ROWS),word(record+d::RIBBON_COLS),word(record+d::RIBBON_PANEL),
+        at,phase,axis,width,colour,0.0,colour,0.0,record,0u,0u);
+    draw_surface();
+}
+
+// Flowers ----------------------------------------------------------------------------------
+
+// The middle of a flower, or of one copy of a group.
+struct Place {
+    // `own` is the number for `Spread::Own`.
+    base:vec3f, spin:f32,
+    axis:vec3f, r:f32, own:f32,
+    // The direction in which the copy of the group points outwards.
+    out:vec3f,
+}
+// One copy of a part.
+struct Copy {
+    shown:bool, number:u32,
+    base:vec3f, lift:f32,
+    // Outwards, a quarter turn further, and along the axis.
+    out:vec3f, beside:vec3f, up:vec3f,
+    axis:vec3f,
+    spread:vec4f,
+    colour:vec3f,
+    // A colour to mix in once the brightness is known, and how much of it.
+    late:vec4f,
+}
+// The colour of a copy whose brightness is multiplied by `gain`.
+fn tinted(c:Copy,gain:f32) -> vec3f {return mix(c.colour*gain,c.late.xyz,c.late.w);}
+
+// Values of `procgena_flora::plan::PartKind`.
+const PART_STRIP=0u;
+const PART_LATHE=1u;
+const PART_BALL=2u;
+const PART_TUBE=3u;
+const PART_GROUP=4u;
+const PART_SKIP=5u;
+const PART_RIBBON=6u;
+const PART_BEAD=7u;
+
+fn has_random(part:u32,what:u32) -> bool {return (word(part+d::PART_RANDOM)&what)!=0u;}
+// The random factor at `field`, or 1 if the part doesn't have that one.
+fn factor(part:u32,what:u32,field:u32) -> f32 {
+    if !has_random(part,what) {return 1.0;}
+    return number(part+field)+number(part+field+1u)*rand();
+}
+// A number that differs between copies.
+fn amount(field:u32,c:Copy) -> f32 {return dot(numbers(word(field)),c.spread);}
+// A vector in the directions of a copy, with a fourth number for straight up.
+fn local(field:u32,c:Copy) -> vec3f {
+    return c.out*amount(field,c)+c.beside*amount(field+1u,c)+c.up*amount(field+2u,c)+UP*amount(field+3u,c);
+}
+
+// Turns the angle of a copy into directions. See `procgena_flora::plan::Frame`.
+fn aim(c:ptr<function,Copy>,frame:u32,angle:f32,place:Place) {
+    (*c).up=place.axis;
+    switch frame {
+        case 2u,3u:{
+            let right=unit(cross(place.axis,select(UP,vec3f(0.3,1.0,0.2),frame==3u)));
+            let top=unit(cross(right,place.axis));
+            (*c).out=top*cos(angle)+right*sin(angle);
+            (*c).beside=right*cos(angle)-top*sin(angle);
+        }
+        case 4u:{
+            (*c).up=UP;
+            (*c).out=d::ray(angle+place.spin);
+            (*c).beside=d::ray(angle+place.spin+0.5*PI);
+        }
+        case 5u:{
+            (*c).out=place.out;
+            (*c).beside=cross(place.axis,place.out);
+        }
+        default:{
+            let a=angle+select(0.0,place.spin,frame==0u);
+            (*c).out=around(place.axis,a);
+            (*c).beside=around(place.axis,a+0.5*PI);
+        }
+    }
+}
+
+// The numbers `1, p, q, s` of `procgena_flora::plan::Spread`.
+fn spread_of(part:u32,k:u32,place:Place) -> vec4f {
+    let u=(f32(k)+number(part+d::PART_OFFSET))/f32(word(part+d::PART_N));
+    let bend=number(part+d::PART_FLAT);
+    switch word(part+d::PART_SPREAD) {
+        case 1u:{
+            let y=1.0-number(part+d::PART_SPAN)*u;
+            return vec4f(1.0,y,sqrt(max(0.0,1.0-bend*y*y)),max(0.0,y));
+        }
+        case 2u:{return vec4f(1.0,place.own,0.0,0.0);}
+        default:{return vec4f(1.0,u,sqrt(u),sqrt(max(0.0,1.0-bend*u)));}
+    }
+}
+
+fn copy_of(part:u32,k:u32,place:Place) -> Copy {
+    var c:Copy;
+    c.number=k;
+    c.spread=spread_of(part,k,place);
+    c.shown=true;
+    if has_random(part,d::RANDOM_CHANCE) {c.shown=rand()>1.0-number(part+d::PART_CHANCE);}
+    aim(&c,word(part+d::PART_FRAME),number(part+d::PART_ANGLE)+f32(k)*number(part+d::PART_STEP),place);
+
+    // Where it is. Only the tip of a tube is raised.
+    c.lift=amount(part+d::PART_LIFT,c)*factor(part,d::RANDOM_LIFT,d::PART_VARY_LIFT);
+    c.base=place.base+place.r*local(part+d::PART_AT,c);
+    if word(part+d::PART_KIND)!=PART_TUBE {c.base+=c.up*(place.r*c.lift);}
+    c.axis=c.up;
+    if word(part+d::PART_HAS_AXIS)==1u {c.axis=unit(local(part+d::PART_AXIS,c));}
+
+    let every=word(part+d::PART_ACCENT);
+    c.colour=colour_at(part+select(d::PART_COLOUR,d::PART_ACCENT_COLOUR,every>0u && k%max(every,1u)==0u));
+    var mixed=number(part+d::PART_MIX_AMOUNT);
+    if has_random(part,d::RANDOM_MIX) {mixed+=number(part+d::PART_MIX_AMOUNT+1u)*rand();}
+    if word(part+d::PART_LATE)!=0u {
+        c.late=vec4f(colour_at(part+d::PART_MIX),mixed);
+    } else {
+        c.colour=mix(c.colour,colour_at(part+d::PART_MIX),mixed);
+    }
+    return c;
+}
+
+fn draw_strip(part:u32,c:Copy,r:f32) {
+    var dir=c.out;
+    if word(part+d::PART_HAS_DIR)!=0u {dir=unit(local(part+d::PART_DIR,c));}
+    var axis=c.axis;
+    if word(part+d::PART_HAS_AXIS)==2u {axis=select(UP,vec3f(1.0,0.0,0.0),abs(dir.y)>0.9);}
+
+    let length=r*amount(part+d::PART_LEN,c)*factor(part,d::RANDOM_LEN,d::PART_VARY_LEN);
+    let colour=tinted(c,factor(part,d::RANDOM_TINT,d::PART_VARY_TINT));
+    var pitch=amount(part+d::PART_PITCH,c);
+    if has_random(part,d::RANDOM_STIR) {pitch+=(rand()-0.5)*number(part+d::PART_STIR);}
+    let sheet=word(part+d::PART_SHEET);
+    let at=plane(c.base,dir,axis,length,pitch,amount(part+d::PART_DROOP,c),number(part+d::PART_ROLL));
+    let fixed=amount(part+d::PART_W,c);
+    draw_sheet(sheet,at,select(r*number(sheet+d::SHEET_W),fixed,fixed>0.0),colour);
+}
+
+fn draw_copy(part:u32,c:Copy,r:f32) {
+    let sides=word(part+d::PART_SIDES);
+    let rows=word(part+d::PART_ROWS);
+    switch word(part+d::PART_KIND) {
+        case PART_STRIP:{draw_strip(part,c,r);}
+        case PART_LATHE:{
+            let colour=tinted(c,factor(part,d::RANDOM_TINT,d::PART_VARY_TINT));
+            surface=Surface(LATHE,rows,sides,word(part+d::PART_PANEL),c.base,r,c.axis,0.0,colour,0.0,colour,0.0,
+                word(part+d::PART_LIST),word(part+d::PART_SHADE),word(part+d::PART_SHADES));
+            draw_surface();
+        }
+        case PART_BALL,PART_BEAD:{
+            let w=r*amount(part+d::PART_W,c);
+            let h=r*amount(part+d::PART_LEN,c)*factor(part,d::RANDOM_LEN,d::PART_VARY_LEN);
+            let colour=tinted(c,factor(part,d::RANDOM_TINT,d::PART_VARY_TINT));
+            if word(part+d::PART_KIND)==PART_BALL {
+                draw_ball(c.base,c.axis,w,h,colour,sides,rows,word(part+d::PART_PANEL));
+            } else {
+                surface=Surface(BEAD,rows,sides,3u,c.base,1.0,c.axis,0.0,colour,w,colour,h,
+                    word(part+d::PART_CONE),0u,0u);
+                draw_surface();
+            }
+        }
+        case PART_RIBBON:{
+            let length=r*amount(part+d::PART_LEN,c)*factor(part,d::RANDOM_LEN,d::PART_VARY_LEN);
+            let colour=tinted(c,factor(part,d::RANDOM_TINT,d::PART_VARY_TINT));
+            draw_ribbon(word(part+d::PART_SHEET),c.base,c.out,c.axis,length,r*amount(part+d::PART_W,c),
+                r*amount(part+d::PART_RISE,c),r*amount(part+d::PART_ARCH,c),0.0,0.0,colour);
+        }
+        case PART_TUBE:{
+            let list=word(part+d::PART_LIST);
+            knot_count=word(part+d::PART_LIST_COUNT);
+            for(var i=0u;i<knot_count;i++) {
+                let raised=c.lift*f32(i)/f32(knot_count-1u);
+                knots[i]=c.base+r*(local(list+4u*i,c)+c.up*raised);
+            }
+            let gain=factor(part,d::RANDOM_TINT,d::PART_VARY_TINT);
+            draw_tube(r*number(part+d::PART_RADII),r*number(part+d::PART_RADII+1u),tinted(c,gain),
+                colour_at(part+d::PART_END)*gain,sides,rows);
+        }
+        default:{}
+    }
+}
+
+// The random numbers that the last part started with.
+var<private> repeated:u32;
+
+// Runs before the copies of a part. Returns the state to go on with after them, for a part
+// that repeats the numbers of the one before.
+fn enter(part:u32) -> u32 {
+    let after=state;
+    if has_random(part,d::RANDOM_AGAIN) {state=repeated;}
+    repeated=state;
+    return after;
+}
+
+fn draw_flower() {
+    let flower=piece.data;
+    let list=flower+select(d::FLOWER_CLOSED,d::FLOWER_OPEN,piece.d.x>0.0);
+    let place=Place(piece.a.xyz,piece.a.w,piece.b.xyz,piece.b.w,piece.d.y,vec3f(0.0));
+    state=piece.state;
+    for(var i=0u;i<word(list+1u);i++) {
+        let part=word(list)+i*d::PART_WORDS;
+        let n=word(part+d::PART_N);
+        if word(part+d::PART_KIND)==PART_SKIP {
+            state+=n*STEP;
+            continue;
+        }
+        let after=enter(part);
+        for(var k=0u;k<n;k++) {
+            let c=copy_of(part,k,place);
+            if !c.shown {continue;}
+            if word(part+d::PART_KIND)!=PART_GROUP {
+                draw_copy(part,c,place.r);
+                continue;
+            }
+            // The parts of a group have no random numbers of their own.
+            let inner=Place(c.base,place.spin,c.axis,place.r,place.own,c.out);
+            for(var m=0u;m<word(part+d::PART_PARTS_COUNT);m++) {
+                let child=word(part+d::PART_PARTS)+m*d::PART_WORDS;
+                for(var q=0u;q<word(child+d::PART_N);q++) {draw_copy(child,copy_of(child,q,inner),place.r);}
+            }
+        }
+        if has_random(part,d::RANDOM_AGAIN) {state=after;}
+    }
+}
+
+// Pieces -----------------------------------------------------------------------------------
+
+fn draw_piece(id:u32) {
+    if id>=min(stems.pieces,arrayLength(&pieces)) {return;}
+    piece=pieces[id];
+    lowest=vec3f(1e30);
+    highest=vec3f(-1e30);
+    tag(piece.class_of,(piece.limb<<16u)|(id&0xffffu),piece.limb+1u,1.0);
+
+    switch piece.kind {
+        case d::STEM:{
+            let stem=stems.list[piece.data];
+            let steps=word(d::PLANT_STEPS);
+            knot_count=steps+1u;
+            for(var i=0u;i<=steps;i++) {knots[i]=stem_point(stem,f32(i)/f32(steps));}
+            draw_tube(piece.a.x,piece.a.y,piece.colour,piece.colour,word(d::PLANT_SIDES),steps);
+        }
+        case d::TUBE:{
+            knots[0]=piece.a.xyz;
+            knots[1]=piece.b.xyz;
+            knots[2]=piece.c.xyz;
+            knots[3]=piece.d.xyz;
+            knot_count=piece.data&255u;
+            draw_tube(piece.a.w,piece.b.w,piece.colour,piece.colour,(piece.data>>8u)&255u,piece.data>>16u);
+        }
+        case d::SHEET:{
+            let at=plane(piece.a.xyz,piece.b.xyz,piece.c.xyz,piece.a.w,piece.c.w,piece.d.x,piece.d.y);
+            draw_sheet(piece.data,at,piece.b.w,piece.colour);
+        }
+        case d::RIBBON:{
+            draw_ribbon(piece.data,piece.a.xyz,piece.b.xyz,piece.c.xyz,piece.a.w,piece.b.w,piece.c.w,piece.d.x,
+                piece.d.y,piece.d.z,piece.colour);
+        }
+        case d::FLOWER:{draw_flower();}
+        case d::KNOB:{draw_ball(piece.a.xyz,piece.b.xyz,piece.a.w,piece.a.w,piece.colour,6u,3u,1u);}
+        case d::SPATHE:{
+            surface=Surface(SPATHE,12u,24u,1u,piece.a.xyz,piece.a.w,piece.b.xyz,0.0,piece.colour,0.0,piece.colour,0.0,0u,0u,0u);
+            draw_surface();
+        }
+        case d::HOOD:{
+            surface=Surface(HOOD,18u,14u,1u,piece.a.xyz,piece.a.w,piece.b.xyz,0.0,piece.colour,0.0,piece.colour,0.0,0u,0u,0u);
+            draw_surface();
+        }
+        default:{}
+    }
+
+    // Grow the bounds of the plant by those of the piece.
+    if highest.x<lowest.x {return;}
+    let low=encode_ordered_vec3f(-lowest);
+    let high=encode_ordered_vec3f(highest);
+    for(var j=0u;j<3u;j++) {
+        atomicMax(&bounds.extrema[j],low[j]);
+        atomicMax(&bounds.extrema[j+3u],high[j]);
+    }
+}

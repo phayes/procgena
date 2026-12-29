@@ -1,0 +1,29 @@
+name: Red Clover
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- india
+- uk
+- meadow
+- pasture
+- grassland
+- verge
+- perennial
+- pink
+- red
+- trifoliate
+- legume
+- bohemia
+- cutout
+aliases:
+- Trifolium pratense
+flora:
+  default_seed: 769716
+  recipe:
+    species: Red Clover

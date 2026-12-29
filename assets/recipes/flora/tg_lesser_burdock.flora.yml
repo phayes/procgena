@@ -1,0 +1,29 @@
+name: Lesser Burdock
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- hedge
+- woodland
+- edge
+- waste
+- ground
+- roadside
+- biennial
+- pink
+- purple
+- hooked
+- burrs
+- wildlife
+- farm
+- cutout
+aliases:
+- Arctium minus
+flora:
+  default_seed: 730923
+  recipe:
+    species: Lesser Burdock
