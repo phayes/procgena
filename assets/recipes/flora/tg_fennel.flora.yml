@@ -1,0 +1,26 @@
+name: Fennel
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- well-drained
+- garden
+- roadside
+- herb
+- perennial
+- yellow
+- feathery
+- umbel
+- wildlife
+- farm
+- cutout
+aliases:
+- Foeniculum vulgare
+flora:
+  default_seed: 719343
+  recipe:
+    species: Fennel

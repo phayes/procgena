@@ -1,0 +1,30 @@
+name: White Dead-nettle
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- japan
+- china
+- hedge
+- woodland
+- roadside
+- disturbed
+- ground
+- perennial
+- herb
+- white
+- toothed
+- whorls
+- wildlife
+- farm
+- cutout
+aliases:
+- Lamium album
+flora:
+  default_seed: 720501
+  recipe:
+    species: White Dead-nettle

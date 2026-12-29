@@ -1,0 +1,26 @@
+name: Pignut
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- meadow
+- grassland
+- woodland
+- edge
+- verge
+- perennial
+- white
+- feathery
+- umbel
+- wildlife
+- farm
+- cutout
+aliases:
+- Conopodium majus
+flora:
+  default_seed: 728607
+  recipe:
+    species: Pignut

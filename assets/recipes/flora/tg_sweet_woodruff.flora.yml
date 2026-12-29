@@ -1,0 +1,28 @@
+name: Sweet Woodruff
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- japan
+- china
+- czechia
+- woodland
+- shade
+- moist
+- perennial
+- white
+- whorled
+- spreading
+- wildlife
+- farm
+- cutout
+aliases:
+- Galium odoratum
+flora:
+  default_seed: 735941
+  recipe:
+    species: Sweet Woodruff

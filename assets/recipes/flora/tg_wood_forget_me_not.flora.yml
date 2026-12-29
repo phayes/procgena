@@ -1,0 +1,30 @@
+name: Wood Forget-Me-Not
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- japan
+- czechia
+- woodland
+- shade
+- hedge
+- garden
+- biennial
+- spring
+- summer
+- sky
+- blue
+- yellow
+- wildlife
+- farm
+- cutout
+aliases:
+- Myosotis sylvatica
+flora:
+  default_seed: 718185
+  recipe:
+    species: Wood Forget-Me-Not

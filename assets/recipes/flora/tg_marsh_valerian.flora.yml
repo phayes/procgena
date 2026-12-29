@@ -1,0 +1,30 @@
+name: Marsh Valerian
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- czechia
+- fen
+- bog
+- marsh
+- wet
+- meadow
+- perennial
+- pink
+- basal
+- opposite
+- wildlife
+- farm
+- cutout
+aliases:
+- Valeriana dioica
+flora:
+  default_seed: 735169
+  recipe:
+    species: Marsh Valerian

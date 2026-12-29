@@ -342,9 +342,10 @@ impl Packer<'_> {
         let bud = u32::from(self.stage.in_bud);
         let picture = 2 * u32::from(plan.leaf_picture);
         let rests = 4 * u32::from(plan.tiers.is_none() && plan.layout.is_none());
-        let crop = match recipe.variant.as_str() {
+        let state = match recipe.variant.as_str() {
             "ripe" => 8,
             "dry" => 16,
+            "sparse" => 32,
             _ => 0,
         };
         let drift = match (&plan.layout, &plan.tiers) {
@@ -356,7 +357,7 @@ impl Packer<'_> {
             .real(height)
             .real(cover["spread"].as_f64().unwrap())
             .int(stems)
-            .int(bud | picture | rests | crop)
+            .int(bud | picture | rests | state)
             .real(plan.stature.unwrap_or(0.9))
             .real(plan.uneven.unwrap_or(0.32))
             .real(plan.girth.unwrap_or(0.002))

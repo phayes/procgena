@@ -57,6 +57,8 @@ export function layoutConstants(plans) {
     for (const [species, { layout }] of Object.entries(plans)) {
         if (!layout) continue
         const names = ['numbers', 'blades', 'colours'].map((group) => Object.keys(layout[group]).sort())
+        const twice = names.flat().find((name, i, every) => every.indexOf(name) !== i)
+        if (twice) throw Error(`${layout.kind} has two values called ${twice}`)
         const known = (kinds[layout.kind] ??= names)
         if (JSON.stringify(known) !== JSON.stringify(names)) throw Error(species + ' has other values than its kind')
     }

@@ -52,12 +52,14 @@ const PLANT_TIERS=35u;
 const PLANT_CORE_COLOUR=36u;
 const PLANT_FADE=39u;
 // Bits of `PLANT_FLAGS`: all flowers are closed, leaves have a picture of their own, and
-// drooping leaves come to rest on the ground. The last two are for crops: ripe, and dried up.
+// drooping leaves come to rest on the ground. The others say that the plant is ripe, dried up
+// or sparse.
 const IN_BUD=1u;
 const LEAF_PICTURE=2u;
 const RESTS=4u;
 const RIPE=8u;
 const DRY=16u;
+const SPARSE=32u;
 
 const TIERS_N=0u;
 const TIERS_SIZE=1u;

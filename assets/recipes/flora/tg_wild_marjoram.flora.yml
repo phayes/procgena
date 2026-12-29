@@ -1,0 +1,32 @@
+name: Wild Marjoram
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- india
+- czechia
+- dry
+- grassland
+- chalk
+- bank
+- garden
+- herb
+- perennial
+- pink
+- purple
+- opposite
+- oregano
+- wildlife
+- farm
+- cutout
+aliases:
+- Origanum vulgare
+flora:
+  default_seed: 717027
+  recipe:
+    species: Wild Marjoram

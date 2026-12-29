@@ -1,0 +1,25 @@
+name: Early Crocus
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- grassland
+- garden
+- perennial
+- winter
+- spring
+- lilac
+- corm
+- wildlife
+- farm
+- cutout
+aliases:
+- Crocus tommasinianus
+flora:
+  default_seed: 716834
+  recipe:
+    species: Early Crocus
