@@ -1,7 +1,7 @@
 //! How large the flowers and fruit of a shrub are and how many it bears, from the
 //! measurements in `profiles.json`.
 use super::woody::{bell_spike, shrub_bloom, wand};
-use crate::flora_maps::{Blossom, Form, Truss, blossom, flower};
+use crate::flora_maps::{Blossom, Truss, blossom, flower};
 use procgena_flora::Settings;
 use serde_json::Value;
 
@@ -124,7 +124,11 @@ impl Measured {
 
     /// The words of `Wood` in `flora_form.wesl` that hold the measurements. The first is zero
     /// for shrubs without any.
-    pub fn words(measured: Option<&Self>) -> [u32; 3] {
+    pub fn words(p: &Settings, measured: Option<&Self>) -> [u32; 3] {
+        if crate::flora_maps::shrub_heads(p).is_some() {
+            // `WHOLE_HEADS`, which leaves the flowers to `flora_shrub_heads.wesl`.
+            return [0, 0, 8];
+        }
         measured.map_or([0; 3], |m| {
             let heads = if m.lone { 1 } else { m.flowers };
             [
@@ -178,15 +182,7 @@ fn lone_span(p: &Settings, layout: u32, form: &str) -> f64 {
     let Some(flower) = flower(p) else {
         return 0.9 * model;
     };
-    let mouth = 2. * flower.size * (flower.breadth + flower.tip);
-    let width = match flower.form {
-        Form::Tube if form == "tube" => flower.size.max(mouth),
-        Form::Tube => mouth,
-        Form::Open | Form::Daisy => 2. * flower.size * flower.lean.min(1.2).cos().max(0.5),
-        Form::Pea => 1.5 * flower.size,
-        _ => flower.size,
-    };
-    f64::from(width) * model
+    f64::from(flower.span(form == "tube")) * model
 }
 
 // Units that a whole head measures, and how much to narrow or widen it so that half its width

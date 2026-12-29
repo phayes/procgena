@@ -78,7 +78,7 @@ impl Lathe {
 
 /// Triangles of a shape turned about its axis, with a point at each end and `rows` points
 /// from one to the other.
-fn lathe(rows: u32, sides: u32) -> u64 {
+pub(super) fn lathe(rows: u32, sides: u32) -> u64 {
     u64::from(2 * (rows - 2) * sides)
 }
 

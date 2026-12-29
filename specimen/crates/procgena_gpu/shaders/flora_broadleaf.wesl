@@ -78,7 +78,8 @@ fn paint_leaves(pixel: vec2u) -> Texel {
     let quadrant = tile.x + 2u * tile.y;
     if (p.organ_flags & 64u) != 0u && all(pixel > vec2u(0)) && all(pixel <= vec2u(5u * p.size / 128u)) {
         // A white spot beside the first leaf's stalk, for the solid fruit of
-        // `flora_sprig_harvest.wesl`. They bring their own colours.
+        // `flora_sprig_harvest.wesl` and the heads of `flora_sprig_heads.wesl`. They bring
+        // their own colours.
         return Texel(vec4f(1), vec3f(1.0, 0.51, 0.0), 0.0);
     }
     if p.close!=0u && p.cover_leaf>=3u && quadrant<select(2u,3u,p.cover_leaf==3u) {

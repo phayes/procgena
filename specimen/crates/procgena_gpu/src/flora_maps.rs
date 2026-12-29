@@ -8,9 +8,10 @@ mod lobes;
 mod outlines;
 mod pinnules;
 mod profile;
+mod shrub_heads;
 mod sprays;
 pub(crate) use blooms::{bloom, blooms};
-pub(crate) use flowers::{Form, Truss, flower};
+pub(crate) use flowers::{Truss, flower};
 pub(crate) use harvest::{VERSIONS as HARVEST_VERSIONS, harvest};
 pub(crate) use leaflets::toothed;
 pub(crate) use lobes::lobes;
@@ -21,6 +22,8 @@ use procgena_flora::{FloraOptions, Maps, card_leaf_colours, srgb};
 use procgena_texture::Pattern;
 pub use procgena_texture::TextureOptions;
 pub(crate) use profile::{Blossom, blossom, cleft};
+use shrub_heads::petal_colour;
+pub(crate) use shrub_heads::shrub_heads;
 pub(crate) use sprays::sprayed_leaves;
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
@@ -175,7 +178,8 @@ fn paint_buffer(
     // Sprigs in place of a card take the colours of its leaves. The recipe's own
     // colours tint them, as they would the card.
     let card = card_leaf_colours(&r.leaf_card).filter(|_| foliage && r.uses_sprigs());
-    let [leaf, tips] = card.unwrap_or([&r.leaf, &r.tips]);
+    let petals = petal_colour(r).unwrap_or(&r.tips);
+    let [leaf, tips] = card.unwrap_or([&r.leaf, petals]);
     for c in [leaf, &r.bark, tips] {
         words.extend(srgb(c).map(|v| (v as f32).to_bits()));
         words.push(0);
