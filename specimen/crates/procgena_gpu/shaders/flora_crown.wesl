@@ -14,6 +14,7 @@ import package::flora_basal::{trunk,leader,leader_count};
 import package::flora_scaffold::{Bough,scaffold,gum_radius};
 import package::flora_architecture::{branch_reach,branch_rise,branch_arch,fork_lift,shoot_step};
 import package::flora_special::{special,pruned,fracture};
+import package::flora_drawn_crowns::drawn_limb;
 import package::flora_shrub::{shrub_main,shrub_draws,cane_main};
 
 // Builds main limb `i` with its forks and shoots. Axes are packed from the
@@ -27,6 +28,11 @@ fn crown(i: u32) {
     }
     var state = axes[0].bud_seed;
     let offset = signed(&state) * PI;
+    if p.s.drawn != 0u {
+        let start = p.s.first + i * p.stride;
+        clear_axes(drawn_limb(start, i, state), start + p.stride);
+        return;
+    }
     state = branch_state(i,state,offset);
 
     let u = (f32(i) + 0.5 + signed(&state) * 0.32) / f32(p.branches);
@@ -59,7 +65,12 @@ fn crown(i: u32) {
             next = tree_main(first, i, u, level, angle, bough, &state);
         }
     }
-    for (var id = next; id < first + p.stride; id++) {
+    clear_axes(next, first + p.stride);
+}
+
+// Marks the axes from `next` up to but not including `end` as unused.
+fn clear_axes(next: u32, end: u32) {
+    for (var id = next; id < end; id++) {
         // The foliage pass also reads the parent and level of unused axes.
         axes[id].parent = 0u;
         axes[id].level = 0u;

@@ -4,6 +4,7 @@ import package::flora_continuation::maple_stems;
 import package::flora_common::{p,axes,UP,PI,FALLING,signed,rng,radial,unit};
 import package::flora_scaffold::grow_arms;
 import package::flora_limb::{Limb,limb,axis_at,mark_spray,size_spray};
+import package::flora_drawn_crowns::FEROX;
 import package::flora_ropes::grow_ropes;
 import package::flora_shell::{crown_shell,trim_to_shell};
 
@@ -296,5 +297,5 @@ fn trunk() {
     }
     native_leaders(next,&state);
     axes[0].bud_seed=state;
-    if w.joshua+w.tuft!=0u && w.habit!=5u {mark_spray(0u,axis_at(0u,1.0),0.0,1.0);}
+    if w.drawn==FEROX || (w.joshua+w.tuft!=0u && w.habit!=5u) {mark_spray(0u,axis_at(0u,1.0),0.0,1.0);}
 }

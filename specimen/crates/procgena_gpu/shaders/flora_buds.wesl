@@ -1,4 +1,5 @@
 import package::flora_continuation::shoot_count;
+import package::flora_drawn_crowns::{headed,neinei_spikes};
 import package::flora_common::{p,axes,next_word,rng};
 
 fn group_size() -> u32 {
@@ -139,6 +140,10 @@ fn prepare_leaves() {
         if w.palm!=0u {
             count=select(2u*w.pairs,1u,w.fan+w.traveller>0u);
             state+=DRAW*select(count*6u,select(5u,3u,w.pleated!=0u),w.fan+w.traveller>0u);
+        } else if headed() {
+            count=w.rosette;
+            extras=neinei_spikes(id);
+            state+=DRAW*(1u+9u*(count+extras));
         } else if w.trumpet!=0u {
             count=u32(floor(f32(select(6u,w.parasol,w.parasol!=0u))*p.density*p.spacing+0.5));
             state+=DRAW*(1u+5u*count);

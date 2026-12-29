@@ -1,5 +1,6 @@
 import package::flora_paint_common::{p as paint, noise};
 import package::flora_common::{tag,p, axes, vertices, voxel, next_word, rng, signed, UP, PI, radial, unit, emit, Point, Vertex, reserve, deposit_leaf, CARD_SPRIGS, LEAF_SPRIGS, SHOOT_SPRIGS};
+import package::flora_drawn_crowns::KANUKA;
 import package::flora_organ::{flower_models, varied_flowers, PETALS};
 import package::flora_sprig_organs::organ_length;
 import package::streams::{axis_angle,qmul};
@@ -8,6 +9,9 @@ import package::surface::rotate;
 var<private> carrier:u32;
 // Set while placing the second of two cards that cross to show one flower or fruit.
 var<private> crossed:bool;
+// Set to 1 or 2 before a call of `blade` to give the leaf the first or the second picture, and
+// back to 0 to let its number decide, or make it a flower.
+var<private> picture:u32;
 fn roll_about(v: vec3f, axis: vec3f, angle: f32) -> vec3f {
     return v * cos(angle) + cross(axis,v) * sin(angle) + axis * dot(axis,v) * (1.0 - cos(angle));
 }
@@ -27,6 +31,7 @@ struct Blade {
 }
 
 fn position(b: Blade, x: f32, y: f32) -> vec3f {
+    if p.s.arc_second>0.0 && !b.blossom {return on_arc(b,x,y);}
     var pos = b.base + b.size * (b.dir * y + b.side * (b.width * x));
     // Cards that show a whole branch stay flat. The leaves of a sprig curl.
     if p.s.authored_card!=0u && p.sprigs==0u {return pos;}
@@ -42,6 +47,25 @@ fn position(b: Blade, x: f32, y: f32) -> vec3f {
         pos.y += b.size * (abs(x)*b.width*(0.21+0.1*y)-y*b.curl+sin(PI*y)*(0.087+b.curl*0.22));
     }
     return pos;
+}
+
+// The same as `position` for a long leaf that bends down in an arc, which tightens towards its
+// tip. Its sides rise, so that it makes a channel.
+fn on_arc(b: Blade, x: f32, y: f32) -> vec3f {
+    let turn = select(p.s.arc_first, p.s.arc_second, b.tile % 2u == 1u);
+    let up = unit(cross(b.side, b.dir));
+
+    // Add up short steps along the middle of the leaf.
+    let steps = 8u;
+    var middle = b.base;
+    for (var i = 0u; i < steps; i++) {
+        let angle = turn * pow(max(1e-6, y * (f32(i) + 0.5) / f32(steps)), 1.35);
+        middle += (b.dir * cos(angle) - up * sin(angle)) * (b.size * y / f32(steps));
+    }
+    let angle = turn * pow(max(1e-6, y), 1.35);
+    let across = b.size * b.width * x;
+    let lift = abs(across) * p.s.arc_fold * (1.0 - 0.5 * y);
+    return middle + b.side * across + (up * cos(angle) + b.dir * sin(angle)) * lift;
 }
 
 // How far the crisped edge of some leaves rises and falls, as a fraction of the leaf's half
@@ -183,7 +207,7 @@ fn autumn_tint(base:vec3f,roll:f32,tint:vec3f,shade:f32,bloom:bool) -> vec3f {
 fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f,
     span: f32, width: f32, cluster: vec3f, tint: f32, flower: u32, support:vec3f) {
     var organs=p.seed+4127u+0x6d2b79f5u*id;
-    let custom=p.s.organ==10u && rng(&organs)<p.s.organ_density;
+    let custom=picture==0u && p.s.organ==10u && rng(&organs)<p.s.organ_density;
     let blossom = flower >= 2u || custom;
     var size=span;
     let twig = p.conifer != 0u && !blossom;
@@ -211,11 +235,13 @@ fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f
     let curl = (roll * 2.0 - 1.0) * 0.12 + 0.085;
     var tile = id % select(4u,2u,bloom || p.organ_none != 0u);
     var w = width;
+    if picture>0u {tile=picture-1u;}
     if blossom {tile=flower;}
     if custom {
         tile=2u+id%2u;
         w=select(0.5,0.294,p.s.cone!=0u);
-        size*=p.s.organ_size;
+        // Kanuka's flowers open along whole leafy shoots.
+        size*=p.s.organ_size*select(1.0,p.s.twig_span,p.s.drawn==KANUKA);
     }
     if p.s.organ==1u && p.bush==0u && p.s.cane==0u && p.s.axillary==0u {
         var chance:f32;

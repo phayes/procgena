@@ -1,0 +1,22 @@
+name: Mountain Neinei
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- subalpine
+- montane
+- forest
+- evergreen
+- rosette
+- candelabra
+- peeling
+- oval-leaf
+- scroll-bark
+aliases:
+- Dracophyllum traversii
+flora:
+  default_seed: 823177
+  recipe:
+    species: Mountain Neinei

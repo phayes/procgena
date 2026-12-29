@@ -63,6 +63,11 @@ struct Wood {
     sun_tile:f32,
     // Roots that clasp the trunk: `flora_ropes.wesl`.
     ropes:u32,
+    // Which crown of `flora_drawn_crowns.wesl` the plant has, or 0 for none.
+    drawn:u32,
+    // How far leaves bend from their base to their tip, in radians, in the models of the first
+    // and the second picture, and how steeply their sides rise. 0 for leaves that only curl.
+    arc_first:f32, arc_second:f32, arc_fold:f32,
     // Twiglets: `Twiglet` in `src/flora/twiglets.rs`.
     twig_style:u32, twig_chance:f32, twig_span:f32, twig_leaf:f32, twig_width:f32, twig_forks:u32,
     twig_angle:f32, twig_gap:f32, twig_turn:f32, twig_paired:u32,

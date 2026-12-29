@@ -64,6 +64,7 @@ impl Request {
         let plant = plants::supports(&recipe);
         let fern = plant || !recipe.planes.is_empty();
         let mut p = growth_settings(&recipe);
+        p.recipe.branches = woody::limbs(&p);
         // A bare tree has nothing for sprigs to model.
         let sprigs = (recipe.uses_sprigs() && p.density > 0.).then(|| sprigs::Kind::of(&p));
         if fern {
@@ -414,6 +415,16 @@ impl Request {
                 main(9, 12) + 6 * (branch(7, 6) + 4 * shoots(4, 4)),
                 6 * (blades(2.44) + 4 * blades(0.93)),
             )
+        } else if let Some(crown) = woody::drawn(p) {
+            match crown {
+                woody::Drawn::Ferox => (0, rosette),
+                woody::Drawn::Kanuka => (
+                    main(9, 8) + (forks + 1) * (branch(4, 4) + 4 * shoots(2, 3)),
+                    (forks + 1) * 4 * blades(woody::spray(p)),
+                ),
+                // Up to four heads, each with a flower spike.
+                woody::Drawn::Neinei => (main(10, 14) + 6 * branch(10, 14), 4 * (rosette + 1)),
+            }
         } else {
             match p.species.as_str() {
                 "Cabbage Tree" | "Joshua Tree" => {

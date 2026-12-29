@@ -307,6 +307,9 @@ pub(super) fn spray(p: &Settings) -> f64 {
         0.59
     } else if hanging(p) {
         1.86
+    } else if drawn(p) == Some(Drawn::Kanuka) {
+        // Few, whole leafy shoots.
+        6.9 * p.density / density(p).max(1e-6)
     } else if p.shape == "redbud" {
         0.32
     } else if p.host["scaffold"]["adultLength"].is_number() {
@@ -431,6 +434,13 @@ pub(super) fn stride(p: &Settings, extra: u32) -> u32 {
         let shoots = shrub_shoots(p) * (1 + green_twigs(p));
         return 2 + skirt(p) + joints(p) + forks * (1 + spurs(p) + shoots);
     }
+    match drawn(p) {
+        Some(Drawn::Ferox) => return 1,
+        // Each fork carries four twigs.
+        Some(Drawn::Kanuka) => return 1 + (forks + 1) * 5,
+        Some(Drawn::Neinei) => return 7,
+        None => {}
+    }
     if tuft(p) > 0 {
         return (1 + forks).max(5);
     }
@@ -492,8 +502,42 @@ pub(super) fn tuft(p: &Settings) -> u32 {
     p.host["crown"]["tuft"].as_u64().unwrap_or(0) as u32
 }
 
+/// Crowns that are neither a set of boughs nor a plain rosette. The values match the constants
+/// in `flora_drawn_crowns.wesl`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u32)]
+pub(super) enum Drawn {
+    /// A bare pole hung with long leaves: a young toothed lancewood.
+    Ferox = 1,
+    /// Steep boughs from several stems that end in upswept plumes.
+    Kanuka = 2,
+    /// Bare arms that fork like a candelabrum, each with a head of long leaves.
+    Neinei = 3,
+}
+
+/// The crown of that sort that the plant has, or `None`.
+pub(super) fn drawn(p: &Settings) -> Option<Drawn> {
+    match p.host["crown"]["draw"].as_str()? {
+        "ferox" => Some(Drawn::Ferox),
+        "kanuka" => Some(Drawn::Kanuka),
+        "neinei" => Some(Drawn::Neinei),
+        _ => None,
+    }
+}
+
+/// How many main limbs the plant has.
+pub(super) fn limbs(p: &Settings) -> usize {
+    match drawn(p) {
+        Some(Drawn::Ferox) => 1,
+        Some(Drawn::Kanuka) => (1.45 * p.branches as f64).round() as usize,
+        _ => p.branches,
+    }
+}
+
 pub(super) fn rosette(p: &Settings) -> u32 {
     let blades = match p.species.as_str() {
+        _ if drawn(p) == Some(Drawn::Ferox) => 92.,
+        _ if drawn(p) == Some(Drawn::Neinei) => 52.,
         _ if tuft(p) > 0 => f64::from(tuft(p)),
         _ if forked_rosettes(p) => number(&p.host["crown"]["rosette"], 38.),
         "Quiver Tree" => 68.,
@@ -1093,9 +1137,21 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
     data.extend([
         u32::from(p.shoot["burst"] == true),
         bits(number(&p.shoot["weep"], 0.)),
-        bits(number(&l["upright"], 0.)),
+        // Kanuka's leafy shoots all sweep up.
+        bits(if drawn(p) == Some(Drawn::Kanuka) {
+            1.6
+        } else {
+            number(&l["upright"], 0.)
+        }),
         bits(number(&l["sunTile"], 0.)),
         ropes(p),
+        drawn(p).map_or(0, |crown| crown as u32),
     ]);
+    let arc = match drawn(p).filter(|_| p.donor() == name) {
+        Some(Drawn::Ferox) => [0.13, 0.23, 0.3],
+        Some(Drawn::Neinei) => [1.2, 1.75, 0.55],
+        _ => [0.; 3],
+    };
+    data.extend(arc.map(bits));
     data.extend(Twiglet::words(Twiglet::of(p)));
 }

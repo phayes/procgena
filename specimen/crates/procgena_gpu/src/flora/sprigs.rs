@@ -331,7 +331,11 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
 
     if let Some(leaves) = crate::flora_maps::sprayed_leaves(&r.p) {
         // Four triangles between two rows of points, and six for the twig.
-        let steps = if leaves == 1 { 20 } else { (2 * rows).clamp(5, 10) };
+        let steps = if leaves == 1 {
+            20
+        } else {
+            (2 * rows).clamp(5, 10)
+        };
         return 6 + leaves * 4 * steps;
     }
 
@@ -417,7 +421,13 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
         } else {
             0
         };
-        (2 * (rows + rows / ROWS_PER_RIB + 1 + 2 * NOTCH_STEPS))
+        // A leaf that bends in an arc has as many points along its middle as on each edge.
+        let ribs = if super::woody::drawn(&r.p).is_some() {
+            rows
+        } else {
+            rows / ROWS_PER_RIB
+        };
+        (2 * (rows + ribs + 1 + 2 * NOTCH_STEPS))
             .max(PALM_STEPS / 5 * lobes)
             .max(ragged)
     };

@@ -551,7 +551,8 @@ fn unfold_simple(blade: Blade, leaf: u32) {
             leaf_triangle(rib, edge, next, leaf);
             edge = next;
             added++;
-            if added % ROWS_PER_RIB == 0u {
+            // The middle of a leaf that bends in an arc needs as many points as its edges.
+            if added % ROWS_PER_RIB == 0u || p.s.arc_second > 0.0 {
                 let next_rib = leaf_point(blade, above_petiole(clamp(f, foot, tip_notch(0.0))), 0.0);
                 leaf_triangle(rib, edge, next_rib, leaf);
                 rib = next_rib;

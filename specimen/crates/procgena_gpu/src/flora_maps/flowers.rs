@@ -1427,6 +1427,25 @@ fn species(name: &str) -> Option<Flower> {
             stem: 0x6d8a3a,
             ..BEAD
         },
+        // Small white flowers along a leafy shoot.
+        "Kānuka" => Flower {
+            truss: Truss::Spray,
+            count: 24,
+            stamens: 5,
+            size: 0.05,
+            stalk: 0.09,
+            throat: 0xa03a48,
+            ..OPEN
+        },
+        // Dark spikes that stand up from the middle of a head of leaves.
+        "Mountain Neinei" => Flower {
+            truss: Truss::Spray,
+            count: 90,
+            size: 0.05,
+            stalk: 0.07,
+            stem: 0x8a3a22,
+            ..BEAD
+        },
         // Loose bunches of small, nodding bells.
         "Inaka" => Flower {
             truss: Truss::Umbel,
