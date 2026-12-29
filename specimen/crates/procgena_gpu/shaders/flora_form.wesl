@@ -82,6 +82,8 @@ struct Wood {
     twig_detail:u32,
     // Share of the leaves that the tree goes without while it flowers.
     leafless:f32,
+    // Share of the leaves and twiglets along each leafy shoot that are drawn, 1 for all.
+    leaf_share:f32,
 }
 
 // Values that `Wood::flower_flags` adds up: each flower grows on its own from the shoot, all

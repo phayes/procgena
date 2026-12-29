@@ -80,6 +80,10 @@ const BLOSSOM_BUDGET: u64 = 10_000_000;
 // The same for the size of all the models: the largest buffer that every GPU can bind.
 const MODEL_BYTES: u64 = 128 << 20;
 const TRIANGLE_BYTES: u64 = 3 * size_of::<Vertex>() as u64;
+// The most triangles in all the sprigs of a plant, which must fit in one 4 GB file.
+const MOST_TRIANGLES: u64 = u32::MAX as u64 / TRIANGLE_BYTES;
+// The smallest share of its leaves that a plant can be drawn with.
+const LEAST_LEAVES: f64 = 0.4;
 const BRANCH_TRIANGLES: [u64; 2] = [150, 4800];
 // The fewest for a pruned conifer, whose clipped surface has many more branches.
 const PRUNED_TRIANGLES: u64 = 90;
@@ -162,6 +166,34 @@ pub(crate) fn joins_leaflets(o: &FloraOptions) -> bool {
         r.joinable()
             && r.sprigs
                 .is_some_and(|kind| Detail::of(&r, kind).pinnule_rows == 0)
+    })
+}
+
+/// What the sprigs of a plant are expected to need.
+#[cfg(test)]
+pub(crate) struct Forecast {
+    /// The most triangles in all sprigs.
+    pub triangles: u64,
+    /// Share of the leaves that are drawn.
+    pub leaves: f64,
+    /// The most leafy shoots, for plants whose sprigs are whole shoots.
+    pub shoots: Option<u64>,
+    /// The first limb that grew back after a cut, and how many limbs each new shoot has.
+    pub regrown: [u32; 2],
+}
+
+/// The forecast for a plant, or `None` for one without sprigs.
+#[cfg(test)]
+pub(crate) fn forecast(o: &FloraOptions, lower: bool) -> Option<Forecast> {
+    let r = Request::new(o, lower).ok()?;
+    let kind = r.sprigs?;
+    let detail = Detail::of(&r, kind);
+    let grown = u64::from(r.regrowth.leafy_twigs() + r.back_buds);
+    Some(Forecast {
+        triangles: measure(&r, kind, detail).total,
+        leaves: detail.leaves,
+        shoots: (kind == Kind::Shoots).then(|| leafy_shoots(&r.p, r.extra) + grown),
+        regrown: [r.axes - r.regrowth.axes(), r.regrowth.stride()],
     })
 }
 
@@ -564,6 +596,10 @@ pub(super) struct Detail {
     pub twiglet_rows: u32,
     /// 0 for the finest flowers, fruit and cones, 1 or 2.
     pub organs: u32,
+    /// Share of the leaves and twiglets along each shoot that are drawn. Below 1 only for
+    /// plants that would not fit in memory with all of them. The others are then larger, see
+    /// `is_thinned` in `flora_sprigs.wesl`.
+    pub leaves: f64,
 }
 
 impl Detail {
@@ -573,6 +609,7 @@ impl Detail {
             pinnule_rows: 0,
             twiglet_rows: 1,
             organs: 0,
+            leaves: 1.,
         };
         let opens = super::woody::opened(&r.p) > 0.
             || crate::flora_maps::blooms(&r.p)
@@ -608,7 +645,26 @@ impl Detail {
                 return finer;
             }
         }
-        detail
+        detail.thinned_to_fit(r, kind)
+    }
+
+    // Leaves out as many leaves as it takes for the whole plant to fit in one file. Changes
+    // nothing if it fits already, or if too few would be left.
+    fn thinned_to_fit(self, r: &Request, kind: Kind) -> Self {
+        if kind != Kind::Shoots || measure(r, kind, self).total <= MOST_TRIANGLES {
+            return self;
+        }
+
+        // The size grows in a straight line with the share of the leaves.
+        let size_at = |leaves| measure(r, kind, Self { leaves, ..self }).total as f64;
+        let (least, half) = (size_at(0.), size_at(0.5));
+        let room = 0.98 * MOST_TRIANGLES as f64;
+        let leaves = 0.5 * (room - least) / (half - least);
+        if (LEAST_LEAVES..1.).contains(&leaves) {
+            Self { leaves, ..self }
+        } else {
+            self
+        }
     }
 }
 
@@ -635,6 +691,25 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
     }
 }
 
+/// The most leafy shoots on a whole plant of [`Kind::Shoots`], where each fork has `extra` more
+/// than its settings ask for.
+pub(super) fn leafy_shoots(p: &Settings, extra: u32) -> u64 {
+    let limbs = p.branches as u64;
+    let forks = limbs * p.forks as u64;
+    let shoots = if p.bush {
+        // A shrub's forks carry leaves too.
+        forks * (1 + u64::from(super::woody::shrub_shoots(p)))
+    } else if super::woody::drawn(p) == Some(Drawn::Kanuka) {
+        // Four twigs on every fork.
+        4 * limbs * (p.forks as u64 + 1)
+    } else {
+        forks * (p.shoots as u64 + u64::from(extra))
+    };
+    shoots
+        + limbs * u64::from(super::woody::side_shoots(p))
+        + u64::from(super::woody::leader_shoots(p))
+}
+
 // Size of the leaves, flowers, cones and small fruit.
 fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
     let p = &r.p;
@@ -646,7 +721,9 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
         .map_or((leaf, 0.), |(twiglet, triangles)| {
             (triangles.into(), twiglet.chance)
         });
-    let mut mean_leaf = leaf as f64 * (1. - share) + twiglet as f64 * share;
+    let full_leaf = leaf as f64 * (1. - share) + twiglet as f64 * share;
+    // The same, with those that flowers replace counted as nothing.
+    let mut mean_leaf = full_leaf;
     let organ = organ_triangles(r)[detail.organs as usize];
     // Whole heads of flowers are added below, once the leaves are counted.
     let bloom = crate::flora_maps::bloom(p);
@@ -668,30 +745,27 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
     };
     let (kinds, triangles, copies, total, organs) = match kind {
         Kind::Shoots => {
-            let (shoots, spray) = if p.bush {
-                // A shrub's forks carry leaves too.
-                let shoots = u64::from(super::woody::shrub_shoots(p));
-                (forks * (1 + shoots), 1.26)
+            let spray = if p.bush {
+                1.26
             } else if super::woody::drawn(p) == Some(Drawn::Kanuka) {
-                // Four twigs on every fork.
-                (
-                    4 * p.branches as u64 * (p.forks as u64 + 1),
-                    super::woody::spray(p),
-                )
+                super::woody::spray(p)
             } else {
-                let shoots = p.shoots as u64 + u64::from(r.extra);
-                (forks * shoots, super::woody::spray(p).max(1.3))
+                super::woody::spray(p).max(1.3)
             };
-            let shoots = shoots
-                + p.branches as u64 * u64::from(super::woody::side_shoots(p))
-                + u64::from(super::woody::leader_shoots(p));
+            let shoots = leafy_shoots(p, r.extra);
             let organs = if p.bush {
                 forks * super::woody::flowers_per_fork(p)
             } else {
                 shoots * u64::from(super::woody::tree_flowers(p))
             };
-            // Twigs that broke out after the plant was cut or pruned do not flower.
-            let shoots = shoots + u64::from(r.regrowth.axes() + r.back_buds);
+            // A cut that clears the stems leaves only new shoots. Twigs that broke out after the
+            // plant was cut or pruned do not flower.
+            let old = if super::cuts::is_cleared(p) {
+                0
+            } else {
+                shoots
+            };
+            let shoots = old + u64::from(r.regrowth.leafy_twigs() + r.back_buds);
 
             // Allow for the fuller sprig, which has 12.5% more leaves before rounding.
             let leaves = u64::from((1.125 * r.density() * spray).ceil() as u32 + 1);
@@ -708,7 +782,16 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
             let places = (leaves - twiglets) * leaf.max(truss) + twiglets * twiglet.max(truss);
             let trusses = (shoots as f64 * usual * open).ceil() as u64;
             let flowers = (organs + trusses) * organ;
-            let foliage = shoots as f64 * usual * (1. - open) * mean_leaf;
+            let each = if detail.leaves < 1. {
+                // Every shoot keeps its last leaf and its last twiglet, and a share of the
+                // others. Those that it sheds to flower may all be among the ones left out.
+                let last = if share > 0. { leaf + twiglet } else { leaf };
+                let all = usual * (1. - open) * full_leaf;
+                detail.leaves * all + (1. - detail.leaves) * last as f64
+            } else {
+                usual * (1. - open) * mean_leaf
+            };
+            let foliage = shoots as f64 * each;
             let total = shoots * twig + foliage.ceil() as u64 + flowers;
             let largest = (twig + places).max(organ);
             (kinds, largest, shoots.max(organs), total, flowers)
@@ -820,7 +903,7 @@ pub(super) fn buffers(d: &Device, r: &Request, kind: Kind) -> Result<(Sprigs, Sc
     let limit = limits
         .max_storage_buffer_binding_size
         .min(limits.max_buffer_size);
-    if vertices.max(placements) > limit || total * TRIANGLE_BYTES > u64::from(u32::MAX) {
+    if vertices.max(placements) > limit || total > MOST_TRIANGLES {
         return Err(format!(
             "The sprigs need too much memory for their {} million triangles in {} copies. \
              Reduce the branches or density, or set recipe.detail to balanced.",

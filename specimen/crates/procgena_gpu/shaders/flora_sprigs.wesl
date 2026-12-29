@@ -245,7 +245,7 @@ fn grow_twiglets(id: u32) {
         if shoot {
             blade = leaf_on(twig, i, count, turn, &state);
         }
-        if blade.twig && !(shoot && is_shed(i, turn)) {
+        if blade.twig && !(shoot && (is_shed(i, turn) || is_thinned(i, count, turn))) {
             grow_twiglet(blade, i);
         }
     }
@@ -258,6 +258,35 @@ fn is_shed(i: u32, turn: f32) -> bool {
     let rank = f32(i) + fract(3.0 * turn);
     let kept = 1.0 - p.s.leafless;
     return kept < 1.0 && floor((rank + 1.0) * kept) == floor(rank * kept);
+}
+
+// Whether a twiglet takes the place of leaf `i` of a shoot. Twiglets are spread evenly along the
+// shoot, from a place that `turn` sets.
+fn is_twiglet(i: u32, turn: f32) -> bool {
+    let rank = f32(i) + fract(turn);
+    return p.s.twig_style != 0u && floor((rank + 1.0) * p.s.twig_chance) > floor(rank * p.s.twig_chance);
+}
+
+// Whether leaf or twiglet `i` of `count` is left out of a plant that would not fit in memory
+// with all of them. The last of each kind stays, at the tip of the shoot, and the others that
+// stay are spread evenly from there. `Detail::leaves` in `src/flora/sprigs.rs` counts them.
+fn is_thinned(i: u32, count: u32, turn: f32) -> bool {
+    let kept = p.s.leaf_share;
+    if kept >= 1.0 {
+        return false;
+    }
+    let twig = is_twiglet(i, turn);
+    var later = 0u;
+    for (var j = i + 1u; j < count; j++) {
+        later += u32(is_twiglet(j, turn) == twig);
+    }
+    return later > 0u && floor(f32(later) * kept) == floor(f32(later - 1u) * kept);
+}
+
+// How much longer leaves grow to cover for those that `is_thinned` leaves out. The limit keeps
+// the look of the species.
+fn leaf_growth() -> f32 {
+    return select(1.0, min(1.25, 1.0 / sqrt(p.s.leaf_share)), p.s.leaf_share < 1.0);
 }
 
 // Seed each sprig model by its index so changing the tree seed preserves its shape.
@@ -290,7 +319,7 @@ fn grow_leafy_shoot(id: u32) {
             // `place_sprigs` puts each version where its picture belongs.
             blade.tile = id % VERSIONS;
         }
-        if !blade.twig && (blade.tile < 2u || !opens()) && !is_shed(i, turn) {
+        if !blade.twig && (blade.tile < 2u || !opens()) && !is_shed(i, turn) && !is_thinned(i, count, turn) {
             unfold_leaf(blade, i);
         }
     }
@@ -382,11 +411,12 @@ fn leaf_on(twig: Twig, i: u32, count: u32, turn: f32, state: ptr<function, u32>)
     if opens() && rng(state) < p.s.bloom {
         blade.tile = 2u + tile;
         blade.size *= p.s.bloom_scale;
-    } else if p.s.twig_style != 0u {
-        // Spread the twiglets evenly along the shoot.
-        let rank = f32(i) + fract(turn);
-        blade.twig = floor((rank + 1.0) * p.s.twig_chance) > floor(rank * p.s.twig_chance);
-        blade.size *= p.s.twig_span * select(p.s.twig_leaf, 1.0, blade.twig);
+    } else {
+        blade.size *= leaf_growth();
+        if p.s.twig_style != 0u {
+            blade.twig = is_twiglet(i, turn);
+            blade.size *= p.s.twig_span * select(p.s.twig_leaf, 1.0, blade.twig);
+        }
     }
     return blade;
 }

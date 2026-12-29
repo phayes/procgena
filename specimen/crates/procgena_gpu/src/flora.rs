@@ -21,6 +21,8 @@ mod woody;
 
 #[cfg(test)]
 pub(crate) use sprigs::SHOOT_KINDS;
+#[cfg(test)]
+pub(crate) use sprigs::forecast;
 pub(crate) use sprigs::joins_leaflets;
 
 pub(crate) const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
@@ -94,7 +96,10 @@ impl Request {
         let (regrowth, back_buds) = if fern || plant {
             Default::default()
         } else {
-            (cuts::Regrowth::of(&p, sprigs), cuts::back_buds(&p, stride))
+            (
+                cuts::Regrowth::of(&p, sprigs),
+                cuts::back_buds(&p, sprigs, stride, extra),
+            )
         };
         let axes = if let Some(plan) = &plan {
             plan.limbs
@@ -298,6 +303,10 @@ impl Request {
         );
         data.push(bits(
             crate::flora_maps::bloom(p).map_or(0., |bloom| bloom.leafless()),
+        ));
+        data.push(bits(
+            self.sprigs
+                .map_or(1., |kind| sprigs::Detail::of(self, kind).leaves),
         ));
         data.extend(cuts::words(self));
         data.resize(data.len().next_multiple_of(4), 0);

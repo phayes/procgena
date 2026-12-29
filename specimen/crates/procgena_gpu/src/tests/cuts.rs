@@ -1,7 +1,9 @@
 //! Cut, regrown and pruned trees and shrubs.
 use super::*;
+use crate::PlacedSprig;
+use crate::flora::{SHOOT_KINDS, forecast};
 use glam::Vec3;
-use procgena_flora::{GameLevel, Recipe};
+use procgena_flora::{FloraRecipe, GameLevel, Recipe};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The material of cut ends.
@@ -23,6 +25,16 @@ const PLANTS: [&str; 10] = [
 
 /// Changes a recipe's settings.
 type Change = fn(&mut Recipe);
+
+/// Trees that fill most of their buffers even when they are whole.
+const FULLEST: [&str; 6] = [
+    "tg_silky_oak",
+    "tg_mountain_beech",
+    "tg_black_beech",
+    "tg_carob",
+    "tg_tamarind",
+    "tg_monkey_thorn",
+];
 
 struct Nursery {
     d: wgpu::Device,
@@ -50,30 +62,64 @@ impl Nursery {
         lower: bool,
         change: impl Fn(&mut Recipe),
     ) -> Result<Vec<Vertex>, String> {
-        let mut recipe = (*crate::test_library::flora(key)).clone();
-        recipe.flora.game_level = GameLevel::Full;
-        change(&mut recipe.flora.recipe);
+        let (mut vertices, sprigs) = self.parts(&changed(key, change), lower)?;
+        crate::sprigs::flatten(&sprigs, &mut vertices);
+        Ok(vertices)
+    }
+
+    /// The vertices of a plant without its sprigs, and the sprigs with their places.
+    fn parts(
+        &self,
+        recipe: &FloraRecipe,
+        lower: bool,
+    ) -> Result<(Vec<Vertex>, Vec<PlacedSprig>), String> {
         let bark = &recipe.flora.bark_texture;
         let bark = (!bark.is_empty())
             .then(|| procgena_texture::TextureOptions::find(&asset_library(), bark).unwrap());
 
-        let spec = Specimen::of(&recipe);
+        let spec = Specimen::of(recipe);
         let mut encoder = self.d.create_command_encoder(&Default::default());
         let bark = bark.as_ref();
         let mesh = self
             .generator
             .encode_flora(&self.d, &mut encoder, &spec, bark, lower)?;
         self.q.submit([encoder.finish()]);
-        let vertices = mesh
-            .read_vertices(&self.d, &self.q)
-            .unwrap_or_else(|error| panic!("{key}, lower {lower}: {error}"));
-        let numbers = |v: &Vertex| [v.position, v.normal, v.colour].concat();
+        let species = &recipe.flora.recipe.species;
+        let (vertices, sprigs) = mesh
+            .read_parts(&self.d, &self.q)
+            .unwrap_or_else(|error| panic!("{species}, lower {lower}: {error}"));
+
+        // Every number that the shaders wrote is finite.
+        let finite = |v: &Vertex| {
+            let vectors = [v.position, v.normal, v.colour];
+            let mut numbers = vectors.as_flattened().iter().chain(&v.uv);
+            numbers.all(|x| x.is_finite())
+        };
+        let mut models = sprigs.iter().flat_map(|sprig| &sprig.vertices);
         assert!(
-            vertices.iter().flat_map(numbers).all(f32::is_finite),
-            "{key}, lower {lower}"
+            vertices.iter().all(finite) && models.all(finite),
+            "{species}, lower {lower}"
         );
-        Ok(vertices)
+        let placed = |place: &crate::Placement| {
+            let turn = glam::Quat::from_array(place.rotation);
+            let light = Vec3::from(place.tint) * place.shade;
+            Vec3::from(place.position).is_finite()
+                && place.scale.is_finite()
+                && turn.is_finite()
+                && light.is_finite()
+        };
+        let mut places = sprigs.iter().flat_map(|sprig| &sprig.placements);
+        assert!(places.all(placed), "{species}, lower {lower}");
+        Ok((vertices, sprigs))
     }
+}
+
+/// A built-in plant at its game level with the most detail, with some settings changed.
+fn changed(key: &str, change: impl Fn(&mut Recipe)) -> FloraRecipe {
+    let mut recipe = (*crate::test_library::flora(key)).clone();
+    recipe.flora.game_level = GameLevel::Full;
+    change(&mut recipe.flora.recipe);
+    recipe
 }
 
 fn place(v: &Vertex) -> Vec3 {
@@ -166,6 +212,18 @@ fn cut_ends_are_closed_and_nothing_of_the_stem_stands_above_them() {
                     }
                     let open = shared.values().filter(|&&count| count != 2).count();
                     assert_eq!(open, 0, "{name}, limb {limb}: open sides");
+
+                    // The face shows one whole picture of the wood: the first corner of every
+                    // triangle is its middle, and the rim runs around that.
+                    let heart = glam::Vec2::from(faces[0][0].uv);
+                    for corners in &faces {
+                        let [a, b, c] = corners.map(|v| glam::Vec2::from(v.uv));
+                        assert_eq!(a, heart, "{name}, limb {limb}");
+                        for rim in [b, c] {
+                            let far = rim.distance(heart);
+                            assert!((0.05..0.4).contains(&far), "{name}, limb {limb}: {far}");
+                        }
+                    }
 
                     // The face is flat, and the bark lies below it.
                     let [middle, normal] =
@@ -378,6 +436,111 @@ fn leaves_keep_to_their_band() {
     }
 }
 
+/// Trees with so many leaves that they fill their buffers when whole can still be cut and pruned.
+/// They lose some leaves along each shoot then, but no shoot loses all of them. Whole trees keep
+/// every leaf.
+#[test]
+#[ignore = "requires a GPU"]
+fn trees_with_very_many_leaves_can_be_cut_and_pruned() {
+    let nursery = Nursery::new();
+    let changes: [(&str, Change); 4] = [
+        ("whole", |_| ()),
+        ("cut, 4 years", |r| {
+            (r.cut_height, r.regrowth_years) = (2., 4.);
+        }),
+        ("cut, 20 years", |r| {
+            (r.cut_height, r.regrowth_years) = (2., 20.);
+        }),
+        ("pruned", |r| {
+            r.height_cap = 0.6 * r.height;
+            (r.width_cap, r.depth_cap) = (0.4 * r.height, 0.4 * r.height);
+        }),
+    ];
+    for key in FULLEST {
+        for (label, change) in changes {
+            let recipe = changed(key, |r| {
+                r.detail = "sprigs".into();
+                change(r);
+            });
+            let expected = forecast(&recipe.flora, false).unwrap();
+            let (_, sprigs) = nursery
+                .parts(&recipe, false)
+                .unwrap_or_else(|error| panic!("{key}, {label}: {error}"));
+
+            // The whole plant is no larger than the generator made room for.
+            let triangles: usize = sprigs
+                .iter()
+                .map(|s| s.vertices.len() / 3 * s.placements.len())
+                .sum();
+            println!(
+                "{key}, {label}: {:.1} of at most {:.1} million triangles, {:.0}% of the leaves",
+                triangles as f64 / 1e6,
+                expected.triangles as f64 / 1e6,
+                100. * expected.leaves
+            );
+            assert!(triangles as u64 <= expected.triangles, "{key}, {label}");
+            if label == "whole" {
+                assert_eq!(expected.leaves, 1., "{key}");
+            }
+
+            // Every model of a shoot has leaves, and every new shoot has such models.
+            let shoots = &sprigs[..SHOOT_KINDS as usize];
+            let [first, stride] = expected.regrown;
+            let mut sprouts = HashSet::new();
+            for sprig in shoots.iter().filter(|s| !s.placements.is_empty()) {
+                assert!(
+                    sprig.vertices.iter().any(|v| v.material == 2),
+                    "{key}, {label}: a bare shoot"
+                );
+                let new = sprig.placements.iter().filter(|place| place.shoot >= first);
+                sprouts.extend(new.map(|place| (place.shoot - first) / stride));
+            }
+            assert_eq!(
+                !sprouts.is_empty(),
+                label.starts_with("cut"),
+                "{key}, {label}"
+            );
+            let last = sprouts.iter().max().map_or(0, |last| last + 1);
+            assert_eq!(
+                sprouts.len(),
+                last as usize,
+                "{key}, {label}: a bare new shoot"
+            );
+        }
+    }
+}
+
+/// No tree or shrub grows more leafy shoots than the generator makes room for.
+#[test]
+#[ignore = "requires a GPU and takes minutes"]
+fn leafy_shoots_have_room_on_every_plant() {
+    let nursery = Nursery::new();
+    let mut crowded = vec![];
+    let mut checked = 0;
+    for entry in crate::test_library::library().entries("flora") {
+        let recipe = changed(&entry.key, |r| r.detail = "sprigs".into());
+        let info = procgena_flora::profile(&recipe.flora.recipe.species).unwrap();
+        if !matches!(info["plantKind"].as_str(), Some("tree" | "shrub")) {
+            continue;
+        }
+        let Some(room) = forecast(&recipe.flora, false).and_then(|expected| expected.shoots) else {
+            continue;
+        };
+
+        let (_, sprigs) = nursery
+            .parts(&recipe, false)
+            .unwrap_or_else(|error| panic!("{}: {error}", entry.key));
+        let shoots = &sprigs[..SHOOT_KINDS as usize];
+        let count: usize = shoots.iter().map(|s| s.placements.len()).sum();
+        if count as u64 > room {
+            crowded.push(format!("{}: {count} shoots in room for {room}", entry.key));
+        }
+        checked += 1;
+    }
+    assert!(checked > 100, "only {checked} plants checked");
+    assert!(crowded.is_empty(), "{}", crowded.join("\n"));
+}
+
 /// Cut and pruned plants have room for all they grow at the ends of the settings that add most
 /// to them. A plant without it has no triangles at all.
 #[test]
@@ -396,21 +559,35 @@ fn cut_and_pruned_plants_fit_their_buffers() {
             (r.cut_height, r.regrowth_years, r.density) = (1., 20., 1.8);
         },
     ];
-    for key in PLANTS {
+    let conifers = [
+        "tg_english_yew",
+        "tg_northern_white_cedar",
+        "tg_parana_pine",
+    ];
+    for key in PLANTS.into_iter().chain(FULLEST).chain(conifers) {
         for (i, change) in changes.into_iter().enumerate() {
             let mut grown = 0;
             for detail in ["balanced", "sprigs"] {
                 for lower in [false, true] {
-                    let plant = nursery.try_grow(key, lower, |r| {
+                    let recipe = changed(key, |r| {
                         if r.uses_sprigs() || detail == "balanced" {
                             r.detail = detail.into();
                         }
                         change(r);
                     });
                     // A plant that could be larger than any buffer is refused beforehand.
-                    match plant {
-                        Ok(vertices) => {
-                            assert!(!vertices.is_empty(), "{key}, {detail}, change {i}");
+                    match nursery.parts(&recipe, lower) {
+                        Ok((_, sprigs)) => {
+                            let size = |s: &PlacedSprig| s.vertices.len() / 3 * s.placements.len();
+                            let triangles: usize = sprigs.iter().map(size).sum();
+                            let most = forecast(&recipe.flora, lower).map_or(0, |f| f.triangles);
+                            assert!(
+                                triangles as u64 <= most,
+                                "{key}, {detail}, change {i}: {triangles} in room for {most}"
+                            );
+                            let missing =
+                                |s: &PlacedSprig| s.vertices.is_empty() && !s.placements.is_empty();
+                            assert!(!sprigs.iter().any(missing), "{key}, {detail}, change {i}");
                             grown += 1;
                         }
                         Err(error) => assert!(error.contains("Reduce the"), "{key}: {error}"),

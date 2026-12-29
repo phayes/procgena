@@ -68,11 +68,22 @@ impl Regrowth {
     pub fn axes(&self) -> u32 {
         self.shoots * self.stride()
     }
+
+    /// The limbs among them that carry leaves. A shoot carries none itself if its pieces do.
+    pub fn leafy_twigs(&self) -> u32 {
+        let own = u32::from(self.pieces == 0);
+        self.shoots * (own + self.pieces + self.twigs)
+    }
 }
 
 /// Whether the plant's stems are sawn off.
 pub(super) fn is_cut(p: &Settings) -> bool {
     p.cut_height > 0.
+}
+
+/// Whether a cut takes all leaves but those of the new shoots.
+pub(super) fn is_cleared(p: &Settings) -> bool {
+    is_cut(p) && p.cut_branches == "clear"
 }
 
 /// Whether the plant is pruned to a box.
@@ -81,12 +92,24 @@ pub(super) fn is_pruned(p: &Settings) -> bool {
 }
 
 /// The most twigs that can break out behind the pruned ends of a plant's twigs.
-pub(super) fn back_buds(p: &Settings, stride: u32) -> u32 {
-    if is_pruned(p) {
-        p.branches as u32 * stride
-    } else {
-        0
+///
+/// `stride` is the number of limbs that grow with each main limb, itself among them, and `extra`
+/// the shoots that each fork has besides those of its settings.
+pub(super) fn back_buds(p: &Settings, kind: Option<sprigs::Kind>, stride: u32, extra: u32) -> u32 {
+    if !is_pruned(p) {
+        return 0;
     }
+
+    // At most one breaks behind each twig with leaves or flowers, and none on a main limb.
+    let limbs = p.branches as u32;
+    let twigs = limbs * (stride - 1);
+    if kind != Some(sprigs::Kind::Shoots) {
+        return twigs;
+    }
+    // On some trees the forks carry flowers.
+    let flowering = matches!(woody::organ(p), 4 | 5);
+    let forks = if flowering { limbs * p.forks as u32 } else { 0 };
+    twigs.min(sprigs::leafy_shoots(p, extra) as u32 + forks)
 }
 
 /// The most leaves that one new shoot or twig can carry, where an ordinary spray has up to
@@ -101,7 +124,7 @@ pub(super) fn leaves_per_twig(p: &Settings, spray: u64) -> u64 {
         (2 + (p.density * 13.).round() as u64).max(16)
     } else if woody::parasol(p) > 0 {
         scattered(woody::parasol(p).into())
-    } else if matches!(p.species.as_str(), "Monkey Puzzle" | "Paraná Pine") {
+    } else if p.species == "Monkey Puzzle" || (p.species == "Paraná Pine" && !p.conifer()) {
         // Up to 8 scales for each of the 10 segments of a shoot.
         scattered(80.) + 1
     } else {
