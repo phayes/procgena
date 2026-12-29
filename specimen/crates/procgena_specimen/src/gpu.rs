@@ -12,6 +12,8 @@ pub mod params;
 pub mod patches;
 pub mod scan;
 pub mod sort;
+#[cfg(test)]
+mod tests;
 pub mod triangle_tree;
 
 use std::any::{Any, TypeId};
