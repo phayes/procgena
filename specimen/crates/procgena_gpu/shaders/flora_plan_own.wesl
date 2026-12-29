@@ -9,6 +9,8 @@ import package::flora_plan_vines::vine_leaf;
 import package::flora_plan_compass::compass_sample;
 import package::flora_plan_mist::heart_leaf;
 import package::flora_plan_sunny::round_leaf;
+import package::flora_plan_campions::{nettle_blade, bell};
+import package::flora_plan_allotment::rhubarb_leaf;
 
 const NETTLE_LEAF=1u;
 const NETTLE_CALYX=2u;
@@ -22,6 +24,9 @@ const VINE_LEAF=9u;
 const COMPASS_LEAF=10u;
 const HEART_LEAF=11u;
 const ROUND_LEAF=12u;
+const NETTLE_BLADE=13u;
+const BELL=14u;
+const RHUBARB_LEAF=15u;
 
 fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
     switch q.data>>24u {
@@ -37,6 +42,9 @@ fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
         case COMPASS_LEAF:{return compass_sample(q,row,column);}
         case HEART_LEAF:{return heart_leaf(q,row,column);}
         case ROUND_LEAF:{return round_leaf(q,row,column);}
+        case NETTLE_BLADE:{return nettle_blade(q,row,column);}
+        case BELL:{return bell(q,row,column);}
+        case RHUBARB_LEAF:{return rhubarb_leaf(q,row,column);}
         default:{return Sample(q.a.xyz,vec2f(0.0),q.colour);}
     }
 }

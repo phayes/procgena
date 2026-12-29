@@ -33,6 +33,8 @@ import package::flora_plan_beds::grow_beds;
 import package::flora_plan_hedges::grow_hedges;
 import package::flora_plan_mist::grow_mist;
 import package::flora_plan_sunny::grow_sunny;
+import package::flora_plan_campions::grow_bellflowers;
+import package::flora_plan_allotment::grow_allotment;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -101,6 +103,10 @@ fn place_hedges() {draw.instances=1u; grow_hedges();}
 fn place_mist() {draw.instances=1u; grow_mist();}
 @compute @workgroup_size(1)
 fn place_sunny() {draw.instances=1u; grow_sunny();}
+@compute @workgroup_size(1)
+fn place_campions() {draw.instances=1u; grow_bellflowers();}
+@compute @workgroup_size(1)
+fn place_allotment() {draw.instances=1u; grow_allotment();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

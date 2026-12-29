@@ -1,0 +1,24 @@
+name: Fibre Flax
+group: Crops
+tags:
+- crop
+- europe
+- uk
+- sunny
+- field
+- arable
+- well-drained
+- annual
+- fibre
+- blue
+- narrow
+- capsule
+- wildlife
+- farm
+- cutout
+aliases:
+- Linum usitatissimum
+flora:
+  default_seed: 745398
+  recipe:
+    species: Fibre Flax

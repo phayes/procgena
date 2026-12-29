@@ -13,7 +13,7 @@ use std::ops::{Add, AddAssign, Mul};
 
 /// The most mesh columns that a surface can have: a constant of `flora_plan_surfaces.wesl`,
 /// less one.
-const MOST_COLUMNS: u32 = 71;
+const MOST_COLUMNS: u32 = 72;
 /// The most points that a stem or tube can have: another constant of that file.
 const MOST_KNOTS: u32 = 24;
 /// Size of `Piece` and `Stem` in `flora_plan_data.wesl`.
