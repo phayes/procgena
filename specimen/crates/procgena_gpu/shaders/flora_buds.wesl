@@ -3,6 +3,7 @@ import package::flora_drawn_crowns::headed;
 import package::flora_common::{p,axes,next_word,rng};
 import package::flora_form::{FLOWERS_ALONG,FLOWERS_INSIDE,WHOLE_HEADS};
 import package::flora_limb::axis_at;
+import package::flora_trim::{is_added,is_pruned,is_regrown,near_cut};
 
 fn group_size() -> u32 {
     if p.arrangement==0u && p.s.opposite!=0u && p.s.gum_leaf!=0u {return 2u;}
@@ -50,11 +51,15 @@ fn shrub_part(id:u32)->u32 {
     return select(FORK,SKIRT,axes[id].leaf_start>0.0);
 }
 
+// How many times their usual leaves twigs have at the clipped surface of a pruned plant.
+const CROWDED:f32=1.55;
+
 // A single off-by-one shifts every subsequent spray. Split the operands
 // before rounding the original JavaScript half-integer threshold.
 fn spray_count(id:u32,multiple:f32,word:u32) -> u32 {
     var density=vec2f(p.density_hi,p.density_lo)*multiple;
-    if p.bush!=0u {
+    // Twigs that broke out after a cut set their own number of leaves.
+    if p.bush!=0u && !is_added(id) {
         let part=shrub_part(id);
         let k=p.s.flower;
         if part==FORK {density=vec2f(p.fork_hi,p.fork_lo);}
@@ -62,6 +67,9 @@ fn spray_count(id:u32,multiple:f32,word:u32) -> u32 {
             density=vec2f(p.shrub_hi,p.shrub_lo);
         }
     }
+    // Twigs grow denser behind a clipped surface, except for the buds that break there.
+    let bud=is_added(id) && !is_regrown(id);
+    if is_pruned() && !bud && near_cut(axis_at(id,1.0)) {density*=CROWDED;}
     let hi=bitcast<f32>(bitcast<u32>(density.x)&0xfffff000u);
     let lo=(density.x-hi)+density.y;
     let jitter=0.75+f32(word>>22u)/2048.0;
@@ -209,6 +217,8 @@ fn prepare_leaves() {
                 state+=DRAW*extras*5u;
             }
         }
+        // Twigs that broke out after a cut are too young to flower.
+        if is_added(id) {extras=0u;}
         // Whole heads need to know which shoots of a fork may carry them.
         if w.palm==0u && (w.flower_flags&WHOLE_HEADS)==0u {axes[id].bells=extras;}
         axes[id].leaf_count=count;

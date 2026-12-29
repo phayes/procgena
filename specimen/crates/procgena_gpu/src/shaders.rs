@@ -17,7 +17,11 @@ use crate::flora_maps;
 pub fn kind_shaders(kind: &str) -> Vec<&'static str> {
     // The shaders that grow and mesh the specimen.
     let mut shaders: Vec<&'static str> = match kind {
-        "flora" => vec![crate::flora::SOURCE, crate::flora::BOTANICAL],
+        "flora" => vec![
+            crate::flora::SOURCE,
+            crate::flora::BOTANICAL,
+            flora_maps::CUTS,
+        ],
         "stone" => procgena_stone::shaders::COMPILED_WGSL
             .iter()
             .map(|(_, source)| *source)

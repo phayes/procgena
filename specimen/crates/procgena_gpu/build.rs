@@ -26,6 +26,7 @@ fn main() {
         "flora_maps",
         "flora_needles",
         "flora_fern_maps",
+        "flora_cut_maps",
         "flora_mips",
         "produce_rings",
         "produce_mesh",

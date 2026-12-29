@@ -1,4 +1,5 @@
 import package::flora_common::{p, axes, rng, signed, UP, PI, radial, unit};
+import package::flora_trim::WHOLE;
 
 // Mulberry32's state increment per draw.
 const DRAW: u32 = 0x6D2B79F5u;
@@ -159,6 +160,8 @@ fn store_limb(id: u32, l: Limb, phase: f32) {
     axes[id].end = l.end;
     axes[id].ordinal = 0u;
     axes[id].landing = 0u;
+    axes[id].reach = 1.0;
+    axes[id].saw.state = WHOLE;
     axes[id].tint_foot = vec3f(1.0);
     axes[id].tint_tip = vec3f(1.0);
     clear_spray(id);

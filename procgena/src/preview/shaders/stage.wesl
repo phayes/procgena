@@ -182,7 +182,7 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
         albedo = vec3f(0.64, 0.57, 0.48);
     }
     if mode == 2.0 {
-        let tags = array<vec3f, 16>(
+        let tags = array<vec3f, 19>(
                 vec3f(0.15, 0.44, 0.6),
                 vec3f(0.93, 0.43, 0.13),
                 vec3f(0.36, 0.8, 0.41),
@@ -199,6 +199,9 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
                 vec3f(0.52, 0.85, 0.31),
                 vec3f(0.38, 0.57, 0.82),
                 vec3f(0.64, 0.27, 0.14),
+                vec3f(0.86, 0.13, 0.31),
+                vec3f(0.55, 0.42, 0.24),
+                vec3f(0.97, 0.85, 0.57),
             );
         albedo = tags[v.part];
     }

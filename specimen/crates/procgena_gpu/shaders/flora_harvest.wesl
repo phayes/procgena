@@ -10,6 +10,7 @@ import package::flora_limb::{axis_at, wooded};
 import package::flora_sprig_harvest::{harvest, harvest_model, SAUSAGE, TRUNK, TWIG, VERSIONS};
 import package::flora_sprig_mesh::sprig_draws;
 import package::flora_sprigs::{placement_capacity, placements, shoot_at, Placement};
+import package::flora_trim::{is_gone, is_regrown, stays};
 import package::streams::axis_angle;
 
 // Number of the first cluster, past those of all leaves and flower heads.
@@ -28,6 +29,9 @@ fn draw() -> f32 {
 
 // Places a cluster at `at` on axis `id`. `out` points away from the wood.
 fn place(at: vec3f, out: vec3f, id: u32, version: u32) {
+    if !stays(id, at) {
+        return;
+    }
     let slot = placed[version];
     placed[version]++;
     clusters++;
@@ -47,7 +51,7 @@ const LAYERS = 16u;
 var<workgroup> widest: array<f32, SECTORS * LAYERS>;
 
 fn is_shoot(id: u32) -> bool {
-    return axes[id].level >= 2u && axes[id].segments > 0u;
+    return axes[id].level >= 2u && axes[id].segments > 0u && !is_regrown(id) && stays(id, axis_at(id, 1.0));
 }
 
 // How far a shoot's end lies inside the edge of the crown, in metres.
@@ -117,7 +121,7 @@ fn on_shoots() {
 
 // Whether axis `id` is a limb that is high enough to bear fruit.
 fn is_bough(id: u32) -> bool {
-    return axes[id].level == 1u && axes[id].segments > 0u && axis_at(id, 1.0).y > 0.2 * p.height;
+    return axes[id].level == 1u && axes[id].segments > 0u && !is_gone(id) && axis_at(id, 1.0).y > 0.2 * p.height;
 }
 
 fn on_old_wood() {

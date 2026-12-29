@@ -2,7 +2,9 @@
 // impostor bake.
 
 import package::camera::camera;
-import package::maps::{bark_detail, leaf, leaf_detail, repeat_sampler, secondary, surface};
+import package::maps::{
+    bark_detail, leaf, leaf_detail, repeat_sampler, secondary, secondary_detail, surface,
+};
 import package::pattern::{Pattern, patterned};
 
 // Values marked `centroid` are read where the triangle covers the pixel. At the pixel's
@@ -49,6 +51,8 @@ fn finish(v: Varyings, n: vec3f) -> Finish {
     var detail = vec4f(0);
     if v.material == 2u {
         detail = textureSampleGrad(leaf_detail,repeat_sampler,v.uv,du,dv);
+    } else if v.material == 3u {
+        detail = textureSampleGrad(secondary_detail,repeat_sampler,v.uv,du,dv);
     } else {
         detail = textureSampleGrad(bark_detail,repeat_sampler,v.uv,du,dv);
     }
@@ -70,7 +74,12 @@ fn pigment(v: Varyings, n: vec3f) -> vec3f {
         texture = textureSampleGrad(surface, repeat_sampler, v.uv, dx, dy).rgb;
     }
     if v.material == 3u {
-        texture = textureSampleLevel(secondary, repeat_sampler, v.uv, 0.0).rgb;
+        if camera.surface.x < 0.0 {
+            // The rings of a plant's cut wood are too fine to read from afar.
+            texture = textureSampleGrad(secondary, repeat_sampler, v.uv, dx, dy).rgb;
+        } else {
+            texture = textureSampleLevel(secondary, repeat_sampler, v.uv, 0.0).rgb;
+        }
     }
     // Positions in the mesh's own coordinates keep the pattern fixed to it.
     let own = Pattern(camera.pattern_colour, camera.pattern, camera.surface.xy, camera.stem.xyz);

@@ -14,6 +14,7 @@ var repeat_sampler: sampler;
 
 @group(0) @binding(8) var bark_detail: texture_2d<f32>;
 @group(0) @binding(9) var leaf_detail: texture_2d<f32>;
+@group(0) @binding(10) var secondary_detail: texture_2d<f32>;
 
 fn flip(uv: vec2f) -> vec2f {
     // Generated maps start at the petiole in row zero. Downloaded

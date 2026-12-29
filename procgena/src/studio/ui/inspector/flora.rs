@@ -73,6 +73,12 @@ const SECTIONS: &[Section] = &[
     ),
     section(
         Tab::Shape,
+        "wood",
+        "Cut & prune",
+        "cutHeight cutAngle cutBranches regrowthYears cutColour cutWeathering heightCap widthCap depthCap vigour leafLow leafHigh",
+    ),
+    section(
+        Tab::Shape,
         "foliage",
         "Arrangement",
         "arrangement whorlSize leafSpacing leafAge leafCurl leafTwist leafFold leafCup",
@@ -637,6 +643,13 @@ fn label(key: &str) -> String {
         "barkResolution" => "Bark".into(),
         "cutback" => "Cut back on".into(),
         "siteDay" => "Local day".into(),
+        "cutBranches" => "Side branches".into(),
+        "cutColour" => "Cut wood colour".into(),
+        "heightCap" => "Prune to height".into(),
+        "widthCap" => "Prune to width".into(),
+        "depthCap" => "Prune to depth".into(),
+        "leafLow" => "Leaves from".into(),
+        "leafHigh" => "Leaves up to".into(),
         _ => {
             let mut text = String::new();
             for (i, c) in key.chars().enumerate() {
@@ -846,6 +859,16 @@ fn row(
             "Wands are long stems that hardly fork. Forks per limb sets how many short leafy branches each has."
         }
         "newGrowth" => "How bright and yellow the young leaves are at the ends of wands",
+        "cutHeight" => "Height at which the stems are sawn off. Set to zero to leave them whole.",
+        "cutAngle" => "Slope of the cut from level",
+        "cutBranches" => "Keep or clear the branches that grow below the cut",
+        "cutWeathering" => "How grey and cracked the cut wood is",
+        "regrowthYears" => "Years of new shoots since the cut",
+        "heightCap" | "widthCap" | "depthCap" => {
+            "Size of the box that the plant is pruned to. Set to zero to leave this side free."
+        }
+        "vigour" => "How well the plant grows. Weak plants are smaller and thinner.",
+        "leafLow" | "leafHigh" => "Leaves grow only between these two shares of the plant’s height",
         "shoots" => "Shoots per fork. Set to zero for the species default.",
         "day" => {
             "Draw the plant as it looks on this day: in bud, in flower, in fruit, in autumn colour or bare. Without a day, it shows everything at its best."
@@ -911,10 +934,11 @@ fn row(
             let integer = is_integer(key);
             let suffix = match key {
                 "height" | "radius" | "stemSpacing" => " m",
+                "cutHeight" | "heightCap" | "widthCap" | "depthCap" => " m",
                 "leafSize" if authored => " m",
                 "leafOpacity" => "%",
                 "curveRes" | "ringRes" | "barkScale" | "grooveScale" => "×",
-                "stemAngle" | "windAngle" => "°",
+                "stemAngle" | "windAngle" | "cutAngle" => "°",
                 _ => "",
             };
             let step = if integer || percent || matches!(key, "stemAngle" | "windAngle") {

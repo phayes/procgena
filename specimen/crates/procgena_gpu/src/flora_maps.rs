@@ -1,6 +1,7 @@
 //! Procedural material generation for TreeGen specimens.
 mod barks;
 mod blooms;
+mod cut_ends;
 mod flowers;
 mod harvest;
 mod leaflets;
@@ -50,6 +51,13 @@ pub fn size(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> u
     } else {
         r.resolution
     }
+}
+
+/// The width and height in pixels of the maps for the wood that shows where the plant's stems
+/// are cut, or `None` if nothing is cut.
+#[must_use]
+pub fn cut_size(o: &FloraOptions) -> Option<u32> {
+    cut_ends::size(o)
 }
 
 /// At 4x4 each quadrant still has an independent 2x2 footprint. Sampling
@@ -279,8 +287,10 @@ pub fn painter_fingerprint() -> [u8; 8] {
     })
 }
 
-/// The text of every shader the [`Painter`] runs: bark, rock, end grain,
-/// foliage and the other procedural textures, and their mipmaps.
+/// The text of every shader that the [`Painter`] paints procedural textures
+/// with: bark, rock, end grain, foliage and the others, and their mipmaps.
+/// The one for a plant's own cut stems ([`Painter::encode_cut_ends`]) is left
+/// out, as no texture uses it.
 #[must_use]
 pub fn painter_shaders() -> [&'static str; 4] {
     [MATERIAL, FERN, NEEDLES, MIPS]
@@ -367,6 +377,7 @@ pub struct Painter {
     fern: OnceLock<ComputePipeline>,
     nature: OnceLock<ComputePipeline>,
     cactus: OnceLock<ComputePipeline>,
+    cuts: OnceLock<[ComputePipeline; 2]>,
     finish: OnceLock<ComputePipeline>,
     mips: OnceLock<[ComputePipeline; 4]>,
     growth: OnceLock<crate::flora::Flora>,
@@ -482,12 +493,100 @@ impl Painter {
         let maps = self.encode(d, &mut e, o, bark, foliage)?;
         maps.download(d, q, e)
     }
+
+    /// Records the commands that paint the wood that shows where a plant's stems are cut, for
+    /// the triangles of material 3. Returns `None` if nothing is cut.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `o` is invalid, or when the maps can't be painted on this device.
+    pub fn encode_cut_ends(
+        &self,
+        d: &Device,
+        e: &mut CommandEncoder,
+        o: &FloraOptions,
+    ) -> Result<Option<GpuMaps>, String> {
+        o.validate()?;
+        let Some(n) = cut_size(o) else {
+            return Ok(None);
+        };
+        check_size(d, n)?;
+        let ends = cut_ends::cut_ends(o, n);
+        let buffer = |contents: &[u8]| {
+            d.create_buffer_init(&util::BufferInitDescriptor {
+                label: Some("Cut wood"),
+                contents,
+                usage: BufferUsages::STORAGE,
+            })
+        };
+        let settings = buffer(bytemuck::cast_slice(&ends.settings));
+        let rings = buffer(bytemuck::cast_slice(&ends.rings));
+        let marks = buffer(&ends.marks);
+
+        // Paint the slices, then take the normals and hollows from their heights.
+        let maps = GpuMaps::new(d, n);
+        let [colour, field] = canvases(d, n);
+        let base = colour.create_view(&Default::default());
+        let fields = field.create_view(&Default::default());
+        let [normal, orm, detail] =
+            [&maps.normal, &maps.orm, &maps.detail].map(|t| t.create_view(&Default::default()));
+        let [paint, finish] = self.cuts.get_or_init(|| {
+            let shader = module(d, CUTS);
+            ["cut_ends", "finish_cuts"].map(|entry| kernel(d, &shader, entry))
+        });
+        let groups = [n.div_ceil(8); 2];
+        run(
+            d,
+            e,
+            paint,
+            &[
+                view(0, &base),
+                view(1, &fields),
+                buf(6, &settings),
+                buf(7, &rings),
+                buf(8, &marks),
+            ],
+            groups,
+        );
+        run(
+            d,
+            e,
+            finish,
+            &[
+                view(2, &fields),
+                view(3, &normal),
+                view(4, &orm),
+                view(5, &detail),
+                buf(6, &settings),
+            ],
+            groups,
+        );
+        mips(self, d, e, &colour, &maps.albedo, true, false);
+        Ok(Some(maps))
+    }
+
+    /// Paints the maps of [`Painter::encode_cut_ends`] and reads them back.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Painter::encode_cut_ends`], and if the readback fails.
+    pub fn readback_cut_ends(
+        &self,
+        d: &Device,
+        q: &Queue,
+        o: &FloraOptions,
+    ) -> Result<Option<Maps>, String> {
+        let mut e = d.create_command_encoder(&Default::default());
+        let maps = self.encode_cut_ends(d, &mut e, o)?;
+        maps.map(|maps| maps.download(d, q, e)).transpose()
+    }
 }
 
 pub(crate) const NEEDLES: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_needles.wgsl"));
 const MATERIAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_maps.wgsl"));
 const MIPS: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_mips.wgsl"));
 const FERN: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_fern_maps.wgsl"));
+pub(crate) const CUTS: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_cut_maps.wgsl"));
 const RGBA: TextureFormat = TextureFormat::Rgba8Unorm;
 const FIELD: TextureFormat = TextureFormat::Rgba16Float;
 
@@ -573,12 +672,8 @@ fn encode(
     surface: Option<&TextureOptions>,
     height: bool,
 ) -> Result<GpuMaps, String> {
-    use TextureUsages as U;
     let n = size(o, None, foliage);
-    if n < 8 || !n.is_power_of_two() || n > d.limits().max_texture_dimension_2d {
-        return Err(format!("Unsupported flora map size {n}"));
-    }
-    let level_count = n.ilog2() + 1;
+    check_size(d, n)?;
     let target = if foliage {
         Target::Foliage
     } else {
@@ -596,29 +691,8 @@ fn encode(
                 usage: BufferUsages::STORAGE,
             })
         });
-    let output = U::STORAGE_BINDING | U::TEXTURE_BINDING | U::COPY_SRC;
-    let flat = || texture(d, n, 1, RGBA, output);
-    let maps = GpuMaps {
-        size: n,
-        albedo: texture(
-            d,
-            n,
-            level_count,
-            TextureFormat::Rgba8UnormSrgb,
-            U::COPY_SRC | U::TEXTURE_BINDING | U::COPY_DST,
-        ),
-        normal: flat(),
-        orm: flat(),
-        detail: flat(),
-    };
-    let colour = texture(d, n, 1, RGBA, output | U::RENDER_ATTACHMENT);
-    let field = texture(
-        d,
-        n,
-        1,
-        FIELD,
-        U::STORAGE_BINDING | U::TEXTURE_BINDING | U::RENDER_ATTACHMENT,
-    );
+    let maps = GpuMaps::new(d, n);
+    let [colour, field] = canvases(d, n);
     let base = colour.create_view(&Default::default());
     let fields = field.create_view(&Default::default());
     let shader = painter.material.get_or_init(|| module(d, MATERIAL));
@@ -709,6 +783,25 @@ fn encode(
         || procgena_flora::profile(&r.species).is_some_and(|p| p["plantKind"] == "tree");
     mips(painter, d, e, &colour, &maps.albedo, tree, foliage);
     Ok(maps)
+}
+
+/// Refuses maps that are `n` pixels wide if the painter or the device can't make them.
+fn check_size(d: &Device, n: u32) -> Result<(), String> {
+    if n < 8 || !n.is_power_of_two() || n > d.limits().max_texture_dimension_2d {
+        return Err(format!("Unsupported flora map size {n}"));
+    }
+    Ok(())
+}
+
+/// Textures `n` pixels wide that the painters draw colours and surface fields on, before they
+/// become [`GpuMaps`].
+fn canvases(d: &Device, n: u32) -> [Texture; 2] {
+    use TextureUsages as U;
+    let usage = U::STORAGE_BINDING | U::TEXTURE_BINDING | U::RENDER_ATTACHMENT;
+    [
+        texture(d, n, 1, RGBA, usage | U::COPY_SRC),
+        texture(d, n, 1, FIELD, usage),
+    ]
 }
 
 fn words(d: &Device, data: [u32; 4]) -> Buffer {
@@ -974,6 +1067,28 @@ fn project_fern(
 }
 
 impl GpuMaps {
+    /// Empty maps that are `n` pixels wide.
+    fn new(d: &Device, n: u32) -> Self {
+        use TextureUsages as U;
+        let flat = || {
+            let usage = U::STORAGE_BINDING | U::TEXTURE_BINDING | U::COPY_SRC;
+            texture(d, n, 1, RGBA, usage)
+        };
+        Self {
+            size: n,
+            albedo: texture(
+                d,
+                n,
+                n.ilog2() + 1,
+                TextureFormat::Rgba8UnormSrgb,
+                U::COPY_SRC | U::TEXTURE_BINDING | U::COPY_DST,
+            ),
+            normal: flat(),
+            orm: flat(),
+            detail: flat(),
+        }
+    }
+
     fn download(self, d: &Device, q: &Queue, mut e: CommandEncoder) -> Result<Maps, String> {
         let row = (self.size * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
         let bytes = u64::from(row) * u64::from(self.size);
@@ -1410,7 +1525,7 @@ mod tests {
 
     #[test]
     fn painters_link_and_validate() {
-        for shader in [MATERIAL, MIPS, FERN] {
+        for shader in [MATERIAL, MIPS, FERN, CUTS] {
             let module = naga::front::wgsl::parse_str(shader)
                 .unwrap_or_else(|e| panic!("{}", e.emit_to_string(shader)));
             naga::valid::Validator::new(

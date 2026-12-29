@@ -1,17 +1,5 @@
 {
  "settings": [
-  "cutHeight",
-  "cutAngle",
-  "cutBranches",
-  "cutColour",
-  "cutWeathering",
-  "regrowthYears",
-  "heightCap",
-  "widthCap",
-  "depthCap",
-  "vigour",
-  "leafLow",
-  "leafHigh",
   "spines",
   "stemCount",
   "stemThickness",

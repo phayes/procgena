@@ -1,4 +1,5 @@
 //! Export the generated triangles in metres with their linear vertex colours.
+use super::maps::PlantSurface;
 use procgena_core::library::Library;
 use procgena_gpu::{Materials, Vertex, flora_rig, produce_map_options};
 use procgena_texture::TextureOptions;
@@ -7,6 +8,16 @@ use std::{
     io::{self, Write},
     path::Path,
 };
+
+/// The name of the material (in GLB) or group (in OBJ) that shows the wood
+/// where a plant's stems are cut.
+const CUT_END: &str = "cut_end";
+
+/// Whether triangles of `material` are the cut ends of a plant.
+fn is_cut_end(maps: &Materials, material: u32) -> bool {
+    let cut = |path: &String| path.starts_with("flora/cut/");
+    material == 3 && maps.secondary.as_ref().is_some_and(cut)
+}
 
 /// Writes `vertices` to `path` as OBJ or GLB, by its extension. A GLB
 /// embeds the maps that `maps` names; their textures are looked up in
@@ -33,12 +44,16 @@ pub fn write(
                 let [x, y, z] = v.normal;
                 writeln!(out, "vn {x} {y} {z}")?;
             }
-            let mut tag = None;
+            let mut last = None;
             for (i, tri) in vertices.as_chunks::<3>().0.iter().enumerate() {
-                let part = tri[0].part;
-                if tag != Some(part) {
-                    writeln!(out, "g part_{part}")?;
-                    tag = Some(part);
+                let group = if is_cut_end(maps, tri[0].material) {
+                    CUT_END.into()
+                } else {
+                    format!("part_{}", tri[0].part)
+                };
+                if last.as_ref() != Some(&group) {
+                    writeln!(out, "g {group}")?;
+                    last = Some(group);
                 }
                 let [a, b, c] = [i * 3 + 1, i * 3 + 2, i * 3 + 3];
                 writeln!(out, "f {a}/{a}/{a} {b}/{b}/{b} {c}/{c}/{c}")?;
@@ -155,6 +170,9 @@ fn glb(
             *index
         } else {
             let mut m = json!({"doubleSided":true,"pbrMetallicRoughness":{"metallicFactor":maps.metallic,"roughnessFactor":maps.roughness.unwrap_or(0.7)}});
+            if is_cut_end(maps, mat) {
+                m["name"] = json!(CUT_END);
+            }
             let path = match mat {
                 1 | 6 | 8 => &maps.surface,
                 2 => &maps.leaf,
@@ -193,11 +211,18 @@ fn glb(
                         .map_err(io::Error::other)?;
                         painter.readback_texture(d, q, &options)
                     } else {
-                        let (options, leaf) =
+                        let (options, surface) =
                             super::maps::generated(path).map_err(io::Error::other)?;
-                        let bark = super::maps::generated_bark(library, &options, leaf)
-                            .map_err(io::Error::other)?;
-                        painter.readback(d, q, &options, bark.as_ref(), leaf)
+                        if surface == PlantSurface::CutWood {
+                            painter
+                                .readback_cut_ends(d, q, &options)
+                                .and_then(|maps| maps.ok_or("The plant is not cut".into()))
+                        } else {
+                            let leaf = surface == PlantSurface::Leaf;
+                            let bark = super::maps::generated_bark(library, &options, leaf)
+                                .map_err(io::Error::other)?;
+                            painter.readback(d, q, &options, bark.as_ref(), leaf)
+                        }
                     }
                     .map_err(io::Error::other)?;
                     let image = |bytes| {

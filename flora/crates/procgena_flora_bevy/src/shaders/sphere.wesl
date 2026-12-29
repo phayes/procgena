@@ -10,7 +10,7 @@ struct Sphere { centre: vec3f, radius: atomic<u32> }
 @group(0) @binding(0) var<storage, read> vertices: array<Packed>;
 // Six ordered extrema (`-min`, then `max`), then two placement values.
 @group(0) @binding(1) var<storage, read> bounds: array<u32>;
-// The wood and leaf draws, then the live vertex count.
+// One draw for each surface, then the live vertex count.
 @group(0) @binding(2) var<storage, read> args: array<u32>;
 @group(0) @binding(3) var<storage, read_write> sphere: Sphere;
 

@@ -997,6 +997,7 @@ impl Stage {
         let leaf = self.maps.get(device, queue, maps.leaf.as_deref());
         let leaf_detail = self.maps.detail(maps.leaf.as_deref(), &leaf);
         let other = self.maps.get(device, queue, maps.secondary.as_deref());
+        let other_detail = self.maps.detail(maps.secondary.as_deref(), &other);
         let entries = [
             BindGroupEntry {
                 binding: 0,
@@ -1029,6 +1030,10 @@ impl Stage {
             BindGroupEntry {
                 binding: 9,
                 resource: BindingResource::TextureView(&leaf_detail),
+            },
+            BindGroupEntry {
+                binding: 10,
+                resource: BindingResource::TextureView(&other_detail),
             },
         ];
         device.create_bind_group(&BindGroupDescriptor {
@@ -1297,6 +1302,7 @@ impl Stage {
             let other = card
                 .map(|a| a.detail.clone())
                 .unwrap_or_else(|| self.maps.get(device, queue, maps.secondary.as_deref()));
+            let other_detail = self.maps.detail(maps.secondary.as_deref(), &other);
             camera.material(maps);
             camera.entry[0] = batches.get(i).map_or(0., |b| b.pick_id as f32);
             camera.entry[2] = f32::from(!matches!(draw, Draw::Mesh));
@@ -1351,6 +1357,10 @@ impl Stage {
                     binding: 9,
                     resource: BindingResource::TextureView(&leaf_detail),
                 },
+                BindGroupEntry {
+                    binding: 10,
+                    resource: BindingResource::TextureView(&other_detail),
+                },
             ];
             let group = |pipeline: &RenderPipeline, bindings: &[usize]| {
                 device.create_bind_group(&BindGroupDescriptor {
@@ -1375,7 +1385,7 @@ impl Stage {
                 if card.is_some() {
                     group(&shading.cards, &[0, 1, 2, 3, 5, 6, 7])
                 } else {
-                    group(&shading.meshes, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+                    group(&shading.meshes, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
                 },
                 pick.as_ref().map(|_| {
                     if card.is_some() {
@@ -1390,7 +1400,7 @@ impl Stage {
                 let pipelines = &self.sprigs;
                 SprigGroups {
                     cast: b.cast_shadow.then(|| group(&pipelines.cast, &[0, 1, 5, 7])),
-                    shade: group(&shading.sprigs, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+                    shade: group(&shading.sprigs, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
                     pick: pick
                         .is_some()
                         .then(|| group(&pipelines.pick, &[0, 1, 5, 7])),

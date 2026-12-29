@@ -201,7 +201,11 @@ impl Maps {
                     Ok(maps.map(|map| map.create_view(&Default::default())))
                 })
             } else {
-                generated(name).and_then(|(o, leaf)| {
+                generated(name).and_then(|(o, surface)| {
+                    if surface == PlantSurface::CutWood {
+                        return self.paint_cut_ends(d, q, &o);
+                    }
+                    let leaf = surface == PlantSurface::Leaf;
                     let bark = generated_bark(&self.library, &o, leaf)?;
                     self.flora.paint(d, q, &o, bark.as_ref(), leaf)
                 })
@@ -222,6 +226,23 @@ impl Maps {
         let view = texture(d, q, [1, 1], 1, TextureFormat::Rgba8UnormSrgb, &[255; 4]);
         self.insert(name, view, None)
     }
+    /// Paints the wood where a plant's stems are cut. Returns the colour,
+    /// detail and normal maps.
+    fn paint_cut_ends(
+        &self,
+        d: &Device,
+        q: &Queue,
+        o: &procgena_flora::FloraOptions,
+    ) -> Result<[TextureView; 3], String> {
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let maps = self
+            .flora
+            .encode_cut_ends(d, &mut encoder, o)?
+            .ok_or("The plant is not cut")?;
+        q.submit([encoder.finish()]);
+        Ok([maps.albedo, maps.detail, maps.normal].map(|map| map.create_view(&Default::default())))
+    }
+
     fn upload(&mut self, d: &Device, q: &Queue, name: &str, image: RgbaImage) -> TextureView {
         let (w, h) = image.dimensions();
         let base = texture(d, q, [w, h], 1, TextureFormat::Rgba8UnormSrgb, &image);
@@ -287,14 +308,31 @@ fn texture(
     d.create_texture_with_data(q, &descriptor, util::TextureDataOrder::LayerMajor, data)
         .create_view(&Default::default())
 }
-pub fn generated(key: &str) -> Result<(procgena_flora::FloraOptions, bool), String> {
+
+/// The part of a plant that a generated map shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlantSurface {
+    Bark,
+    Leaf,
+    /// The wood where a stem is cut.
+    CutWood,
+}
+
+/// The plant whose generated map has this key, such as `flora/bark/` and the
+/// plant's settings as JSON, and the part of the plant that the map shows.
+pub fn generated(key: &str) -> Result<(procgena_flora::FloraOptions, PlantSurface), String> {
     let (kind, json) = key
         .strip_prefix("flora/")
         .and_then(|s| s.split_once('/'))
         .ok_or("Invalid flora texture")?;
-    let options: procgena_flora::FloraOptions =
-        serde_json::from_str(json).map_err(|e| e.to_string())?;
-    Ok((options, kind == "leaf"))
+    let surface = match kind {
+        "bark" => PlantSurface::Bark,
+        "leaf" => PlantSurface::Leaf,
+        "cut" => PlantSurface::CutWood,
+        _ => return Err("Invalid flora texture".into()),
+    };
+    let options = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    Ok((options, surface))
 }
 
 /// Whether the map `key` is painted from a texture recipe: a texture's

@@ -1,6 +1,7 @@
 // Shared compute ABI for seeded growth, tessellation and canopy shading.
 // The host supplies recipe values only. Axis ids are stable at every LOD.
 import package::flora_form::Wood;
+import package::flora_trim::{Cut, is_pruned, prune, prune_normal};
 import package::surface::{PI, UP, unit, Point};
 import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
 
@@ -36,6 +37,7 @@ struct Settings {
     // Each grid size stores the number of sides around a limb and segments along it.
     grid_counts:array<vec2u,146>,
     s:Wood,
+    cut:Cut,
 }
 struct Axis {
     points:array<vec4f,145>,
@@ -49,8 +51,30 @@ struct Axis {
     // How a root that carries the tree meets the ground: a value of `RISING` or `FALLING`,
     // or 0 for any other axis.
     landing:u32,
+    // Share of the axis that its rings cover, and the number of rings above the first one. Only
+    // the trunk of a cut tree has a share below 1, and only trunks set the number.
+    reach:f32,
     // Colour of the wood at both ends, as multiples of the colour of the bark.
-    tint_foot:vec3f, tint_tip:vec3f,
+    tint_foot:vec3f, rows:u32, tint_tip:vec3f,
+    saw:Saw,
+}
+// Where a limb was cut. Rings count from the limb's first one, those of its collar included.
+struct Saw {
+    // The cut faces along `normal` and passes through `centre`, where the limb had this radius
+    // and direction. `state` is `WHOLE`, `SAWN` or `GONE` from `flora_trim.wesl`.
+    normal:vec3f, state:u32,
+    centre:vec3f, radius:f32,
+    axis:vec3f,
+    // The last ring that the cut touched.
+    high:f32,
+    // The rings above `base` slide down onto the cut. The limb now ends with ring `top`.
+    base:u32, top:u32,
+    // How far along the axis the wood ends, from 0 to 1.
+    end:f32,
+    // Set for a stilt that was cut free of the stem. Its rings count from the ground.
+    turned:u32,
+    // Where the end shows its wood in the atlas of cuts: the middle, the radius and the turn.
+    face:vec4f,
 }
 // An axis that starts in the ground.
 const RISING=1u;
@@ -120,7 +144,13 @@ fn deposit(pt:Point,foliage:bool)->Point {
     }
     return out;
 }
-fn bone(slot:u32,parent:u32,kind:u32,a:vec3f,b:vec3f,base:vec3f,rest:f32,t:f32){
+fn bone(slot:u32,parent:u32,kind:u32,from_:vec3f,to:vec3f,hold:vec3f,rest:f32,t:f32){
+    var a=from_;
+    var b=to;
+    var base=hold;
+    if p.fern==0u && is_pruned() {
+        a=prune(a);b=prune(b);base=prune(base);
+    }
     if p.s.habit==9u && p.fern==0u {
         let pos=topple(a);
         let local=pos-select(topple(base),vec3f(0),parent==0u);
@@ -157,14 +187,24 @@ fn radial(a:f32) -> vec3f {return vec3f(cos(a),0,sin(a));}
 fn reserve(count:u32) -> u32 {return atomicAdd(&draw.count,count);}
 fn emit(index:u32,part:u32,instance:u32,sample:Point) {
     if index >= arrayLength(&vertices) {return;}
+    store(index,part,instance,settle(sample,part));
+}
+// Moves a point of the wood (part 1) or a leaf (part 2) to where the plant's condition and the
+// shears leave it.
+fn settle(sample:Point,part:u32)->Point {
     var pt=sample;
-    if p.fern==0u {
-        if p.s.habit==9u {
-            pt.p=topple(pt.p);pt.n=rotate_fallen(pt.n);
-        } else if p.s.habit==7u || (p.s.habit==8u && part==1u) {
-            pt=deposit(pt,part==2u);
-        }
+    if p.fern!=0u {return pt;}
+    if p.s.habit==7u || (p.s.habit==8u && part==1u) {pt=deposit(pt,part==2u);}
+    if is_pruned() {
+        pt.n=prune_normal(pt.p,pt.n);
+        pt.p=prune(pt.p);
     }
+    if p.s.habit==9u {pt.p=topple(pt.p);pt.n=rotate_fallen(pt.n);}
+    return pt;
+}
+// Writes a vertex just as it is, and extends the bounds.
+fn store(index:u32,part:u32,instance:u32,pt:Point) {
+    if index >= arrayLength(&vertices) {return;}
     vertices[index] = Vertex(pt.p,part,pt.n,instance,pt.colour,pt.material,pt.uv,skin_tag);
     let lo = encode_ordered_vec3f(-pt.p);
     let hi = encode_ordered_vec3f(pt.p);

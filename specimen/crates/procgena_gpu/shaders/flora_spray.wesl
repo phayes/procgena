@@ -3,10 +3,13 @@ import package::flora_common::{tag,p, axes, vertices, voxel, next_word, rng, sig
 import package::flora_drawn_crowns::KANUKA;
 import package::flora_organ::{flower_models, varied_flowers, BLOOMS, PETALS};
 import package::flora_sprig_organs::organ_length;
+import package::flora_trim::stays;
 import package::streams::{axis_angle,qmul};
 import package::surface::rotate;
 
 var<private> carrier:u32;
+// The limb that the leaves grow on, which may have no wood of its own.
+var<private> grower:u32;
 // Set while placing the second of two cards that cross to show one flower or fruit.
 var<private> crossed:bool;
 // Set to 1 or 2 before a call of `blade` to give the leaf the first or the second picture, and
@@ -305,6 +308,7 @@ fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f
     }
     if p.s.palm!=0u {kind=select(13u,11u,p.s.fan+p.s.traveller!=0u);}
     if p.s.authored_card!=0u {kind=14u;}
+    if !stays(grower,base) {return;}
     if p.sprigs!=0u {
         // A shoot's sprig already holds its leaves, and a rounded model needs one
         // copy where two crossed cards stood.

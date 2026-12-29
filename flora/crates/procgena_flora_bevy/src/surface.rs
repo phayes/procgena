@@ -12,6 +12,7 @@ use procgena_core::{
 };
 use procgena_core_bevy::instanced::*;
 use procgena_flora::FloraOptions;
+use procgena_gpu::flora_maps;
 use procgena_impostor_bevy::*;
 use std::sync::{
     OnceLock,
@@ -22,19 +23,19 @@ pub use super::shader_constants::FRAMES;
 pub const TILE: u32 = 192;
 pub const COVERAGE: ViewCoverage = ViewCoverage::from_lowest_elevation(-45.);
 
-/// How one surface (bark or leaves) is shaded. The surface's material and
+/// How one surface (bark, leaves or cut wood) is shaded. The surface's material and
 /// the impostor bake both take these values from here, so the baked views
 /// cut out and light the same texels as the mesh.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shading {
-    /// The material's alpha mode: leaves are cut out, bark is opaque.
+    /// The material's alpha mode: leaves are cut out, wood is opaque.
     pub alpha_mode: AlphaMode,
     /// Whether both faces are drawn, with back faces lit from behind.
     pub double_sided: bool,
 }
 
 impl Shading {
-    /// The shading of the leaves (`leaf`) or bark. `authored` says whether
+    /// The shading of the leaves (`leaf`) or wood. `authored` says whether
     /// the leaves use an authored branch card instead of generated maps.
     pub fn new(leaf: bool, authored: bool) -> Self {
         Self {
@@ -110,11 +111,14 @@ pub(super) struct Request {
     /// The bark texture that `options.bark_texture` names, found in the
     /// app's library when the request was made.
     pub bark: crate::Bark,
-    pub maps: [Vec<Handle<Image>>; 2],
-    /// The bark's and the leaves' shading, in the order of `maps`.
-    pub shading: [Shading; 2],
+    /// The maps of the bark, of the leaves and, on plants whose stems are
+    /// cut, of the wood that the cuts show.
+    pub maps: Vec<Vec<Handle<Image>>>,
+    /// The shading of each surface, in the order of `maps`.
+    pub shading: Vec<Shading>,
     pub bake: Option<Bake>,
-    pub ids: [[ExternalMeshId; 2]; 2],
+    /// The mesh of each surface at the game level, then at the lower one.
+    pub ids: [Vec<ExternalMeshId>; 2],
 }
 
 impl Request {
@@ -128,9 +132,15 @@ impl Request {
         bake: Option<(&mut Assets<ImpostorMaterial>, &ImpostorQuad)>,
     ) -> Self {
         let (_, center, radius) = procgena_gpu::flora_limits(&options, false);
+        let found = bark.as_ref().ok().and_then(Option::as_ref);
+        let mut sizes = [false, true]
+            .map(|leaf| flora_maps::size(&options, found, leaf))
+            .to_vec();
+        sizes.extend(flora_maps::cut_size(&options));
+
         let mut parts = Vec::new();
-        let ids = std::array::from_fn(|level| {
-            std::array::from_fn(|surface| {
+        let ids: [Vec<_>; 2] = std::array::from_fn(|level| {
+            let id = |surface| {
                 let mut h = ContentHasher::new();
                 h.write_str("procgena.flora.mesh");
                 h.write(&id);
@@ -138,26 +148,30 @@ impl Request {
                 h.write_usize(level);
                 h.write_usize(surface);
                 ExternalMeshId(h.finish())
-            })
+            };
+            (0..sizes.len()).map(id).collect()
         });
-        let shading = std::array::from_fn(|i| Shading::new(i == 1, i == 1 && card.is_some()));
-        let found = bark.as_ref().ok().and_then(Option::as_ref);
-        let maps = std::array::from_fn(|i| {
+        let shading: Vec<_> = (0..sizes.len())
+            .map(|i| Shading::new(i == 1, i == 1 && card.is_some()))
+            .collect();
+        let surfaces = sizes.into_iter().enumerate().map(|(i, size)| {
             let leaf = i == 1;
-            let size = procgena_gpu::flora_maps::size(&options, found, leaf);
             let authored = leaf && card.is_some();
             let channels = if let Some(pair) = card.as_ref().filter(|_| leaf) {
                 pair.to_vec()
             } else {
                 (0..3)
                     .map(|channel| {
-                        let mut map = target(size, channel == 0, repeat(&options, leaf), false);
+                        let mut map = target(size, channel == 0, repeat(&options, i), false);
                         if channel == 0
                             && let ImageSampler::Descriptor(sampler) = &mut map.sampler
                         {
-                            sampler.lod_max_clamp =
-                                procgena_gpu::flora_maps::last_albedo_mip(&options, found, leaf)
-                                    as f32;
+                            // Cut ends share one picture, so stop where they would blend.
+                            sampler.lod_max_clamp = if i == 2 {
+                                size.ilog2() - 3
+                            } else {
+                                flora_maps::last_albedo_mip(&options, found, leaf)
+                            } as f32;
                         }
                         images.add(map)
                     })
@@ -195,6 +209,7 @@ impl Request {
             }
             channels
         });
+        let maps = surfaces.collect();
         let bake = bake.map(|(materials, quad)| {
             // The material is added once the frame is measured.
             let material = materials.reserve_handle();
@@ -273,11 +288,12 @@ impl Request {
     }
 }
 
-/// Whether a plant's bark or foliage maps repeat along U and along V. Bark goes on in both
-/// directions, and the skin of a cactus along its stems.
-pub(super) fn repeat(options: &FloraOptions, foliage: bool) -> [bool; 2] {
-    let along = !foliage || procgena_gpu::flora_maps::repeats(&options.recipe);
-    [along, !foliage]
+/// Whether the maps of a plant's surface repeat along U and along V. `surface` is its place in
+/// [`Request::maps`]. Bark goes on in both directions, and the skin of a cactus along its stems.
+pub(super) fn repeat(options: &FloraOptions, surface: usize) -> [bool; 2] {
+    let bark = surface == 0;
+    let skin = surface == 1 && procgena_gpu::flora_maps::repeats(&options.recipe);
+    [bark || skin, bark]
 }
 
 /// An empty map or impostor atlas. `repeat` says whether it repeats along U and along V.
