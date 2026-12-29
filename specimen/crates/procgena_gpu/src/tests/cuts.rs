@@ -284,6 +284,64 @@ fn new_shoots_rise_from_the_cut_and_grow_with_the_years() {
     }
 }
 
+/// The new shoots of a cut tree are longer after more years, whether its side branches stay or
+/// go, and a tree keeps the same branches whatever its shoots do.
+#[test]
+#[ignore = "requires a GPU"]
+fn new_shoots_are_longer_after_more_years() {
+    let nursery = Nursery::new();
+    // The lowest branch of each tree starts below the second height.
+    for (key, heights) in [
+        ("tg_english_oak_full", [2., 5.]),
+        ("tg_scots_pine", [2., 9.]),
+        ("tg_silver_birch", [2., 6.]),
+        ("tg_white_willow", [2., 7.]),
+    ] {
+        for (height, branches) in [
+            (heights[0], "keep"),
+            (heights[0], "clear"),
+            (heights[1], "keep"),
+        ] {
+            let grown = [0., 1., 3., 10.].map(|years| {
+                let recipe = changed(key, |r| {
+                    r.detail = "sprigs".into();
+                    (r.cut_height, r.regrowth_years) = (height, years);
+                    r.cut_branches = branches.into();
+                });
+                let [first, stride] = forecast(&recipe.flora, false).unwrap().regrown;
+                let (vertices, _) = nursery.parts(&recipe, false).unwrap();
+
+                // The box around the bark of every limb. Each new shoot comes before its twigs.
+                let mut boxes = BTreeMap::<u32, [Vec3; 2]>::new();
+                for v in &vertices {
+                    let limb = flora_rig::binding(v).source;
+                    if is_bark(v, limb) {
+                        let [low, high] = boxes.entry(limb).or_insert([place(v); 2]);
+                        (*low, *high) = (low.min(place(v)), high.max(place(v)));
+                    }
+                }
+                let old = boxes.range(..first).count();
+                let shoots = boxes
+                    .range(first..)
+                    .filter(|(id, _)| (*id - first) % stride == 0);
+                let lengths: Vec<_> = shoots.map(|(_, [low, high])| low.distance(*high)).collect();
+                (old, lengths)
+            });
+
+            let name = format!("{key}, {branches} at {height} m");
+            assert!(grown[0].1.is_empty(), "{name}: shoots after 0 years");
+            let old = grown[0].0;
+            assert!(grown.iter().all(|year| year.0 == old), "{name}");
+            assert_eq!(old > 20, height == heights[1], "{name}: {old} old limbs");
+
+            let mean = |lengths: &Vec<f32>| lengths.iter().sum::<f32>() / lengths.len() as f32;
+            let means = [1, 2, 3].map(|year| mean(&grown[year].1));
+            assert!(means[1] > 1.3 * means[0], "{name}: {means:?}");
+            assert!(means[2] > 1.3 * means[1], "{name}: {means:?}");
+        }
+    }
+}
+
 /// Pruned plants stay inside their box, whatever they grow.
 #[test]
 #[ignore = "requires a GPU"]
