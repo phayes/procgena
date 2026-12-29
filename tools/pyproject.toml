@@ -14,6 +14,7 @@ dependencies = [
 
 [project.scripts]
 textures = "procgena_tools.textures.cli:main"
+flora-merge = "procgena_tools.flora.cli:main"
 
 [build-system]
 requires = ["hatchling"]

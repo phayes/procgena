@@ -112,3 +112,46 @@ opening comment explains its options.
 | `python tools/plant/bench_ab.py` | Paired A/B benchmark runs of the `bench` example. |
 | `python tools/plant/bench_240.py` | The 240 Hz frame-time gate, on a machine listed in `tools/plant/reference-machines.json`. |
 | `uv run --project tools python tools/plant/record_walk.py` | Records the `walk` example as the README's animated film; uv supplies Pillow. |
+
+## flora-merge
+
+Flora's plants come from [ProcThreeTree](https://github.com/SamG-Coder/ProcThreeTree).
+This tool tells you which recipes we have changed since they were last merged
+with it, so that you know which ones a newer version can simply replace.
+
+```bash
+uv run --project tools flora-merge status
+```
+
+| Verdict | Meaning |
+|---|---|
+| `fast-forward` | We have not changed this plant. Take ProcThreeTree's version. |
+| `look` | A commit names the plant, or changed code that checks for it. Read that commit first. |
+| `merge` | We changed this plant. Merge it by hand. |
+
+It lists our commits to each plant that isn't a `fast-forward`, and what each
+one changed: the recipe file, the species data, or code that names the plant,
+such as the table of flower shapes. Uncommitted changes count too.
+
+Name recipes or species to see only those (`status salal "Dog Rose"`). Add
+`--verdict merge` to filter, or `--json` for use in a script. Code and shaders
+that every plant uses don't affect a verdict: `--shared` lists the commits that
+changed them.
+
+After you merge plants, commit, then record it:
+
+```bash
+uv run --project tools flora-merge record --version 2.31.0 --revision <commit id> mango --took-upstream
+uv run --project tools flora-merge record --version 2.31.0 --revision <commit id> salal --kept "leaves and wands"
+```
+
+A plant recorded with `--kept` stays a `merge` from then on, so that a later
+upgrade doesn't replace our work. Leave out the plants to record that the whole
+catalogue is merged. Plants with changes of ours are then remembered as ours.
+
+The records are in `flora/upstream.yml`. Its `rewrites` list holds commits that
+touched many recipes without changing a plant, which the tool ignores. The
+records name Procgena commits, so squashing or rebasing those commits breaks
+them.
+
+Run the tests from `tools/` with `uv run python -m unittest discover tests`.
