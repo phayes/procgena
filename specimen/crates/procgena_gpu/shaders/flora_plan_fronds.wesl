@@ -282,7 +282,8 @@ fn koru(k:Koru,thick:f32,colour:vec3f,scales:u32,scale:vec3f) {
     }
 }
 
-// An upright stock with knobs in ten or fewer rows. d.x: how far the knobs stand out.
+// An upright stock that is `r` thick at the foot and `s` at the top. Its knobs, which stand out by
+// the fraction `knobs`, change places from row to row.
 fn stump(high:f32,r:f32,s:f32,knobs:f32,rows:u32,colour:vec3f) {
     closed_herb(STUMP,rows,12u,BARK,Herb(vec4f(0.0,high,0.0,r),vec4f(0.0),vec4f(0.0),vec4f(knobs,s,0.0,0.0),
         colour,vec3f(0.0),0.0));
