@@ -63,6 +63,7 @@ const MOSSY=11u;
 const SWOLLEN=12u;
 const CAPSULE=13u;
 const COBBLE=14u;
+const PEARL=15u;
 
 // The radius of a ball at the angle `a` and the height `z`, from -1 to 1, as a share of the
 // usual one. `mark` is the colour that the plant gave for its markings. For `LINT` and `COBBLE`
@@ -89,6 +90,8 @@ fn look_skin(look:u32,t:f32,a:f32,c:vec3f,mark:vec3f) -> vec3f {
         // Veins that glow through a pale skin.
         case STRIPED:{return mix(c*(0.86+0.22*t),WHITE,select(0.0,0.28,cos(8.0*a)>0.5));}
         case SHADED:{return c*(0.75+0.4*t);}
+        // One pale line from the foot to the top.
+        case PEARL:{return mix(c,mark,select(0.0,0.4,cos(a)>0.9))*(0.94+0.1*t);}
         // Coils of old growth circle the knob, darker towards its foot.
         case COBBLE:{return c*(0.58+0.46*power(t,0.6)+0.045*cos(34.0*t+a));}
         case TUFT:{return c*(0.94+0.06*t);}

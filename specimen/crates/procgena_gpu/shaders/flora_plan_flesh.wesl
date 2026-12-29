@@ -132,8 +132,11 @@ const PULP_LOOK=7u;
 
 // Outlines of thick leaves.
 const CLAW=1u;
+const SPOON=2u;
 // Markings of thick leaves.
 const BRACT=1u;
+const BLUSH=2u;
+const LIGHT_TIP=3u;
 
 // A thick leaf from `at` along `dir`, whose flat side faces `face`. `thick` is how deep it is, and
 // `arc` how far it bends to the side. `shape` is a table from `pulp`. What `mark` and `marks`
@@ -146,6 +149,7 @@ fn pulp(at:vec3f,dir:vec3f,face:vec3f,colour:vec3f,o:Pulp,shape:u32) {
 fn pulp_width(outline:u32,y:f32) -> f32 {
     switch outline {
         case CLAW:{return (0.62+0.5*sin(PI*min(1.0,1.5*y)))*power(1.0-y,0.75);}
+        case SPOON:{return (0.24+0.78*power(y,1.4))*sqrt(max(0.0,1.0-power(y,9.0)));}
         default:{return 1.16*power(y,0.62)*sqrt(max(0.0,1.0-power(y,4.0)));}
     }
 }
@@ -180,6 +184,9 @@ fn pulp_paint(look:u32,y:f32,x:f32,c:vec3f,mark:vec3f,marks:vec3f) -> vec3f {
             let tip=select(0.7*saturate(7.0*(y-0.88)),saturate(4.0*(y-0.62)),marks.z>0.0);
             return mix(accent()*(0.95+0.12*y),mark,1.6*marks.y*saturate(2.4*(x*marks.x-0.55))+tip);
         }
+        // The edges have a little of the colour `mark`.
+        case BLUSH:{return mix(c,mark,select(0.0,0.22,abs(x)>0.9 && y>0.3));}
+        case LIGHT_TIP:{return c*(0.86+0.3*y);}
         default:{return c;}
     }
 }

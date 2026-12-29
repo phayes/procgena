@@ -55,6 +55,7 @@ import package::flora_plan_plantation::grow_plantation_crops;
 import package::flora_plan_moss::grow_mosses;
 import package::flora_plan_understory::grow_understory;
 import package::flora_plan_thicket::grow_thicket;
+import package::flora_plan_succulents::grow_succulents;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -169,6 +170,8 @@ fn place_moss() {draw.instances=1u; grow_mosses();}
 fn place_understory() {draw.instances=1u; grow_understory();}
 @compute @workgroup_size(1)
 fn place_thicket() {draw.instances=1u; grow_thicket();}
+@compute @workgroup_size(1)
+fn place_succulents() {draw.instances=1u; grow_succulents();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

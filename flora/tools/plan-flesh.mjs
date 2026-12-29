@@ -5,8 +5,8 @@
 
 /** The numbers of markings and outlines, as in `flora_plan_flesh.wesl`. */
 const markings = { plain: 0, flecked: 1, velvet: 2, silvered: 3, paleRibs: 4, netted: 5 }
-const pulpOutlines = { usual: 0, claw: 1 }
-const pulpMarkings = { plain: 0, bract: 1 }
+const pulpOutlines = { usual: 0, claw: 1, spoon: 2 }
+const pulpMarkings = { plain: 0, bract: 1, blush: 2, lightTip: 3 }
 
 /** An outline that is widest in the middle, for `lamina`. */
 export const oval = (width, waist = 0.8, blunt = 0.62) => [0, width, waist, blunt, 0]
