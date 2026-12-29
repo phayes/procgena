@@ -4,9 +4,9 @@
 // of `leaf` in plan-growth.mjs.
 
 /** The numbers of markings and outlines, as in `flora_plan_flesh.wesl`. */
-const markings = { plain: 0, flecked: 1, velvet: 2, silvered: 3, paleRibs: 4, netted: 5, quilted: 6, redRim: 7, ribbed: 8, faintRibs: 9, panelled: 10, waxy: 11, hooded: 12, painted: 13, jewelled: 14 }
-const pulpOutlines = { usual: 0, claw: 1, spoon: 2, sickle: 3, paddle: 4, thorn: 5, finger: 6 }
-const pulpMarkings = { plain: 0, bract: 1, blush: 2, lightTip: 3, paleRim: 4, powdered: 5 }
+const markings = { plain: 0, flecked: 1, velvet: 2, silvered: 3, paleRibs: 4, netted: 5, quilted: 6, redRim: 7, ribbed: 8, faintRibs: 9, panelled: 10, waxy: 11, hooded: 12, painted: 13, jewelled: 14, felt: 15 }
+const pulpOutlines = { usual: 0, claw: 1, spoon: 2, sickle: 3, paddle: 4, thorn: 5, finger: 6, spatula: 7, wedge: 8, scallop: 9, crenate: 10 }
+const pulpMarkings = { plain: 0, bract: 1, blush: 2, lightTip: 3, paleRim: 4, powdered: 5, spottedRim: 6, paleBack: 7, lightRim: 8, rimmed: 9 }
 
 /** An outline that is widest in the middle, for `lamina`. `scallop` is the height of its ripples. */
 export const oval = (width, waist = 0.8, blunt = 0.62, scallop = 0) => [0, width, waist, blunt, scallop, 0]
@@ -25,6 +25,8 @@ export const egg = ({ width, waist, blunt, start = 0, ahead }) => [3, width, wai
 export const lance = ({ width, waist, blunt, ahead }) => [4, width, waist, blunt, 0, ahead]
 /** The outline of a hood that is broad near its foot, for `lamina`. */
 export const hood = ({ width, waist, blunt, start, ahead }) => [5, width, waist, blunt, start, ahead]
+/** The outline of a blunt triangle with an ear on each side of its foot and wavy edges, for `lamina`. */
+export const eared = () => [6, 0, 0, 0, 0, 0]
 
 /**
  * The shape of a broad leaf. `veined` gives the midrib a colour. With `bunched`, every third row is

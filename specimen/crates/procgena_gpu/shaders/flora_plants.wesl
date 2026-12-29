@@ -47,6 +47,10 @@ import package::flora_plan_warm_orchids::grow_warm_orchids;
 import package::flora_plan_epiphytes::grow_epiphytes;
 import package::flora_plan_tropics::grow_tropics;
 import package::flora_plan_waters::grow_waters;
+import package::flora_plan_traps::grow_traps;
+import package::flora_plan_wilds::grow_wilds;
+import package::flora_plan_outcrops::grow_outcrops;
+import package::flora_plan_tree_ferns::grow_tree_ferns;
 import package::flora_plan_bells::grow_bells;
 import package::flora_plan_umbels::grow_umbels;
 import package::flora_plan_parsley::grow_parsley;
@@ -210,6 +214,14 @@ fn place_epiphytes() {draw.instances=1u; grow_epiphytes();}
 fn place_tropics() {draw.instances=1u; grow_tropics();}
 @compute @workgroup_size(1)
 fn place_waters() {draw.instances=1u; grow_waters();}
+@compute @workgroup_size(1)
+fn place_traps() {draw.instances=1u; grow_traps();}
+@compute @workgroup_size(1)
+fn place_wilds() {draw.instances=1u; grow_wilds();}
+@compute @workgroup_size(1)
+fn place_outcrops() {draw.instances=1u; grow_outcrops();}
+@compute @workgroup_size(1)
+fn place_tree_ferns() {draw.instances=1u; grow_tree_ferns();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

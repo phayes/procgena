@@ -32,6 +32,7 @@ const LOPSIDED=2u;
 const EGG=3u;
 const LANCE=4u;
 const HOOD=5u;
+const EARED=6u;
 
 // Markings of these leaves.
 const FLECKED=1u;
@@ -48,6 +49,7 @@ const WAXY=11u;
 const HOODED=12u;
 const PAINTED=13u;
 const JEWELLED=14u;
+const FELT=15u;
 
 // A broad leaf from `at` along `dir`, of this length without its basal lobes. `vein` is the
 // colour of its midrib, and `shape` a table from `lamina`.
@@ -84,6 +86,12 @@ fn margin(table:u32,t:f32,wide:bool) -> vec2f {
     if outline==OVAL {
         return vec2f(t+0.06*(1.0-t)*min(1.0,5.0*t),a*power(sin(PI*power(t,b)),c)*(1.0+d*cos(44.0*t)));
     }
+    if outline==EARED {
+        if t<0.2 {return vec2f(-0.36*power(5.0*t,1.4),0.06+2.5*t);}
+        let u=(t-0.2)/0.8;
+        return vec2f(1.36*power(u,0.95)-0.36,
+            max(0.01,0.56*power(1.0-power(u,1.2),0.62)*(1.0+0.11*cos(8.0*PI*u)*(1.0-0.6*u))));
+    }
     if outline>=EGG {
         let w=a*power(sin(PI*power(min(1.0,d+(1.0-d)*t),b)),c);
         switch outline {
@@ -115,6 +123,7 @@ fn on_midrib(table:u32,t:f32) -> f32 {
     switch u32(number(table+LAMINA_OUTLINE)) {
         case HEART:{return power((t-0.16)/0.84,1.15);}
         case LOPSIDED:{return power(t,1.15);}
+        case EARED:{return max(0.0,(t-0.14)/0.86);}
         default:{return t;}
     }
 }
@@ -210,6 +219,10 @@ fn lamina_paint(look:u32,t:f32,x:f32,row:u32,c:vec3f,vein:vec3f) -> vec3f {
             if rib {return mix(c,accent(),0.9);}
             return mix(c,accent(),select(0.0,0.72*(1.0-0.75*edge),row%3u==0u));
         }
+        case FELT:{
+            if edge>0.95 {return mix(c,ink(0xe3e6cfu),0.6);}
+            return c*select(1.0,1.1,rib);
+        }
         default:{return c;}
     }
 }
@@ -229,12 +242,20 @@ const SICKLE=3u;
 const PADDLE=4u;
 const THORN=5u;
 const FINGER=6u;
+const SPATULA=7u;
+const WEDGE=8u;
+const SCALLOP=9u;
+const CRENATE=10u;
 // Markings of thick leaves.
 const BRACT=1u;
 const BLUSH=2u;
 const LIGHT_TIP=3u;
 const PALE_RIM=4u;
 const POWDERED=5u;
+const SPOTTED_RIM=6u;
+const PALE_BACK=7u;
+const LIGHT_RIM=8u;
+const RIMMED=9u;
 
 // A thick leaf from `at` along `dir`, whose flat side faces `face`. `thick` is how deep it is, and
 // `arc` how far it bends to the side. `shape` is a table from `pulp`. What `mark` and `marks`
@@ -252,6 +273,13 @@ fn pulp_width(outline:u32,y:f32) -> f32 {
         case PADDLE:{return (0.8+0.35*sin(PI*min(1.0,1.25*y)))*sqrt(max(0.0,1.0-power(y,2.4)));}
         case THORN:{return 0.98*power(1.0-y,0.8)+0.02;}
         case FINGER:{return min(1.0,0.45+3.0*y)*sqrt(max(0.0,1.0-power(y,8.0)));}
+        case SPATULA:{return (0.3+0.76*power(y,0.9))*sqrt(max(0.0,1.0-power(y,5.0)));}
+        case WEDGE:{return 1.2*power(y,0.8)*sqrt(max(0.0,1.0-power(y,5.0)));}
+        // These two have scalloped edges.
+        case SCALLOP:{
+            return 1.12*power(y,0.55)*sqrt(max(0.0,1.0-power(y,4.0)))*(1.0+select(0.0,0.09*cos(28.0*y),y>0.35));
+        }
+        case CRENATE:{return (0.34+0.72*power(y,1.1))*sqrt(max(0.0,1.0-power(y,5.0)))*(1.0+0.075*cos(38.0*y));}
         default:{return 1.16*power(y,0.62)*sqrt(max(0.0,1.0-power(y,4.0)));}
     }
 }
@@ -273,13 +301,14 @@ fn pulp_sample(q:Piece,at:Spot) -> Sample {
     let depth=q.c.w*(0.25+0.75*sqrt(min(1.0,w)))*select(1.0,0.55,s>0.0);
 
     let look=u32(number(table+PULP_LOOK));
-    let bend=number(table+PULP_BEND)+select(0.0,q.d.x,look==POWDERED);
+    let bend=number(table+PULP_BEND)+select(0.0,q.d.x,look==POWDERED || look==RIMMED);
     let middle=q.a.xyz+q.b.xyz*(length*y)+(over*bend+side*q.d.w)*(length*y*y);
     let pos=middle+side*(x*w*width)+over*(min(3.0*w,1.0)*depth*s+number(table+PULP_KEEL)*width*w*x*x);
     let c=q.colour*(0.86+0.16*y+0.12*s);
-    return Sample(pos,vec2f(at.u,at.t),pulp_paint(look,y,x,c,q.tip,q.d.xyz));
+    return Sample(pos,vec2f(at.u,at.t),pulp_paint(look,y,x,s,c,q.tip,q.d.xyz));
 }
-fn pulp_paint(look:u32,y:f32,x:f32,c:vec3f,mark:vec3f,marks:vec3f) -> vec3f {
+// `y` runs along the leaf, `x` across it from -1 to 1, and `s` from its round back at -1 to its face.
+fn pulp_paint(look:u32,y:f32,x:f32,s:f32,c:vec3f,mark:vec3f,marks:vec3f) -> vec3f {
     switch look {
         // The bract of a heliconia, with an edge in the colour `mark` on its upper side. `marks`
         // holds which side that is, how wide the edge is, and whether the whole tip has its
@@ -299,6 +328,15 @@ fn pulp_paint(look:u32,y:f32,x:f32,c:vec3f,mark:vec3f,marks:vec3f) -> vec3f {
         // Pale scales, most of them near the foot and along the edges. `marks.x` is how far this
         // leaf bends, on top of the bend that its table gives.
         case POWDERED:{return mix(c,mark,0.22*(1.0-y)+select(0.0,0.2,abs(x)>0.9));}
+        // Spots in the colour `mark` line the outer half of the edge.
+        case SPOTTED_RIM:{
+            if abs(x)<=0.9 || y<=0.45 {return 1.12*c;}
+            return mix(c,mark,select(0.25,0.92,cos(44.0*y)>-0.35 || y>0.93));
+        }
+        case PALE_BACK:{return mix(c,ink(0xc9c3b0u),select(0.0,0.5,s< -0.2));}
+        case LIGHT_RIM:{return mix(c,ink(0x8f9b45u),select(0.0,0.4,abs(x)>0.95));}
+        // An edge in the colour `mark`. `marks.x` is the bend, as for `POWDERED`.
+        case RIMMED:{return mix(c,mark,select(select(0.0,0.4,abs(x)>0.8),1.0,abs(x)>0.93));}
         default:{return c;}
     }
 }

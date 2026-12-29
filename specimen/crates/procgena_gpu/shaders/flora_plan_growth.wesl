@@ -85,6 +85,14 @@ fn shaped_sample(q:Piece,at:Spot) -> Sample {
     return Sample(pos,vec2f(at.u,at.t),look_paint(look,at.t,x,q.colour*sheet_light(s,at.t,x),q.tip));
 }
 
+// The piece that was noted down last. Right after one of these three, it is for `on_shaped`.
+fn last_piece() -> Piece {return pieces[min(next,arrayLength(&pieces))-1u];}
+// The point of that leaf or petal at `x` across it, from -1 to 1, and `t` of the way to its tip.
+// It must not have teeth.
+fn on_shaped(q:Piece,x:f32,t:f32) -> vec3f {
+    return sheet_point(q,Spot(t,0.5*x+0.5,0u,0u),table_shape(u32(q.extra)),0u,0.0);
+}
+
 // A leaf with lobes that spread from the end of its stalk, at the angle `a` around the upright
 // axis. `tilt` is how far it leans over from upright. `shape` is a table from `fan`.
 fn fan(at:vec3f,a:f32,r:f32,colour:vec3f,tilt:f32,shape:u32) {

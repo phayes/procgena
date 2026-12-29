@@ -1,6 +1,7 @@
 // Markings and lobes of the leaves, petals, fruit and stalks that `flora_plan_growth` draws. Each
 // has a number, its `look`, and 0 is a plain one. `looks` in flora/tools/plan-growth.mjs has the
 // same numbers. After ProcThreeTree 2.31.0, nature/. See flora/LICENSE-TreeGen.
+import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_brush::power;
 import package::flora_plan_herb::ink;
@@ -49,6 +50,14 @@ const GOLDEN_FOOT=35u;
 const BLOTCHED=36u;
 const EYED=37u;
 const DARK_MIDDLE=38u;
+const REDDENED=39u;
+const THORNY=40u;
+const SILVER_RIM=41u;
+const PALE_HEART=42u;
+const SPLASHED=43u;
+const ARUM=44u;
+const FELTED=45u;
+const KNOTTED=46u;
 
 // The width of a leaf at `v` of its length, as a share of what its shape gives.
 fn look_width(look:u32,v:f32) -> f32 {
@@ -61,6 +70,7 @@ fn look_rim(look:u32,t:f32,x:f32) -> f32 {
         // Every second of its nine rows stands out.
         case TOOTHED_RIM:{return 1.0+0.1*(floor(9.0*t+0.5)%2.0);}
         case SCALLOPED_RIM:{return 1.0+0.035*cos(32.0*PI*t);}
+        case KNOTTED:{return 1.0+0.059*cos(22.0*PI*t);}
         default:{return 1.0;}
     }
 }
@@ -130,6 +140,34 @@ fn look_paint(look:u32,t:f32,x:f32,c:vec3f,mark:vec3f) -> vec3f {
         case GOLDEN_FOOT:{return mix(c,mark,max(0.0,0.8-1.7*t));}
         case BLOTCHED:{return mix(c,mark,select(0.0,0.85,t>0.1 && t<0.42 && abs(x)<0.8));}
         case DARK_MIDDLE:{return mix(c,mark,select(0.0,0.35*(1.0-t),abs(x)<0.4));}
+        // The marking's colour grows stronger towards the margin and the tip.
+        case REDDENED:{return mix(c,mark,0.24+0.56*max(power(abs(x),3.0),power(t,5.0)));}
+        case THORNY:{return mix(c,mark,select(0.0,0.45,abs(x)==1.0));}
+        case SILVER_RIM:{return mix(c,mark,0.55*power(abs(x),4.0));}
+        case PALE_HEART:{return mix(c,mark,max(0.0,0.45-t)+select(0.0,0.15,abs(x)<0.2));}
+        // Round pink freckles of many sizes between the green veins. The first two numbers of
+        // `mark` differ from leaf to leaf. The third is the lower, the more of them there are.
+        case SPLASHED:{
+            let pink=mix(p.tip_colour,ink(0xffc2d6u),0.35);
+            let along=33.0*(t+0.03*sin(9.0*x+mark.y));
+            let across=10.0*(x+0.08*sin(11.0*t+mark.x));
+            let spot=sin(along+mark.x)+sin(across-0.5*along+mark.y)+sin(mark.x+mark.y-across-0.5*along)
+                +0.7*sin(7.0*t+3.0*x+mark.y);
+            let vein=abs(x)<0.1 || abs(sin(16.0*t-5.5*abs(x)))<0.17;
+            return mix(c,pink,select(select(0.1,0.92,spot>mark.z),0.05,vein));
+        }
+        // A broad midrib in the marking's colour, and faint side veins.
+        case ARUM:{
+            if abs(x)<0.09 {return mix(c,mark,0.75);}
+            return c*(1.0+0.07*cos(40.0*t-14.0*abs(x)));
+        }
+        // Cream edges and a few cream spots.
+        case KNOTTED:{
+            let spot=sin(49.0*t+13.7*x)*cos(36.0*x+71.0*t)>0.67;
+            return mix(c,ink(0xe0dcb9u),select(select(0.0,0.67,spot),0.65,abs(x)>0.93));
+        }
+        // Lighter edges and ribs along a woolly leaf.
+        case FELTED:{return c*(1.0+0.2*power(abs(x),5.0)+0.15*power(abs(cos(13.0*x)),16.0));}
         // A yellow eye on a patch of the marking's colour.
         case EYED:{
             if abs(x)<0.2 && t>0.3 && t<0.7 {return ink(0xf3cf35u);}
@@ -165,6 +203,7 @@ const ONE_TONE=18u;
 const BUD=19u;
 const SPADIX=20u;
 const FLOAT=21u;
+const DROP=22u;
 
 // The radius of a ball at the angle `a` and the height `z`, from -1 to 1, as a share of the
 // usual one. `mark` is the colour that the plant gave for its markings. For `LINT` and `COBBLE`
@@ -197,6 +236,7 @@ fn look_skin(look:u32,t:f32,a:f32,c:vec3f,mark:vec3f) -> vec3f {
         case STRIPED:{return mix(c*(0.86+0.22*t),WHITE,select(0.0,0.28,cos(8.0*a)>0.5));}
         case SHADED:{return c*(0.75+0.4*t);}
         case ONE_TONE:{return c;}
+        case DROP:{return c*(0.85+0.3*t);}
         // Packed flowers in ten rings, each turned against the next.
         case SPADIX:{return c*(1.02+0.1*cos(5.0*a+floor(10.0*t+0.5)*PI));}
         case GROOVED:{return c*(0.94+0.1*t+0.07*cos(6.0*a));}
