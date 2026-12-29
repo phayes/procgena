@@ -360,7 +360,7 @@ fn form(species: &str, kind: &str, groove: [f32; 2]) -> Form {
         ("Shagbark Hickory" | "Shellbark Hickory", "shaggy") => Form::new(Hickory, &[]),
         ("Tamboti", "block") => Form::new(Tiled, &[21.]),
         ("American Persimmon", "block") => Form::new(Tiled, &[17.]),
-        // These two keep the tiles of their old bark.
+        // Blocks between crossing cracks. Most other `block` bark has long splits instead.
         ("Red Bloodwood" | "Marri", "block") => Form::new(Blocks, &[]),
         ("European Hornbeam", "smooth") => Form::new(Fluted, &[13., 2., 0.28, 0.39]),
         ("Blue Palo Verde" | "Fever Tree", "smooth") => {
