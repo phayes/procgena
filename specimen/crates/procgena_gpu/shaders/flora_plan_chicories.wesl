@@ -5,8 +5,8 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, around, ray};
 import package::flora_plan_values::chicories as n;
 import package::flora_plan_compass::compass_leaf;
-import package::flora_plan_brush::{on, count_at, buds, dry, drift, leaf_colour, petal_colour, core_colour, shift, RIBBED,
-    tube, bead, bead_as, blade, blade_twisted, blade_with, Whim, begin_layout, begin_stem, end_layout};
+import package::flora_plan_brush::{on, count_at, buds, dry, drift, leaf_colour, petal_colour, core_colour, shift, BALL,
+    RIBBED, tube, bead, bead_as, seed_ring, blade, blade_twisted, blade_with, Whim, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{TAU, TURN};
 
 fn calyx_colour() -> vec3f {
@@ -67,9 +67,7 @@ fn bloom(base:vec3f,dir:vec3f,bud:bool) {
         // Five bare seeds, or a capsule.
         let seed=colour_at(n::SEED_COAT);
         if foam {
-            for(var k=0.0;k<5.0;k+=1.0) {
-                bead(centre+around(axis,k*TAU/5.0)*(0.14*r),axis,0.092*r,0.09*r,seed,5u,3u);
-            }
+            seed_ring(centre,axis,5u,0.14*r,0.092*r,0.09*r,seed,BALL);
         } else {
             bead_as(centre+axis*(0.03*r),axis,0.225*r,0.21*r,seed,8u,5u,RIBBED);
         }

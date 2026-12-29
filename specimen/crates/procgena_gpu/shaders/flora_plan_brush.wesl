@@ -64,6 +64,13 @@ fn bead_as(at:vec3f,axis:vec3f,width:f32,height:f32,colour:vec3f,sides:u32,rows:
     put(Piece(vec4f(at,width),vec4f(axis,height),vec4f(0.0),vec4f(0.0),colour,sides|(rows<<8u)|(shape<<16u),
         d::BEAD,limb,FLOWER,0u,vec3f(0.0),0.0));
 }
+// The seeds of a flower that is over: a ring of `count` beads around `axis`, which point along
+// it. `reach` is the radius of the ring.
+fn seed_ring(at:vec3f,axis:vec3f,count:u32,reach:f32,width:f32,height:f32,colour:vec3f,shape:u32) {
+    for(var k=0u;k<count;k++) {
+        bead_as(at+around(axis,f32(k)*TAU/f32(count))*reach,axis,width,height,colour,5u,3u,shape);
+    }
+}
 
 // How a single blade differs from others of its shape.
 struct Whim {

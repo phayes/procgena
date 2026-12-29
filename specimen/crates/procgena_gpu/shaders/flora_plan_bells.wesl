@@ -6,7 +6,7 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, ray, around};
 import package::flora_plan_values::bells as n;
 import package::flora_plan_brush::{on, count_at, buds, dry, drift, leaf_colour, petal_colour, core_colour, shift, power,
-    RIBBED, tube, bead, bead_as, blade, blade_tipped, blade_with, Whim, begin_layout, begin_stem, end_layout};
+    BALL, RIBBED, tube, bead, bead_as, seed_ring, blade, blade_tipped, blade_with, Whim, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{TAU, TURN};
 
 fn girth(j:u32) -> f32 {return number(n::GIRTH)*(1.0-f32(j)/15.0);}
@@ -74,9 +74,7 @@ fn fruit(base:vec3f,axis:vec3f,r:f32) {
     } else if on(n::HAREBELL) {
         bead(centre,axis,0.078*r,0.126*r,leaf,7u,4u);
     } else if on(n::FORGET) {
-        for(var j=0.0;j<4.0;j+=1.0) {
-            bead(centre+around(axis,0.5*PI*j)*(0.096*r),axis,0.072*r,0.134*r,colour_at(n::NUTLET),5u,3u);
-        }
+        seed_ring(centre,axis,4u,0.096*r,0.072*r,0.134*r,colour_at(n::NUTLET),BALL);
     }
 }
 

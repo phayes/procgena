@@ -37,14 +37,14 @@ function misty(s) {
     const open = honey ? all(times(2, tube(12)), bead(), times(5, petal)) : all(times(s.count, all(petal,
         when(borage || speedwell, blade(blades.eye)), borage ? tube(5) : barren ? all(tube(5), bead(5, 3), tube())
             : speedwell ? all(blade(blades.line), tube(4), bead(6, 3)) : bead(5, 3))), bead(6, 3))
-    const bloom = all(bead(6, 3), when(borage, times(5, blade(blades.sepal))), either(open, bead(7, 4)))
+    const bloom = all(bead(6, 3), times(5, blade(blades.sepal)), either(open, bead(7, 4)))
     // A curled spray, or a straight one for speedwell and barrenwort.
     const spray = times(numbers.flowers, all(tube(5), when(honey, blade(blades.bract)), borage || barren ? arch : tube(5), bloom))
     const leaves = barren ? 2 : bugloss ? 4 : speedwell ? 18 : 9
     return layout('mist', s, {
-        crowd: 1.4, drift: 0.21, fading: { amount: 0.49, leaf: '#afa058', petal: '#eac6a3', core: '#925b35' }, numbers, blades,
+        crowd: 1.4, drift: 0.21, fading: { amount: 0.49, dry: 0.91, leaf: '#afa058', petal: '#eac6a3', core: '#925b35' }, numbers, blades,
         colours: {
-            stalk: barren ? '#a54738' : '#bccb80', cream: '#fffbed', guide: '#333aaf', anther: '#684785', dark: '#333252',
+            stalk: barren ? '#a54738' : '#bccb80', cream: '#fffbed', guide: '#333aaf', anther: '#684785', dark: '#333252', nutlet: '#72532e',
         },
         stem: all(times(10, tube(5)), times(leaves, foliage), speedwell ? times(2, spray)
             : all(times(3, spray), times(2, all(arch, when(!barren, foliage))))),

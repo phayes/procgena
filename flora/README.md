@@ -183,13 +183,13 @@ drawn, and `Recipe::season` in it says how far the plant is in its year. The dat
 some days, and [seasonal-plans.json](crates/procgena_flora/data/seasonal-plans.json) has their
 plans for these.
 
-**The dry stage is missing for about 105 field plants.** After flowering, ProcThreeTree gives them
+**The dry stage is missing for about 85 field plants.** After flowering, ProcThreeTree gives them
 faded or fallen petals, dry colours and bent stems. Flora still draws them in the shape of their
 earlier stage. This applies to:
 
 - The plants with a calendar whose `layout.kind` in
-  [plans.json](crates/procgena_flora/data/plans.json) is `glades`, `legumes`, `margins`, `mist`, `mulleins`, `mustards`, `orchids`, `parsley`,
-  `ponds`, `rosettes`, `spires`, `sunny`, `towers`, `vines`, `whorls` or `woodland`.
+  [plans.json](crates/procgena_flora/data/plans.json) is `mulleins`, `mustards`, `orchids`, `parsley`, `ponds`,
+  `rosettes`, `spires`, `sunny`, `towers`, `vines`, `whorls` or `woodland`.
 - Cardoon and Globe Artichoke.
 
 In spring, most grasses and sedges (the layouts `meadow`, `pasture` and `wetland`), the plants of

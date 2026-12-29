@@ -196,6 +196,8 @@ pub struct Fading {
     pub leaf: String,
     pub petal: String,
     pub core: String,
+    /// The colour that petals take on in the variants `ripe` and `dry`, if it isn't `petal`.
+    pub dry_petal: Option<String>,
     /// The colour of the stems in the variant `dry`, if it isn't [`Plan::stem`].
     pub dry_stem: Option<Tint>,
 }

@@ -293,7 +293,9 @@ pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
     let mut stage = Stage::of(recipe);
     let mut straw = [LEAF_STRAW, PETAL_STRAW, STEM_STRAW];
     if let Some(fading) = &plan.fading {
-        straw = [&fading.leaf, &fading.petal, &fading.core];
+        let dry_petal = fading.dry_petal.as_ref().filter(|_| stage.seed);
+        let petal = dry_petal.unwrap_or(&fading.petal);
+        straw = [&fading.leaf, petal, &fading.core];
         stage.fade = match stage_name(recipe) {
             "faded" => fading.amount,
             "ripe" => fading.ripe.unwrap_or(stage.fade),
