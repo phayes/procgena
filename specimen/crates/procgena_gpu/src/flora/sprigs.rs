@@ -5,7 +5,7 @@ use crate::flora_maps::Blossom;
 use crate::{Placement, Sprigs, Vertex};
 use procgena_flora::{FloraOptions, Settings};
 use std::sync::OnceLock;
-use wgpu::*;
+use wgpu::{util::DeviceExt, *};
 
 // Models of leafy shoots for each broadleaf plant. Keep in step with `SHOOT_KINDS`
 // in `flora_sprigs.wesl`.
@@ -49,8 +49,9 @@ const FAN_ROWS: u32 = 4;
 const CANE_SHOOTS: u64 = 7;
 // The most rows along the small leaflets of a divided leaf.
 const PINNULE_STEPS: u32 = 5;
-// The rows along each strip of joined leaflets. Keep in step with `flora_compound.wesl`.
-const JOINED_ROWS: u32 = 2;
+// The rows along each strip of joined leaflets, on a straight stalk and on a curved one. Keep
+// in step with `joined_rows` in `flora_compound.wesl`.
+const JOINED_ROWS: [u32; 2] = [2, 3];
 // `Detail::twiglet_rows` for twiglets whose leaves are as fine as all others. Keep in step
 // with `flora_sprig_twiglets.wesl`.
 const FULL_LEAF: u32 = 0;
@@ -184,10 +185,20 @@ pub(super) enum Pass {
     Gather,
     /// Applies the resulting shade and expands the plant's bounds to include the sprigs.
     Settle,
+    /// Builds the shared mesh of a tree's heads of flowers or fruit.
+    Blooms,
+    /// Places those heads. Run it after the leaves are placed and before calculating how much
+    /// light passes through the crown.
+    Scatter,
+    /// Builds the shared meshes of a tree's clusters of large fruit. Run it after all other
+    /// models.
+    Fruit,
+    /// Places those clusters, at the same time as `Scatter` does heads.
+    Hang,
 }
 
 // The entry point of each pass and the buffer binding numbers that it uses.
-const STEPS: [(&str, &[u32]); 9] = [
+const STEPS: [(&str, &[u32]); 13] = [
     ("grow_shoot", &[0, 1, 2, 6]),
     ("model_sprigs", &[0, 6, 8, 10]),
     ("model_twiglets", &[0, 6, 8, 10]),
@@ -197,6 +208,10 @@ const STEPS: [(&str, &[u32]); 9] = [
     ("arrange_sprigs", &[0, 1, 5, 6, 9, 10]),
     ("arrange_cards", &[0, 2, 9, 10]),
     ("settle_sprigs", &[0, 3, 5, 6, 8, 9, 10]),
+    ("model_blooms", &[0, 8, 10, 14]),
+    ("arrange_blooms", &[0, 1, 5, 9, 10, 14]),
+    ("model_harvest", &[0, 8, 10, 14]),
+    ("arrange_harvest", &[0, 1, 5, 9, 10, 14]),
 ];
 
 #[derive(Default)]
@@ -226,6 +241,10 @@ pub(super) struct Scratch {
     pub cards: Option<Buffer>,
     // The strokes of each branch model, how many there are and how they fit their picture.
     strokes: Option<[Buffer; 3]>,
+    // The settings of the tree's heads of flowers or fruit, if it has any.
+    bloom: Option<Buffer>,
+    // The same for its clusters of large fruit.
+    harvest: Option<Buffer>,
 }
 
 impl Kernels {
@@ -280,6 +299,8 @@ impl Kernels {
             (_, 9) => &sprigs.placements,
             (_, 10) => &sprigs.draws,
             (_, 11..=13) => stroke(binding as usize - 11),
+            (Pass::Fruit | Pass::Hang, 14) => scratch.harvest.as_ref().expect("clusters of fruit"),
+            (_, 14) => scratch.bloom.as_ref().expect("heads of flowers or fruit"),
             _ => unreachable!("no such binding"),
         };
         let entries: Vec<_> = bindings
@@ -304,7 +325,8 @@ impl Kernels {
             | Pass::Organs
             | Pass::Petals
             | Pass::Gather => sprigs.kinds(),
-            Pass::Arrange => 1,
+            Pass::Fruit => crate::flora_maps::HARVEST_VERSIONS,
+            Pass::Arrange | Pass::Blooms | Pass::Scatter | Pass::Hang => 1,
             Pass::Settle => slots.div_ceil(32) as u32,
         };
         pass.set_pipeline(kernel);
@@ -361,7 +383,7 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
         } else if pinnae == 0 {
             2 * (LEAFLET_STEPS + 1)
         } else if rows == 0 && r.joinable() {
-            2 * (JOINED_ROWS - 1)
+            2 * (JOINED_ROWS[usize::from(native("curve", 0.) > 0.)] - 1)
         } else if r.divided() {
             // A thin stalk with small leaflets on both sides.
             4 + 2 * 2 * (rows.max(2) - 1) * pinnae
@@ -443,6 +465,9 @@ fn organ_triangles(r: &Request) -> [u64; 3] {
             Blossom::Petals => {
                 crate::flora_maps::flower(&r.p).map_or([0; 3], |flower| flower.triangles())
             }
+            Blossom::Blooms => crate::flora_maps::bloom(&r.p).map_or([0; 3], |bloom| {
+                [0, 1, 2].map(|detail| bloom.triangles(detail))
+            }),
             Blossom::WattleSprays => [726, 246, 160],
             Blossom::WattleHeads => [164, 88, 60],
             // A stalk, the rod and its threads.
@@ -499,7 +524,7 @@ impl Detail {
             twiglet_rows: 1,
             organs: 0,
         };
-        let opens = super::woody::opened(&r.p) > 0.;
+        let opens = super::woody::opened(&r.p) > 0. || crate::flora_maps::blooms(&r.p);
         let budget = if opens { BLOSSOM_BUDGET } else { ORGAN_BUDGET };
         while detail.organs < 2 {
             let size = measure(r, kind, detail);
@@ -541,6 +566,23 @@ impl Size {
 }
 
 fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
+    let size = measure_foliage(r, kind, detail);
+    let Some(harvest) = crate::flora_maps::harvest(&r.p) else {
+        return size;
+    };
+    // The clusters of large fruit come after all other models.
+    let clusters = harvest.clusters();
+    Size {
+        kinds: size.kinds + crate::flora_maps::HARVEST_VERSIONS,
+        triangles: size.triangles.max(harvest.triangles()),
+        copies: size.copies.max(clusters),
+        total: size.total + clusters * harvest.triangles(),
+        ..size
+    }
+}
+
+// Size of the leaves, flowers, cones and small fruit.
+fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
     let p = &r.p;
     let cards = r.cards().max(1);
     let forks = p.branches as u64 * p.forks as u64;
@@ -550,8 +592,18 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
         .map_or((leaf, 0.), |(twiglet, triangles)| {
             (triangles.into(), twiglet.chance)
         });
-    let mean_leaf = leaf as f64 * (1. - share) + twiglet as f64 * share;
+    let mut mean_leaf = leaf as f64 * (1. - share) + twiglet as f64 * share;
     let organ = organ_triangles(r)[detail.organs as usize];
+    // Whole heads of flowers are added below, once the leaves are counted.
+    let bloom = crate::flora_maps::bloom(p);
+    if let Some(bloom) = &bloom {
+        mean_leaf *= 1. - bloom.leafless();
+    }
+    let (organ, head) = if bloom.is_some() {
+        (0, organ)
+    } else {
+        (organ, 0)
+    };
     let blossom = crate::flora_maps::blossom(p);
     let more = match blossom {
         None | Some(Blossom::WattleHeads | Blossom::Petals) => 0,
@@ -578,6 +630,8 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
 
             // Allow for the fuller sprig, which has 12.5% more leaves before rounding.
             let leaves = u64::from((1.125 * r.density() * spray).ceil() as u32 + 1);
+            // Across the whole plant, shoots of both kinds average out.
+            let usual = (r.density() * spray + 0.5).min(leaves as f64);
             let twig = u64::from(TWIG);
             let kinds = SHOOT_KINDS + if organs > 0 { ORGAN_KINDS + more } else { 0 };
 
@@ -587,9 +641,9 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
             let truss = if open > 0. { organ } else { 0 };
             let twiglets = (leaves as f64 * share).ceil() as u64;
             let places = (leaves - twiglets) * leaf.max(truss) + twiglets * twiglet.max(truss);
-            let trusses = ((shoots * leaves) as f64 * open).ceil() as u64;
+            let trusses = (shoots as f64 * usual * open).ceil() as u64;
             let flowers = (organs + trusses) * organ;
-            let foliage = (shoots * leaves - trusses) as f64 * mean_leaf;
+            let foliage = shoots as f64 * usual * (1. - open) * mean_leaf;
             let total = shoots * twig + foliage.ceil() as u64 + flowers;
             let largest = (twig + places).max(organ);
             (kinds, largest, shoots.max(organs), total, flowers)
@@ -622,6 +676,28 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
             (LEAF_KINDS + more, largest, cards, total, cards * organ)
         }
     };
+    if let Some(bloom) = bloom {
+        // One model holds the head, past those of the leaves.
+        let kinds = match kind {
+            Kind::Shoots => SHOOT_KINDS,
+            Kind::Cards | Kind::Leaves => ORGAN_KINDS,
+        } + 1;
+        let shoots = forks * (p.shoots as u64 + u64::from(r.extra));
+        let trunks = 1 + u64::from(super::woody::basal(p));
+        let [most, heads] = if super::woody::cane(p) {
+            // Every stem, fork and shoot may end in five racemes.
+            [5 * p.branches as u64 * (1 + p.forks as u64 * (1 + CANE_SHOOTS)); 2]
+        } else {
+            bloom.heads(shoots, p.branches as u64, trunks)
+        };
+        return Size {
+            kinds,
+            triangles: triangles.max(head),
+            copies: copies.max(most),
+            total: total + heads * head,
+            organs: heads * head,
+        };
+    }
     Size {
         kinds,
         triangles,
@@ -639,7 +715,8 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
 /// the whole plant could be too large to export as one 4 GB file.
 pub(super) fn buffers(d: &Device, r: &Request, kind: Kind) -> Result<(Sprigs, Scratch), String> {
     let p = &r.p;
-    let size = measure(r, kind, Detail::of(r, kind));
+    let detail = Detail::of(r, kind);
+    let size = measure(r, kind, detail);
     let vertices = size.model_bytes();
     let Size {
         kinds,
@@ -679,7 +756,22 @@ pub(super) fn buffers(d: &Device, r: &Request, kind: Kind) -> Result<(Sprigs, Sc
             U::INDIRECT | U::COPY_SRC,
         ),
     };
-    let listed = kind != Kind::Shoots || kinds > SHOOT_KINDS;
+    let settings = |label, words: Vec<u32>| {
+        d.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some(label),
+            contents: bytemuck::cast_slice(&words),
+            usage: U::STORAGE,
+        })
+    };
+    let bloom = crate::flora_maps::bloom(p)
+        .map(|bloom| settings("Flower heads", bloom.words(detail.organs)));
+    let harvest = crate::flora_maps::harvest(p);
+    let own = kinds
+        - harvest
+            .as_ref()
+            .map_or(0, |_| crate::flora_maps::HARVEST_VERSIONS);
+    let harvest = harvest.map(|harvest| settings("Clusters of fruit", harvest.words()));
+    let listed = kind != Kind::Shoots || (own > SHOOT_KINDS && bloom.is_none());
     let list = r.cards().max(1) * size_of::<Vertex>() as u64;
     let scratch = Scratch {
         kind,
@@ -689,6 +781,8 @@ pub(super) fn buffers(d: &Device, r: &Request, kind: Kind) -> Result<(Sprigs, Sc
             // Each stroke has two vec4s, each count one and each fit half of one.
             [STROKES * 32, 4 * 16, 4 * 8].map(|size| buffer("Conifer strokes", size, U::empty()))
         }),
+        bloom,
+        harvest,
     };
     Ok((sprigs, scratch))
 }
@@ -704,10 +798,25 @@ impl Scratch {
         if self.twiglets {
             passes.push(Pass::Twiglets);
         }
-        passes.extend([Pass::Organs, Pass::Petals]);
+        if self.bloom.is_some() {
+            passes.push(Pass::Blooms);
+        } else {
+            passes.extend([Pass::Organs, Pass::Petals]);
+        }
+        if self.harvest.is_some() {
+            passes.push(Pass::Fruit);
+        }
         if self.kind == Kind::Shoots {
             passes.push(Pass::Arrange);
         }
         passes
+    }
+
+    /// The passes that place flowers and fruit, to run once the leaves are placed.
+    pub fn trimmings(&self) -> impl Iterator<Item = Pass> {
+        let heads = self.bloom.as_ref().map(|_| Pass::Scatter);
+        heads
+            .into_iter()
+            .chain(self.harvest.as_ref().map(|_| Pass::Hang))
     }
 }

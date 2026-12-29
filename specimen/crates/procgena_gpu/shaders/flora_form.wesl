@@ -64,6 +64,8 @@ struct Wood {
     twig_leaves:u32, twig_stems:u32,
     // Rows of points along their leaves, or 0 for leaves like all others.
     twig_detail:u32,
+    // Share of the leaves that the tree goes without while it flowers.
+    leafless:f32,
 }
 
 fn curve(stations:array<f32,5>, t:f32) -> f32 {

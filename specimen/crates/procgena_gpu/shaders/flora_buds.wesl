@@ -157,6 +157,11 @@ fn prepare_leaves() {
                 let chance=select(select(select(select(0.71,0.77,w.sumac!=0u),0.62,w.choke!=0u),-0.08,w.elder!=0u),0.97,p.close!=0u && w.choke+w.ninebark!=0u);
                 if p.organ_native!=0u && (w.bare!=0u || rng(&state)*2.0-1.0<chance) {extras=planes*select(1u,8u,w.bare!=0u);}
                 state+=DRAW*(extras*3u+(1u+w.bare)*(extras/planes));
+                if w.organ==11u && extras>0u {
+                    // `flora_blooms.wesl` places these flowers, with random numbers of their own.
+                    state-=DRAW*extras*3u;
+                    extras=0u;
+                }
             }
         } else {
             let clustered=(w.organ==4u || w.organ==5u) && special && p.bush==0u;

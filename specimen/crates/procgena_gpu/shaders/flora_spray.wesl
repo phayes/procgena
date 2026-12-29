@@ -1,6 +1,6 @@
 import package::flora_paint_common::{p as paint, noise};
 import package::flora_common::{tag,p, axes, vertices, voxel, next_word, rng, signed, UP, PI, radial, unit, emit, Point, Vertex, reserve, deposit_leaf, CARD_SPRIGS, LEAF_SPRIGS, SHOOT_SPRIGS};
-import package::flora_organ::{flower_models, varied_flowers, PETALS};
+import package::flora_organ::{flower_models, varied_flowers, BLOOMS, PETALS};
 import package::flora_sprig_organs::organ_length;
 import package::streams::{axis_angle,qmul};
 import package::surface::rotate;
@@ -95,7 +95,7 @@ fn card_length() -> f32 {
 
 // Whether picture `tile` shows a flower, fruit or cone instead of leaves.
 fn organ_tile(tile: u32) -> bool {
-    return paint.blooms != 0u && tile >= 2u;
+    return (paint.blooms != 0u || paint.blossom == BLOOMS) && tile >= 2u;
 }
 
 // Length in metres of the model that takes the place of picture `tile`.
@@ -178,6 +178,15 @@ fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f
     var organs=p.seed+4127u+0x6d2b79f5u*id;
     let custom=p.s.organ==10u && rng(&organs)<p.s.organ_density;
     let blossom = flower >= 2u || custom;
+    if p.s.leafless>0.0 && !blossom {
+        // The tree goes without this leaf while it flowers. Take its random numbers anyway,
+        // so that its neighbours stay in place.
+        var shed=p.seed+9973u+0x6d2b79f5u*id;
+        if rng(&shed)<p.s.leafless {
+            *state+=3u*0x6d2b79f5u;
+            return;
+        }
+    }
     var size=span;
     let twig = p.conifer != 0u && !blossom;
     var normal = unit(unit(base + dir * (size * 0.58) - cluster) + UP * 0.65 + dir * 0.32);
@@ -220,7 +229,7 @@ fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f
         let chance=select(select(0.16,0.67,tint>1.02),select(0.035,0.23,tint>1.03),magnolia);
         if rng(state)<chance {tile=2u+id%2u; size*=select(0.83,1.23,magnolia);}
     }
-    if twig { tile = min(3u,u32(roll*select(4.0,2.0,p.organ_none != 0u || p.s.organ==10u))); }
+    if twig { tile = min(3u,u32(roll*select(4.0,2.0,p.organ_none != 0u || p.s.organ>=10u))); }
     if p.s.twig_style!=0u && tile<2u && !blossom {
         size*=p.s.twig_span*p.s.twig_leaf;
         if p.sprigs==0u {

@@ -1,5 +1,5 @@
 // Close-up pictures of flowers, for the models in `flora_sprig_petals.wesl`,
-// `flora_sprig_wattle.wesl` and `flora_sprig_elder.wesl`. Quadrant 2 shows an open flower
+// `flora_sprig_blooms.wesl`, `flora_sprig_wattle.wesl` and `flora_sprig_elder.wesl`. Quadrant 2 shows an open flower
 // or its petal, and quadrant 3 a closed bud or the green and gold parts.
 
 import package::flora_paint_common::{p, rand, noise, Texel};
@@ -104,6 +104,32 @@ fn paint_petal(quadrant: u32, uv: vec2f) -> Texel {
     }
     colour *= 1.0 + 0.15 * clump;
     return Texel(vec4f(saturate(colour), framed(uv)), vec3f(1.0, 0.68, 0.0), 0.0);
+}
+
+// Paints one texel of the pictures for `flora_sprig_blooms.wesl`, whose triangles bring the
+// colours. So these are nearly white. Quadrant 2 has the veins of a petal, with its base at
+// `uv.y = 0`. The left half of quadrant 3 has the ribs of stalks, and the right half the grain
+// of pollen and rind. ProcThreeTree 2.31.0 src/plants/flower-surface.js.
+fn paint_bloom(quadrant: u32, uv: vec2f) -> Texel {
+    let half = quadrant == 3u && uv.x > 0.5;
+    let u = 2.2 * select(uv.x, fract(2.0 * uv.x), quadrant == 3u) - 1.1;
+    let v = uv.y;
+    let grain = 2.0 * noise(uv, 97u, 83u) - 1.0;
+    let veins = cos((u + 0.028 * sin(10.0 * v + 5.0 * u)) * 44.0 + sin(31.0 * u));
+    var shade = 0.91 + 0.041 * veins + 0.041 * grain + 0.032 * sin(12.0 * v + 6.0 * u);
+    var raised = 0.01 * veins + 0.01 * grain;
+    if half {
+        let bump = pow(sin(32.0 * u), 2.0) * pow(cos(82.0 * v), 2.0);
+        shade = 0.85 + 0.14 * bump + 0.055 * grain;
+        raised = 0.076 * bump;
+    } else if quadrant == 3u {
+        let rib = exp(-33.0 * abs(u));
+        let side = pow(sin((11.0 * v - 3.0 * abs(u)) * 3.14159265), 10.0);
+        shade = 0.83 + 0.14 * rib + 0.11 * side + 0.05 * grain + 0.04 * veins;
+        raised = 0.13 * rib + 0.038 * side + 0.008 * grain;
+    }
+    let roughness = p.leaf_roughness + 0.06 * grain;
+    return Texel(vec4f(vec3f(saturate(shade)), framed(uv)), vec3f(0.96, roughness, 0.0), raised);
 }
 
 // Paints one texel of a wattle's head. `uv` runs from 0 to 1 across quadrant 2 or 3 of the

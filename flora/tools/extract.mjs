@@ -37,6 +37,9 @@ const { wildPlans } = await load('plants/wild-plans.js')
 const { outlines } = await load('plants/wild-organs.js')
 const { nativeLeaf } = await load('plants/native-leaves.js')
 const { countryDraw } = await load('plants/countries/index.js')
+const { flowerOrgans, treeFlower } = await load('tree-flowers.js')
+const { flowerSpan } = await load('tree-flower-geometry.js')
+const { treeFruit } = await load('plants/tree-fruit.js')
 
 // Settings of ProcThreeTree's leaf and branch cards. Flora models leaves instead, so an
 // import ignores these.
@@ -59,6 +62,29 @@ const centres = numbers('centres')
 // Field plants described as data. Their profile holds no measurements for other generators.
 const pictured = Object.keys(wildPlans).filter((species) => nativeLeaf({ species, detail: 'closeup' })?.herb)
 const plans = { ...planData(wildPlans, outlines, new Set(pictured)), ...mints(cover) }
+
+// The flowers or fruit that a tree carries as whole heads, or undefined if it has none.
+// Flora always draws them in full, so leave out what only applies to ProcThreeTree's reduced
+// heads and cards.
+function bloom(name, settings) {
+    const spec = treeFlower(settings)
+    if (!spec) return
+    const { far, tilt, face, ...rest } = spec
+    const full = (key) => Array.isArray(rest[key]) ? rest[key][1] : rest[key]
+    for (const key of ['n', 'hairs', 'stamens', 'sides']) if (key in rest) rest[key] = full(key)
+    const organ = flowerOrgans[name]
+    return {
+        ...rest,
+        // Heads of many small flowers have simple petals.
+        fine: !Array.isArray(spec.n) || spec.n[1] <= 36,
+        // Scales the head so that its longest side is 1.
+        unit: flowerSpan(spec, settings).unit,
+        // The settings of a separate flower organ that count as the species' own.
+        organ: organ && { density: organ[0], size: organ[1], colour: organ[2] },
+        // Whether a recipe with another leaf shape loses the flowers.
+        shaped: !organ && (!spec.colour || Boolean(spec.tips)),
+    }
+}
 
 // Include only real botanical records. Missing recipes must fail here since
 // rules() silently falls back to English Oak for an unknown species.
@@ -107,6 +133,9 @@ for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
             scaffold: australianCrowns[name],
             frond: fronds[name],
             foliage: foliageProfile(settings),
+            bloom: bloom(name, settings),
+            // Clusters of fruit that hang from the shoots or grow on old wood.
+            fruit: treeFruit(settings) ?? undefined,
         }
     } else {
         const s = cover[name]

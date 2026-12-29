@@ -150,17 +150,25 @@ fn check_sprigs(
         }
     }
 
-    // It has leaves, flowers, stalks, fruit and cones if the cards show them.
+    // It has leaves, flowers, stalks, fruit and cones if the cards show them. Whole heads and
+    // clusters only grow as sprigs, and may be fruit where the cards show flowers.
+    let modelled = crate::flora_maps::blooms(&recipe.flora.recipe)
+        || crate::flora_maps::harvest(&recipe.flora.recipe).is_some();
     let class_of = |v: &Vertex| v.padding[1] >> 24;
     let has = |vertices: &[Vertex], classes: &[u32]| {
         let mut leaves = vertices.iter().filter(|v| v.part == 2);
         leaves.any(|v| classes.contains(&class_of(v)))
     };
     let leaves: &[u32] = &[7, 8, 11, 13, 14];
-    for classes in [leaves, &[9], &[16], &[17]] {
+    let kinds: &[&[u32]] = if modelled {
+        &[leaves, &[9, 16], &[17]]
+    } else {
+        &[leaves, &[9], &[16], &[17]]
+    };
+    for &classes in kinds {
         let placed = sprigs.iter().filter(|s| !s.placements.is_empty());
         let grown = has(&wood, classes) || placed.into_iter().any(|s| has(&s.vertices, classes));
-        let shown = has(&card_vertices, classes);
+        let shown = has(&card_vertices, classes) || (modelled && classes == [9, 16]);
         if grown != shown {
             fault(format!(
                 "class {classes:?}: {shown} with cards, {grown} with sprigs"

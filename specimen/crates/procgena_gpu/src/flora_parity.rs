@@ -526,6 +526,118 @@ fn plants_match_treegen() {
     );
 }
 
+/// Checks where trees carry their heads of flowers and fruit, and how large and bright those
+/// are, against ProcThreeTree.
+///
+/// Record them first with `flora/tools/blooms.mjs`, and set `PROCGENA_FLORA_BLOOMS` to the
+/// folder, or the test does nothing. `PROCGENA_FLORA_SPECIES` picks the species: parts of
+/// names, separated by commas.
+#[test]
+#[ignore = "requires a GPU and recorded flowers"]
+fn blooms_match_treegen() {
+    let Some(folder) = std::env::var_os("PROCGENA_FLORA_BLOOMS") else {
+        return;
+    };
+    let words = std::env::var("PROCGENA_FLORA_SPECIES").unwrap_or_default();
+    let words: Vec<_> = words.split(',').collect();
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let limits = adapter.limits();
+    let descriptor = wgpu::DeviceDescriptor {
+        required_limits: limits,
+        ..Default::default()
+    };
+    let (device, queue) = block_on(adapter.request_device(&descriptor)).unwrap();
+    let generator = Generator::new(&device);
+
+    let mut wrong = vec![];
+    let mut checked = 0;
+    for name in procgena_flora::species() {
+        let file = std::path::Path::new(&folder).join(format!("{name}.f32"));
+        let Ok(bytes) = std::fs::read(file) else {
+            continue;
+        };
+        if !words.iter().any(|word| name.contains(word)) {
+            continue;
+        }
+        // Each head is its foot, its direction, its length and its brightness.
+        let recorded: Vec<[f32; 8]> = bytemuck::pod_collect_to_vec::<u8, f32>(&bytes)
+            .as_chunks::<8>()
+            .0
+            .to_vec();
+
+        let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
+        let input = serde_json::json!({"species": name, "detail": "sprigs"});
+        recipe.flora = import_treegen(&input.to_string()).unwrap().options;
+        recipe.flora.game_level = GameLevel::Full;
+        let mut encoder = device.create_command_encoder(&Default::default());
+        checked += 1;
+        let specimen = Specimen::of(&recipe);
+        let mesh = match generator.encode_flora(&device, &mut encoder, &specimen, None, false) {
+            Ok(mesh) => mesh,
+            Err(error) => {
+                wrong.push(format!("{name}: {error}"));
+                continue;
+            }
+        };
+        queue.submit([encoder.finish()]);
+        let (_, sprigs) = mesh.read_parts(&device, &queue).unwrap();
+        let grown = sprigs
+            .iter()
+            .flat_map(|sprig| &sprig.placements)
+            .filter(|place| place.source >= 1 << 23);
+        let settings = procgena_flora::growth_settings(&recipe.flora.recipe);
+        let unit = (settings.height * settings.leaf_size * 0.1) as f32;
+        let mut grown: Vec<[f32; 8]> = grown
+            .map(|place| {
+                let way = glam::Quat::from_array(place.rotation) * Vec3::X;
+                let [x, y, z] = place.position;
+                // Shade from the leaves has already darkened each head.
+                let light = place.tint[0] / place.shade;
+                [x, y, z, way.x, way.y, way.z, unit * place.scale, light]
+            })
+            .collect();
+
+        // Pale heads are darker than the reference's, all by the same amount.
+        let dimmer = match (recorded.first(), grown.first()) {
+            (Some(a), Some(b)) => (b[7] / a[7]).min(1.),
+            _ => 1.,
+        };
+
+        // Both grow their heads in the same order.
+        grown.resize(recorded.len().max(grown.len()), [f32::MAX; 8]);
+        let tolerance = 0.001 + 1e-4 * recipe.flora.recipe.height as f32;
+        let off: Vec<_> = recorded
+            .iter()
+            .zip(&grown)
+            .filter(|(a, b)| {
+                let [foot, way] = [0, 3].map(|i| {
+                    Vec3::from_slice(&a[i..i + 3]).distance(Vec3::from_slice(&b[i..i + 3]))
+                });
+                foot > tolerance
+                    || way > 0.02
+                    || (a[6] - b[6]).abs() > 0.01 * a[6]
+                    || (dimmer * a[7] - b[7]).abs() > 0.01 * a[7]
+            })
+            .collect();
+        if !off.is_empty() || grown.len() != recorded.len() {
+            wrong.push(format!(
+                "{name}: {} of {} off, {} grown, first {:?}",
+                off.len(),
+                recorded.len(),
+                grown.len(),
+                off.first(),
+            ));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {checked} species differ:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
 /// Checks the surface of the wood of some trees and shrubs, without leaves, against that of
 /// ProcThreeTree.
 ///

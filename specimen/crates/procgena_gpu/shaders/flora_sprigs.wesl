@@ -18,7 +18,7 @@ import package::flora_limb::{axis_at, wooded};
 import package::flora_spray::{Blade, fresh_tint, model_length, organ_tile, roll_about, autumn_tint};
 import package::flora_sprig_leaves::unfold_leaf;
 import package::flora_sprig_mesh::{begin_model, finish_model, kinds, resume_model, sprig_draws, sprig_vertices, triangle, SHOOT};
-import package::flora_organ::PETALS;
+import package::flora_organ::{BLOOMS, PETALS};
 import package::flora_sprig_organs::{grow_organ, organ_length};
 import package::flora_sprig_petals::{grow_truss, grow_trussless, trussless};
 import package::flora_sprig_twiglets::grow_twiglet;
@@ -138,9 +138,10 @@ fn opens() -> bool {
     return p.sprigs == SHOOT_SPRIGS && p.s.organ == 1u && p.bush == 0u && p.s.axillary == 0u;
 }
 
-// Builds model `id` if it is a flower, fruit or cone, other than a flower with petals.
+// Builds model `id` if it is a flower, fruit or cone, other than a flower with petals or a
+// whole head, which `flora_sprig_blooms.wesl` models.
 fn grow_organ_model(id: u32) {
-    if id >= kinds() || !is_organ(id) || paint.blossom == PETALS {
+    if id >= kinds() || !is_organ(id) || paint.blossom == PETALS || paint.blossom == BLOOMS {
         return;
     }
     begin_model(id);
@@ -243,11 +244,19 @@ fn grow_twiglets(id: u32) {
         if shoot {
             blade = leaf_on(twig, i, count, turn, &state);
         }
-        if blade.twig {
+        if blade.twig && !(shoot && is_shed(i, turn)) {
             grow_twiglet(blade, i);
         }
     }
     finish_model(id);
+}
+
+// Whether the tree goes without leaf `i` of a shoot while it flowers. Missing leaves are
+// spread evenly along the shoot, from a place that `turn` sets.
+fn is_shed(i: u32, turn: f32) -> bool {
+    let rank = f32(i) + fract(3.0 * turn);
+    let kept = 1.0 - p.s.leafless;
+    return kept < 1.0 && floor((rank + 1.0) * kept) == floor(rank * kept);
 }
 
 // Seed each sprig model by its index so changing the tree seed preserves its shape.
@@ -276,7 +285,7 @@ fn grow_leafy_shoot(id: u32) {
     let turn = signed(&state) * PI;
     for (var i = 0u; i < count; i++) {
         let blade = leaf_on(twig, i, count, turn, &state);
-        if !blade.twig && (blade.tile < 2u || !opens()) {
+        if !blade.twig && (blade.tile < 2u || !opens()) && !is_shed(i, turn) {
             unfold_leaf(blade, i);
         }
     }
@@ -432,6 +441,9 @@ fn place_sprigs() {
 
         // Record how much light the foliage blocks below this shoot.
         for (var i = 0u; i < axes[id].leaf_count; i++) {
+            if is_shed(i, f32(id)) {
+                continue;
+            }
             deposit_leaf(axis_at(id, (f32(i) + 0.5) / f32(axes[id].leaf_count)));
         }
     }

@@ -16,8 +16,8 @@ import package::flora_lobes::BLUNT_LOBES;
 import package::flora_toothed::{lobed_spot, toothed_spot, ToothedSpot, TOOTHED};
 import package::flora_blade::{maple,outline_width,edge_offset,vein_pattern};
 
-import package::flora_heads::{paint_elder, paint_petal, paint_wattle};
-import package::flora_organ::{paint_organ, pigment, fruit, varied_flowers, ELDER_HEADS, PETALS};
+import package::flora_heads::{paint_bloom, paint_elder, paint_petal, paint_wattle};
+import package::flora_organ::{paint_organ, pigment, fruit, varied_flowers, BLOOMS, ELDER_HEADS, PETALS};
 
 // Marks a setting that the recipe leaves to the species.
 const UNSET: f32 = -1.0;
@@ -72,6 +72,11 @@ fn paint_leaves(pixel: vec2u) -> Texel {
     // each leaf.
     let tile = vec2u(atlas * 2.0);
     let quadrant = tile.x + 2u * tile.y;
+    if (p.organ_flags & 64u) != 0u && all(pixel > vec2u(0)) && all(pixel <= vec2u(5u * p.size / 128u)) {
+        // A white spot beside the first leaf's stalk, for the solid fruit of
+        // `flora_sprig_harvest.wesl`. They bring their own colours.
+        return Texel(vec4f(1), vec3f(1.0, 0.51, 0.0), 0.0);
+    }
     if p.close!=0u && p.cover_leaf>=3u && quadrant<select(2u,3u,p.cover_leaf==3u) {
         return native_leaf(quadrant,fract(atlas*2.0),vec2f(pixel%(p.size/2u)),size*0.5);
     }
@@ -81,6 +86,9 @@ fn paint_leaves(pixel: vec2u) -> Texel {
         }
         if p.blossom == PETALS {
             return paint_petal(quadrant, fract(atlas * 2.0));
+        }
+        if p.blossom == BLOOMS {
+            return paint_bloom(quadrant, fract(atlas * 2.0));
         }
         return paint_wattle(quadrant, fract(atlas * 2.0));
     }

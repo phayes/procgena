@@ -1,10 +1,14 @@
 //! Procedural material generation for TreeGen specimens.
 mod barks;
+mod blooms;
 mod flowers;
+mod harvest;
 mod leaflets;
 mod lobes;
 mod profile;
+pub(crate) use blooms::{bloom, blooms};
 pub(crate) use flowers::flower;
+pub(crate) use harvest::{VERSIONS as HARVEST_VERSIONS, harvest};
 pub(crate) use leaflets::toothed;
 pub(crate) use lobes::lobes;
 use procgena_flora::{FloraOptions, Maps, card_leaf_colours, srgb};
@@ -45,7 +49,12 @@ pub fn size(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> u
 /// `bark` is as for [`size`].
 pub fn last_albedo_mip(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> u32 {
     let last = size(o, bark, foliage).max(1).ilog2();
-    if foliage && profile::organ(&o.recipe) != 0 {
+    let blossom = profile::blossom(&o.recipe);
+    if foliage && blossom == Some(Blossom::Blooms) {
+        // These pictures of flowers are nearly white and fill their quadrants to the edge, so
+        // more of them mixes with the leaves.
+        last.saturating_sub(4)
+    } else if foliage && (blossom.is_some() || profile::organ(&o.recipe) != 0) {
         last.saturating_sub(2)
     } else {
         last

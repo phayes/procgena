@@ -271,6 +271,9 @@ impl Request {
             self.sprigs
                 .map_or(0, |kind| sprigs::Detail::of(self, kind).twiglet_rows),
         );
+        data.push(bits(
+            crate::flora_maps::bloom(p).map_or(0., |bloom| bloom.leafless()),
+        ));
         data.resize(data.len().next_multiple_of(4), 0);
         data
     }
@@ -834,6 +837,9 @@ impl Flora {
                         pass.set_bind_group(0, &group, &[]);
                         pass.dispatch_workgroups(r.axes.div_ceil(32), 1, 1);
                         grow(&mut pass, sprigs::Pass::Gather);
+                    }
+                    for step in scratch.trimmings() {
+                        grow(&mut pass, step);
                     }
                     run(&mut pass, 5, 1);
                     grow(&mut pass, sprigs::Pass::Settle);

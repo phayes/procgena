@@ -503,6 +503,10 @@ pub(super) fn organ(p: &Settings) -> u32 {
     if p.organ == "none" {
         return 0;
     }
+    if crate::flora_maps::blooms(p) {
+        // Whole heads of flowers or fruit, which grow apart from the leaves.
+        return 11;
+    }
     if p.organ != "native" {
         return 10;
     }

@@ -56,10 +56,15 @@ pub(crate) enum Blossom {
     ElderHeads = 4,
     /// Flowers with petals, whose shape [`flower`](super::flower) gives.
     Petals = 5,
+    /// Whole heads of flowers or fruit, which [`bloom`](super::bloom) describes.
+    Blooms = 6,
 }
 
 /// The flowers of that sort on the plant's sprigs, or `None` if it has others or none.
 pub(crate) fn blossom(r: &Recipe) -> Option<Blossom> {
+    if super::blooms(r) {
+        return Some(Blossom::Blooms);
+    }
     let native = r.organ == "native";
     match (r.species.as_str(), organ(r)) {
         ("Golden Wattle" | "Silver Wattle", 6) => Some(Blossom::WattleSprays),
@@ -506,6 +511,7 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
         native && organ == 1 && s("axillary") == "longstalk",
         native && organ == 1 && s("axillary") == "ulmo",
         matches!(name, "Black Chokeberry" | "Black Cherry"),
+        super::harvest(r).is_some(),
     ]
     .into_iter()
     .enumerate()

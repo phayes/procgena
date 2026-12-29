@@ -1368,6 +1368,130 @@ fn species(name: &str) -> Option<Flower> {
             ..OPEN
         },
 
+        // Small two-lipped flowers, a few together among the needles.
+        "Rosemary" => Flower {
+            truss: Truss::Umbel,
+            count: 3,
+            stamens: 2,
+            long_stamens: true,
+            size: 0.24,
+            breadth: 0.75,
+            stalk: 0.2,
+            ..PEA
+        },
+
+        // Spikes of pea flowers.
+        "Black Broom" | "German Broom" | "Dyer's Greenweed" => Flower {
+            truss: Truss::Umbel,
+            count: 3,
+            size: 0.3,
+            breadth: 0.8,
+            stalk: 0.25,
+            throat: 0xe89a10,
+            ..PEA
+        },
+        "Common Broom" => Flower {
+            throat: 0xe89a10,
+            ..PEA
+        },
+
+        // Spikes and round heads crowded with small flowers.
+        "Mimosa tenuiflora" => BURST,
+        "Bridewort" => Flower {
+            count: 8,
+            stamens: 6,
+            long_stamens: true,
+            size: 0.13,
+            stalk: 0.5,
+            ..TINY
+        },
+        "Wild Privet" => Flower {
+            count: 6,
+            petals: 4,
+            stamens: 2,
+            size: 0.16,
+            breadth: 0.7,
+            stalk: 0.5,
+            tip: 0.4,
+            ..TINY
+        },
+        "Common Dogwood" => Flower {
+            count: 12,
+            petals: 4,
+            stamens: 4,
+            size: 0.21,
+            breadth: 0.6,
+            tip: 0.3,
+            ..TINY
+        },
+        "Wayfaring Tree" => Flower {
+            count: 12,
+            size: 0.2,
+            ..TINY
+        },
+        "Chinese Snowball" | "Pink Ball Tree" => Flower {
+            stamens: 0,
+            size: 0.42,
+            lean: 0.2,
+            tip: 1.,
+            stalk: 0.6,
+            ..OPEN
+        },
+
+        // Flowers on bare or barely leafy branches.
+        "Golden Bell" => Flower {
+            petals: 4,
+            stamens: 2,
+            size: 0.55,
+            breadth: 0.62,
+            lean: 0.55,
+            bend: -0.15,
+            tip: 0.75,
+            stalk: 0.2,
+            throat: 0xe08a08,
+            ..OPEN
+        },
+        "Mezereon" => Flower {
+            petals: 4,
+            stamens: 4,
+            size: 0.52,
+            breadth: 0.85,
+            tip: 0.45,
+            stalk: 0.2,
+            throat: GOLD,
+            ..OPEN
+        },
+
+        // Wild roses.
+        "Sweet Briar" | "Common Alpine Rose" | "French Rose" | "Burnet Rose" => Flower {
+            stamens: 30,
+            breadth: 1.2,
+            lean: 0.25,
+            tip: 1.6,
+            throat: PALE,
+            ..OPEN
+        },
+        "European Dewberry" => Flower {
+            stamens: 22,
+            breadth: 0.9,
+            lean: 0.2,
+            ..OPEN
+        },
+
+        // Narrow pointed bracts in a flat star.
+        "Poinsettia" => Flower {
+            form: Form::Petal,
+            stamens: 0,
+            size: 1.,
+            breadth: 0.55,
+            lean: 0.,
+            bend: -0.1,
+            tip: 0.1,
+            stalk: 0.,
+            throat: 0xb01020,
+            ..OPEN
+        },
+
         // Shrubs with long trumpets.
         "Cape Honeysuckle" => Flower {
             size: 0.75,
