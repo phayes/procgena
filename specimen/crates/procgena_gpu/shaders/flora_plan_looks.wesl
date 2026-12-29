@@ -34,10 +34,30 @@ const DEEPENING=20u;
 const BANDED=21u;
 const RED_FOOT=22u;
 const RINGED=23u;
+const POWDER_BANDS=24u;
+const LIGHTER=25u;
+const RISING=26u;
+const GLOWING=27u;
+const BRIGHT=28u;
+const CROTON=29u;
+const PALE_RIB=30u;
+const WAX_TIP=31u;
+const TOOTHED_RIM=32u;
+const SCALLOPED_RIM=33u;
 
 // The width of a leaf at `v` of its length, as a share of what its shape gives.
 fn look_width(look:u32,v:f32) -> f32 {
     return 1.0;
+}
+// The same for a strap, at `x` across it.
+fn look_rim(look:u32,t:f32,x:f32) -> f32 {
+    if abs(x)<=0.9 {return 1.0;}
+    switch look {
+        // Every second of its nine rows stands out.
+        case TOOTHED_RIM:{return 1.0+0.1*(floor(9.0*t+0.5)%2.0);}
+        case SCALLOPED_RIM:{return 1.0+0.035*cos(32.0*PI*t);}
+        default:{return 1.0;}
+    }
 }
 // Its colour `c` with the markings at `t` of the way to the tip and `x` across, from -1 to 1.
 // `mark` is the colour that the plant gave for them.
@@ -77,6 +97,29 @@ fn look_paint(look:u32,t:f32,x:f32,c:vec3f,mark:vec3f) -> vec3f {
         case DEEPENING:{return mix(c,mark,0.672*t);}
         // Bands across the leaf.
         case BANDED:{return mix(c,mark,select(0.014,0.517,cos(44.0*t+0.88*x)>0.498));}
+        // Bands of silver powder with uneven edges. The first number of `mark` differs from leaf to
+        // leaf.
+        case POWDER_BANDS:{
+            return mix(0.86*c,ink(0xe4ece6u),0.72*saturate(1.5*cos(31.42*t+0.7*sin(3.0*x+mark.x))+0.2));
+        }
+        case LIGHTER:{return c*(1.06+0.1*t);}
+        case RISING:{return c*(0.86+0.24*t);}
+        // These two are the marking's colour all over, and the first is orange at its foot.
+        case GLOWING:{return mix(mark,ink(0xff7a3cu),0.22*(1.0-t))*(0.95+0.14*t-0.06*abs(x));}
+        case BRIGHT:{return mark*(0.92+0.2*t);}
+        // Bold side veins, midrib and edges in the marking's colour.
+        case CROTON:{
+            let edge=abs(x);
+            let vein=power(cos((t-0.16*edge)*9.0*PI),2.0);
+            return mix(1.05*c,mark,select(select(0.75*vein*(1.0-0.5*edge),0.55,edge>0.9),0.95,edge<0.05));
+        }
+        case PALE_RIB:{return c*select(1.0,1.3,abs(x)<0.05);}
+        case WAX_TIP:{return mix(c,mark,0.35*power(abs(x),6.0))*(1.02+0.08*t);}
+        case TOOTHED_RIM:{return mix(c,ink(0xc8b277u),select(0.0,0.35,abs(x)>0.9));}
+        case SCALLOPED_RIM:{
+            let green=1.05*mix(c,ink(0x5c9a3au),0.55);
+            return mix(green,ink(0x3d4a22u),select(0.0,0.4,abs(x)<0.04));
+        }
         case RED_FOOT:{return mix(c,mark,0.735*power(1.0-t,3.0));}
         // Lines of the marking's colour along a bract.
         case RINGED:{return select(1.1*c,mix(c,mark,0.72),abs(cos(7.0*x))<0.45);}
@@ -104,6 +147,8 @@ const PEARL=15u;
 const GROOVED=16u;
 const PLEATED=17u;
 const ONE_TONE=18u;
+const BUD=19u;
+const SPADIX=20u;
 
 // The radius of a ball at the angle `a` and the height `z`, from -1 to 1, as a share of the
 // usual one. `mark` is the colour that the plant gave for its markings. For `LINT` and `COBBLE`
@@ -116,6 +161,7 @@ fn look_radius(look:u32,z:f32,a:f32,mark:vec3f) -> f32 {
         // The swollen stems of orchids.
         case GROOVED:{return (1.0-0.32*z)*(1.0+0.05*cos(6.0*a));}
         case PLEATED:{return 1.0+0.06*cos(5.0*a);}
+        case BUD:{return 1.0-0.35*z;}
         case SWOLLEN:{return 1.0+0.15*z;}
         case CAPSULE:{return 1.0-0.25*z;}
         case COBBLE:{return 1.0+0.07*cos(2.0*a+mark.x)+0.05*cos(3.0*a-mark.x);}
@@ -134,6 +180,8 @@ fn look_skin(look:u32,t:f32,a:f32,c:vec3f,mark:vec3f) -> vec3f {
         case STRIPED:{return mix(c*(0.86+0.22*t),WHITE,select(0.0,0.28,cos(8.0*a)>0.5));}
         case SHADED:{return c*(0.75+0.4*t);}
         case ONE_TONE:{return c;}
+        // Packed flowers in ten rings, each turned against the next.
+        case SPADIX:{return c*(1.02+0.1*cos(5.0*a+floor(10.0*t+0.5)*PI));}
         case GROOVED:{return c*(0.94+0.1*t+0.07*cos(6.0*a));}
         // One pale line from the foot to the top.
         case PEARL:{return mix(c,mark,select(0.0,0.4,cos(a)>0.9))*(0.94+0.1*t);}

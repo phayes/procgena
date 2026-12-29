@@ -5,7 +5,7 @@
 import { all, grid, times } from './plan-layout.mjs'
 
 /** The numbers of markings and lobes, as in `flora_plan_looks.wesl`. */
-export const looks = { plain: 0, paleVeins: 1, domed: 2, pebbled: 3, chevron: 4, spiny: 5, even: 6, deep: 7, midrib: 8, thallus: 9, stripe: 10, channelled: 11, giltTip: 12, flushed: 13, ember: 14, gilded: 15, redEdge: 16, giltStripes: 17, spotted: 18, spottedAll: 19, deepening: 20, banded: 21, redFoot: 22, ringed: 23 }
+export const looks = { plain: 0, paleVeins: 1, domed: 2, pebbled: 3, chevron: 4, spiny: 5, even: 6, deep: 7, midrib: 8, thallus: 9, stripe: 10, channelled: 11, giltTip: 12, flushed: 13, ember: 14, gilded: 15, redEdge: 16, giltStripes: 17, spotted: 18, spottedAll: 19, deepening: 20, banded: 21, redFoot: 22, ringed: 23, powderBands: 24, lighter: 25, rising: 26, glowing: 27, bright: 28, croton: 29, paleRib: 30, waxTip: 31, toothedRim: 32, scallopedRim: 33 }
 
 /** The shape of a leaf or petal whose middle bends along an arc. */
 export function sheet(options = {}) {

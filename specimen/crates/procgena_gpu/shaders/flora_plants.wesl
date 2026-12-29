@@ -45,6 +45,7 @@ import package::flora_plan_succulents::grow_succulents;
 import package::flora_plan_jungle::grow_jungle;
 import package::flora_plan_warm_orchids::grow_warm_orchids;
 import package::flora_plan_epiphytes::grow_epiphytes;
+import package::flora_plan_tropics::grow_tropics;
 import package::flora_plan_bells::grow_bells;
 import package::flora_plan_umbels::grow_umbels;
 import package::flora_plan_parsley::grow_parsley;
@@ -204,6 +205,8 @@ fn place_jungle() {draw.instances=1u; grow_jungle();}
 fn place_warm_orchids() {draw.instances=1u; grow_warm_orchids();}
 @compute @workgroup_size(1)
 fn place_epiphytes() {draw.instances=1u; grow_epiphytes();}
+@compute @workgroup_size(1)
+fn place_tropics() {draw.instances=1u; grow_tropics();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

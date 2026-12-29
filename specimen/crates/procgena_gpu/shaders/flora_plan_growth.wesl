@@ -15,7 +15,7 @@ import package::flora_plan_brush::{turned, power};
 import package::flora_plan_herb::{polar, either_way, varied, herb, closed_herb, Herb, Spot, spot, next_hoop, on_hoop,
     sheet_point, sheet_light, ball, HAIR, BARK, LEAF, PETAL, FRUIT};
 import package::flora_plan_herb_shapes::Shape;
-import package::flora_plan_looks::{look_paint, look_radius, look_skin, PLAIN};
+import package::flora_plan_looks::{look_paint, look_rim,look_radius, look_skin, PLAIN};
 
 // The numbers of these surfaces in `flora_plan_own`.
 const FIRST_GROWTH=16u;
@@ -132,7 +132,8 @@ fn strap_sample(q:Piece,at:Spot) -> Sample {
     let side=unit(cross(q.b.xyz,q.c.xyz));
     let over=unit(cross(side,q.b.xyz));
 
-    let w=q.b.w*(0.012+power(sin(PI*t),number(table+4u))*(1.0+number(table+5u)*(t-0.5)));
+    let look=u32(number(table+7u));
+    let w=q.b.w*(0.012+power(sin(PI*t),number(table+4u))*(1.0+number(table+5u)*(t-0.5)))*look_rim(look,t,x);
     let turn=t*q.d.z;
     let lift=number(table+3u)*x*x+x*sin(turn)+number(table+6u)*sin(17.0*t+5.0*x)*edge;
     let pos=q.a.xyz+q.b.xyz*(q.a.w*t)+q.c.xyz*(q.c.w*t+4.0*q.d.x*t*(1.0-t))+side*(q.d.y*t*t+x*w*cos(turn))+over*(w*lift);
@@ -140,7 +141,7 @@ fn strap_sample(q:Piece,at:Spot) -> Sample {
     var ridge=0.0;
     if u32(number(table+2u))==LEAF && number(table+1u)>=6.0 {ridge=0.11*power(1.0-edge,12.0);}
     let light=(0.59+0.54*sqrt(t))*(1.0-0.095*edge+ridge+0.05*cos(7.0*x+6.0*t));
-    return Sample(pos,vec2f(at.u,t),look_paint(u32(number(table+7u)),t,x,q.colour*light,q.tip));
+    return Sample(pos,vec2f(at.u,t),look_paint(look,t,x,q.colour*light,q.tip));
 }
 
 // A leaf on a thin arching stalk, with `pairs` leaflets and one at the end. `size` is the length

@@ -16,7 +16,7 @@ const leaves = {
     verrucosum: lamina({ outline: heart({ lobe: 0.34, width: 0.46, sharp: 0.62, gap: 0.01 }), rows: 24, cols: 10, droop: 0.14, fold: 0.16, wave: 0.12, waves: 3, quilt: 0.012, look: 'velvet' }),
     mamei: lamina({ ...hearted, look: 'silvered' }),
     pastazanum: lamina({ ...hearted, look: 'paleRibs' }),
-    albivenis: lamina({ outline: oval(0.32, 0.88, 0.52), rows: 15, cols: 8, tile: 3, droop: 0.25, fold: 0.14, quilt: 0, bunched: true, look: 'netted' }),
+    albivenis: lamina({ outline: oval(0.32, 0.88, 0.52), rows: 15, cols: 8, tile: 3, droop: 0.25, fold: 0.14, quilt: 0, bunched: 0.74, sweep: 0.16, look: 'netted' }),
 }
 const bracts = {
     hanging: pulp({ rows: 5, cols: 6, keel: 0, neck: 0.5, outline: 'claw', look: 'bract' }),
