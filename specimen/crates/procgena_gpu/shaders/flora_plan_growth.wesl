@@ -26,10 +26,18 @@ const STRAND=19u;
 const BULB=20u;
 const SAUCER=21u;
 const SPECK=22u;
-const LAST_GROWTH=22u;
+const NET=23u;
+const FUNNEL=24u;
+const MOUND=25u;
+const LAST_GROWTH=25u;
 
 fn base() -> vec3f {return p.leaf_colour;}
 fn accent() -> vec3f {return p.tip_colour;}
+
+// The angle of part `i` of a spiral in which each part turns by the golden angle. `i` times
+// `TURN` is the same angle, but loses digits after a few hundred parts. Whole turns are left out,
+// so the result is between 0 and `TAU`.
+fn golden(i:u32) -> f32 {return f32(i*1640531527u)/4294967296.0*TAU;}
 
 // The point at the angle `a` around `at`, `r` further out and `y` higher.
 fn beyond(at:vec3f,a:f32,r:f32,y:f32) -> vec3f {return at+polar(a,r,y);}
@@ -194,7 +202,92 @@ fn tilted_hair(a:vec3f,m:vec3f,b:vec3f,width:f32,colour:vec3f,rows:u32,taper:f32
         colour,vec3f(0.0),0.0));
 }
 
+// Surfaces given point by point -------------------------------------------------------------
+
+// Begins a small surface of `rows` by `cols` squares. Call `knot` for each of its corners after
+// it, row by row. If it is `closed`, its last column is the first one again, and has no knots.
+var<private> next_knot:u32;
+fn begin_net(rows:u32,cols:u32,material:u32,closed:bool) {
+    let o=Herb(vec4f(0.0),vec4f(0.0),vec4f(0.0),vec4f(0.0),vec3f(0.0),vec3f(0.0),0.0);
+    if closed {closed_herb(NET,rows,cols,material,o);} else {herb(NET,rows,cols,material,o);}
+    if next<=arrayLength(&pieces) {pieces[next-1u].state=next;}
+    next_knot=2u*next;
+    next+=((rows+1u)*(cols+select(1u,0u,closed))+1u)/2u;
+}
+fn knot(pos:vec3f,colour:vec3f) {
+    let at=next_knot/2u;
+    let second=next_knot%2u==1u;
+    next_knot++;
+    if at>=arrayLength(&pieces) {return;}
+    if second {
+        pieces[at].c=vec4f(pos,0.0);
+        pieces[at].d=vec4f(colour,0.0);
+    } else {
+        pieces[at]=Piece(vec4f(pos,0.0),vec4f(colour,0.0),vec4f(0.0),vec4f(0.0),vec3f(0.0),0u,0u,0u,0u,0u,vec3f(0.0),0.0);
+    }
+}
+fn net_sample(q:Piece,at:Spot) -> Sample {
+    let cols=(q.data>>8u)&255u;
+    let closed=(q.data&d::CLOSED)!=0u;
+    let index=at.row*(cols+select(1u,0u,closed))+select(at.column,at.column%cols,closed);
+    let o=pieces[q.state+index/2u];
+    if index%2u==0u {return Sample(o.a.xyz,vec2f(at.u,at.t),o.b.xyz);}
+    return Sample(o.c.xyz,vec2f(at.u,at.t),o.d.xyz);
+}
+
+// A domed carpet of the radius `r` and the height `h`, with an uneven surface and outline.
+struct Mound {r:f32, h:f32, bumps:f32, edge:f32, phase:f32}
+fn mound(m:Mound,colour:vec3f,rows:u32,cols:u32) {
+    closed_herb(MOUND,rows,cols,FRUIT,Herb(vec4f(m.r,m.h,m.bumps,m.edge),vec4f(m.phase,0.0,0.0,0.0),vec4f(0.0),vec4f(0.0),
+        colour,vec3f(0.0),0.0));
+}
+// The point on it at the angle `a`, at the share `q` of its radius.
+fn on_mound(m:Mound,a:f32,q:f32) -> vec3f {
+    let s=m.phase;
+    let rough=sin(5.3*q*cos(a)+s)*cos(4.1*q*sin(a)+2.0*s)+0.5*sin(9.7*q*cos(a-1.0)+3.0*s);
+    let reach=m.r*(1.0+m.edge*sin(3.0*a+s)+0.6*m.edge*cos(5.0*a+2.0*s));
+    return polar(a,q*reach,m.h*power(1.0-power(q,3.2),0.8)*(1.0+3.0*m.bumps*rough));
+}
+fn mound_sample(q:Piece,at:Spot) -> Sample {
+    let m=Mound(q.a.x,q.a.y,q.a.z,q.a.w,q.b.x);
+    return Sample(on_mound(m,TAU*(at.u%1.0),1.0-at.t),vec2f(at.u,at.t),q.colour*(0.6+0.4*at.t));
+}
+
+// Shares of its radius that cover a mound evenly, the steep rim as well as the top. Call
+// `begin_cover` once for its radius and height, and then `covering` for each of `n` places.
+var<private> slope:array<f32,65>;
+fn begin_cover(r:f32,h:f32) {
+    slope[0]=0.0;
+    for(var i=0u;i<64u;i++) {
+        let a=f32(i)/64.0;
+        let b=f32(i+1u)/64.0;
+        let drop=h*(power(1.0-power(a,3.2),0.8)-power(1.0-power(b,3.2),0.8));
+        slope[i+1u]=slope[i]+(a+b)*length(vec2f(r*(b-a),drop));
+    }
+}
+fn covering(i:u32,n:u32) -> f32 {
+    let goal=(f32(i)+0.4)/f32(n)*slope[64];
+    var k=1u;
+    while k<64u && slope[k]<goal {k++;}
+    return (f32(k-1u)+(goal-slope[k-1u])/(slope[k]-slope[k-1u]))/64.0;
+}
+
 // Balls and small flowers -------------------------------------------------------------------
+
+// A flower whose petals have grown into a funnel, with a star of five rays.
+fn funnel(at:vec3f,axis:vec3f,length:f32,r:f32,colour:vec3f,throat:vec3f,star:vec3f) {
+    closed_herb(FUNNEL,11u,20u,PETAL,Herb(vec4f(at,r),vec4f(axis,length),vec4f(throat,0.0),vec4f(0.0),colour,star,0.0));
+}
+fn funnel_sample(q:Piece,at:Spot) -> Sample {
+    let a=TAU*(at.u%1.0);
+    let t=at.t;
+    let rays=power(cos(5.0*a),3.0);
+    let flare=0.09+0.2*t+0.71*power(t,3.2);
+    let pos=q.a.xyz+around(q.b.xyz,a)*(q.a.w*flare*(1.0+0.035*power(t,4.0)*cos(5.0*a)))
+        +q.b.xyz*(q.b.w*(power(t,0.86)-0.1*power(t,6.0)));
+    let c=mix(mix(q.c.xyz,q.colour,saturate((t-0.2)*2.4)),q.tip,0.75*rays*t);
+    return Sample(pos,vec2f(at.u,t),c*(0.93+0.09*t));
+}
 
 // A ball with markings. `w` is its radius and `h` half its height along `axis`.
 fn bulb(at:vec3f,axis:vec3f,w:f32,h:f32,colour:vec3f,rows:u32,cols:u32,material:u32,look:u32,mark:vec3f) {
@@ -205,7 +298,7 @@ fn bulb_sample(q:Piece,at:Spot) -> Sample {
     let a=TAU*(at.u%1.0);
     let high=PI*(at.t-0.5);
     let z=sin(high);
-    let r=q.a.w*max(0.004,cos(high))*look_radius(look,z,a);
+    let r=q.a.w*max(0.004,cos(high))*look_radius(look,z,a,q.tip);
     let pos=q.a.xyz+q.b.xyz*(q.b.w*z)+around(q.b.xyz,a)*r;
     return Sample(pos,vec2f(at.u,at.t),look_skin(look,at.t,a,q.colour,q.tip));
 }
@@ -270,6 +363,9 @@ fn growth_sample(q:Piece,row:u32,column:u32) -> Sample {
         case STRAND:{return strand_sample(q,at);}
         case BULB:{return bulb_sample(q,at);}
         case SAUCER:{return saucer_sample(q,at);}
+        case NET:{return net_sample(q,at);}
+        case FUNNEL:{return funnel_sample(q,at);}
+        case MOUND:{return mound_sample(q,at);}
         default:{return speck_sample(q,at);}
     }
 }

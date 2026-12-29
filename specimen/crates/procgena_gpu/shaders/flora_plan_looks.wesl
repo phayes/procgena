@@ -14,6 +14,8 @@ const WHITE=vec3f(1.0,0.955973,0.871367);
 const PALE_VEINS=1u;
 const DOMED=2u;
 const PEBBLED=3u;
+const CHEVRON=4u;
+const SPINY=5u;
 
 // The width of a leaf at `v` of its length, as a share of what its shape gives.
 fn look_width(look:u32,v:f32) -> f32 {
@@ -26,6 +28,9 @@ fn look_paint(look:u32,t:f32,x:f32,c:vec3f,mark:vec3f) -> vec3f {
         case PALE_VEINS:{return mix(c,mark,0.16*max(0.0,cos(24.0*t-7.0*abs(x))));}
         case DOMED:{return c*(1.0+0.07*cos(22.0*t-8.0*abs(x)));}
         case PEBBLED:{return mix(c,WHITE,0.1*(0.5+0.5*cos(40.0*t)*cos(17.0*x)));}
+        case CHEVRON:{return mix(c,mark,max(0.0,1.0-9.0*abs(t-0.62+0.24*abs(x))));}
+        // Only the very edge is pale.
+        case SPINY:{return mix(c,mark,select(0.0,0.55,abs(x)==1.0));}
         default:{return c;}
     }
 }
@@ -36,12 +41,20 @@ const DRUPELET=1u;
 const STRAWBERRY=2u;
 const STRIPED=3u;
 const SHADED=4u;
+const TUFT=5u;
+const TAPERED=6u;
+const LINT=7u;
+const BLOOMY=8u;
 
 // The radius of a ball at the angle `a` and the height `z`, from -1 to 1, as a share of the
-// usual one.
-fn look_radius(look:u32,z:f32,a:f32) -> f32 {
+// usual one. `mark` is the colour that the plant gave for its markings. For `LINT` it is a number
+// that differs from ball to ball.
+fn look_radius(look:u32,z:f32,a:f32,mark:vec3f) -> f32 {
     switch look {
         case STRAWBERRY:{return 0.9+0.36*z;}
+        case TUFT:{return 1.0+0.12*z;}
+        case TAPERED:{return 1.0-0.18*z;}
+        case LINT:{return 1.0+0.12*sin(3.0*a+5.0*z+mark.x)+0.09*sin(5.0*a-11.0*z);}
         default:{return 1.0;}
     }
 }
@@ -53,6 +66,9 @@ fn look_skin(look:u32,t:f32,a:f32,c:vec3f,mark:vec3f) -> vec3f {
         // Veins that glow through a pale skin.
         case STRIPED:{return mix(c*(0.86+0.22*t),WHITE,select(0.0,0.28,cos(8.0*a)>0.5));}
         case SHADED:{return c*(0.75+0.4*t);}
+        case TUFT:{return c*(0.94+0.06*t);}
+        case LINT:{return c*(0.9+0.1*t);}
+        case BLOOMY:{return mix(c,mark,0.22*t)*(0.8+0.3*t);}
         default:{return c*(0.79+0.31*t);}
     }
 }

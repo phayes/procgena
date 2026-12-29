@@ -5,7 +5,7 @@
 import { all, grid, times } from './plan-layout.mjs'
 
 /** The numbers of markings and lobes, as in `flora_plan_looks.wesl`. */
-export const looks = { plain: 0, paleVeins: 1, domed: 2, pebbled: 3 }
+export const looks = { plain: 0, paleVeins: 1, domed: 2, pebbled: 3, chevron: 4, spiny: 5 }
 
 /** The shape of a leaf or petal whose middle bends along an arc. */
 export function sheet(options = {}) {
@@ -38,6 +38,8 @@ export const stamens = (n) => times(n, grid(2, 1))
 /** The space for a small open flower of `n` points. */
 export const floret = (n) => grid(2, 2 * n)
 export const speck = grid(1, 5)
+/** The space for a surface with `knots` corners that the shader gives one by one. */
+export const net = (rows, cols, knots = (rows + 1) * (cols + 1)) => ({ pieces: 1 + ((knots + 1) >> 1), vertices: grid(rows, cols).vertices })
 
 /** The space for a flower with `n` petals of this shape, a small ball below them and `more`. */
 export const flower = (n, petal, ...more) => all(times(n, leaf(petal)), ball(3, 6), ...more)
