@@ -37,7 +37,8 @@ import package::batch::{
     REGION_WORK_USED, REGION_WORK_KEPT, REGION_WORK_NORMALS, POINT_WORDS, PATCH_TRI_WORDS,
     WORKGROUP_SIZE,
 };
-import package::bvh::{ray_hit, order_bits, from_order_bits, LEAF};
+import package::bvh::ray_hit;
+import package::shared::triangle_tree::{order_bits, from_order_bits, LEAF};
 import package::field::{
     Point, weight, top, fade, layer_top, limit_tilt, lowered, LUMP_RADIUS_MAX, MAX_DIRECTIONS,
 };

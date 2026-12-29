@@ -64,7 +64,7 @@ Procgena is a Cargo workspace with engine-independent generator crates and Bevy-
 | `core/crates/procgena_core` | Shared contracts: coordinates, ground, seeds, stable addresses, content hashes, specimen IDs, placement, masks, quality, LOD, recipe and metadata handling, and the asset library |
 | `core/crates/procgena_core_bevy` | Shared Bevy runtime: instancing, culling, transitions, render coordinates, textures and common render infrastructure |
 | `specimen/crates/procgena_gpu` | Native specimen options, seeded surface construction and GPU-resident triangle buffers |
-| `specimen/crates/procgena_specimen` | Generated specimen geometry, tagged parts, structure and mesh levels |
+| `specimen/crates/procgena_specimen` | Generated specimen geometry, tagged parts, structure and mesh levels. GPU building blocks for modifiers and generators: prefix sums, a radix sort, and a search tree over a host's triangles |
 | `terrain/crates/procgena_terrain` | Terrain options, recipes, sampling descriptors, spatial queries and chunk definitions. Its CPU height evaluation and planning are deprecated and move to the GPU |
 | `terrain/crates/procgena_terrain_gpu` | GPU sampling with implicit region blending, adaptive triangulation, validation, progressive classification, publication and resident triangle queries |
 | `terrain/crates/procgena_terrain_bevy` | Terrain streaming, GPU terrain work, surface rendering, water drawing and scene integration |

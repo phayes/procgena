@@ -4,35 +4,43 @@
 use std::num::NonZeroU64;
 
 use super::scan::{ScanLevel, Scanner, dispatch_groups, plan_scan, sums_words};
-use crate::shaders::{COMPILED_WGSL, SORT_BLOCK, SORT_DIGITS};
+/// The sort's shader, plain WGSL. It declares bindings and entry points.
+pub const SORT_WESL: &str = include_str!("../../shaders/sort.wesl");
+
+/// Elements per workgroup, and values of one digit, of the radix sort
+/// (`SORT_BLOCK` and `SORT_DIGITS` in `sort.wesl`).
+pub const SORT_BLOCK: u32 = 256;
+pub const SORT_DIGITS: u32 = 16;
 
 /// Byte size of one `SortParams` in `sort.wesl`.
-pub(crate) const SORT_PARAMS_SIZE: u64 = 32;
+pub const SORT_PARAMS_SIZE: u64 = 32;
 
-/// One key word to sort by: where the words are (indexed by element), and
-/// how many of their low bits matter.
+/// One key word to sort by.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct SortKey {
-    pub(crate) offset: u32,
-    pub(crate) bits: u32,
+pub struct SortKey {
+    /// Word offset of the keys in the arena, indexed by element.
+    pub offset: u32,
+    /// How many of their low bits matter.
+    pub bits: u32,
 }
 
 /// One pass of a planned sort, packed as `SortParams` by [`Self::params`].
+/// `SortParams` in `sort.wesl` explains the fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SortPass {
-    pub(crate) count_offset: u32,
-    pub(crate) capacity: u32,
-    pub(crate) src_offset: u32,
-    pub(crate) dst_offset: u32,
-    pub(crate) key_offset: u32,
-    pub(crate) shift: u32,
-    pub(crate) hist_offset: u32,
-    pub(crate) blocks: u32,
+pub struct SortPass {
+    count_offset: u32,
+    capacity: u32,
+    src_offset: u32,
+    dst_offset: u32,
+    key_offset: u32,
+    shift: u32,
+    hist_offset: u32,
+    blocks: u32,
 }
 
 impl SortPass {
     /// Returns this pass packed as `SortParams`.
-    pub(crate) fn params(&self) -> [u8; SORT_PARAMS_SIZE as usize] {
+    pub fn params(&self) -> [u8; SORT_PARAMS_SIZE as usize] {
         let words = [
             self.count_offset,
             self.capacity,
@@ -51,18 +59,20 @@ impl SortPass {
     }
 }
 
-/// A planned sort: its passes, the scan of digit counts every pass shares,
-/// and which of the two lists holds the result.
+/// A planned sort.
 #[derive(Debug, Clone)]
-pub(crate) struct SortPlan {
-    pub(crate) passes: Vec<SortPass>,
-    pub(crate) scan: Vec<ScanLevel>,
-    pub(crate) result_offset: u32,
+pub struct SortPlan {
+    /// The passes to run, in order.
+    pub passes: Vec<SortPass>,
+    /// The scan of digit counts, which every pass runs.
+    pub scan: Vec<ScanLevel>,
+    /// Which of the two lists holds the result.
+    pub result_offset: u32,
 }
 
 /// Returns the scratch words a sort of up to `capacity` elements needs at
 /// `hist_offset`: the digit counts and their scan totals.
-pub(crate) fn hist_words(capacity: u32) -> u32 {
+pub fn hist_words(capacity: u32) -> u32 {
     let entries = SORT_DIGITS * capacity.div_ceil(SORT_BLOCK).max(1);
     entries + sums_words(entries)
 }
@@ -75,7 +85,7 @@ pub(crate) fn hist_words(capacity: u32) -> u32 {
 /// `list_b` is a second list region of the same size, used in turns with
 /// `list_a`; the sorted list ends in [`SortPlan::result_offset`], one of the
 /// two. `hist_offset` is a scratch region of [`hist_words`]`(capacity)` words.
-pub(crate) fn plan_sort(
+pub fn plan_sort(
     capacity: u32,
     count_offset: u32,
     list_a: u32,
@@ -112,17 +122,19 @@ pub(crate) fn plan_sort(
     }
 }
 
-/// The sort pipelines and their bind group layout.
-pub(crate) struct Sorter {
-    pub(crate) layout: wgpu::BindGroupLayout,
+/// The compiled sort. Make one per device.
+pub struct Sorter {
+    /// The layout of the bind group that [`record`](Self::record) takes. Make
+    /// one with [`params_and_arena`](super::params::params_and_arena).
+    pub layout: wgpu::BindGroupLayout,
     count: wgpu::ComputePipeline,
     scatter: wgpu::ComputePipeline,
 }
 
 impl Sorter {
-    pub(crate) fn new(device: &wgpu::Device) -> Self {
+    pub fn new(device: &wgpu::Device) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("procgena_clump sort"),
+            label: Some("Radix sort"),
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
@@ -147,18 +159,13 @@ impl Sorter {
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("procgena_clump sort"),
+            label: Some("Radix sort"),
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let source = COMPILED_WGSL
-            .iter()
-            .find(|(name, _)| *name == "sort")
-            .map(|(_, source)| *source)
-            .expect("sort module is compiled");
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("procgena_clump sort"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
+            label: Some("Radix sort"),
+            source: wgpu::ShaderSource::Wgsl(SORT_WESL.into()),
         });
         let pipeline = |entry: &str| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -182,7 +189,7 @@ impl Sorter {
     /// levels in `scan_group`'s at `scan_offsets`. `max_groups` is the
     /// device's workgroup limit per dimension.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn record(
+    pub fn record(
         &self,
         pass: &mut wgpu::ComputePass<'_>,
         scanner: &Scanner,

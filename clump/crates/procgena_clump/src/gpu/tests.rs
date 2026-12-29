@@ -1245,10 +1245,10 @@ fn gpu_working_surfaces_match_the_cpu() {
             let at = (regions[REGION_COARSE_POINTS] + POINT_WORDS * (slices.vertex_base + i as u32))
                 as usize;
             let word = |k: usize| f32::from_bits(arena[at + k]);
-            for d in 0..sources {
+            for (d, exposure) in p.exposure.iter().enumerate().take(sources) {
                 assert_eq!(
                     word(6 + d),
-                    p.exposure[d],
+                    *exposure,
                     "case {r}: point {i} exposure {d}"
                 );
             }

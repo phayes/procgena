@@ -6,7 +6,7 @@ use wgpu::util::{BufferInitDescriptor, DeviceExt};
 /// Parameter blocks being collected, each starting at a multiple of the
 /// device's uniform offset alignment.
 #[derive(Debug, Default)]
-pub(crate) struct ParamSlots {
+pub struct ParamSlots {
     bytes: Vec<u8>,
     align: usize,
 }
@@ -14,7 +14,7 @@ pub(crate) struct ParamSlots {
 impl ParamSlots {
     /// Starts collecting for a device with `align`, its
     /// `min_uniform_buffer_offset_alignment`.
-    pub(crate) fn new(align: u32) -> Self {
+    pub fn new(align: u32) -> Self {
         Self {
             bytes: Vec::new(),
             align: align as usize,
@@ -22,7 +22,7 @@ impl ParamSlots {
     }
 
     /// Adds `block` and returns its byte offset.
-    pub(crate) fn push(&mut self, block: &[u8]) -> u32 {
+    pub fn push(&mut self, block: &[u8]) -> u32 {
         let offset = self.bytes.len();
         self.bytes.extend_from_slice(block);
         self.bytes
@@ -31,9 +31,9 @@ impl ParamSlots {
     }
 
     /// Creates the uniform buffer holding every block.
-    pub(crate) fn finish(self, device: &wgpu::Device) -> wgpu::Buffer {
+    pub fn finish(self, device: &wgpu::Device) -> wgpu::Buffer {
         device.create_buffer_init(&BufferInitDescriptor {
-            label: Some("procgena_clump params"),
+            label: Some("Pass parameters"),
             contents: &self.bytes,
             usage: wgpu::BufferUsages::UNIFORM,
         })
@@ -41,9 +41,9 @@ impl ParamSlots {
 }
 
 /// Creates a bind group of a dynamic-offset uniform window of `size` bytes
-/// into `params` (binding 0) and the arena (binding 1), for the scan and
-/// sort layouts.
-pub(crate) fn params_and_arena(
+/// into `params` (binding 0) and the arena (binding 1), for the layouts of a
+/// [`Scanner`](super::scan::Scanner) and a [`Sorter`](super::sort::Sorter).
+pub fn params_and_arena(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     params: &wgpu::Buffer,
@@ -51,7 +51,7 @@ pub(crate) fn params_and_arena(
     arena: &wgpu::Buffer,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("procgena_clump params and arena"),
+        label: Some("Pass parameters and arena"),
         layout,
         entries: &[
             wgpu::BindGroupEntry {

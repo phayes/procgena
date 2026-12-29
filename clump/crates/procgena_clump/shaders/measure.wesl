@@ -13,9 +13,10 @@ import package::batch::{
     COUNTER_VERTEX_MIN, COUNTER_VERTEX_MAX, COUNTER_EPSILON, COUNTER_CLOSED,
     REGION_POSITIONS, REGION_RAYS, WORKGROUP_SIZE,
 };
-import package::bvh::{ray_hit, ray_blocked, triangle_corners, order_bits, from_order_bits, LEAF};
+import package::bvh::{ray_hit, ray_blocked, triangle_corners};
 import package::field::{Point, MAX_DIRECTIONS};
 import package::math::{cross3, dot3, length3, F32_MAX};
+import package::shared::triangle_tree::{order_bits, from_order_bits, LEAF};
 
 /// Grows each request's vertex bounds to hold its used input vertices.
 @compute @workgroup_size(WORKGROUP_SIZE)

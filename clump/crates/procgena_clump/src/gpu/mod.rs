@@ -23,12 +23,11 @@
 mod batch;
 #[cfg(test)]
 pub(crate) use batch::field_words;
-mod params;
 mod readback;
-mod scan;
-mod sort;
 mod stages;
 mod triangle_list;
+
+use procgena_specimen::gpu::{params, scan, sort, triangle_tree};
 
 pub use triangle_list::{GpuClumpPart, GpuTriangleList};
 pub use wgpu::Buffer as GpuBuffer;

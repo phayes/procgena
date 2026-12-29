@@ -235,7 +235,7 @@ const REGION_TRI_FLAGS: u32 = 27u;
 const REGION_TRI_LIST_A: u32 = 28u;
 const REGION_TRI_LIST_B: u32 = 29u;
 const REGION_TRI_SORTED: u32 = 30u;
-/// BVH: inner nodes, `NODE_WORDS` (in `bvh.wesl`) per triangle slot, and the
+/// BVH: inner nodes, `NODE_WORDS` (in `triangle_tree.wesl`) per triangle slot, and the
 /// refit pass each was finished in (T).
 const REGION_BVH_NODES: u32 = 31u;
 const REGION_BVH_READY: u32 = 32u;
