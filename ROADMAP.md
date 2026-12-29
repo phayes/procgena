@@ -1087,9 +1087,8 @@ to omit an unsupported v1 shader graph.
   `bladeScale`. [pending.json](flora/tools/pending.json) lists them for the
   tools.
 - Finish the days of the year. The 402 species with a calendar can be drawn
-  on [any day](flora/README.md#days-of-the-year). Still missing are the
-  spring look of most grasses, snow and frost, and cards and impostors for a
-  day.
+  on [any day](flora/README.md#days-of-the-year). Still missing are
+  snow and frost, and cards and impostors for a day.
 - Replace leaf cards with modelled leaves. The 573 field plants use modelled
   leaves by default. Trees and shrubs grow *sprigs* (`detail: sprigs`) by
   default: modelled twigs, small branches, single leaves, flowers, fruit and

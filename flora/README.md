@@ -216,10 +216,6 @@ drawn, and `Recipe::season` in it says how far the plant is in its year. The dat
 some days, and [seasonal-plans.json](crates/procgena_flora/data/seasonal-plans.json) has their
 plans for these.
 
-**Most grasses and sedges differ from ProcThreeTree on some days, mostly in spring.** They are the
-plants with a calendar whose `layout.kind` in
-[plans.json](crates/procgena_flora/data/plans.json) is `meadow`, `pasture` or `wetland`.
-
 ## Shrubs that spread
 
 `recipe.branches` sets how many stems a shrub has. `recipe.stemSpacing` sets
