@@ -46,9 +46,12 @@ function woodland(s) {
     const flowers = lungwort ? all(stem, times(12, all(times(2, stem), one))) : pea ? times(s.count, all(stem, one))
         : times(anemone ? 2 : 1, all(stem, one))
     return layout('woodland', s, {
-        crowd: 1.4, drift: 0.202, fading: { amount: 0.47, leaf: '#ba934e', petal: '#e5ba95', core: '#a4754c' },
+        crowd: 1.4, drift: 0.202, fading: { amount: 0.47, dry: 0.92, leaf: '#ba934e', petal: '#e5ba95', core: '#a4754c' },
         numbers, blades,
-        colours: { straw: '#ba934e', stalkTint: '#c6d665', cream: '#fffbe7', anther: '#f6cd43', eye: '#443378' },
+        colours: {
+            straw: '#ba934e', stalkTint: '#c6d665', cream: '#fffbe7', anther: '#f6cd43', eye: '#443378', berry: '#292442',
+            pod: '#463227',
+        },
         stem: all(times(10, stem), foliage, flowers),
     })
 }

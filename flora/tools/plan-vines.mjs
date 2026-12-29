@@ -65,7 +65,8 @@ function vine(s) {
     const sprays = bryony || clematis ? above(0.3).filter((j) => j !== nodes && j % every && j % 2).length : 0
     const sides = opposite ? 2 : 1
     return layout('vines', s, {
-        crowd: 1.4, drift: 0.22, fading: { amount: 0.37, leaf: '#ac854b', petal: '#efd4a0', core: '#976333' }, numbers, blades,
+        crowd: 1.4, drift: 0.22, fading: { amount: 0.37, ripe: 0.18, dry: 0.87, leaf: '#ac854b', petal: '#efd4a0', core: '#976333' },
+        numbers, blades,
         colours: {
             stalk: kiwi ? '#bc4244' : '#c3db83', wood: '#755036', silk: '#f3eddb', pollen: '#d7a341', berry: '#de3221',
             oldBerry: '#842e21',

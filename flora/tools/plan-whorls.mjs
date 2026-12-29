@@ -61,7 +61,8 @@ function whorl(kind, s) {
     const branch = all(times(2, stalk), when(lady, all(ring, stalk, cluster(2, 3))),
         cluster(numbers.clusterForks, numbers.clusterFlowers))
     return layout('whorls', s, {
-        crowd: 1.4, drift: 0.2, fading: { amount: 0.52, leaf: '#b58a4b', petal: '#e2bd94', core: '#855634' }, numbers, blades,
+        crowd: 1.4, drift: 0.2, fading: { amount: 0.52, ripe: 0.91, dry: 0.91, leaf: '#b58a4b', petal: '#e2bd94', core: '#855634' },
+        numbers, blades,
         colours: { stalk: dwarf ? '#ac4544' : '#c3ce70' },
         stem: all(times(nodes, stalk), leaves, when(dwarf, times(5, blade(blades.basalLeaf))),
             times(branches, branch), when(cross, times(16, all(tube(4), cluster(2, 4)))),

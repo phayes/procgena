@@ -5,7 +5,7 @@ import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around};
 import package::flora_plan_values::whorls as n;
-import package::flora_plan_brush::{on, count_at, buds, fade, drift, leaf_colour, petal_colour, core_colour, radial, beside,
+import package::flora_plan_brush::{on, count_at, buds, gone_over, fade, drift, leaf_colour, petal_colour, core_colour, radial, beside,
     tube, bead, blade, blade_with, Whim, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{TAU, TURN};
 
@@ -74,7 +74,7 @@ fn seed(base:vec3f,axis:vec3f,r:f32) {
 fn floret(base:vec3f,a:f32,tilt:f32,r:f32) {
     let axis=unit(radial(a)*tilt+UP);
     let closed=rand()<0.18;
-    if fade()>0.0 && closed {
+    if gone_over() || (fade()>0.0 && closed) {
         seed(base,axis,r);
         return;
     }
@@ -201,7 +201,7 @@ fn grow_whorls() {
                 if t<=0.42 {continue;}
                 for(var k=0u;k<2u;k++) {
                     let b=angle+f32(k)*PI;
-                    let axil=beside(node,b,0.023,0.015);
+                    let axil=beside(node,b,0.023,select(0.015,-0.015,gone_over()));
                     tube(node,axil,0.0013,0.001,stem_colour(),4u);
                     cluster(axil,b,0.013,2.0,4.0);
                 }
