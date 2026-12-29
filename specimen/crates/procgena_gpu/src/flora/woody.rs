@@ -165,6 +165,11 @@ pub(super) fn leader_shoots(p: &Settings) -> u32 {
     if spired(p) { 10 } else { 0 }
 }
 
+/// Whether the shrub is a forsythia in flower, whose leaves only open later.
+pub(super) fn flowers_first(p: &Settings) -> bool {
+    shrub_bloom(p) == 22 && crate::flora_maps::shrub_heads(p).is_some()
+}
+
 /// The most leafy shoots that one main limb or shrub cane has besides those on its forks.
 pub(super) fn side_shoots(p: &Settings) -> u32 {
     // A tree with a crown of its own grows none.
@@ -618,7 +623,8 @@ pub(super) fn shrub_bloom(p: &Settings) -> u32 {
 }
 
 pub(super) fn shrub_flowers(p: &Settings) -> u32 {
-    if p.organ == "none" || p.shape != "bloom" || p.density == 0. {
+    let heads = crate::flora_maps::shrub_heads(p).is_some();
+    if p.organ == "none" || p.shape != "bloom" || p.density == 0. || heads {
         return 0;
     }
     let measured = Measured::of(p);
@@ -1192,6 +1198,6 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
     data.extend(arc.map(bits));
     data.extend(tree_ferns::words(p));
     data.extend(tree_ferns::shaft_words(p));
-    data.extend(Measured::words(measured.as_ref()));
+    data.extend(Measured::words(p, measured.as_ref()));
     data.extend(Twiglet::words(Twiglet::of(p)));
 }

@@ -536,7 +536,7 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
         native && organ == 1 && s("axillary") == "longstalk",
         native && organ == 1 && s("axillary") == "ulmo",
         matches!(name, "Black Chokeberry" | "Black Cherry"),
-        super::harvest(r).is_some(),
+        super::harvest(r).is_some() || super::shrub_heads(r).is_some(),
         // Leaves and needles that models show rather than cards.
         r.uses_sprigs(),
     ]

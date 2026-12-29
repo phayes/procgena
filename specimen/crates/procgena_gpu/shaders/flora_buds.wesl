@@ -1,7 +1,7 @@
 import package::flora_continuation::shoot_count;
 import package::flora_drawn_crowns::headed;
 import package::flora_common::{p,axes,next_word,rng};
-import package::flora_form::{FLOWERS_ALONG,FLOWERS_INSIDE};
+import package::flora_form::{FLOWERS_ALONG,FLOWERS_INSIDE,WHOLE_HEADS};
 import package::flora_limb::axis_at;
 
 fn group_size() -> u32 {
@@ -209,7 +209,8 @@ fn prepare_leaves() {
                 state+=DRAW*extras*5u;
             }
         }
-        if w.palm==0u {axes[id].bells=extras;}
+        // Whole heads need to know which shoots of a fork may carry them.
+        if w.palm==0u && (w.flower_flags&WHOLE_HEADS)==0u {axes[id].bells=extras;}
         axes[id].leaf_count=count;
         total+=count+extras;
         if bud==0u || id==0u {stream=state;}

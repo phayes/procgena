@@ -8,6 +8,8 @@ import package::flora_fern::fern;
 import package::flora_sprigs::{gather_cards,grow_organ_model,grow_petal_model,grow_sprig,grow_twiglets,place_sprigs,settle_sprig};
 import package::flora_sprig_blooms::grow_bloom;
 import package::flora_blooms::place_blooms;
+import package::flora_sprig_heads::grow_heads;
+import package::flora_shrub_heads::place_heads;
 import package::flora_sprig_harvest::grow_harvest;
 import package::flora_harvest::place_harvest;
 import package::flora_sprig_needles::grow_needles;
@@ -96,6 +98,12 @@ fn model_blooms(@builtin(workgroup_id) group:vec3u){grow_bloom(group.x);}
 
 @compute @workgroup_size(1)
 fn arrange_blooms(){place_blooms();}
+
+@compute @workgroup_size(1)
+fn model_heads(@builtin(workgroup_id) group:vec3u){grow_heads(group.x);}
+
+@compute @workgroup_size(1)
+fn arrange_heads(){place_heads();}
 
 @compute @workgroup_size(1)
 fn model_harvest(@builtin(workgroup_id) group:vec3u){grow_harvest(group.x);}
