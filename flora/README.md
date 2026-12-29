@@ -182,6 +182,17 @@ node flora/tools/plants.mjs <ProcThreeTree checkout> /tmp/plants
 PROCGENA_FLORA_PLANTS=/tmp/plants cargo test -p procgena_gpu plants_match_treegen -- --ignored
 ```
 
+To compare them [through the year](#days-of-the-year), record `natural@year`. The settings here
+leave out ProcThreeTree's snow, which Procgena doesn't have. The recordings take about 6 GB. The
+test lists the few plants that differ, and why:
+
+```sh
+mkdir /tmp/year
+node flora/tools/plants.mjs <ProcThreeTree checkout> /tmp/year natural@year \
+  '{"phenology":{"cutback":365,"siteDay":180}}'
+PROCGENA_FLORA_PLANTS=/tmp/year cargo test -p procgena_gpu plants_match_treegen -- --ignored
+```
+
 To compare the textures of their leaves, name the species to record:
 
 ```sh

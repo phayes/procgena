@@ -469,7 +469,9 @@ fn grow_dated_tufts() {
             // The outer blades fall over first, and each by another distance.
             let s=place_stem(i,count,phase);
             let lodging=number(n::LODGING);
-            let bend=min(1.28,lodging)*(0.5+0.28*sin(f32(i)*31.0+phase)+0.22*cos(s.a));
+            // The steps are of 31 less five whole turns, because large angles lose digits.
+            let step=-0.415926536;
+            let bend=min(1.28,lodging)*(0.5+0.28*sin(f32(i)*step+phase)+0.22*cos(s.a));
             var end=s.end;
             end.y*=1.0-bend*(0.17+0.39*s.f);
             if lodging>0.0 {end+=ray(s.a)*(0.13*tall()*bend);}
