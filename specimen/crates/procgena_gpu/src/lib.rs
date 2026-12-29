@@ -13,6 +13,8 @@ mod mushroom;
 mod plan;
 mod plant;
 mod produce;
+pub use procgena_flora::Maps;
+pub use procgena_fruit::PRODUCE_NOTICE;
 pub use produce::{Painter as ProducePainter, map_options as produce_map_options};
 mod stone;
 use bytemuck::{Pod, Zeroable};

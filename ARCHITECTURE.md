@@ -426,6 +426,7 @@ An Asset generator owns its options, geometry construction, materials, tagged pa
 | Deadwood | Logs, branches, sticks and related pieces |
 | Mushroom | Whole growth, including clusters and fairy-ring layouts |
 | Fruit / flower | Attached clusters, with their own specimen geometry and detail |
+| Produce | Single fruits and vegetables resting on the ground, whole or cut, with painted skin and flesh |
 
 Flora uses a versioned recipe and a seed. Studio and Bevy submit scalar controls to the same GPU growth and material passes. Those passes build the plant structure, detailed and reduced geometry, projected cutouts, surface maps and mip levels. The Rust growth reference is a conformance fixture. Explicit queries read the GPU product. Dense ground cover uses the Plant generator and the cover placement algorithm at every distance.
 

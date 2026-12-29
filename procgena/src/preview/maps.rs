@@ -12,6 +12,7 @@ pub struct Maps {
     /// The project's texture files in `library`, to tell when they change.
     project: Vec<LibraryRecipe>,
     flora: procgena_gpu::flora_maps::Painter,
+    produce: procgena_gpu::ProducePainter,
     paint_error: Option<String>,
     textures: HashMap<String, Painted>,
     pending: Vec<(String, std::thread::JoinHandle<Result<RgbaImage, String>>)>,
@@ -33,6 +34,7 @@ impl Default for Maps {
             library: crate::recipes::builtin_library(),
             project: Vec::new(),
             flora: Default::default(),
+            produce: Default::default(),
             paint_error: None,
             textures: HashMap::new(),
             pending: Vec::new(),
@@ -188,7 +190,9 @@ impl Maps {
         // A bake may run immediately after generation. Paint locally before
         // binding the atlas so no placeholder is captured in an impostor.
         if !name.is_empty() {
-            let result = if !name.starts_with("flora/") {
+            let result = if let Some(piece) = procgena_gpu::produce_map_options(name) {
+                self.produce.paint(d, q, &piece)
+            } else if !name.starts_with("flora/") {
                 self.options(name).and_then(|options| {
                     let mut encoder = d.create_command_encoder(&Default::default());
                     let maps = self.flora.paint_texture(d, &mut encoder, &options)?;

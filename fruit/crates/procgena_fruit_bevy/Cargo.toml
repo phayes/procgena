@@ -7,6 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+procgena_gpu = { path = "../../../specimen/crates/procgena_gpu" }
+wgpu = { workspace = true, features = ["std","wgsl"] }
 procgena_core = { path = "../../../core/crates/procgena_core" }
 procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
 procgena_fruit = { path = "../procgena_fruit" }
@@ -17,6 +19,9 @@ bevy = { workspace = true, features = [
     "bevy_log",
     "bevy_pbr",
 ] }
+
+[dev-dependencies]
+bevy = { workspace = true, default-features = true, features = ["free_camera"] }
 
 [package.metadata.docs.rs]
 all-features = true
