@@ -1,0 +1,23 @@
+name: Apple Fruit
+description: A red and gold apple with a woody stalk in its hollow.
+group: Fruit
+tags:
+- fruit
+- asia
+- central-asia
+- kazakhstan
+- europe
+- garden
+- farmland
+- edible
+- red
+- glossy
+aliases:
+- Malus domestica
+produce:
+  default_seed: 41017
+  form: apple
+  height: 0.075
+  color: 0xc8ab4c
+  accent: 0x98191d
+  roughness: 0.36

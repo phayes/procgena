@@ -1,0 +1,20 @@
+name: Courgette Fruit
+description: A flecked green courgette with an angular stalk.
+group: Fruiting vegetables
+tags:
+- vegetable
+- north-america
+- mexico
+- garden
+- farmland
+- edible
+- green
+aliases:
+- Cucurbita pepo
+produce:
+  default_seed: 65757
+  form: courgette
+  height: 0.043
+  color: 0x2c5120
+  accent: 0x9fb868
+  roughness: 0.42

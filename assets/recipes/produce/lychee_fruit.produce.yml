@@ -1,0 +1,20 @@
+name: Lychee Fruit
+description: A small lychee in a bumpy red shell.
+group: Fruit
+tags:
+- fruit
+- asia
+- china
+- garden
+- farmland
+- edible
+- red
+aliases:
+- Litchi chinensis
+produce:
+  default_seed: 80601
+  form: lychee
+  height: 0.034
+  color: 0xb3303a
+  accent: 0xc98a5c
+  roughness: 0.6

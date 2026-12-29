@@ -1,0 +1,21 @@
+name: Bell Pepper Fruit
+description: A red bell pepper with four lobes and a thick green stalk.
+group: Fruiting vegetables
+tags:
+- vegetable
+- north-america
+- mexico
+- garden
+- farmland
+- edible
+- red
+- glossy
+aliases:
+- Capsicum annuum
+produce:
+  default_seed: 63283
+  form: pepper
+  height: 0.118
+  color: 0xa91610
+  accent: 0x4f7f2c
+  roughness: 0.25

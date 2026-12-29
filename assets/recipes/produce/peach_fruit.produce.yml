@@ -1,0 +1,21 @@
+name: Peach Fruit
+description: A downy peach, blushed red on one side, with a seam from end to end.
+group: Fruit
+tags:
+- fruit
+- asia
+- china
+- garden
+- farmland
+- edible
+- red
+- fuzzy
+aliases:
+- Prunus persica
+produce:
+  default_seed: 43491
+  form: peach
+  height: 0.063
+  color: 0xe3a055
+  accent: 0xa03034
+  roughness: 0.86

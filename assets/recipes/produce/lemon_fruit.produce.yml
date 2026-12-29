@@ -1,0 +1,22 @@
+name: Lemon Fruit
+description: A yellow lemon with a blunt point at each end.
+group: Fruit
+tags:
+- fruit
+- asia
+- europe
+- mediterranean
+- garden
+- farmland
+- edible
+- yellow
+- citrus
+aliases:
+- Citrus × limon
+produce:
+  default_seed: 45965
+  form: lemon
+  height: 0.06
+  color: 0xe2bd34
+  accent: 0x8f9a3c
+  roughness: 0.42

@@ -1,0 +1,20 @@
+name: Pear Fruit
+description: A green pear with russet at both ends and a curved stalk.
+group: Fruit
+tags:
+- fruit
+- europe
+- asia
+- garden
+- farmland
+- edible
+- green
+aliases:
+- Pyrus communis
+produce:
+  default_seed: 42254
+  form: pear
+  height: 0.124
+  color: 0xb0aa48
+  accent: 0xa9643a
+  roughness: 0.47

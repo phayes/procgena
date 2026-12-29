@@ -1,0 +1,20 @@
+name: Beetroot Root
+description: A dark red beetroot with cut leaf stalks and a thin root.
+group: Roots, bulbs and heads
+tags:
+- vegetable
+- europe
+- garden
+- farmland
+- edible
+- dark
+- red
+aliases:
+- Beta vulgaris
+produce:
+  default_seed: 70705
+  form: beetroot
+  height: 0.076
+  color: 0x5a1c2a
+  accent: 0x8f2145
+  roughness: 0.78

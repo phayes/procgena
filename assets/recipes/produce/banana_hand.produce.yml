@@ -1,0 +1,21 @@
+name: Banana Hand
+description: Five or six ripe bananas joined at the crown.
+group: Fruit
+tags:
+- fruit
+- asia
+- oceania
+- garden
+- farmland
+- edible
+- yellow
+- cluster
+aliases:
+- Musa acuminata
+produce:
+  default_seed: 48439
+  form: banana_hand
+  height: 0.066
+  color: 0xe0b536
+  accent: 0x55371d
+  roughness: 0.56

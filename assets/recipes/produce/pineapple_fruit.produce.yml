@@ -1,0 +1,21 @@
+name: Pineapple Fruit
+description: A golden pineapple standing upright, with a crown of stiff leaves.
+group: Fruit
+tags:
+- fruit
+- south-america
+- brazil
+- garden
+- farmland
+- edible
+- golden
+- spiny
+aliases:
+- Ananas comosus
+produce:
+  default_seed: 49676
+  form: pineapple
+  height: 0.32
+  color: 0xc08530
+  accent: 0x5a7a48
+  roughness: 0.58

@@ -1,0 +1,20 @@
+name: Strawberry Fruit
+description: A glossy strawberry on its side, with a ruff of green sepals.
+group: Fruit
+tags:
+- fruit
+- europe
+- garden
+- farmland
+- edible
+- red
+- glossy
+aliases:
+- Fragaria × ananassa
+produce:
+  default_seed: 55861
+  form: strawberry
+  height: 0.035
+  color: 0xb0161c
+  accent: 0xd6a850
+  roughness: 0.33
