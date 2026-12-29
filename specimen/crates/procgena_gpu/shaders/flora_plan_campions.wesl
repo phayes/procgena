@@ -41,9 +41,14 @@ fn bloom(base:vec3f,angle:f32,rise:f32,closed:bool) {
         blade(base,axis,around(axis,i*TAU/petals),0.32*r,0.078*r,0.31*r,-0.077*r,leaf,word(n::SEPAL));
     }
     if buds() || closed || gone_over() {
-        let height=select(0.43,0.19,gone_over())*r;
+        var middle=0.63*0.43*r;
+        var height=0.43*r;
+        if gone_over() {
+            middle=0.63*0.19*r;
+            height=0.19*r;
+        }
         let husk=select(mix(colour,stem,0.49),stem,buds() || gone_over());
-        bead_as(base+axis*(0.63*height),axis,0.214*r,height,husk,10u,5u,RIBBED);
+        bead_as(base+axis*middle,axis,0.214*r,height,husk,10u,5u,RIBBED);
         return;
     }
 

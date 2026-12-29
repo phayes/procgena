@@ -63,10 +63,14 @@ fn pincushion(base:vec3f,axis:vec3f,r:f32,closed:bool) {
         // The outermost quarter. A comparison without a division is exact at its edge.
         let rim=!devil && j+0.5>0.75*count;
         let mouth=start+normal*(r*select(0.09,0.146,rim));
-        if closed || dry() {
-            // A bud, or a seed with a bristle.
-            bead_as(mouth,normal,0.128*r,r*select(0.135,0.21,dry()),colour*(0.89+0.29*sin(17.0*j)),7u,4u,CONE);
-            if dry() {tube(mouth,mouth+normal*(0.33*r),0.023*r,0.004*r,colour_at(n::STRAW),3u);}
+        if dry() {
+            // A seed with a bristle.
+            bead_as(mouth,normal,0.128*r,0.21*r,colour*(0.89+0.29*sin(17.0*j)),7u,4u,CONE);
+            tube(mouth,mouth+normal*(0.33*r),0.023*r,0.004*r,colour_at(n::STRAW),3u);
+            continue;
+        }
+        if closed {
+            bead_as(mouth,normal,0.128*r,0.135*r,colour*(0.89+0.29*sin(17.0*j)),7u,4u,CONE);
             continue;
         }
         let throat=tips*(0.52+0.13*z+0.16*sin(j*TURN));

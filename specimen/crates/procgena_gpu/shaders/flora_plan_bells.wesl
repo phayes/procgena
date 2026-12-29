@@ -143,10 +143,11 @@ fn flower(base:vec3f,axis:vec3f,r:f32,closed:bool) {
     }
 }
 
-struct Stalk {angle:f32, spread:f32, height:f32}
+// A stem. `slant` is how far that of a crocus leans out, as a fraction of a living one.
+struct Stalk {angle:f32, spread:f32, height:f32, slant:f32}
 fn along(s:Stalk,t:f32) -> vec3f {
     var reach=0.15+0.41*t;
-    if on(n::CROCUS) {reach=0.31+select(0.25,0.04,dry())*t;}
+    if on(n::CROCUS) {reach=0.31+0.25*(t*s.slant);}
     var at=ray(s.angle)*(s.spread*reach)+ray(s.angle+0.5*PI)*(0.12*p.variation*s.spread*sin(PI*t));
     if drift()>0.0 {at.x=at.x*(1.0-0.27*t)+drift()*t*t;}
     at.y=s.height*t;
@@ -249,8 +250,10 @@ fn grow_bells() {
     for(var i=0u;i<count;i++) {
         let angle=phase+TURN*f32(i)+0.24*rand();
         let spread=p.spread*sqrt((f32(i)+0.24)/f32(count));
-        let height=number(select(n::STATURE,n::DRY_STATURE,dry()))*(0.78+0.22*rand())*select(1.0,0.81,buds());
-        let s=Stalk(angle,spread,height);
+        var stature=number(n::STATURE);
+        if dry() {stature=number(n::DRY_STATURE);}
+        let height=stature*(0.78+0.22*rand())*select(1.0,0.81,buds());
+        let s=Stalk(angle,spread,height,select(1.0,0.16,dry()));
         begin_stem(i,along(s,0.0),along(s,1.0));
         for(var j=0u;j<7u;j++) {
             tube(along(s,f32(j)/7.0),along(s,f32(j+1u)/7.0),girth(j),girth(j+1u),stalk,6u);
