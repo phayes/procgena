@@ -182,7 +182,12 @@ fn paint_buffer(
         words.extend(srgb(c).map(|v| (v as f32).to_bits()));
         words.push(0);
     }
-    words[43] = (host.autumn as f32).to_bits();
+    let autumn = if host.turns_in_autumn() {
+        host.autumn
+    } else {
+        0.
+    };
+    words[43] = (autumn as f32).to_bits();
     words.extend(srgb(&host.autumn_colour).map(|v| (v as f32).to_bits()));
     words.push(u32::from(r.shape == "bloom" && r.organ == "native"));
     // The original TreeGen settings end at word 48. Keep vec3 fields

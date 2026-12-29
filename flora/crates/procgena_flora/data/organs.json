@@ -1,11 +1,11 @@
 {
 "American Beech": {
   "clusters": {"form": "stalked", "site": "tip", "count": 220, "size": 0.012, "group": 3},
-  "fruit": {"form": "burr", "site": "tip", "count": 120, "size": 0.02, "group": 3}
+  "fruit": {"form": "burr", "site": "tip", "count": 420, "size": 0.026, "group": 3}
 },
 "Sassafras": {
   "clusters": {"form": "axil", "site": "tip", "count": 260, "size": 0.011, "group": 12},
-  "fruit": {"form": "stalked", "site": "tip", "count": 110, "size": 0.012, "group": 4}
+  "fruit": {"form": "stalked", "site": "tip", "count": 360, "size": 0.014, "group": 5}
 },
 "Serviceberry": {
   "fruit": {"form": "stalked", "site": "tip", "count": 170, "size": 0.011, "group": 5}
@@ -21,8 +21,8 @@
   }
 },
 "Black Cherry": {
-  "clusters": {"form": "string", "site": "twig", "count": 380, "size": 0.009, "group": 22},
-  "fruit": {"form": "string", "site": "twig", "count": 240, "size": 0.01, "group": 14}
+  "clusters": {"form": "string", "site": "tip", "count": 900, "size": 0.012, "group": 26},
+  "fruit": {"form": "string", "site": "tip", "count": 560, "size": 0.013, "group": 12}
 },
 "Pagoda Dogwood": {
   "heads": {
@@ -33,7 +33,7 @@
 },
 "Mulberry 'Illinois Everbearing'": {
   "clusters": {"form": "knobbly", "site": "twig", "count": 260, "size": 0.016},
-  "fruit": {"form": "knobbly", "site": "twig", "count": 260, "size": 0.026}
+  "fruit": {"form": "knobbly", "site": "tip", "count": 700, "size": 0.034}
 },
 "Quince 'Vranja'": {
   "fruit": {"form": "round", "site": "tip", "count": 26, "size": 0.09}
@@ -69,10 +69,18 @@
   "fruit": {"form": "corymb", "site": "tip", "count": 150, "size": 0.014, "group": 7}
 },
 "Almond Willow": {
-  "clusters": {"form": "knobbly", "site": "twig", "count": 320, "size": 0.036}
+  "heads": {
+    "size": 0.75, "per": 2.4, "pose": "up", "head": "spike", "kind": "puff", "n": 30, "hairs": 9, "hair": 0.05,
+    "core": 0.8, "f": 0.075, "r": 0.05, "from": 0.12, "lean": 0.3, "taper": 0.35, "shrink": 0.2, "along": [0.15, 0.95],
+    "stemWidth": 0.02, "fine": true
+  }
 },
 "Basket Willow": {
-  "clusters": {"form": "knobbly", "site": "twig", "count": 420, "size": 0.03}
+  "heads": {
+    "size": 0.42, "per": 2.8, "pose": "up", "head": "spike", "kind": "puff", "n": 24, "hairs": 11, "hair": 0.09,
+    "core": 0.8, "f": 0.12, "r": 0.09, "from": 0.1, "lean": 0.3, "taper": 0.3, "shrink": 0.2, "along": [0.15, 0.95],
+    "stemWidth": 0.03, "fine": true
+  }
 },
 "Cornelian Cherry": {
   "fruit": {"form": "egg", "site": "twig", "count": 220, "size": 0.017}

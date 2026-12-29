@@ -342,26 +342,28 @@ fn gene(seed: u32) -> f64 {
     f64::from(seed.wrapping_mul(2_654_435_761)) / 4_294_967_296.
 }
 
-/// Whether leaves of this shape turn in autumn one by one, as `autumn` makes them.
-fn turns(p: &Recipe) -> bool {
-    p.asset.is_empty()
-        && p.planes.is_empty()
-        && p.species != "Kerda"
-        && !matches!(
-            p.shape.as_str(),
-            "pine"
-                | "needle"
-                | "scale"
-                | "frond"
-                | "pleated"
-                | "sword"
-                | "paddle"
-                | "succulent"
-                | "fern"
-        )
-}
-
 impl Recipe {
+    /// Whether the `autumn` setting turns the leaves of this plant. Needles, scales, fern
+    /// fronds and the leaves of palms and succulents keep their colour.
+    #[must_use]
+    pub fn turns_in_autumn(&self) -> bool {
+        self.asset.is_empty()
+            && self.planes.is_empty()
+            && self.species != "Kerda"
+            && !matches!(
+                self.shape.as_str(),
+                "pine"
+                    | "needle"
+                    | "scale"
+                    | "frond"
+                    | "pleated"
+                    | "sword"
+                    | "paddle"
+                    | "succulent"
+                    | "fern"
+            )
+    }
+
     /// Whether a tree of this recipe has no flowers or fruit, because its `habit` leaves it
     /// dead, damaged or bare. On a dated recipe, this goes by the habit before it was dated.
     #[must_use]
@@ -698,7 +700,7 @@ impl Plant<'_> {
         };
         q.leaf_size *= 0.18 + 0.82 * flush;
         q.leaf = mix(&p.leaf, "#a6bf60", 1. - flush);
-        if turns(p) {
+        if p.turns_in_autumn() {
             q.autumn = self.turned(s);
             q.autumn_colour.clone_from(&c.autumn);
         } else {
@@ -945,7 +947,7 @@ impl Plant<'_> {
         if witch_hazel {
             q.leaf = mix(&q.leaf, "#ffce29", self.turned(s));
             q.autumn_colour = "#ffce29".into();
-        } else if !turns(p) {
+        } else if !p.turns_in_autumn() {
             q.leaf = mix(&q.leaf, &c.autumn, self.turned(s));
         }
     }
