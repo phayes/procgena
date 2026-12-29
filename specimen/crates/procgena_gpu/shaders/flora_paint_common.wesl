@@ -18,7 +18,9 @@ struct Paint {
     // Species profile, packed by flora_maps/profile.rs.
     shape:u32, form:u32, palm:u32, oak:u32,
     margin:u32, venation:u32, organ:u32, traits:u32,
-    terminal:u32, parallel_ribs:u32, epiphyte:u32, plant_kind:u32,
+    // `tissue` is what the leaves, petals and stems of a small plant are like, as bits of
+    // `flora_nature`.
+    terminal:u32, parallel_ribs:u32, tissue:u32, plant_kind:u32,
     petiole:f32, tooth:f32, pairs:f32, pinnae:f32,
     slender:f32, stagger:f32, rise:f32, fingers:f32,
     tooth_depth:f32, asymmetry:f32, apex:f32, basal_notch:f32,
@@ -56,8 +58,30 @@ struct Paint {
     cord_angle:f32, cord_fingers:f32, cord_tilt:f32, cord_gap:f32, square_cords:u32,
     // How deeply a leaf with two round lobes is parted, from 0 (not such a leaf) to 1.
     cleft:f32,
+    // The skin of a cactus, as the table `coat` of flora/tools/plan-cacti.mjs.
+    coat:Coat,
     // The shape and colouring of the bark, packed by flora_maps/barks.rs.
     bark_form:BarkForm,
+}
+// Lengths are in radii of a stem, and the colours in sRGB.
+struct Coat {
+    // The number of ribs, the distance between two areoles along a rib, and how many of those one
+    // repeat of the texture has.
+    ribs:f32, gap:f32, period:f32,
+    // The height of the corky foot, which is in the mesh, and how chalky the skin is.
+    foot:f32, pale:f32,
+    // 1 for the flat pads of a prickly pear.
+    pad:f32,
+    areole:f32,
+    // How strongly the crests of the ribs are coloured.
+    tint:f32,
+    // The spines at each areole: how many there are, their length and their width.
+    stars:f32, reach:f32, width:f32,
+    // The size of scars.
+    scab:f32,
+    // Below 0 where the crests have the colour of the skin, and the spines that of the tips.
+    crest_r:f32, crest_g:f32, crest_b:f32,
+    spine_r:f32, spine_g:f32, spine_b:f32,
 }
 // What sets the bark of one species apart from another's.
 struct BarkForm {

@@ -140,6 +140,10 @@ pub struct Layout {
     /// the recipe. [`Plan::stems`] is the number of leaves and stalks that bend on their own,
     /// whatever the density.
     pub measured: bool,
+    /// The plant is a cactus. Its texture holds the skin of its stems, which repeats along them,
+    /// and its table `coat` says how many ribs and spines that skin has. Only for a `measured`
+    /// layout.
+    pub cactus: bool,
     /// Makes the plant a tufted grass.
     pub tuft: Option<Tuft>,
 }

@@ -48,6 +48,7 @@ import { moss } from './plan-moss.mjs'
 import { understory } from './plan-understory.mjs'
 import { thicket } from './plan-thicket.mjs'
 import { succulents } from './plan-succulents.mjs'
+import { cacti } from './plan-cacti.mjs'
 import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
@@ -72,6 +73,7 @@ const { broadleaves } = await load('plants/broadleaves.js')
 const { fronds } = await load('plants/fronds.js')
 const { foliageProfile } = await load('foliage.js')
 const { nature } = await load('nature/catalog.js')
+const { cactusCoat } = await load('nature/cactus-skin.js')
 const { meadowProfile } = await load('plants/meadow.js')
 const { wildflowerProfile } = await load('plants/wildflowers.js')
 const { fieldHeads, basalLeaves } = await load('plants/field-flowers.js')
@@ -109,7 +111,7 @@ const families = [
         vines, mustards, chicories, greens, beds, hedges, mists, sunnies, campions, allotments, pastures,
         meadowGrasses, wetlands, tussocks, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
     ].map((family) => family(cover)),
-    ...[lilies, berries, kitchen, wayside, garden, plantation, moss, understory, thicket, succulents].map((family) => family(nature)),
+    ...[lilies, berries, kitchen, wayside, garden, plantation, moss, understory, thicket, succulents, cacti(cactusCoat)].map((family) => family(nature)),
 ]
 for (const [name, plan] of families.flatMap(Object.entries)) {
     if (plans[name]) throw Error('Two plans for ' + name)

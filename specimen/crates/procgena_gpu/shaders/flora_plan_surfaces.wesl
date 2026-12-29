@@ -11,6 +11,7 @@ import package::flora_leaf_halves::{half_corner, row_corners};
 import package::flora_plan_leaves::{begin_leaf, begin_half, crease};
 import package::flora_plan_brush::{CONE, RIBBED, PEAR, LEMON, ALMOND};
 import package::flora_plan_own::own_sample;
+import package::flora_plan_cacti::cactus_place;
 
 const TAU=6.28318530717959;
 
@@ -46,7 +47,7 @@ var<private> knot_count:u32;
 
 // Three rows of samples, which is enough to find the normals of the middle one, and the
 // normals of two rows.
-const WIDEST=81u;
+const WIDEST=97u;
 var<private> samples:array<array<Sample,WIDEST>,3>;
 var<private> normals:array<array<vec3f,WIDEST>,2>;
 
@@ -465,6 +466,7 @@ fn corner(index:u32,row:u32,i:u32) {
     let tile=vec2f(f32(surface.panel%2u),f32(surface.panel/2u));
     if is_measured {
         uv=0.5*(tile+0.024+0.952*v.uv);
+        if (word(d::PLANT_FLAGS)&d::CACTUS)!=0u {uv=cactus_place(piece,surface.panel,v.uv);}
         vertices[index]=Vertex(pos,2u,normals[row%2u][i],piece.limb,v.colour,2u,uv,skin_tag);
         return;
     }

@@ -245,6 +245,7 @@ impl Pipelines {
                         (&*normal.texture_view, normal.texture_descriptor.format)
                     }),
                     shading: r.shading[i],
+                    repeat: super::surface::repeat(&r.options, i == 1),
                 }
             });
             self.filter.encode(d, e, targets, |e, targets| {

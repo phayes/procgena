@@ -51,6 +51,15 @@ pub fn last_albedo_mip(o: &FloraOptions, bark: Option<&TextureOptions>, foliage:
         last
     }
 }
+/// Whether the plant's foliage maps hold the skin of a cactus, which repeats along its stems.
+///
+/// Sample such maps with [`AddressMode::Repeat`] along U. Its vertices have U coordinates above 1.
+pub fn repeats(r: &procgena_flora::Recipe) -> bool {
+    procgena_flora::plan::plan(&r.species)
+        .and_then(|plan| plan.layout.as_ref())
+        .is_some_and(|layout| layout.cactus)
+}
+
 /// The paint settings buffer for `o`. `bark` is as for [`size`].
 pub(crate) fn settings(
     d: &Device,
@@ -330,6 +339,7 @@ pub struct Painter {
     needles: OnceLock<ComputePipeline>,
     fern: OnceLock<ComputePipeline>,
     nature: OnceLock<ComputePipeline>,
+    cactus: OnceLock<ComputePipeline>,
     finish: OnceLock<ComputePipeline>,
     mips: OnceLock<[ComputePipeline; 4]>,
     growth: OnceLock<crate::flora::Flora>,
@@ -622,6 +632,10 @@ fn encode(
             Snow => (&painter.snow, "surface_snow"),
         };
         cache.get_or_init(|| kernel(d, shader, entry))
+    } else if repeats(r) {
+        painter
+            .cactus
+            .get_or_init(|| kernel(d, shader, "cactus_atlas"))
     } else if r.asset == "nature" {
         painter
             .nature

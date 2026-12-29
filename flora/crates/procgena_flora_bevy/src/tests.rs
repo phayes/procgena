@@ -698,7 +698,8 @@ fn bake_quad(
         &sphere,
         &parts,
         views.each_ref(),
-        std::array::from_fn(|_| bake::Surface {
+        std::array::from_fn(|i| bake::Surface {
+            repeat: [i == 0; 2],
             albedo: &albedo,
             normal: normal.as_ref().map(|(view, format)| (view, *format)),
             shading,

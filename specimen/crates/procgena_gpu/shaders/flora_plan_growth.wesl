@@ -213,21 +213,23 @@ fn begin_marks(rows:u32) {
 }
 // Notes down the middle of the ring or row `row` of the tube or ribbon that was begun last, and
 // the direction in which it goes on from there. `r` is its radius.
-fn mark(row:u32,middle:vec3f,ahead:vec3f,r:f32) {
+fn mark(row:u32,middle:vec3f,ahead:vec3f,r:f32) {mark_with(row,middle,ahead,r,0.0);}
+// The same with one more number for the surface, which it finds as `Mark::more`.
+fn mark_with(row:u32,middle:vec3f,ahead:vec3f,r:f32,more:f32) {
     let at=first_mark+row/2u;
     if at>=arrayLength(&pieces) {return;}
     if row%2u==0u {
-        pieces[at]=Piece(vec4f(middle,r),vec4f(ahead,0.0),vec4f(0.0),vec4f(0.0),vec3f(0.0),0u,0u,0u,0u,0u,vec3f(0.0),0.0);
+        pieces[at]=Piece(vec4f(middle,r),vec4f(ahead,more),vec4f(0.0),vec4f(0.0),vec3f(0.0),0u,0u,0u,0u,0u,vec3f(0.0),0.0);
     } else {
         pieces[at].c=vec4f(middle,r);
-        pieces[at].d=vec4f(ahead,0.0);
+        pieces[at].d=vec4f(ahead,more);
     }
 }
-struct Mark {middle:vec3f, r:f32, ahead:vec3f}
+struct Mark {middle:vec3f, r:f32, ahead:vec3f, more:f32}
 fn mark_of(q:Piece,row:u32) -> Mark {
     let at=q.state+row/2u;
-    if row%2u==0u {return Mark(pieces[at].a.xyz,pieces[at].a.w,pieces[at].b.xyz);}
-    return Mark(pieces[at].c.xyz,pieces[at].c.w,pieces[at].d.xyz);
+    if row%2u==0u {return Mark(pieces[at].a.xyz,pieces[at].a.w,pieces[at].b.xyz,pieces[at].b.w);}
+    return Mark(pieces[at].c.xyz,pieces[at].c.w,pieces[at].d.xyz,pieces[at].d.w);
 }
 
 // Begins a tube of `rows` rings of squares. Call `mark` for each row from 0 to `rows`, with
