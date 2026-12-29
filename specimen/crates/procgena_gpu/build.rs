@@ -27,6 +27,10 @@ fn main() {
         "flora_needles",
         "flora_fern_maps",
         "flora_mips",
+        "produce_rings",
+        "produce_mesh",
+        "produce_settle",
+        "produce_emit",
     ] {
         let wgsl = compiler
             .compile_module(&format!("package::{module}").parse().unwrap())

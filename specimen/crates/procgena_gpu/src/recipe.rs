@@ -6,7 +6,7 @@ use procgena_core::{
 };
 use procgena_deadwood::DeadwoodRecipe;
 use procgena_flora::FloraRecipe;
-use procgena_fruit::{FlowerRecipe, FruitRecipe};
+use procgena_fruit::{FlowerRecipe, FruitRecipe, ProduceRecipe};
 use procgena_mushroom::MushroomRecipe;
 use procgena_plant::PlantRecipe;
 use procgena_stone::StoneRecipe;
@@ -14,8 +14,8 @@ use procgena_texture::TextureRecipe;
 use serde_json::Value;
 use std::sync::{Arc, LazyLock};
 
-pub const KINDS: [&str; 8] = [
-    "flora", "mushroom", "plant", "flower", "fruit", "deadwood", "stone", "texture",
+pub const KINDS: [&str; 9] = [
+    "flora", "mushroom", "plant", "flower", "fruit", "produce", "deadwood", "stone", "texture",
 ];
 pub fn family(kind: &str) -> &'static str {
     match kind {
@@ -24,6 +24,7 @@ pub fn family(kind: &str) -> &'static str {
         "plant" => "Plants",
         "flower" => "Flowers",
         "fruit" => "Fruit",
+        "produce" => "Produce",
         "deadwood" => "Deadwood",
         "stone" => "Stones",
         "texture" => "Textures",
@@ -49,6 +50,7 @@ pub fn asset_library() -> Library {
         .register::<PlantRecipe>()
         .register::<FlowerRecipe>()
         .register::<FruitRecipe>()
+        .register::<ProduceRecipe>()
         .register::<DeadwoodRecipe>()
         .register::<TextureRecipe>()
         .register::<StoneRecipe>();
@@ -135,6 +137,7 @@ pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
             (procgena_stone::STONE_META, procgena_stone::meta_choices()),
             (procgena_fruit::FRUIT_META, ChoiceLists::new()),
             (procgena_fruit::FLOWER_META, ChoiceLists::new()),
+            (procgena_fruit::PRODUCE_META, ChoiceLists::new()),
             (include_str!("plant.meta.yml"), ChoiceLists::new()),
         ]
         .into_iter()
@@ -187,6 +190,7 @@ impl Specimen {
             "mushroom" => read::<MushroomRecipe>(r, key, layer),
             "flower" => read::<FlowerRecipe>(r, key, layer),
             "fruit" => read::<FruitRecipe>(r, key, layer),
+            "produce" => read::<ProduceRecipe>(r, key, layer),
             "deadwood" => read::<DeadwoodRecipe>(r, key, layer),
             "stone" => read::<StoneRecipe>(r, key, layer),
             "plant" => read::<PlantRecipe>(r, key, layer),
@@ -205,6 +209,7 @@ impl Specimen {
             "texture" => self.options::<TextureRecipe>().map(drop),
             "flower" => self.options::<FlowerRecipe>().map(drop),
             "fruit" => self.options::<FruitRecipe>().map(drop),
+            "produce" => self.options::<ProduceRecipe>().map(drop),
             "deadwood" => self.options::<DeadwoodRecipe>().map(drop),
             "stone" => self.options::<StoneRecipe>().map(drop),
             "plant" => self.options::<PlantRecipe>().map(drop),
@@ -246,6 +251,7 @@ pub fn part(kind: &str, tag: u32) -> Option<&'static str> {
         },
         "flower" => &["cluster", "flower"],
         "fruit" => &["cluster", "fruit"],
+        "produce" => &["piece", "stalk", "flesh"],
         "mushroom" => &["cap", "stem", "annulus"],
         "deadwood" => &["wood", "branches", "roots", "leaves"],
         "stone" => &["rock"],
