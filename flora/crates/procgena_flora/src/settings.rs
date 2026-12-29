@@ -115,6 +115,7 @@ impl Settings {
             "Tamarack" | "European Larch" | "Japanese Larch" => 4,
             _ if fir => 4,
             "Weeping Willow" | "Ghaf Tree" => 5,
+            _ if host["crown"]["curtain"].is_number() => 5,
             "English Oak" | "Northern Red Oak" => 9,
             _ => 6,
         };

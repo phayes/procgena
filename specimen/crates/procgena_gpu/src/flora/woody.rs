@@ -37,7 +37,7 @@ fn stem(p: &Settings) -> f64 {
         "Flat-top Acacia" => 0.78,
         "English Oak" | "Northern Red Oak" => 0.82,
         "African Baobab" | "Mediterranean Olive" | "Indian Banyan" => 0.68,
-        "Dragon's Blood Tree" => 0.53,
+        _ if forked_rosettes(p) => 0.53,
         "Royal Poinciana" | "Golden Trumpet Tree" => 0.76,
         "Monterey Cypress" => 0.9 - 0.29 * p.coastal_exposure,
         _ if p.palm => 0.55 + p.start * 0.31,
@@ -72,8 +72,233 @@ pub(super) fn density(p: &Settings) -> f64 {
     p.density / p.leaf_spacing * p.spacing * n
 }
 
+// How far the shoots of a tree hang like a curtain, as a share of a weeping willow's, or 0
+// for a tree with ordinary shoots.
+fn curtain(p: &Settings) -> f64 {
+    match p.species.as_str() {
+        "Weeping Willow" => 1.,
+        "Ghaf Tree" => 0.28,
+        _ => number(&p.host["crown"]["curtain"], 0.),
+    }
+}
+
 pub(super) fn hanging(p: &Settings) -> bool {
-    matches!(p.species.as_str(), "Weeping Willow" | "Ghaf Tree")
+    curtain(p) > 0.
+}
+
+// How far a tree's crown is rounded off, from 0 for its own outline to 1 for a full dome.
+fn dome(p: &Settings) -> f64 {
+    let c = &p.host["crown"];
+    if p.palm
+        || p.bush
+        || p.habit == "windswept"
+        || p.species == "Monterey Cypress"
+        || arm_count(p) > 0
+    {
+        return 0.;
+    }
+    match p.species.as_str() {
+        "Ghaf Tree" => return 0.85,
+        "Sea Grape" => return 0.5,
+        _ if !c.is_object() => return 0.,
+        _ => {}
+    }
+    if let Some(flat) = c["flat"].as_f64() {
+        return flat;
+    }
+    if let Some(dome) = c["dome"].as_f64() {
+        return dome;
+    }
+    let own = c["spire"] == true
+        || ["rosette", "tuft", "bole", "tiers", "lowerDrop", "forkStart"]
+            .iter()
+            .any(|key| !c[key].is_null())
+        || number(&c["arch"], 0.) > 0.195
+        || matches!(p.shape.as_str(), "needle" | "pine" | "scale");
+    if own { 0. } else { 0.7 }
+}
+
+// Whether a tree narrows to a single upright leader at its top.
+fn spired(p: &Settings) -> bool {
+    let c = &p.host["crown"];
+    let domed = c["domed"] == true
+        || matches!(
+            p.species.as_str(),
+            "Japanese Black Pine"
+                | "Italian Stone Pine"
+                | "Great Basin Bristlecone Pine"
+                | "English Yew"
+                | "Atlas Cedar"
+                | "Monterey Cypress"
+                | "Scots Pine"
+                | "Jack Pine"
+        );
+    (p.native_fir() || c["pointed"] == true) && !p.bush && !domed && p.habit != "pollarded"
+}
+
+// Stems of a tree that branches from the ground like a shrub, or 0 for a single trunk.
+fn crown_stems(p: &Settings) -> u32 {
+    // Several full trunks take the place of the slender stems.
+    if p.habit == "pollarded" || p.stems > 1 {
+        return 0;
+    }
+    p.host["crown"]["stems"].as_u64().unwrap_or(0) as u32
+}
+
+// How the sprays of a conifer hang, or 0 for the usual way. The numbers are listed in
+// `flora_architecture.wesl`.
+fn hanging_sprays(p: &Settings) -> u32 {
+    match p.species.as_str() {
+        "Rimu" => 1,
+        "Western Redcedar" => 2,
+        "Alaska Yellow Cedar" => 3,
+        _ => 0,
+    }
+}
+
+/// Leafy shoots at the very top of a spired tree: the leader and its nine side shoots.
+pub(super) fn leader_shoots(p: &Settings) -> u32 {
+    if spired(p) { 10 } else { 0 }
+}
+
+/// The most leafy shoots that one main limb or shrub cane has besides those on its forks.
+pub(super) fn side_shoots(p: &Settings) -> u32 {
+    skirt(p) + if p.bush { 0 } else { tip_twigs(p) }
+}
+
+/// How a shrub differs from the usual thicket of slender, leafy canes.
+struct ShrubHabit {
+    /// Thickness of the canes.
+    stout: f64,
+    /// Whether the canes are bare at the foot.
+    leggy: bool,
+    /// Brightness of the leaves.
+    light: f64,
+    /// How high the canes of a creeping shrub arch, or 0 if they do not trail.
+    trailing: f64,
+    /// Thickness of the swollen joints along the canes, or 0 for smooth canes.
+    joints: f64,
+    /// Thickness of the leafy twigs.
+    twigs: f64,
+}
+
+fn shrub_habit(p: &Settings) -> ShrubHabit {
+    let usual = ShrubHabit {
+        stout: 1.,
+        leggy: false,
+        light: 1.,
+        trailing: 0.,
+        joints: 0.,
+        twigs: 1.,
+    };
+    let leggy = |stout| ShrubHabit {
+        stout,
+        leggy: true,
+        ..usual
+    };
+    match p.species.as_str() {
+        "Lychnophora ericoides" => leggy(2.3),
+        "Cochlospermum regium" => leggy(1.3),
+        "Dwarf Delonix" => leggy(2.4),
+        "Rangiora" => leggy(1.7),
+        "Inaka" => leggy(1.1),
+        "Kawakawa" => ShrubHabit {
+            joints: 1.35,
+            twigs: 1.9,
+            ..leggy(1.2)
+        },
+        "Wolf Apple" => ShrubHabit {
+            stout: 1.7,
+            ..usual
+        },
+        "Taupata" => ShrubHabit {
+            stout: 1.3,
+            ..usual
+        },
+        "Golden Bell" => ShrubHabit {
+            stout: 0.8,
+            ..usual
+        },
+        "Goji" => ShrubHabit {
+            stout: 0.62,
+            ..usual
+        },
+        "King Protea" => ShrubHabit {
+            light: 1.3,
+            ..usual
+        },
+        "Silky Emu Bush" => ShrubHabit {
+            light: 1.4,
+            ..usual
+        },
+        "European Dewberry" => ShrubHabit {
+            stout: 0.8,
+            trailing: 0.45,
+            ..usual
+        },
+        _ => usual,
+    }
+}
+
+/// Whether a shrub shows most of its bare wood, as its few leaves grow on spurs, on green
+/// twigs or straight on the branches.
+pub(super) fn sparse_canes(p: &Settings) -> bool {
+    matches!(
+        p.species.as_str(),
+        "Kerda" | "Gugal" | "Pilu" | "Ber" | "Aak"
+    )
+}
+
+fn architecture(p: &Settings) -> &str {
+    match p.variant.as_str() {
+        "natural" | "sparse" | "compact" | "spreading" => {
+            p.host["shrub"]["architecture"].as_str().unwrap_or("")
+        }
+        variant => variant,
+    }
+}
+
+// Low side shoots that cover the foot of each of a shrub's canes.
+fn skirt(p: &Settings) -> u32 {
+    let shape = architecture(p);
+    if !p.bush
+        || cane(p)
+        || wand(p)
+        || shape == "prostrate"
+        || p.host["shrub"]["caudex"].is_number()
+        || p.host["shrub"]["bloom"] == "catkin"
+        || shrub_habit(p).leggy
+        || sparse_canes(p)
+    {
+        0
+    } else if shape == "fountain" {
+        4
+    } else {
+        2
+    }
+}
+
+/// Short cones that make the swollen joints along a shrub's cane, two for each of nine.
+pub(super) fn joints(p: &Settings) -> u32 {
+    if shrub_habit(p).joints > 0. { 18 } else { 0 }
+}
+
+/// Woody spurs along each fork of a shrub.
+pub(super) fn spurs(p: &Settings) -> u32 {
+    if matches!(p.species.as_str(), "Kerda" | "Gugal" | "Ber") {
+        2
+    } else {
+        0
+    }
+}
+
+// Lightens dark leaves, which would lose their shape in shade.
+fn lively(p: &Settings) -> f64 {
+    let hex = u32::from_str_radix(p.leaf.trim_start_matches('#'), 16).unwrap_or_default();
+    let channel = |shift: u32| f64::from((hex >> shift) & 255) / 255.;
+    let luma = 0.3 * channel(16) + 0.59 * channel(8) + 0.11 * channel(0);
+    let lift = (0.37 / luma.max(0.05)).max(1.).powf(0.85);
+    lift.min(1.45) * shrub_habit(p).light
 }
 
 pub(super) fn spray(p: &Settings) -> f64 {
@@ -134,12 +359,16 @@ pub(super) fn spines(p: &Settings) -> u32 {
     }
 }
 
-pub(super) fn trumpet(p: &Settings) -> bool {
-    p.species == "Trumpet Tree"
-        && p.shape == "maple"
-        && p.organ == "native"
-        && p.habit != "pollarded"
-        && !p.uses_card()
+/// Leaves in the tuft at the end of each shoot of a pioneer tree such as cecropia, or 0 for
+/// other trees.
+pub(super) fn parasol(p: &Settings) -> u32 {
+    if p.habit == "pollarded" || p.uses_card() {
+        return 0;
+    }
+    if p.species == "Trumpet Tree" && p.shape == "maple" && p.organ == "native" {
+        return 6;
+    }
+    p.host["crown"]["parasol"].as_u64().unwrap_or(0) as u32
 }
 
 // Slots between the nine anchoring roots and the first bough. The growth
@@ -147,7 +376,7 @@ pub(super) fn trumpet(p: &Settings) -> bool {
 fn roots(p: &Settings) -> u32 {
     let roots = match p.species.as_str() {
         "Grey Mangrove" | "Black Mangrove" if p.habit != "uprooted" => 170,
-        "Walking Palm" | "Iriartea deltoidea" => 15,
+        "Walking Palm" | "Iriartea deltoidea" => 32,
         "Loop-root Mangrove" | "Red Mangrove" | "Rhizophora racemosa" => 33,
         "Bald Cypress" => 14,
         _ => 0,
@@ -161,14 +390,28 @@ pub(super) fn basal(p: &Settings) -> u32 {
         "Grey Mangrove" | "Black Mangrove" | "Paper Birch" | "Himalayan Birch" | "River Birch"
         | "Black Alder" | "Açaí Palm" | "Mountain Birch" | "Andean Polylepis" => 2,
         name if name.starts_with("Polylepis") => 2,
-        _ => (number(&p.host["frond"]["canes"], 1.) as u32).saturating_sub(1),
+        _ => {
+            (number(&p.host["frond"]["canes"], 1.) as u32).saturating_sub(1)
+                + crown_stems(p).saturating_sub(1)
+        }
     };
-    roots(p) + leaders + arm_slots(p) + p.stems.saturating_sub(1)
+    roots(p) + leader_shoots(p) + leaders + arm_slots(p) + p.stems.saturating_sub(1)
+}
+
+// Leafy twigs around the tip of a stem, which grow with its highest limb.
+fn tip_twigs(p: &Settings) -> u32 {
+    if p.species == "Andean Polylepis" || p.species.starts_with("Polylepis") {
+        9
+    } else if crown_stems(p) > 0 {
+        5
+    } else {
+        0
+    }
 }
 
 pub(super) fn stride(p: &Settings, extra: u32) -> u32 {
     let forks = p.forks as u32;
-    let standard = (1 + forks * (1 + p.shoots as u32 + extra + spines(p))).max(5);
+    let standard = (1 + tip_twigs(p) + forks * (1 + p.shoots as u32 + extra + spines(p))).max(5);
     if p.habit == "pollarded" && !p.palm && !p.bush && !cane(p) {
         return 31;
     }
@@ -179,11 +422,15 @@ pub(super) fn stride(p: &Settings, extra: u32) -> u32 {
         return 2 + forks * 8;
     }
     if p.bush {
-        return 2 + forks * (1 + shrub_shoots(p));
+        let shoots = shrub_shoots(p) * (1 + green_twigs(p));
+        return 2 + skirt(p) + joints(p) + forks * (1 + spurs(p) + shoots);
+    }
+    if tuft(p) > 0 {
+        return (1 + forks).max(5);
     }
     match p.species.as_str() {
-        "Indian Banyan" => standard + 4,
-        "Loop-root Mangrove" => standard + 1,
+        // Four hanging roots, up to three more fused with the first one, and three rootlets.
+        "Indian Banyan" => standard + 10,
         "Monkey Puzzle" | "Cabbage Tree" | "Joshua Tree" => (1 + forks).max(5),
         "Quiver Tree" => {
             if forks >= 6 {
@@ -192,7 +439,7 @@ pub(super) fn stride(p: &Settings, extra: u32) -> u32 {
                 7
             }
         }
-        "Dragon's Blood Tree" => (4 * forks - 1).max(5),
+        _ if forked_rosettes(p) => (4 * forks - 1).max(5),
         "Norfolk Island Pine" => (1 + 2 * forks).max(5),
         "Paraná Pine" => 1 + 8 * forks,
         _ => standard,
@@ -208,8 +455,15 @@ pub(super) fn shrub_shoots(p: &Settings) -> u32 {
     match p.species.as_str() {
         "Kerda" => 9,
         "Gugal" => 3,
+        // Its leaves grow straight on the forks.
+        "Aak" => 0,
         _ => 5,
     }
+}
+
+/// Bare green twigs near the end of each of a shrub's shoots.
+pub(super) fn green_twigs(p: &Settings) -> u32 {
+    if p.species == "Kerda" { 3 } else { 0 }
 }
 
 pub(super) fn frond_pairs(p: &Settings) -> u32 {
@@ -222,9 +476,20 @@ pub(super) fn frond_pairs(p: &Settings) -> u32 {
     (p.density * base as f64).round() as u32
 }
 
+// Whether a tree's limbs fork in two again and again, and each ends in a rosette.
+pub(super) fn forked_rosettes(p: &Settings) -> bool {
+    p.species == "Dragon's Blood Tree" || p.host["crown"]["rosette"].is_number()
+}
+
+// Blades in each head of a tree that ends in a few large tufts, or 0 for other trees.
+pub(super) fn tuft(p: &Settings) -> u32 {
+    p.host["crown"]["tuft"].as_u64().unwrap_or(0) as u32
+}
+
 pub(super) fn rosette(p: &Settings) -> u32 {
     let blades = match p.species.as_str() {
-        "Dragon's Blood Tree" => 38.,
+        _ if tuft(p) > 0 => f64::from(tuft(p)),
+        _ if forked_rosettes(p) => number(&p.host["crown"]["rosette"], 38.),
         "Quiver Tree" => 68.,
         "Cabbage Tree" => 142.,
         "Joshua Tree" => 172.,
@@ -309,7 +574,8 @@ pub(super) fn shrub_flowers(p: &Settings) -> u32 {
         16 => 36,
         17 => 48,
         18 => 24,
-        19 => 6,
+        // Two on each of Kerda's green twigs.
+        19 => 2,
         20 => 8,
         21 => 10,
         22 => 20,
@@ -326,6 +592,10 @@ pub(super) fn flowers_per_fork(p: &Settings) -> u64 {
     let shoots = match shrub_bloom(p) {
         _ if wand(p) => 1,
         1..=3 | 15..=18 | 23 => 2,
+        // Kerda flowers on three green twigs along each shoot, and Aak at the end of the
+        // fork itself.
+        19 => green_twigs(p) * shrub_shoots(p),
+        20 => 1,
         _ => shrub_shoots(p),
     };
     u64::from(shoots) * u64::from(shrub_flowers(p))
@@ -371,31 +641,64 @@ pub(super) fn tree_flowers(p: &Settings) -> u32 {
 }
 
 // Type and quantity of the hanging sheets in TreeGen peeling.js.
+// The kind of loose bark that hangs from the trunk, and how many strips. The kinds are
+// constants in `flora_wood.wesl`.
 fn peels(p: &Settings) -> (u32, u32) {
-    if p.peel_amount <= 0. || p.peel_lift <= 0. {
+    let bare = matches!(p.species.as_str(), "Red Snakebark Maple" | "Ant Tree");
+    if p.peel_amount <= 0. || p.peel_lift <= 0. || bare {
         return (0, 0);
     }
-    let (kind, n) = match p.bark_type.as_str() {
-        "paper" | "scroll" => (1, 54.),
-        "shaggy" => (2, 34.),
-        "stringybark" | "fibrous" => (3, 112.),
-        "ribbon" => (4, 34.),
+    let (kind, n) = match (p.species.as_str(), p.bark_type.as_str()) {
+        ("Kōtukutuku", "scroll") => (6, 150. * p.peel_amount),
+        (_, "paper" | "scroll") => (1, 46. * p.peel_amount),
+        ("Shagbark Hickory" | "Shellbark Hickory", "shaggy") => (5, 120.),
+        (_, "shaggy") => (2, 34. * p.peel_amount),
+        (_, "stringybark" | "fibrous") => (3, 90. * p.peel_amount),
+        (_, "ribbon") => (4, 34. * p.peel_amount),
         _ => return (0, 0),
     };
-    (
-        kind,
-        (p.peel_amount * n * if p.close { 1. } else { 0.57 }).round() as u32,
-    )
+    (kind, (n * if p.close { 1. } else { 0.57 }).round() as u32)
 }
 pub(super) fn peel_vertices(p: &Settings) -> u64 {
     let (kind, amount) = peels(p);
     u64::from(amount)
         * 6
         * match kind {
-            1 => 10 * 5,
+            1 | 6 => 9 * 4,
             3 => 7,
+            5 => 5 * 3,
             _ => 7 * 3,
         }
+}
+
+// How far the buttresses at the foot of a trunk stand out: 1 for thin planks, less for low
+// rounded flutes and 0 for none.
+fn plank(p: &Settings) -> f64 {
+    match p.species.as_str() {
+        "Moreton Bay Fig" | "Kapok" | "Tualang" => 1.,
+        "Water Tupelo" => 0.12,
+        _ if p.host["crown"]["buttress"] == true => 1.,
+        _ => number(&p.host["crown"]["buttress"], 0.),
+    }
+}
+
+// Extra girth at the foot of a stem that swells above the soil, and the share of its height
+// over which it tapers away.
+fn swelling(species: &str) -> (f64, f64) {
+    match species {
+        "Water Tupelo" => (0.85, 0.15),
+        _ => (0., 1.),
+    }
+}
+
+// How much wider a bottle trunk is than its nominal radius for most of its height.
+fn bole_girth(p: &Settings) -> f64 {
+    let bole = &p.host["crown"]["bole"];
+    if !bole.is_array() {
+        return 1.;
+    }
+    let sum: f64 = (0..3).map(|i| number(&bole[i], 1.)).sum();
+    (sum / 3.).max(1.)
 }
 
 // Keep the order below in lockstep with Wood in flora_common.wesl.
@@ -409,10 +712,6 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
     let g = &p.host["scaffold"];
     let l = p.foliage;
     let name = p.species.as_str();
-    let architecture = match p.variant.as_str() {
-        "natural" | "sparse" | "compact" | "spreading" => s["architecture"].as_str().unwrap_or(""),
-        variant => variant,
-    };
     let habit = match p.habit.as_str() {
         "dead" => 1,
         "charred" => 2,
@@ -425,7 +724,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         "uprooted" => 9,
         _ => 0,
     };
-    let native = match architecture {
+    let native = match architecture(p) {
         "prostrate" => 1,
         "fountain" => 2,
         "columnar" => 3,
@@ -521,7 +820,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
     data.extend(
         [
             matches!(name, "English Oak" | "Northern Red Oak"), // oak
-            matches!(name, "Weeping Willow" | "Ghaf Tree"),     // willow
+            hanging(p),                                         // willow
             matches!(name, "Ghaf Tree"),                        // ghaf
             larch,                                              // larch
             matches!(name, "Tamarack"),                         // tamarack
@@ -608,12 +907,12 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
             matches!(name, "Persian Silk Tree"),                // silk
             matches!(name, "Babul"),                            // babul
             matches!(name, "Ber Tree" | "Hingot"),              // jujube
-            matches!(name, "Ber" | "Gugal"),                    // zigzag
+            matches!(name, "Ber" | "Gugal" | "Kawakawa"),       // zigzag
             matches!(name, "Monkey Puzzle"),                    // monkey
             matches!(name, "Norfolk Island Pine"),              // norfolk
             matches!(name, "Paraná Pine"),                      // parana
             matches!(name, "Quiver Tree"),                      // quiver
-            matches!(name, "Dragon's Blood Tree"),              // dragon
+            forked_rosettes(p),                                 // dragon
             matches!(name, "Cabbage Tree" | "Joshua Tree"),     // joshua
             matches!(name, "Cabbage Tree"),                     // cabbage
             matches!(name, "Doum Palm"),                        // doum
@@ -642,7 +941,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
             l["axillary"].is_string(),                          // axillary
             matches!(name, "Brazilian Coral Tree"),             // coral
             banksia(name),                                      // banksia
-            trumpet(p),                                         // trumpet
+            parasol(p) > 0,                                     // trumpet
             s["caudex"].is_number(),                            // caudex
             s["bellSpike"] == true,                             // spike
             matches!(name, "Common Box"),                       // boxwood
@@ -662,10 +961,33 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         .map(u32::from),
     );
     let (peel_kind, count) = peels(p);
-    let buttress = match name {
-        "Moreton Bay Fig" => 2,
-        "Kapok" | "Tualang" => 1,
-        _ => u32::from(c["buttress"] == true),
+    // Trees whose leader hangs over at the tip, and by how much.
+    let limp = p.species.contains("Hemlock")
+        || matches!(
+            name,
+            "Deodar Cedar" | "Western Redcedar" | "Alaska Yellow Cedar"
+        );
+    let nod = match name {
+        "Alaska Yellow Cedar" => 0.95,
+        _ if limp => 0.42,
+        _ => 0.06,
+    };
+    let scaly = matches!(
+        l["branchlet"]["layout"].as_str(),
+        Some("fan" | "cypress" | "trimerous" | "awl" | "sequoia" | "lance")
+    );
+    let band = if c["pointed"] == true {
+        0.5
+    } else if l["pine"].is_object() || p.narrow || name == "Deodar Cedar" {
+        0.27
+    } else {
+        0.2
+    };
+    let build = shrub_habit(p);
+    let stout = if sparse_canes(p) || s["caudex"].is_number() || wand(p) {
+        1.
+    } else {
+        0.74 * build.stout
     };
     data.extend([
         p.stems.max(1),
@@ -676,12 +998,96 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         peel_kind,
         count,
         bits(p.peel_lift),
-        buttress,
+        bits(plank(p)),
         u32::from(matches!(name, "Red Tingle" | "Yellow Tingle")),
         u32::from(name == "Hingot"),
         u32::from(p.branching == "continuation"),
         bits(p.stem_spacing),
         u32::from(wand(p)),
         bits(p.new_growth),
+        bits(dome(p)),
+        bits(number(&c["flat"], 0.)),
+        u32::from(spired(p)),
+        bits(band),
+        crown_stems(p),
+        bits(curtain(p)),
+        c["parasol"].as_u64().unwrap_or(0) as u32,
+        bits(number(&c["sag"], 0.)),
+        u32::from(tuft(p) > 0),
+        c["rosette"].as_u64().unwrap_or(0) as u32,
+        bits(number(&c["plates"], 0.)),
+        bits(number(&c["forkStart"], -1.)),
+        u32::from(name == "Fever Tree"),
+        hanging_sprays(p),
+        u32::from(scaly),
+        bits(nod),
+        bits(number(&f["splay"], 1.)),
+        bits(lively(p)),
+        bits(build.trailing),
+        skirt(p),
+        bits(build.joints),
+        bits(build.twigs),
+        bits(stout),
+        u32::from(s["bellScale"].is_number()),
+        u32::from(name == "Tualang"),
+    ]);
+
+    // The girth and the bark of the trunk.
+    let bark = p.bark_type.as_str();
+    let paper = matches!(bark, "paper" | "scroll");
+    let gum = g["adultLength"].is_number();
+    let mottled = gum
+        && p.habit != "pollarded"
+        && matches!(
+            bark,
+            "ribbon" | "spotted" | "smooth" | "satin" | "mottled" | "lace"
+        );
+    let tile = match bark {
+        "rainbow" => 2.2,
+        _ if mottled => 1.8,
+        _ => 1.,
+    };
+    let girdled = paper
+        || matches!(bark, "ringed" | "satin" | "lenticel")
+        || name == "Cavanillesia platanifolia";
+    let tight = matches!(
+        bark,
+        "smooth"
+            | "satin"
+            | "lenticel"
+            | "fine"
+            | "mottled"
+            | "lace"
+            | "spotted"
+            | "scribbly"
+            | "paper"
+    );
+    let sleek = paper
+        || matches!(bark, "smooth" | "fine" | "lenticel" | "ringed" | "lace")
+        || name == "Queensland Kauri";
+    let lobes = if p.palm {
+        0.07
+    } else {
+        let depth = match bark {
+            "lace" => 0.17,
+            _ if p.grounded() => 0.35,
+            _ => 0.56,
+        };
+        depth * (1. - 3. * plank(p)).max(0.)
+    };
+    let (girth, reach) = swelling(name);
+    data.extend([
+        bits(girth),
+        bits(reach),
+        bits(bole_girth(p)),
+        bits(tile),
+        u32::from(mottled),
+        u32::from(girdled),
+        u32::from(tight),
+        u32::from(sleek),
+        u32::from(paper),
+        bits(lobes),
+        u32::from(name == "Iriartea deltoidea"),
+        u32::from(gum),
     ]);
 }

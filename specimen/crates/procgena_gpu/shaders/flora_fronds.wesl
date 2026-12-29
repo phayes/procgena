@@ -52,7 +52,7 @@ fn palm(id:u32,state:ptr<function,u32>){
     if w.traveller!=0u {
         let dir=unit(vec3f(sin(a),cos(a),axes[id].cluster.x));
         let side=unit(vec3f(cos(a),-sin(a),axes[id].cluster.y));
-        let span=size*(10.54-3.15*u+0.59*signed(state));
+        let span=size*(10.54-2.56*u+1.18*signed(state));
         let light=1.06+0.18*signed(state);
         blade(state,first,tip,dir,side,span,p.leaf_width,origin,light,0u,vec3f(0));
         return;
@@ -119,7 +119,7 @@ fn trumpet(id:u32,state:ptr<function,u32>){
     let phase=rng(state)*2.0*PI;
     for(var i=0u;i<axes[id].leaf_count;i++){
         let a=phase+2.4*f32(i);
-        let dir=unit(radial(a)+UP*(0.73-0.24*f32(i)+0.18*signed(state)));
+        let dir=unit(radial(a)+UP*(0.73-0.24*f32(i)+0.18*signed(state)-p.s.sag));
         let size=p.height*0.1*p.leaf_size*(1.69+0.28*signed(state));
         blade(state,axes[id].leaf_base+i,tip,dir,radial(a+0.5*PI),size,p.leaf_width,
             axes[id].cluster,axes[id].light,0u,vec3f(0));
@@ -144,21 +144,21 @@ fn rosette(id:u32,state:ptr<function,u32>){
     let tip=axis_at(id,1.0);
     let base_size=p.height*0.1*p.leaf_size;
     let quiver=w.quiver!=0u;
-    let cabbage=w.cabbage!=0u;
+    let cabbage=w.cabbage+w.tuft!=0u;
     var a=axes[id].flower_angle;
     if w.dragon!=0u {a=rng(state)*2.0*PI;}
     for(var i=0u;i<w.rosette;i++){
         let age=f32(i)/f32(w.rosette);
         let angle=a+f32(i)*select(2.39996,2.4,w.dragon!=0u);
-        let dry=w.dragon==0u && !quiver && age>select(0.79,0.91,cabbage) && w.habit!=6u;
-        var polar=select(select(2.025,1.85,cabbage),1.42,quiver)*sqrt(age)+p.droop*0.39+0.092*sin(7.0*angle);
+        let dry=w.dragon==0u && !quiver && age>select(0.87,0.91,cabbage) && w.habit!=6u;
+        var polar=select(select(1.72,1.85,cabbage),1.42,quiver)*sqrt(age)+p.droop*0.39+0.092*sin(7.0*angle);
         if w.dragon!=0u {polar=(1.0-age)*1.837+p.droop+0.16*signed(state);}
         var dir=radial(angle)*sin(polar)+UP*cos(polar);
         if w.dragon==0u {dir=unit(dir+radial(a)*axes[id].light);}
         if cabbage {dir=unit(dir-UP*0.81*pow(age,1.7));}
         if dry {dir=unit(dir-UP*(1.04+1.7*age));}
         let j=signed(state);
-        var size=base_size*(select(select(2.47,3.51,cabbage),1.98,quiver)+0.42*j)*select(1.0,1.11,dry);
+        var size=base_size*(select(select(2.15,3.51,cabbage),1.98,quiver)+0.42*j)*select(1.0,select(0.8,1.11,cabbage),dry);
         if w.dragon!=0u {size=base_size*(2.12+0.46*j);}
         let shade=select(1.29-0.63*age,0.72+age*0.54,w.dragon!=0u);
         blade(state,axes[id].leaf_base+i,tip,dir,radial(angle+0.5*PI),size,p.leaf_width,tip,shade,u32(dry),vec3f(0));

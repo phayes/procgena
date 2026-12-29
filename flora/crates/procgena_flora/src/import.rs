@@ -27,10 +27,6 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
     let salmonberry = &mut data["profiles"]["Salmonberry"];
     salmonberry["foliage"]["lengthScale"] = json!(1.5);
     salmonberry["shrub"]["flowerScale"] = json!(0.38);
-    // These shrubs have leaves made of leaflets, not one simple blade.
-    for species in ["Dog Rose", "Red Elderberry"] {
-        data["profiles"][species]["foliage"]["compound"] = json!(true);
-    }
     // Leaves with toothed leaflets: half their width, as a fraction of their length, and
     // their pairs of leaflets.
     for (species, width, pairs) in [
@@ -372,6 +368,13 @@ fn read(text: &str, allow_base: bool) -> Result<Import, String> {
             return Err("Expected lod export settings".into());
         }
         diagnostics.push("Ignored TreeGen export settings in lod".into());
+    }
+    // Leaves are modelled here, so the settings of TreeGen's leaf cards do nothing.
+    for key in DATA["ignored"].as_array().into_iter().flatten() {
+        let key = key.as_str().unwrap();
+        if input.remove(key).is_some() {
+            diagnostics.push(format!("Ignored recipe.{key}, a setting for leaf cards"));
+        }
     }
     for field in ["species", "leafSource", "barkSource"] {
         if let Some(v) = input.get_mut(field)

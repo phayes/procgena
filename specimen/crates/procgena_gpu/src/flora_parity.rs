@@ -369,3 +369,92 @@ fn skeletons_match_treegen() {
         wrong.join("\n")
     );
 }
+
+/// Checks the surface of the wood of some trees and shrubs, without leaves, against that of
+/// ProcThreeTree.
+///
+/// Record it first with `flora/tools/wood.mjs`, and set `PROCGENA_FLORA_WOOD` to the folder,
+/// or the test does nothing.
+#[test]
+#[ignore = "requires a GPU and recorded wood"]
+fn wood_matches_treegen() {
+    let Some(folder) = std::env::var_os("PROCGENA_FLORA_WOOD") else {
+        return;
+    };
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&device);
+
+    let mut wrong = vec![];
+    for name in procgena_flora::species() {
+        let file = std::path::Path::new(&folder).join(format!("{name}.f32"));
+        let Ok(bytes) = std::fs::read(file) else {
+            continue;
+        };
+        let recorded: Vec<[Vec3; 3]> = bytemuck::pod_collect_to_vec::<u8, f32>(&bytes)
+            .as_chunks::<9>()
+            .0
+            .iter()
+            .map(|v| [0, 3, 6].map(|i| Vec3::from_slice(&v[i..i + 3])))
+            .collect();
+
+        let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
+        let input = serde_json::json!({"species": name, "detail": "balanced", "density": 0});
+        recipe.flora = import_treegen(&input.to_string()).unwrap().options;
+        recipe.flora.game_level = GameLevel::Full;
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let mesh = generator
+            .encode_flora(&device, &mut encoder, &Specimen::of(&recipe), None, false)
+            .unwrap();
+        queue.submit([encoder.finish()]);
+        let grown = mesh.read_vertices(&device, &queue).unwrap();
+        let grown: Vec<_> = grown.iter().filter(|v| v.part == 1).collect();
+
+        // Sort our vertices into cells, so that a vertex is only compared with its neighbours.
+        let tolerance = 0.001 + 1e-4 * recipe.flora.recipe.height as f32;
+        let cell = |p: Vec3| (p / tolerance).floor().as_ivec3();
+        let mut cells = std::collections::HashMap::<glam::IVec3, Vec<usize>>::new();
+        for (i, v) in grown.iter().enumerate() {
+            cells.entry(cell(v.position.into())).or_default().push(i);
+        }
+
+        // Vertices that we lack, and those whose normal or colour is off.
+        let mut off = [0; 3];
+        let mut first = None;
+        for &[position, normal, colour] in &recorded {
+            let home = cell(position);
+            let near = (0..27)
+                .map(|i| home + glam::IVec3::new(i % 3, i / 3 % 3, i / 9) - 1)
+                .filter_map(|cell| cells.get(&cell))
+                .flatten()
+                .map(|&i| grown[i])
+                .filter(|v| position.distance(v.position.into()) < tolerance);
+            let errors = near.fold([f32::MAX; 2], |[n, c], v| {
+                [
+                    n.min(normal.distance(v.normal.into())),
+                    c.min(colour.distance(v.colour.into())),
+                ]
+            });
+            if errors[0] == f32::MAX {
+                off[0] += 1;
+                first.get_or_insert(position);
+            } else {
+                off[1] += usize::from(errors[0] > 0.05);
+                off[2] += usize::from(errors[1] > 0.05);
+            }
+        }
+        let share = off.map(|n| n as f32 / recorded.len() as f32);
+        eprintln!(
+            "{name}: {} vertices, off: position {:.2}% normal {:.2}% colour {:.2}%, first {first:?}",
+            recorded.len(),
+            100. * share[0],
+            100. * share[1],
+            100. * share[2],
+        );
+        if share.iter().any(|&share| share > 0.005) {
+            wrong.push(name);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}

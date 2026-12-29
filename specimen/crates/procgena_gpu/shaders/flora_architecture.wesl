@@ -3,6 +3,12 @@
 import package::flora_common::{p, PI, signed, rng, radial};
 import package::flora_form::curve;
 
+// Values of `Wood::limp`, for conifers whose sprays hang in a way of their own. `hanging_sprays`
+// in `flora/woody.rs` picks them.
+const RIMU:u32=1u;
+const REDCEDAR:u32=2u;
+const NOOTKA:u32=3u;
+
 fn branch_reach(u:f32,tier:f32,angle:f32)->f32 {
     let w=p.s;
     let f=1.0-u;
@@ -125,12 +131,18 @@ fn branch_arch(u:f32,state:ptr<function,u32>)->f32 {
     return select(0.0,0.094-0.123*u,w.oak!=0u)-0.012+0.087*signed(state);
 }
 
-fn fork_lift(u:f32,v:f32,a:f32,f:u32,ext:f32,y:f32,edge:f32,state:ptr<function,u32>)->f32 {
+// How far fork `f` of `forks` rises. Set `flatter` for the limb that ends a tree's first
+// stem, whose forks would tower over the crown.
+fn fork_lift(u:f32,v:f32,a:f32,f:u32,forks:u32,ext:f32,y:f32,edge:f32,flatter:bool,state:ptr<function,u32>)->f32 {
     let w=p.s;
     let h=p.height;
     let jitter=signed(state);
     var d=ext*select(0.47+p.lift*0.55+jitter*0.52,0.1+jitter*0.18,p.fir!=0u);
     d*=w.fork_lift*(w.fork+(1.0-w.fork)*u*v);
+    if flatter {d*=0.5;}
+    if w.dome>0.0 {d*=select(1.0-0.55*w.dome*(1.0-u),0.4,w.flat>0.0);}
+    // Beeches hold their leaves in level plates with open air between them.
+    if w.plates>0.0 {d=ext*(w.plates*(0.5+signed(state))+0.9*pow(u,5.0));}
     if w.silver!=0u {d*=0.89-0.81*v*p.droop;}
     if w.aspen+w.birch>0u {d*=0.69;}
     if w.mountain!=0u {d*=0.57+0.36*v;}
@@ -154,12 +166,18 @@ fn fork_lift(u:f32,v:f32,a:f32,f:u32,ext:f32,y:f32,edge:f32,state:ptr<function,u
     if w.baobab!=0u {d*=1.37;}
     if w.umbrella!=0u {d=h*(0.93+0.026*signed(state))-y;}
     if w.willow!=0u {d=ext*(0.33+signed(state)*0.54);}
-    if w.gum_crown!=0u {d=ext*(0.38+0.67*p.lift+0.4*signed(state));}
+    // Alternate forks of a gum arch over or sag below the limb, which gives each leafy
+    // cluster depth.
+    if w.gum_crown!=0u {
+        d=ext*(0.3+0.6*p.lift+0.42*signed(state)+select(select(-0.5,0.42,f%2u==1u),0.1,f+1u==forks));
+    }
     else if w.arms!=0u {d=ext*(0.68+0.63*p.lift+0.65*signed(state)-edge*(0.47+0.41*v));}
     return d;
 }
 
-fn shoot_step(u:f32,v:f32,q:f32,a:f32,lateral:f32,ext:f32,y:f32,state:ptr<function,u32>)->vec3f {
+// Direction and length of a leafy shoot. `scale` shortens the shoots of a crown that
+// narrows to a point.
+fn shoot_step(u:f32,v:f32,q:f32,a:f32,lateral:f32,ext:f32,y:f32,scale:f32,state:ptr<function,u32>)->vec3f {
     let w=p.s;
     var len=(0.029*lateral+0.28*ext);
     let jitter=signed(state);
@@ -167,15 +185,22 @@ fn shoot_step(u:f32,v:f32,q:f32,a:f32,lateral:f32,ext:f32,y:f32,state:ptr<functi
     if p.fir!=0u {len*=0.18+0.69*(1.0-u);}
     else if w.cypress!=0u {len*=0.44;}
     else if w.redwood+w.bald+w.larch>0u {len*=0.21+0.71*(1.0-u);}
-    if w.gum_crown!=0u {len=min(0.94,0.16+0.29*ext)*(0.82+0.33*jitter);}
+    else {len*=scale;}
+    if w.gum_crown!=0u {len=min(0.3+0.032*p.height,0.16+0.42*ext)*(0.82+0.33*jitter);}
     var d=radial(a)*(len*select(1.0,0.56,p.narrow!=0u));
     d.y=len*(0.48+0.8*signed(state)-p.droop*1.8)*select(1.0,0.38,w.layered+w.umbrella>0u);
     if p.native_fir!=0u {d.y=d.y*0.73+len*(0.21*q-select(0.19,0.0,w.pine!=0u));}
+    if p.native_fir!=0u {
+        // Limp sprays that hang from the boughs.
+        if w.limp==RIMU {d*=0.62;d.y=-len*p.droop*(0.72+0.83*q+0.32*v);}
+        if w.limp==REDCEDAR {d.y-=len*p.droop*(0.87-0.54*v);}
+        if w.limp==NOOTKA {d*=0.7;d.y=-len*(0.9+0.5*v);}
+    }
     if w.patula!=0u {d.y=-p.height*p.droop*(0.026+0.134*rng(state))*(1.0-0.77*u);}
     if w.norway!=0u {d.y-=len*(0.77-0.61*v);}
     if w.deodar!=0u {d.y-=len*(0.36+v*0.47);}
     if w.black_pine!=0u {d.x+=len*0.51;}
-    if w.high_crown+w.guanacaste+w.grandidier+w.silk+w.stone+w.kapok>0u {d.y*=0.47;}
+    if w.tualang+w.guanacaste+w.grandidier+w.silk+w.stone+w.kapok>0u {d.y*=0.47;}
     if w.yew+w.kauri+w.yellowwood>0u {d.y*=0.44+0.37*u;}
     if w.cypress!=0u {d*=0.52; d.y+=len*0.435;}
     if w.larch!=0u {d.y=len*(0.31-p.droop*(1.85-1.73*v)+signed(state)*0.41);}
@@ -186,14 +211,17 @@ fn shoot_step(u:f32,v:f32,q:f32,a:f32,lateral:f32,ext:f32,y:f32,state:ptr<functi
     d.y+=len*w.tip*(0.38+0.62*v)*(1.0-0.63*u);
     if w.gum_crown!=0u {d.y=-len*(0.25+0.83*p.droop+0.29*signed(state));}
     if w.chain!=0u {d.y-=0.3*len;}
+    if w.plates>0.0 {d.y=len*(w.plates*(0.4+1.6*signed(state))+0.6*pow(u,5.0));}
     if w.bald+w.redwood>0u {d.y-=len*(0.31-0.21*q);}
     if w.dawn!=0u {d.y=len*(0.56*q-0.9*p.droop+0.17*u+0.68*signed(state));}
     if w.giant!=0u {d.y+=len*(0.48*q-0.55*(1.0-u));}
     if w.oak!=0u {d.y+=len*(u*0.39-0.175);}
-    if w.jujube!=0u {d.y-=min(y*0.6,p.height*p.droop*(0.035+rng(state)*0.15)*(1.0-u));}
+    if w.jujube!=0u {
+        d.y-=min(y*0.6,p.height*p.droop*(0.035+rng(state)*0.15)*(1.0-u))*select(1.0,0.35,w.hingot!=0u);
+    }
     if p.swept!=0u {d.x+=len*0.64;}
     if w.willow!=0u {
-        d.y=-min(y*0.91,p.height*p.droop*(0.17+0.4*rng(state))*(0.5+0.52*q))*select(1.0,0.65,w.ghaf!=0u);
+        d.y=-min(y*0.91,p.height*p.droop*(0.17+0.4*rng(state))*(0.5+0.52*q))*w.curtain;
         d.x*=0.48; d.z*=0.48;
     }
     return d;

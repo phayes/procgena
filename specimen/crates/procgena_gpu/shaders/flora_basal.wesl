@@ -1,9 +1,10 @@
 import package::flora_continuation::maple_stems;
 // Root fans, stem groups and primary leaders from grow.js and
 // plants/australian-trees.js. Each leader is an actual parent in the rig.
-import package::flora_common::{p,axes,UP,PI,signed,rng,radial,unit};
+import package::flora_common::{p,axes,UP,PI,FALLING,signed,rng,radial,unit};
 import package::flora_scaffold::grow_arms;
-import package::flora_limb::{Limb,limb,axis_at,mark_spray};
+import package::flora_limb::{Limb,limb,axis_at,mark_spray,size_spray};
+import package::flora_shell::{crown_shell,trim_to_shell};
 
 fn roots(first:u32,state:ptr<function,u32>)->u32 {
     let w=p.s;
@@ -58,18 +59,33 @@ fn roots(first:u32,state:ptr<function,u32>)->u32 {
             let base=axis_at(0u,t);
             let foot=radial(f32(i)*2.4)*h*(0.052+0.036*f32(i%3u))-UP*0.008*h;
             limb(next,state,Limb(0u,t,base,foot-base,p.radius*(0.41+0.05*f32(i%4u)),8u,6u,1u,0.036,0.62));
+            axes[next].landing=FALLING;
+            next++;
+        }
+        // Thinner roots close the cone. They have a stream of their own, so that the crown
+        // does not depend on them.
+        var own=p.seed+6151u;
+        for(var i=0u;i<17u;i++){
+            let t=0.09+0.2*rng(&own);
+            let base=axis_at(0u,t);
+            let way=radial(f32(i)*2.4+1.1+0.4*signed(&own));
+            let foot=way*h*(0.034+0.075*rng(&own))-UP*0.008*h;
+            limb(next,&own,Limb(0u,t,base,foot-base,p.radius*(0.26+0.16*rng(&own)),8u,6u,1u,0.03,0.7));
+            axes[next].landing=FALLING;
             next++;
         }
     }
     if w.mangrove!=0u {
         for(var i=0u;i<11u;i++){
-            let t=0.17+0.35*rng(state);
+            let loops=w.loop_root!=0u;
+            let t=select(0.17,0.09,loops)+select(0.35,0.24,loops)*rng(state);
             let top=axis_at(0u,t);
             let a=f32(i)*2.39996+0.33*signed(state);
             let span=h*p.spread*(0.27+0.32*rng(state));
             let root=next;
             let r=p.radius*(0.31+0.15*rng(state));
-            limb(root,state,Limb(0u,t,top,radial(a)*span-UP*(top.y+0.04),r,14u,8u,1u,0.21,0.42));
+            limb(root,state,Limb(0u,t,top,radial(a)*span-UP*(top.y+0.04),r,14u,8u,1u,select(0.21,0.36,loops),0.42));
+            axes[root].landing=FALLING;
             next++;
             for(var side=-1;side<=1;side+=2){
                 let q=0.4+0.31*rng(state);
@@ -77,6 +93,7 @@ fn roots(first:u32,state:ptr<function,u32>)->u32 {
                 let az=a+f32(side)*(0.56+0.52*rng(state));
                 let step=radial(az)*span*(0.4+0.29*rng(state))-UP*(origin.y+0.04);
                 limb(next,state,Limb(root,q,origin,step,p.radius*0.16,9u,6u,2u,0.12,0.4));
+                axes[next].landing=FALLING;
                 next++;
             }
         }
@@ -102,16 +119,86 @@ fn leader(i:u32)->u32 {
         return select(0u,w.first-w.stems+slot,slot!=0u);
     }
     if w.doum!=0u {return w.first-5u+(i%4u)+(i%4u)/2u;}
-    var count=w.canes;
-    if w.birch+w.alder+w.grey_mangrove+w.mountain+w.acai+w.andean>0u {count=3u;}
+    let count=leader_count();
     let k=i%count;
     return select(0u,w.first-count+k,k>0u);
+}
+
+// Number of stems that share a tree's limbs between them, except for a doum palm's.
+fn leader_count()->u32 {
+    let w=p.s;
+    if w.stems>1u {return w.stems;}
+    if w.birch+w.alder+w.grey_mangrove+w.mountain+w.acai+w.andean>0u {return 3u;}
+    return max(w.canes,w.crown_stems);
+}
+
+// Foot of a palm's sucker, `share` trunk radii out from the middle. Suckers rise from below
+// the ground, so each stands on its own.
+fn sucker_foot(step:vec3f,share:f32)->vec3f {
+    return unit(vec3f(step.x,0.0,step.z))*(p.radius*share);
+}
+
+// Several slender stems that rise from one collar. The outer ones lean over the ground, so
+// that the crown is full to its skirt.
+fn grow_stems(first:u32,state:ptr<function,u32>) {
+    let w=p.s;
+    let h=p.height;
+    let turn=signed(state)*PI;
+    for(var k=1u;k<w.crown_stems;k++){
+        let heading=turn+f32(k)*2.0*PI/f32(w.crown_stems-1u)+0.3*signed(state);
+        var step=radial(heading)*(h*p.spread*(0.4+0.24*rng(state)));
+        step.y=h*w.stem*(0.68+0.27*rng(state));
+        step.x+=h*p.lean;
+        // The stems leave the ground a little apart.
+        var foot=axis_at(0u,0.004)+sucker_foot(step,1.6+2.6*rng(state));
+        foot.y=-0.01*h;
+        let id=first+k-1u;
+        limb(id,state,Limb(0u,0.004,foot,step,p.radius*(0.7+0.22*rng(state)),16u,12u,1u,0.1,0.0));
+        axes[id].flower_angle=heading;
+    }
+}
+
+// The upright leader that ends a conifer's crown in a point, with nine side shoots that join
+// it to the last boughs.
+fn grow_tip(first:u32) {
+    let w=p.s;
+    let h=p.height;
+    var wood=p.seed+60493u;
+    let lax=w.nod>0.1;
+    // Scale leaves clasp the shoot, so a thin leader would show as a bare spike.
+    let scaly=w.scaly!=0u;
+    let size=h*(0.056+0.01*rng(&wood))*select(1.0,0.7,scaly);
+    let step=radial(rng(&wood)*2.0*PI)*(size*w.nod)+UP*size;
+    let top=axis_at(0u,1.0);
+    limb(first,&wood,Limb(0u,0.97,axis_at(0u,0.97),step,max(p.radius*0.025,0.004),select(4u,7u,lax),4u,3u,w.nod*0.4,0.3));
+    mark_spray(first,top,select(1.05,0.92,scaly),select(1.1,1.3,scaly));
+    size_spray(first,select(0.36,0.72,scaly),0.0);
+    axes[first].bud_seed=p.seed+60488u;
+
+    let turn=rng(&wood)*2.0*PI;
+    for(var i=0u;i<9u;i++){
+        let t=f32(i)/9.0;
+        let twig=radial(turn+f32(i)*2.39996)*(size*(0.46-0.36*t)*(0.9+0.2*rng(&wood)))
+            +UP*(size*select(0.12,-0.08,lax));
+        let low=i<3u;
+        let parent=select(first,0u,low);
+        let at=select(t-0.3,0.955+0.014*f32(i),low);
+        let id=first+1u+i;
+        limb(id,&wood,Limb(parent,at,axis_at(parent,at),twig,max(p.radius*0.012,0.002),3u,3u,3u,select(0.0,0.12,lax),0.3));
+        mark_spray(id,top,select(1.02,0.9,scaly),0.55);
+        size_spray(id,select(0.42-0.18*t,0.85-0.3*t,scaly),0.0);
+        axes[id].bud_seed=p.seed+60488u+7919u*(i+1u);
+    }
 }
 
 fn native_leaders(first:u32,state:ptr<function,u32>) {
     let w=p.s;
     let h=p.height;
     var next=first;
+    if w.crown_stems>1u {
+        grow_stems(next,state);
+        next+=w.crown_stems-1u;
+    }
     if w.grey_mangrove!=0u {
         let phase=signed(state)*PI;
         for(var i=0u;i<2u;i++){
@@ -122,8 +209,8 @@ fn native_leaders(first:u32,state:ptr<function,u32>) {
     }
     for(var k=1u;k<w.canes;k++){
         let a=f32(k)*2.4+0.2*signed(state);
-        let step=radial(a)*h*p.spread*(0.29+0.24*rng(state))+UP*h*w.stem*(1.0-0.53*f32(k)/f32(w.canes));
-        limb(next,state,Limb(0u,0.01,axis_at(0u,0.01),step,p.radius*0.84,16u,9u,1u,-0.11,0.82));
+        let step=radial(a)*h*p.spread*(0.29+0.24*rng(state))*w.splay+UP*h*w.stem*(1.0-0.53*f32(k)/f32(w.canes));
+        limb(next,state,Limb(0u,0.0,sucker_foot(step,1.9+0.8*f32(k)),step,p.radius*0.84,16u,9u,1u,-0.11,0.82));
         next++;
     }
     if w.birch+w.alder+w.mountain+w.acai+w.andean>0u {
@@ -142,9 +229,15 @@ fn native_leaders(first:u32,state:ptr<function,u32>) {
                 if w.quadrijuga!=0u {
                     d*=0.78+0.4*rng(state);
                     let t=0.095+0.22*rng(state);
-                    limb(next,state,Limb(0u,t,axis_at(0u,t),d,p.radius*0.8,22u,15u,1u,-0.048,0.0));
+                    let foot=axis_at(0u,t);
+                    // A stem that reached the edge of the crown would turn there at a right
+                    // angle. It ends inside, so that its last bough can carry on upwards.
+                    if w.dome>0.0 {d=trim_to_shell(crown_shell(),foot+d,0.7)-foot;}
+                    limb(next,state,Limb(0u,t,foot,d,p.radius*0.8,22u,15u,1u,-0.048,0.0));
                 } else {
-                    limb(next,state,Limb(0u,0.017,axis_at(0u,0.017),d,p.radius*0.79,24u,16u,1u,-0.038,select(0.0,0.78,w.acai!=0u)));
+                    let palm=w.acai!=0u;
+                    let foot=select(axis_at(0u,0.017),sucker_foot(d,3.1),palm);
+                    limb(next,state,Limb(0u,select(0.017,0.0,palm),foot,d,p.radius*0.79,24u,16u,1u,-0.038,select(0.0,0.78,palm)));
                 }
             }
             next++;
@@ -193,8 +286,12 @@ fn trunk() {
         let tip=select(select(0.0,0.42,w.caudex!=0u),0.62,w.habit==5u);
         limb(id,&state,Limb(0u,0.0,origin,d,p.radius,select(24u,36u,i==0u),select(16u,32u,i==0u),0u,0.0,tip));
     }
-    let next=roots(10u,&state);
+    var next=roots(10u,&state);
+    if w.spired!=0u {
+        grow_tip(next);
+        next+=10u;
+    }
     native_leaders(next,&state);
     axes[0].bud_seed=state;
-    if w.joshua!=0u && w.habit!=5u {mark_spray(0u,axis_at(0u,1.0),0.0,1.0);}
+    if w.joshua+w.tuft!=0u && w.habit!=5u {mark_spray(0u,axis_at(0u,1.0),0.0,1.0);}
 }

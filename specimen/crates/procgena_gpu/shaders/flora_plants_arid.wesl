@@ -83,7 +83,7 @@ fn rib(b:Surface,u:f32,v:f32) -> Sample {
         n=unit(b.side*(0.27*x-0.54*x*y)+(UP-b.dir*b.age)*y);
         var amount=0.25*v;
         if g==f::ZEBRA {amount=0.81*pow(max(0.0,cos(53.0*v+5.0*x)),6.0);}
-        if g==f::VICTORIA {amount=pow(abs(x),16.0)*0.91;}
+        if g==f::VICTORIA_AGAVE {amount=pow(abs(x),16.0)*0.91;}
         if wide_leaf() {amount=saturate(pow(v,5.0)+0.39*pow(abs(x),8.0));}
         if g==f::AEONIUM {amount=0.63*pow(b.age,5.0);}
         c=mix(c,accent,amount)*(0.62+0.49*v+0.12*y);
@@ -628,7 +628,7 @@ fn succulent(i:u32) {
             if i==0u {bloom(pt+UP*0.51,UP,0.306,accent,19u,2u,0.21,STRAW);}
         }
         case f::JADE:{jade(i);}
-        case f::AGAVE,f::VICTORIA,f::BLUE_AGAVE,f::ALOE,f::ZEBRA,f::ECHEVERIA,f::CHICKS,f::AEONIUM:{rosette(i);}
+        case f::AGAVE,f::VICTORIA_AGAVE,f::BLUE_AGAVE,f::ALOE,f::ZEBRA,f::ECHEVERIA,f::CHICKS,f::AEONIUM:{rosette(i);}
         case f::VAOMBE,f::DIVARICATA,f::HAWORTHIOIDES,f::MACROCLADA,f::CAPITATA,f::ALBIFLORA,f::BELLATULA,f::RAUHII:{aloe(i);}
         case f::BEHARENSIS,f::TOMENTOSA,f::DAIGREMONTIANA,f::DELAGOENSIS,f::SYNSEPALA,f::BLOSSFELDIANA,f::FEDTSCHENKOI,f::ORGYALIS:{kalanchoe(i);}
         case f::GEAYI,f::LAMEREI,f::RUTENBERGIANUM,f::BREVICAULE,f::DENSIFLORUM,f::BARONII,f::ROSULATUM,f::HOROMBENSE:{pachypodium(i);}

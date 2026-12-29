@@ -2,6 +2,32 @@
 // A collar and a root both interpolate the two triangles of each bark cell.
 import package::flora_common::{tag,bone,ring_sides,curve_segments,p, axes, Point, UP, PI, unit, rng, reserve, emit, trunk_samples};
 
+// The share of a trunk's height that its buttresses reach.
+const FOOT=0.29;
+// How many buttresses stand around a trunk.
+const FINS=7.0;
+
+// Shape of the buttress at angle `a` and height `t`: from 0 between two fins to 1 on a crest,
+// and how far that fin runs out compared with its neighbours.
+fn fin_at(a:f32,t:f32,phase:f32) -> vec2f {
+    let turn=FINS*a+0.55*sin(10.0*t);
+    let index=floor(turn/(2.0*PI)+0.5);
+    let fin=index-FINS*floor(index/FINS);
+    return vec2f(0.5+0.5*cos(turn),1.0+0.27*sin(2.4*fin+3.0*phase));
+}
+
+// The angle at which a trunk column stands. Columns crowd onto the narrow crests.
+fn fin_column(a:f32,t:f32) -> f32 {
+    return a-0.62/FINS*smoothstep(0.0,0.17,FOOT-t)*sin(FINS*a+0.55*sin(10.0*t));
+}
+
+// The column that stands at an angle: the inverse of `fin_column`.
+fn fin_angle(angle:f32,t:f32) -> f32 {
+    var a=angle;
+    for(var i=0u;i<9u;i++){a=angle+a-fin_column(a,t);}
+    return a;
+}
+
 fn sample_path(id:u32,t:f32)->vec3f {
     let last=axes[id].segments;
     let x=clamp(t,0.0,1.0)*f32(last);
@@ -112,38 +138,107 @@ fn collar(j:Joint, tip:Point, center:vec3f, tile:f32, t:f32) -> Point {
 struct Run {
     base:vec3f, dir:vec3f, span:f32, width:f32, foot:f32, low:bool,
     phase:f32, curve:f32, drift:f32, fork:bool, segments:u32, sides:u32,
+    // Whether the root continues a plank buttress.
+    fin:bool,
 }
 struct Section { center:vec3f, width:f32, height:f32 }
 
 fn section(run:Run, i:u32) -> Section {
     let t = f32(i)/f32(run.segments);
-    let d = run.span*t;
+    let toe = p.surface_roots==0.0;
+    // A short root spends more of its rings on its rounded end.
+    let d = run.span*select(t,sin(t*PI/2.0),toe);
     let bend = t*(run.curve*sin(7.0*t+run.phase)+run.drift*t+0.018*sin(14.0*t-run.phase));
     let center = run.base + run.dir*d + cross(run.dir,UP)*(run.span*bend);
-    let taper = 0.008+0.992*(1.0-0.49*t)*sqrt(max(0.0,1.0-pow(t,5.0)));
-    let swell = 1.0+0.136*sin(11.0*t+run.phase)+0.064*sin(19.0*t-run.phase);
+
+    // A root sinks through the soil. The strip left above it narrows with the square root of
+    // its height, which gives a short root a blunt, round end.
+    let long = root_length(run.fork);
+    let out = d/run.span;
+    let sink = sqrt(max(0.0,1.0-out*out));
+    let taper = mix(0.004+0.996*sink,0.008+0.992*(1.0-0.49*t)*sqrt(max(0.0,1.0-pow(t,5.0))),long);
+    let rough = 0.25+0.75*long;
+    let swell = 1.0+rough*(0.136*sin(11.0*t+run.phase)+0.064*sin(19.0*t-run.phase));
     let shoulder = select(1.0-smoothstep(0.0,run.foot+p.radius*1.2,d),0.0,run.fork);
-    let inlet = select(1.0,select(0.51,0.38,run.fork),i==0u);
-    let width = run.width*taper*swell*(1.0+0.59*shoulder)*inlet;
+    let inlet = select(1.0,select(select(0.51,0.3,run.fin),0.38,run.fork),i==0u);
+    // On a plank it widens towards the tip, so that no edge breaks the thin fin.
+    let spread = select(1.0,0.25+0.75*smoothstep(0.0,run.foot,d),run.fin);
+    let width = run.width*taper*swell*(1.0+select(0.59,0.0,run.fin)*shoulder)*inlet*spread;
     let crest = select(0.94+0.16*sin(8.0*t+run.phase),0.25+0.065*sin(13.0*t+run.phase),run.low);
-    let height = width*(crest+select(1.38,0.13,run.low)*shoulder)*(1.0-0.99*smoothstep(0.54,1.0,t));
+
+    // The root leaves the stem in a hollow curve that leans on the trunk wall.
+    let fade = 1.0-0.99*smoothstep(0.54,1.0,t);
+    let blunt = mix(select(0.62,0.44,p.s.sleek!=0u || run.fin)*sink,fade,long);
+    let reach = max(0.0,1.0-d/(run.foot+0.9*p.radius));
+    let lean = p.radius*select(1.0,0.2,run.low)*reach*reach;
+    let rise = select(min(lean,0.8*wall_height(d)),0.0,run.fork);
+    let height = width*crest*blunt+rise*select(1.0,0.38,run.fin)*fade+0.0004*p.radius;
     return Section(center,width,height);
 }
 
+// How much a root is drawn as a long run over the ground rather than a short toe, from 0 to 1.
+fn root_length(fork:bool) -> f32 {
+    return select(smoothstep(0.0,0.35,p.surface_roots),1.0,fork);
+}
+
+// Farthest that a row of the trunk reaches out in one direction, and its height there.
+fn wall_at(row:u32,dir:vec3f) -> vec2f {
+    let cols = trunk_cols();
+    var best = vec2f(0.0);
+    for(var i=0u;i<cols;i++){
+        let v = trunk_samples[row*(cols+1u)+i].p;
+        let d = dot(dir,v);
+        if d>best.x && d>0.96*length(v.xz) {best = vec2f(d,v.y);}
+    }
+    return best;
+}
+
+// The trunk wall behind the root being drawn, from the ground up: `wall_at` for each row.
+var<private> wall:array<vec2f,128>;
+
+fn wall_rows() -> u32 {
+    return min(127u,u32(ceil(0.35*f32(trunk_rows()))));
+}
+
+fn measure_wall(dir:vec3f) {
+    for(var row=0u;row<=wall_rows();row++){wall[row]=wall_at(row,dir);}
+}
+
+// Height of the wall at distance `d` from the middle of the tree. Call `measure_wall` first.
+fn wall_height(d:f32) -> f32 {
+    let rows = wall_rows();
+    var row = 0u;
+    while row<rows && wall[row+1u].x>d {row++;}
+    let low = wall[row];
+    if row==rows {return low.y;}
+    if low.x<=d {return 0.0;}
+    let high = wall[row+1u];
+    return low.y+(high.y-low.y)*(low.x-d)/(low.x-high.x);
+}
+
+// The root that starts at axis `id`. This also measures the trunk wall that it leans on.
 fn anchor(id:u32) -> Run {
     let index = id-1u;
     let offset = axes[id].points[axes[id].segments].xyz-axes[id].points[0].xyz;
     let delta = vec3f(offset.x,0,offset.z);
     let load = clamp(length(delta)/p.radius,1.0,4.8);
+    // Every plank has a root of its own before any of them has two.
+    let planks = p.s.plank>0.0;
+    let spare = planks && index>=u32(FINS);
+    var sector = unit(delta);
+    if planks && !spare {
+        let a = 2.0*PI*f32(index)/FINS;
+        sector = vec3f(cos(a),0.0,sin(a));
+    }
     // The load direction is fixed while selecting the closest flare.
-    var dir = unit(delta);
+    var dir = sector;
     var radius = p.radius;
     var best = -1e20;
     let cols = trunk_cols();
     for(var i=0u;i<cols;i++){
         let rim = trunk_samples[i].p;
         let dist = length(rim);
-        let alignment = dot(unit(delta),rim)/max(dist,1e-12);
+        let alignment = dot(sector,rim)/max(dist,1e-12);
         let score = dist+5.0*p.radius*(alignment-1.0);
         if alignment>=0.97 && score>best {
             best=score;
@@ -151,22 +246,39 @@ fn anchor(id:u32) -> Run {
             radius=dist;
         }
     }
-    let start = min(p.radius*0.38,radius*0.35);
+    measure_wall(dir);
+
+    // A plank already carries the root most of the way out.
+    let fin = planks && radius>2.4*p.radius;
+    let start = select(min(p.radius*0.38,radius*0.35),radius-1.7*p.radius,fin);
     let foot = radius-start;
     var shallow = (p.seed^0x221b1097u)+(index/3u)*0x6d2b79f5u;
     let low = (index%3u)==u32(rng(&shallow)*3.0);
     let major = index%2u==0u;
     var state = (p.seed^0x4f1bbcddu)+(index*6u)*0x6d2b79f5u;
     let reach = select(0.07,0.86,major)+rng(&state)*select(0.71,1.09,major);
-    let stub = (0.05+rng(&state)*0.17)*min(1.0,p.flare);
-    let span = foot+p.radius*load*(stub+p.surface_roots*reach);
-    let width = p.radius*select(0.37,0.51,major)*(0.86+rng(&state)*0.28)*(0.89+0.17*p.flare);
+    // Young, slender and smooth-barked stems barely show their roots.
+    let sleek = p.s.sleek!=0u;
+    let stout = select(select(0.4,0.13,sleek),0.05,p.s.paper!=0u)*(0.6+0.4*smoothstep(0.12,0.45,p.radius));
+    let stub = (0.15+rng(&state)*0.27)*min(1.0,p.flare)*select(stout,0.7,fin);
+    // Spare roots stay inside the planks unless they are exposed.
+    let hidden = select(select(0.0,0.09,sleek && !fin),0.5,spare);
+    let span = foot+p.radius*(load*(stub+p.surface_roots*reach)-hidden);
+    let width = p.radius*select(0.37,0.51,major)*select(1.0,0.62,fin)*(0.86+rng(&state)*0.28)*(0.89+0.17*p.flare);
     let phase = rng(&state)*2.0*PI;
-    let curve = (rng(&state)-0.5)*0.24;
-    let drift = (rng(&state)-0.5)*0.43;
-    let rows = select(8u,select(16u,24u,p.close!=0u),p.surface_roots>0.0);
-    let cols_root = select(10u,select(12u,16u,p.close!=0u),p.surface_roots>0.0);
-    return Run(dir*start,dir,span,width,foot,low,phase,curve,drift,false,rows,cols_root);
+    // Short toes run straight out, as a bend would turn the tip into a hook.
+    let curl = root_length(false)*smoothstep(0.3,2.2,(span-foot)/p.radius);
+    let curve = curl*(rng(&state)-0.5)*0.24;
+    let drift = (rng(&state)-0.5)*(0.06+0.37*curl);
+    let grid = root_size();
+    return Run(dir*start,dir,span,width,foot,low,phase,curve,drift,false,grid.y,grid.x,fin);
+}
+
+// Sides around a root and segments along it, before the mesh is reduced.
+fn root_size() -> vec2u {
+    let close = p.close!=0u;
+    if p.surface_roots>0.0 {return select(vec2u(12u,16u),vec2u(16u,24u),close);}
+    return vec2u(10u,select(8u,12u,close));
 }
 
 fn fork_run(id:u32,run:Run) -> Run {
@@ -182,7 +294,7 @@ fn fork_run(id:u32,run:Run) -> Run {
     let curve = (rng(&state)-0.5)*0.24;
     let drift = (rng(&state)-0.5)*0.43;
     return Run(center.center,dir,span,center.width*0.73*sqrt(p.surface_roots),
-        0.0,run.low,phase,curve,drift,true,8u,8u);
+        0.0,run.low,phase,curve,drift,true,8u,8u,false);
 }
 
 fn root_point(run:Run, i:u32, f:f32, dist:f32) -> Point {
@@ -191,10 +303,11 @@ fn root_point(run:Run, i:u32, f:f32, dist:f32) -> Point {
     let next = section(run,min(run.segments,i+1u));
     let chord = next.center-prev.center;
     let slope = (prev.height-next.height)/max(length(chord),1e-12);
+    let narrowing = (prev.width-next.width)/max(length(chord),1e-12);
     let tangent = unit(chord);
     let across = cross(tangent,UP);
     let t = f32(i)/f32(run.segments);
-    let earth = 0.23*select(smoothstep(-0.3,1.9,(dist-run.foot)/p.radius),1.0,run.fork);
+    let earth = select(0.23,0.82,p.s.paper!=0u)*select(smoothstep(-0.3,1.9,(dist-run.foot)/p.radius),1.0,run.fork);
     let a = 2.0*PI*f;
     let rise = max(0.0,-cos(a));
     let ridge = 1.0+0.046*sin(5.0*a+t*5.0+run.phase)+0.034*cos(3.0*a-t*8.0);
@@ -202,7 +315,7 @@ fn root_point(run:Run, i:u32, f:f32, dist:f32) -> Point {
     pos.y = current.height*rise*ridge;
     var n = across*(-sin(a)*current.height);
     n.y = -cos(a)*current.width;
-    n = unit(n+tangent*(slope*rise*n.y));
+    n = unit(n+tangent*(slope*rise*n.y+narrowing*current.height*sin(a)*sin(a)));
     var colour = (1.0-vec3f(0.88,1.0,1.065)*earth)*((0.24+0.65*rise)*(1.0-0.36*t));
     if !run.fork && dist<run.foot+p.radius {
         let rows = trunk_rows();
@@ -212,7 +325,9 @@ fn root_point(run:Run, i:u32, f:f32, dist:f32) -> Point {
         let right = sample_path(0u,f32(k+1u)/f32(rows));
         let h = clamp((pos.y-left.y)/max(0.0001,right.y-left.y),0.0,0.999);
         let center = mix(left,right,h);
-        let base = surface(f32(k)+h,atan2(center.z-pos.z,pos.x-center.x));
+        var angle = atan2(center.z-pos.z,pos.x-center.x);
+        if p.s.plank>0.0 {angle = fin_angle(angle,(f32(k)+h)/f32(rows));}
+        let base = surface(f32(k)+h,angle);
         let weight = 1.0-smoothstep(0.08,0.94,distance(pos,base.p)/p.radius);
         n = unit(mix(n,base.n,weight));
         colour = mix(colour,base.colour,weight);
@@ -238,9 +353,8 @@ fn root_grid(rows:u32,cols:u32,fork:bool) -> vec2u {
 }
 
 fn reserve_roots(id:u32) -> u32 {
-    let rows=select(8u,select(16u,24u,p.close!=0u),p.surface_roots>0.0);
-    let cols=select(10u,select(12u,16u,p.close!=0u),p.surface_roots>0.0);
-    let grid=root_grid(rows,cols,false);
+    let size=root_size();
+    let grid=root_grid(size.y,size.x,false);
     var count=grid.x*grid.y;
     if p.surface_roots>0.0 && id%2u==1u {
         let child=root_grid(8u,8u,true);

@@ -12,7 +12,7 @@ mod woody;
 
 pub(crate) const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
 pub(crate) const BOTANICAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_plants.wgsl"));
-const AXIS_BYTES: u64 = 145 * 16 + 5 * 16;
+const AXIS_BYTES: u64 = 145 * 16 + 6 * 16;
 
 // The table covers grid sizes 0 through 144. One extra entry keeps
 // the next setting on a 16-byte boundary.
@@ -337,8 +337,11 @@ impl Request {
             (false, true) => (144, 104),
             (false, false) => (72, 64),
         };
+        // Thick main limbs and branches have at least this many sides.
+        let least_sides = if p.close { [32, 16] } else { [16, 0] };
         // Surface roots use fixed grids, independent of ring and path resolution.
         let roots = if !p.grounded() {
+            // One root is at most this many sides thick, see `least_sides` in the shader.
             let anchors = if woody::cane(p) {
                 0
             } else if p.palm {
@@ -346,7 +349,7 @@ impl Request {
             } else {
                 9
             };
-            anchors * grid(1, 8, 10, 0)
+            anchors * grid(1, 8, least_sides[0].max(10), 0)
         } else if p.surface_roots > 0. {
             let (h, w) = match (self.level, p.close) {
                 (GameLevel::Full, true) => (24, 16),
@@ -355,15 +358,15 @@ impl Request {
             };
             (9 * h * w + 5 * 8 * 8) * 6
         } else {
-            9 * 8 * 10 * 6
+            9 * if p.close { 12 } else { 8 } * 10 * 6
         };
         let branches = p.branches as u64;
         let forks = p.forks as u64;
         let sprays = p.shoots as u64 + u64::from(self.extra);
         let blades = |multiplier: f64| (1.25 * self.density() * multiplier + 0.0001).round() as u64;
         let shoots = |rows, cols| grid(3, rows, cols, 0);
-        let branch = |rows, cols| grid(2, rows, cols, 0);
-        let main = |rows, cols| grid(1, rows, cols, 5);
+        let branch = |rows, cols: u64| grid(2, rows, cols.max(least_sides[1]), 0);
+        let main = |rows, cols: u64| grid(1, rows, cols.max(least_sides[0]), 5);
         let rosette = u64::from(woody::rosette(p));
         let fracture = main(8, 10) + 4 * branch(3, 4);
         // Each alternative covers one main limb, including all of its
@@ -380,14 +383,23 @@ impl Request {
             let kids = if woody::cane(p) {
                 branch(6, 6) + count * shoots(4, 4)
             } else {
-                branch(6, 5) + count * shoots(3, 3)
+                // The shoots of a sparse shrub are longer, and drawn as branches.
+                let shoot = if woody::sparse_canes(p) {
+                    branch(6, 3)
+                } else {
+                    shoots(3, 3)
+                };
+                let twigs = u64::from(woody::green_twigs(p)) * shoots(3, 3);
+                branch(6, 5) + count * (shoot + twigs) + u64::from(woody::spurs(p)) * shoots(2, 3)
             };
+            let side = u64::from(woody::side_shoots(p));
+            let joints = u64::from(woody::joints(p)) * shoots(2, 7);
             (
-                main(4, 5) + main(10, 8) + forks * kids,
+                main(4, 5) + main(10, 8) + side * branch(5, 3) + joints + forks * kids,
                 if woody::cane(p) {
                     (forks * (1 + count) + 1) * (2 + (p.density * 13.).round() as u64).max(16)
                 } else {
-                    forks * (count * blades(1.26) + blades(0.97) + flowers)
+                    side * blades(1.6) + forks * (count * blades(1.26) + blades(0.97) + flowers)
                 },
             )
         } else if p.habit == "pollarded" {
@@ -400,8 +412,11 @@ impl Request {
                 "Cabbage Tree" | "Joshua Tree" => {
                     (main(9, 9) + forks * branch(6, 7), (forks + 1) * rosette)
                 }
+                _ if woody::tuft(p) > 0 => {
+                    (main(9, 9) + forks * branch(6, 7), (forks + 1) * rosette)
+                }
                 "Quiver Tree" => (15 * main(5, 7), 8 * rosette),
-                "Dragon's Blood Tree" => {
+                _ if woody::forked_rosettes(p) => {
                     (main(9, 10) + 4 * forks * branch(4, 6), 2 * forks * rosette)
                 }
                 "Monkey Puzzle" => (
@@ -436,10 +451,12 @@ impl Request {
                                 + sprays * shoots(rows, 3)
                                 + u64::from(woody::spines(p)) * shoots(2, 4));
                     let aerial = match p.species.as_str() {
-                        "Indian Banyan" => 4 * main(10, 8),
-                        "Loop-root Mangrove" => branch(12, 7),
+                        "Indian Banyan" => 4 * main(10, 10) + 3 * main(10, 7) + 3 * branch(5, 6),
                         _ => 0,
                     };
+                    let tips = u64::from(woody::side_shoots(p));
+                    // The last two forks of a spired tree may carry leaves of their own.
+                    let dressed = if woody::leader_shoots(p) > 0 { 2 } else { 0 };
                     let flowers = u64::from(woody::tree_flowers(p));
                     let organs = match woody::organ(p) {
                         4 => {
@@ -456,14 +473,17 @@ impl Request {
                     };
                     let blades_per_shoot = if p.branching == "continuation" {
                         10
-                    } else if woody::trumpet(p) {
-                        (6. * p.density * p.spacing).ceil() as u64
+                    } else if woody::parasol(p) > 0 {
+                        (f64::from(woody::parasol(p)) * p.density * p.spacing).ceil() as u64
                     } else {
                         blades(woody::spray(p))
                     };
                     (
-                        branches + aerial,
-                        forks * sprays * blades_per_shoot + organs,
+                        branches + aerial + tips * shoots(3, 4),
+                        forks * sprays * blades_per_shoot
+                            + tips * blades(1.3)
+                            + dressed * blades(0.9)
+                            + organs,
                     )
                 }
             }
@@ -471,8 +491,10 @@ impl Request {
         // Additional stems use an independent 24 by 16 grid and the
         // trunk's minimum detail, without a second surface cache.
         let stems = p.stems.saturating_sub(1);
+        let leader = woody::leader_shoots(p);
         let basal = u64::from(stems) * grid(0, 24, 16, 0)
-            + u64::from(woody::basal(p) - stems)
+            + u64::from(leader) * shoots(7, 4)
+            + u64::from(woody::basal(p) - stems - leader)
                 * if matches!(p.species.as_str(), "Grey Mangrove" | "Black Mangrove")
                     && p.habit != "uprooted"
                 {
@@ -487,7 +509,9 @@ impl Request {
             + basal
             + branches * per_limb.max(fracture);
         let leaves = branches * blades_per_limb
-            + if matches!(p.species.as_str(), "Joshua Tree" | "Cabbage Tree")
+            + u64::from(leader) * blades(1.3)
+            + if (matches!(p.species.as_str(), "Joshua Tree" | "Cabbage Tree")
+                || woody::tuft(p) > 0)
                 && p.habit != "pollarded"
             {
                 rosette
@@ -634,8 +658,10 @@ impl Flora {
         let samples = if r.fern {
             64
         } else {
+            // The foot of a buttressed trunk is stored twice, see `chart_foot` in the shader.
+            let rows = (144. * r.p.curve_res).ceil().max(2.);
             64 * (1 + (104. * r.p.ring_res).ceil().max(3.) as u64)
-                * (1 + (144. * r.p.curve_res).ceil().max(2.) as u64)
+                * (3 + rows as u64 + (0.31 * rows).ceil() as u64)
         };
         let l = d.limits();
         if r.axes > 65530

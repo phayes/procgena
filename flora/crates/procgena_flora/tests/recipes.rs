@@ -29,13 +29,27 @@ fn recipes() -> Vec<Arc<FloraRecipe>> {
 
 #[test]
 fn native_defaults_and_sparse_imports_are_identical() {
+    // Recipes with settings of their own. Every other recipe is its species as imported.
+    const DESIGNED: [&str; 10] = [
+        "alpine_fir",
+        "black_spruce",
+        "copper_beech",
+        "field_maple",
+        "tg_bigleaf_maple",
+        "tg_bigleaf_maple_medium",
+        "tg_salal",
+        "tg_salal_bush",
+        "tg_salmonberry",
+        "wild_cherry",
+    ];
     let library = library();
     for recipe in recipes() {
         let p = &recipe.flora;
         let json = json!({"kind":"treegen-plant","version":1,"species":p.recipe.species,"detail":p.recipe.detail});
         let mut imported = import_treegen(&json.to_string()).unwrap().options;
         imported.game_level = p.game_level;
-        assert_eq!(&imported, p);
+        let designed = DESIGNED.contains(&&*recipe.key);
+        assert_eq!(imported != *p, designed, "{}", recipe.key);
         let text = recipe.to_yaml(None);
         assert_eq!(FloraRecipe::from_yaml("saved", &text).unwrap().flora, *p);
         let copy = library

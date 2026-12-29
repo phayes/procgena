@@ -5,12 +5,12 @@ import { pathToFileURL } from 'node:url'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
-const revision = '255c8568de9326f328588ce5be78ea827061c4a4'
+const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
 const root = resolve(process.argv[2] ?? '../ProcThreeTree')
 const base = pathToFileURL(root + '/')
 const load = (path) => import(new URL('src/' + path, base))
 const { version } = JSON.parse(readFileSync(new URL('package.json', base)))
-if (version !== '2.17.2') throw Error('Expected ProcThreeTree 2.17.2')
+if (version !== '2.31.0') throw Error('Expected ProcThreeTree 2.31.0')
 if (
     process.argv.includes('--check-revision') &&
     execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() !== revision
@@ -31,6 +31,16 @@ const { meadowProfile } = await load('plants/meadow.js')
 const { wildflowerProfile } = await load('plants/wildflowers.js')
 const { fieldHeads, basalLeaves } = await load('plants/field-flowers.js')
 const { resolveSpecies } = await load('plants/names.js')
+const { wildPlans } = await load('plants/wild-plans.js')
+const { countryDraw } = await load('plants/countries/index.js')
+
+// Settings of ProcThreeTree's leaf and branch cards. Flora models leaves instead, so an
+// import ignores these.
+const ignored = ['branchCards', 'cardLeaves', 'cardFan', 'cardSplits', 'cardThickness', 'cardRelief',
+    'cardAlignment', 'cardVariation', 'cardDistribution', 'cardDroop']
+// What Flora can't draw yet: settings, and plants whose form has no drawing code.
+const pending = JSON.parse(readFileSync(new URL('pending.json', import.meta.url)))
+const undrawn = new Set(pending.species)
 
 // These numeric lookups are private to flowers.js. Parse only the two
 // object literals. The generator itself is never called.
@@ -50,14 +60,21 @@ const bounds = {}
 for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
     const { name, kind } = catalogue
     const settings = rules({ species: name })
+    for (const field of [...ignored, ...pending.settings]) delete settings[field]
     if (settings.species !== name) throw Error('Missing recipe for ' + name)
     // A recipe file's key may have at most 32 characters.
-    const shortened = { 'Rocky Mountain Bristlecone Pine': 'Rocky Mtn Bristlecone Pine' }
+    const shortened = {
+        'Rocky Mountain Bristlecone Pine': 'Rocky Mtn Bristlecone Pine',
+        'Opposite-Leaved Golden Saxifrage': 'Golden Saxifrage',
+        "Globe Artichoke 'Gros Vert de Laon'": 'Globe Artichoke Gros Vert',
+        "Helenium 'Sahin's Early Flowerer'": 'Helenium Early Flowerer',
+    }
     const key = 'tg_' + (shortened[name] ?? name).normalize('NFD').toLowerCase()
         .replace(/[\p{M}'’]/gu, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
     if (key.length > 32) throw Error('Recipe key longer than 32 characters: ' + key)
     if (keys.has(key)) throw Error('Duplicate recipe key ' + key)
     keys.add(key)
+    if (undrawn.delete(name)) continue
     const woody = !settings.planes && !settings.asset
     if (settings.planes && !cover[name]) throw Error('Missing cover profile for ' + name)
     if (settings.asset && !nature[name]) throw Error('Missing nature profile for ' + name)
@@ -103,19 +120,20 @@ for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
         ...plant,
     }
 }
-if (keys.size !== 1459 || speciesCatalog.filter((p) => p.isTree).length !== 693)
+if (keys.size !== 2058 || speciesCatalog.filter((p) => p.isTree).length !== 958)
     throw Error('Unexpected botanical catalogue for TreeGen ' + version)
+if (undrawn.size) throw Error('Unknown pending species ' + [...undrawn].join(', '))
 
 // Preserve the exact spelling rules used by the v1 file reader. Collective
 // search terms such as Japanese Oak do not identify a unique species.
 const aliases = {}
 for (const { name, alias } of speciesCatalog) {
-    if (alias) aliases[alias] = name
+    if (alias && profiles[name]) aliases[alias] = name
 }
 for (const alias of ['Coigue', 'Ninebark', 'Spicebush', 'Lance-leaved Coreopsis',
     ...speciesCatalog.map(({name}) => name + ' (Michigan)')]) {
     const name = resolveSpecies(alias)
-    if (name !== alias) aliases[alias] = name
+    if (name !== alias && profiles[name]) aliases[alias] = name
 }
 for (const [alias, name] of Object.entries(aliases)) {
     if (!profiles[name] || resolveSpecies(alias) !== name) throw Error('Unknown alias ' + alias)
@@ -124,7 +142,8 @@ for (const [alias, name] of Object.entries(aliases)) {
 // Intern form names for selection in the compute shaders. Keep the original
 // strings on the material and catalogue records for inspectors and export.
 const formNames = [...new Set(Object.values(profiles).flatMap(({ nature, cover, meadow }) =>
-    [nature?.form, cover?.form, cover?.head, cover?.tuft, meadow?.form].filter(Boolean)))].sort()
+    [nature?.form, cover?.form, cover?.head, cover?.tuft, meadow?.form]
+        .filter((form) => typeof form === 'string')))].sort()
 const constants = ['// Generated by flora/tools/extract.mjs with profiles.json.']
 for (const [index, label] of formNames.entries())
     constants.push('const ' + label.replace(/([A-Z])/g, '_$1').toUpperCase() + ' = ' + (index + 1) + 'u;')
@@ -136,9 +155,14 @@ for (const plant of Object.values(profiles)) {
         plant.head = formNames.indexOf(plant.cover?.head ?? plant.cover?.tuft) + 1
     }
 }
+// Offer only the settings and donor plants that Flora has.
+const used = new Set(Object.values(profiles).flatMap(({ settings }) => Object.keys(settings)))
+for (const key of Object.keys(options)) if (!used.has(key)) delete options[key]
+for (const key of ['barkSource', 'leafSource'])
+    options[key] = options[key].filter((name) => name === 'native' || profiles[name])
 const header = {
-    revision, version,
-    integers: [...integers], barkKeys,
+    revision, version, ignored,
+    integers: [...integers].filter((key) => used.has(key)), barkKeys,
     bladeKeys: Object.keys(bladeDefaults),
     nullable: Object.keys(profileKeys),
     bounds, options, aliases,

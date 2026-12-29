@@ -27,7 +27,7 @@ pub const NOTICE: &str = concat!(
     "\n",
     include_str!("../../../LICENSE-TreeGen")
 );
-pub const PROFILE: &str = "treegen_2_17_2";
+pub const PROFILE: &str = "treegen_2_31_0";
 
 /// The saved choice of highest detail for one recipe.
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

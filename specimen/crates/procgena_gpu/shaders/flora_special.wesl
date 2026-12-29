@@ -52,12 +52,13 @@ fn palm(first:u32,i:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
     var keep=true;
     if w.traveller!=0u {
         let side=select(-1.0,1.0,i%2u==0u);
-        angle=side*(0.025+1.46*u+0.016*signed(state));
+        angle=side*(0.025+1.41*u+0.043*signed(state));
         let t=0.992-0.083*u;
         let d=unit(vec3f(sin(angle),cos(angle),signed(state)*0.14));
         let span=h*(0.359-0.147*u+0.019*signed(state))*p.spread/0.568;
-        limb(first,state,Limb(id,t,axis_at(id,t),d*span,p.radius*(0.31-0.09*u),10u,7u,1u,0.041,0.51));
-        angle+=side*(u*p.droop+0.105*signed(state));
+        // Broad clasping sheaths narrow into a stalk that runs on as the midrib.
+        limb(first,state,Limb(id,t,axis_at(id,t),d*span,p.radius*(0.47-0.12*u),10u,7u,1u,0.041,0.2));
+        angle+=side*(u*p.droop+0.15*signed(state));
         // Traveller's Tree uses the wood stream for blade tilt and roll.
         let tilt=signed(state)*0.21;
         axes[first].cluster=vec3f(tilt,0.85*signed(state),0.0);
@@ -146,6 +147,28 @@ fn monterey(first:u32,id:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
     return next;
 }
 
+// A thick arm from fraction `t` along axis `id`, with one or more stubs that each end in a
+// head of sword leaves.
+fn tufted_arm(first:u32,id:u32,t:f32,a:f32,u:f32,state:ptr<function,u32>)->u32 {
+    let h=p.height;
+    let cabbage=p.s.cabbage!=0u;
+    let span=h*p.spread*(1.15-0.82*u)*(0.88+0.33*signed(state));
+    var delta=radial(a)*span+UP*h*(select(0.053,0.15,cabbage)+p.lift*0.19+0.089*signed(state));
+    if p.swept!=0u {delta.x+=span*0.43;}
+    limb(first,state,Limb(id,t,axis_at(id,t),delta,p.radius*select(0.655,0.497,cabbage),9u,9u,1u,select(-0.17,-0.093,cabbage),0.78));
+    let count=1u+u32(rng(state)*f32(p.forks)*0.72);
+    for(var i=0u;i<count;i++){
+        let at=1.0-f32(i)*0.73/f32(count);
+        let angle=a+f32(i)*2.4;
+        var step=radial(angle)*h*(0.044+0.1*rng(state));
+        step.y=h*(0.098+select(0.17,0.109,cabbage)*rng(state));
+        let stub=first+1u+i;
+        limb(stub,state,Limb(first,at,axis_at(first,at),step,p.radius*select(0.417,0.298,cabbage),6u,7u,2u,-0.09,0.77));
+        mark_spray(stub,axis_at(stub,1.0),0.29,1.0);axes[stub].flower_angle=angle;
+    }
+    return first+1u+count;
+}
+
 // Use an explicit stack for the repeated Y forks of dragon and quiver trees.
 struct Fork {parent:u32,angle:f32,span:f32,radius:f32,amount:u32,jitter:f32}
 fn rosettes(first:u32,id:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
@@ -153,24 +176,7 @@ fn rosettes(first:u32,id:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
     let h=p.height;
     let t=p.start+(select(select(0.986,0.994,w.joshua!=0u),1.0,w.quiver!=0u)-p.start)*u;
     let base=axis_at(id,t);
-    if w.joshua!=0u {
-        let cabbage=w.cabbage!=0u;
-        let span=h*p.spread*(1.15-0.82*u)*(0.88+0.33*signed(state));
-        var delta=radial(a)*span+UP*h*(select(0.053,0.15,cabbage)+p.lift*0.19+0.089*signed(state));
-        if p.swept!=0u {delta.x+=span*0.43;}
-        limb(first,state,Limb(id,t,base,delta,p.radius*select(0.655,0.497,cabbage),9u,9u,1u,select(-0.17,-0.093,cabbage),0.78));
-        let count=1u+u32(rng(state)*f32(p.forks)*0.72);
-        for(var i=0u;i<count;i++){
-            let at=1.0-f32(i)*0.73/f32(count);
-            let angle=a+f32(i)*2.4;
-            var step=radial(angle)*h*(0.044+0.1*rng(state));
-            step.y=h*(0.098+select(0.17,0.109,cabbage)*rng(state));
-            let id=first+1u+i;
-            limb(id,state,Limb(first,at,axis_at(first,at),step,p.radius*select(0.417,0.298,cabbage),6u,7u,2u,-0.09,0.77));
-            mark_spray(id,axis_at(id,1.0),0.29,1.0);axes[id].flower_angle=angle;
-        }
-        return first+1u+count;
-    }
+    if w.joshua!=0u {return tufted_arm(first,id,t,a,u,state);}
     var stack:array<Fork,16>;
     var top=1u;
     var next=first;
@@ -178,6 +184,8 @@ fn rosettes(first:u32,id:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
     if dragon {
         let reach=h*p.spread*(1.0-0.794*u)*(0.704+0.094*signed(state)*p.irregularity);
         var delta=radial(a)*reach; delta.y=h*(0.418+0.384*pow(u,0.913)+(p.lift-0.5)*0.24)-base.y;
+        // Cabbage trees carry a few large leaves on each upright branch end.
+        if w.crown_rosette!=0u {delta.y=h*(0.58+0.22*u)-base.y;}
         if p.swept!=0u {delta.x+=reach*0.52;}
         limb(first,state,Limb(id,t,base,delta,p.radius*(0.49-0.24*u),9u,10u,1u,-0.084,0.64));
         next++;
@@ -303,6 +311,11 @@ fn special(first:u32,i:u32,u:f32,a:f32,offset:f32,state:ptr<function,u32>)->u32 
     if fracture(i,u,a) {return broken(first,id,u,a,state);}
     if w.coast!=0u {return monterey(first,id,u,a,state);}
     if w.palm!=0u {return palm(first,i,u,a,state);}
+    if w.tuft!=0u {
+        // Old stems carry one or two offsets below the head.
+        if i==0u {return first;}
+        return tufted_arm(first,0u,0.62+0.2*u,a,0.7*u,state);
+    }
     if w.quiver+w.dragon+w.joshua>0u {return rosettes(first,id,u,a,state);}
     if w.norfolk+w.parana+w.monkey>0u {return araucaria(first,i,u,offset,state);}
     return 0u;

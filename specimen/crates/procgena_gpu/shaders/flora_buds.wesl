@@ -34,16 +34,30 @@ fn cane_share()->f32 {
 // Radius in metres of a leafy shoot at its base, on a shrub's cane of radius `cane`.
 fn shoot_radius(cane:f32)->f32 {
     if p.s.wand!=0u {return max(0.42*cane,0.0006);}
-    return max(cane*0.14,0.0004);
+    return max(cane*select(0.14,0.19,p.s.gugal!=0u),0.0004)*p.s.twigs;
+}
+
+// Whether axis `id` is a shrub's fork, a leafy shoot on one, or a low side shoot at the foot
+// of a cane.
+const FORK:u32=0u;
+const SHOOT:u32=1u;
+const SKIRT:u32=2u;
+fn shrub_part(id:u32)->u32 {
+    if axes[id].bells!=0u {return SHOOT;}
+    return select(FORK,SKIRT,axes[id].leaf_start>0.0);
 }
 
 // A single off-by-one shifts every subsequent spray. Split the operands
 // before rounding the original JavaScript half-integer threshold.
-fn spray_count(level:u32,multiple:f32,word:u32) -> u32 {
+fn spray_count(id:u32,multiple:f32,word:u32) -> u32 {
     var density=vec2f(p.density_hi,p.density_lo)*multiple;
     if p.bush!=0u {
-        if level==2u {density=vec2f(p.fork_hi,p.fork_lo);}
-        else if p.s.flower!=8u && p.s.flower!=21u && p.s.flower!=22u {density=vec2f(p.shrub_hi,p.shrub_lo);}
+        let part=shrub_part(id);
+        let k=p.s.flower;
+        if part==FORK {density=vec2f(p.fork_hi,p.fork_lo);}
+        else if part==SHOOT && k!=8u && k!=20u && k!=21u && k!=22u && p.s.gugal==0u {
+            density=vec2f(p.shrub_hi,p.shrub_lo);
+        }
     }
     let hi=bitcast<f32>(bitcast<u32>(density.x)&0xfffff000u);
     let lo=(density.x-hi)+density.y;
@@ -77,9 +91,11 @@ fn shrub_cluster(id:u32,state:ptr<function,u32>)->u32 {
         case 13u:{odds=0.78;}
         case 14u:{odds=0.55;}
         case 18u:{odds=0.32;}
+        case 19u:{odds=0.137;}
+        case 20u:{odds=0.48;}
         default:{}
     }
-    if k>=4u && k!=14u && k!=18u {odds*=(0.34+axes[id].t)*w.frequency;}
+    if k>=4u && k!=14u && (k<18u || k>20u) {odds*=(0.34+axes[id].t)*w.frequency;}
     let opens=rng(state)<odds*p.density*sparse;
     // Whole wands flower or not, which their growth has already decided.
     return select(0u,w.shrub_flowers,opens || w.wand!=0u);
@@ -100,8 +116,8 @@ fn prepare_leaves() {
         var id=i;
         if p.bush!=0u && w.cane==0u {
             // The fork is dressed immediately after its first shoot.
-            if axes[i].level==2u && axes[i].spray>0.0 {id=i+1u;}
-            else if axes[i].level==3u && axes[i].parent+1u==i && axes[i-1u].spray>0.0 {id=i-1u;}
+            if axes[i].spray>0.0 && i+1u<p.axis_count && axes[i+1u].parent==i {id=i+1u;}
+            else if axes[i].level>=2u && axes[i].parent+1u==i && axes[i-1u].spray>0.0 {id=i-1u;}
         }
         let multiplier=axes[id].spray;
         if multiplier<=0.0 {continue;}
@@ -124,12 +140,12 @@ fn prepare_leaves() {
             count=select(2u*w.pairs,1u,w.fan+w.traveller>0u);
             state+=DRAW*select(count*6u,select(5u,3u,w.pleated!=0u),w.fan+w.traveller>0u);
         } else if w.trumpet!=0u {
-            count=u32(floor(6.0*p.density*p.spacing+0.5));
+            count=u32(floor(f32(select(6u,w.parasol,w.parasol!=0u))*p.density*p.spacing+0.5));
             state+=DRAW*(1u+5u*count);
         } else if special && (w.monkey!=0u || (w.parana!=0u && p.conifer==0u)) {
             count=u32(floor(p.density*p.spacing*f32(axes[id].segments)*select(6.0,8.0,w.monkey!=0u)+0.5));
             state+=DRAW*count*6u;
-        } else if special && w.joshua+w.quiver+w.dragon!=0u {
+        } else if special && w.joshua+w.quiver+w.dragon+w.tuft!=0u {
             count=w.rosette;
             state+=DRAW*(count*(4u+w.dragon)+w.dragon);
         } else if w.cane!=0u {
@@ -145,9 +161,13 @@ fn prepare_leaves() {
         } else {
             let clustered=(w.organ==4u || w.organ==5u) && special && p.bush==0u;
             if !clustered || level==3u {
-                count=spray_count(level,multiplier,next_word(&state));
-                axes[id].leaf_seed=state;
-                state+=DRAW*(2u+words*count);
+                // Only some of Gugal's shoots carry leaves.
+                let leafy=w.gugal==0u || rng(&state)<select(0.64,0.26,p.sparse!=0u);
+                if leafy {
+                    count=spray_count(id,multiplier,next_word(&state));
+                    axes[id].leaf_seed=state;
+                    state+=DRAW*(2u+words*count);
+                }
             }
             if p.bush!=0u {
                 extras=shrub_cluster(id,&state);

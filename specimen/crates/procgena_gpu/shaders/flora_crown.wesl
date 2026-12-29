@@ -7,13 +7,14 @@ import package::flora_continuation::maple_crown;
 // The reference grows the whole tree from one random stream. Mulberry32 adds a
 // constant to its state on every draw, so an invocation jumps straight to its
 // place in that stream by counting the draws made before it.
-import package::flora_common::{p, axes, rng, signed, UP, PI, radial, unit};
-import package::flora_limb::{DRAW,Limb,limb,axis_at,mark_spray,clear_spray};
-import package::flora_basal::{trunk,leader};
+import package::flora_common::{p, axes, rng, signed, UP, PI, RISING, radial, unit};
+import package::flora_limb::{DRAW,Limb,limb,axis_at,mark_spray,size_spray,clear_spray};
+import package::flora_shell::{crown_shell,shell_point,trim_to_shell,point_scale};
+import package::flora_basal::{trunk,leader,leader_count};
 import package::flora_scaffold::{Bough,scaffold,gum_radius};
 import package::flora_architecture::{branch_reach,branch_rise,branch_arch,fork_lift,shoot_step};
 import package::flora_special::{special,pruned,fracture};
-import package::flora_shrub::{shrub_main,cane_main};
+import package::flora_shrub::{shrub_main,shrub_draws,cane_main};
 
 // Builds main limb `i` with its forks and shoots. Axes are packed from the
 // start of the limb's block in growth order, and the unused rest is cleared.
@@ -76,11 +77,7 @@ fn branch_draws()->vec2u {
         let shoots=select(select(select(4u,2u,w.bare!=0u),3u,w.sumac+w.elder>0u),7u,w.service!=0u);
         return vec2u(49u,22u+15u*shoots);
     }
-    if p.bush!=0u {
-        let extra=u32(w.architecture!=0u)+u32(w.boxwood>0u || w.flower==14u || w.flower==11u || w.flower==9u || w.flower==6u)
-            +u32(w.architecture!=7u)*(w.boxwood+w.rosemary+w.sage+w.dwarf);
-        return vec2u(36u+extra,23u+13u*w.shrub_shoots);
-    }
+    if p.bush!=0u {return shrub_draws();}
     if w.palm!=0u {
         if w.traveller!=0u {return vec2u(39u,0u);}
         if w.fan!=0u {return vec2u(32u,0u);}
@@ -94,18 +91,33 @@ fn branch_draws()->vec2u {
     if w.parana!=0u {return vec2u(51u,114u);}
     if w.quiver!=0u {return vec2u(1u+18u*select(7u,15u,p.forks>=6u),0u);}
     if w.dragon!=0u {return vec2u(60u*p.forks-1u,0u);}
-    if w.joshua!=0u {return vec2u(32u,0u);}
+    if w.joshua+w.tuft!=0u {return vec2u(32u,0u);}
     let tier=u32(w.whorls==0u && (w.tiers>0u || w.layered!=0u || w.kapok!=0u));
     let arch=u32(w.arms!=0u || w.envelope!=0u || (p.fir==0u && w.redwood==0u && w.silver==0u && w.ginkgo==0u && w.stone==0u && w.kapok==0u && w.larch==0u && w.patula==0u && w.chain==0u && w.willow==0u && w.umbrella==0u));
     let rise=u32(w.oak+w.silver+w.birch+w.aspen+w.ginkgo+w.larch+w.dawn+w.giant+w.redwood+w.bald+w.umbrella+w.olive+w.baobab+w.grandidier+w.swiss+w.patula+w.ghaf+w.banyan+w.poinciana+w.kapok+w.jack+w.bristle+w.yellowwood+w.palo+w.pohutukawa+w.silk+w.kauri+w.high_crown+w.guanacaste+w.mangrove+w.redbud+w.chain+w.babul+w.jujube+w.andean_oak+w.quadrijuga+w.fig+w.cork+w.floss+w.sea_grape+w.argan+w.apple+w.rhodo+w.black_pine+w.white_pine+w.deodar>0u)+2u*w.orange;
     let fork_draws=25u+w.oak+w.yew+w.silk+w.grandidier+w.kauri+w.high_crown+w.guanacaste+w.stone+w.kapok+w.poinciana+w.banyan+w.umbrella
-        +u32(w.arms!=0u)+9u*(6u*w.babul+3u*w.jujube);
-    let shoot_draws=14u+w.patula+w.larch+w.silver+w.dawn+w.jujube+w.willow+w.gum_crown+15u*(w.silver+w.willow);
+        +u32(w.arms!=0u)+u32(w.plates>0.0)+9u*(6u*w.babul+3u*w.jujube);
+    let shoot_draws=14u+w.patula+w.larch+w.silver+w.dawn+w.jujube+w.willow+w.gum_crown+u32(w.plates>0.0)+15u*(w.silver+w.willow);
     return vec2u(41u+tier+arch+rise-u32(w.arms!=0u),fork_draws+shoot_draws*p.shoots);
+}
+
+// The stream of a fig's prop roots, which keeps them apart from its limbs.
+var<private> props:u32;
+
+// Draws from `props` for the roots under one limb: its age, the roots fused with the first
+// one, and three rootlets.
+fn prop_draws(age:f32)->u32 {
+    return 1u+34u*fused_roots(age)+60u;
+}
+
+// How many younger roots have fused with a prop root. `age` is from 0 to 1.
+fn fused_roots(age:f32)->u32 {
+    return select(2u,3u,age>0.5);
 }
 
 fn branch_state(i:u32,start:u32,offset:f32)->u32 {
     let w=p.s;
+    props=p.seed+6131u;
     let draws=branch_draws();
     let step=draws.x+draws.y*p.forks;
     if w.cane!=0u {return start+DRAW*i*step;}
@@ -119,7 +131,7 @@ fn branch_state(i:u32,start:u32,offset:f32)->u32 {
     if w.habit==5u && w.palm==0u {return start+DRAW*i*step;}
     let damage=w.habit>=1u && w.habit<=4u;
     let shortened=w.palm!=0u && (w.habit==5u || w.habit==6u);
-    if !damage && !shortened && w.bristle+w.banyan+w.loop_root+w.arms+w.joshua==0u {
+    if !damage && !shortened && w.bristle+w.banyan+w.arms+w.joshua+w.tuft+w.andean+w.crown_stems==0u {
         return start+DRAW*i*step;
     }
     var state=start;
@@ -143,8 +155,9 @@ fn branch_state(i:u32,start:u32,offset:f32)->u32 {
             state+=DRAW*71u;
             continue;
         }
-        state+=DRAW*(draws.x-2u);
-        if w.joshua!=0u {
+        if w.tuft!=0u && k==0u {continue;}
+        state+=DRAW*(draws.x-2u+tip_draws(k));
+        if w.joshua+w.tuft!=0u {
             let count=1u+u32(rng(&state)*f32(p.forks)*0.72);
             state+=DRAW*21u*count;
             continue;
@@ -153,13 +166,34 @@ fn branch_state(i:u32,start:u32,offset:f32)->u32 {
             state+=DRAW*23u;
             continue;
         }
-        if w.loop_root!=0u && u<0.38 {state+=DRAW*37u;}
-        if w.banyan!=0u && u<0.67 {state+=DRAW*139u;}
+        if w.banyan!=0u && u<0.67 {
+            state+=DRAW*139u;
+            var peek=props;
+            props+=DRAW*prop_draws(rng(&peek));
+        }
         var forks=p.forks;
         if w.gum_crown!=0u {forks=gum_forks(&state);}
         state+=DRAW*draws.y*forks;
     }
     return state;
+}
+
+// Draws that limb `i` takes for its heading along an outer stem, and for the leafy twigs
+// around the tip of the stem that it ends.
+fn tip_draws(i:u32)->u32 {
+    let w=p.s;
+    if w.andean+w.crown_stems==0u {return 0u;}
+    let n=leader_count();
+    let side=u32(w.crown_stems!=0u && i%n!=0u);
+    return side+13u*tip_twigs(i);
+}
+
+// Number of leafy twigs that limb `i` adds around the tip of its stem.
+fn tip_twigs(i:u32)->u32 {
+    let n=leader_count();
+    if i+n<p.branches {return 0u;}
+    if p.s.andean!=0u {return 9u;}
+    return select(0u,5u,p.s.crown_stems!=0u && i%n==0u);
 }
 
 fn gum_forks(state:ptr<function,u32>)->u32 {
@@ -179,7 +213,10 @@ fn fir_tier(i: u32) -> vec2f {
             let f = (f32(k) + 0.5) / f32(count);
             let t = (f32(start) + f32(count) * (0.38 + 0.19 * f + 0.09 * rng(&state)))
                 / f32(p.branches);
-            return vec2f(t, phase + f32(k) * 2.0 * PI / f32(count));
+            // Climb to the far side each time, so that the boughs do not wind around a
+            // narrow crown like a staircase.
+            let place = (k % 2u) * ((count + 1u) / 2u) + k / 2u;
+            return vec2f(t, phase + f32(place) * 2.0 * PI / f32(count));
         }
         state += DRAW * count;
         start += count;
@@ -196,6 +233,56 @@ fn cap(radius: f32, t: f32, tip: f32) -> f32 {
 // Alternates children between the two sides of their parent.
 fn flip(i: u32) -> f32 {
     return select(-1.0, 1.0, i % 2u == 0u);
+}
+
+// Grows the aerial roots of a banyan's main limb and returns the first free axis after
+// them. One has reached the ground and thickened into a prop. The others still hang.
+fn prop_roots(first:u32,main_id:u32,state:ptr<function,u32>)->u32 {
+    let h=p.height;
+    var own=props;
+    var next=first;
+    let anchor=0.44+0.43*rng(state);
+    for(var k=0u;k<4u;k++){
+        var t=anchor;
+        if k>0u {t=0.42+0.57*rng(state);}
+        let top=axis_at(main_id,t);
+        var drop=top.y;
+        if k>0u {drop*=0.23+rng(state)*0.68;}
+        let dx=signed(state);
+        let foot=top+vec3f(dx*h*0.012,-drop,h*signed(state)*0.012);
+        if k>0u {
+            limb(next,state,Limb(main_id,t,top,foot-top,p.radius*0.035,10u,6u,1u,0.0,0.0));
+            next++;
+            continue;
+        }
+
+        // Props thicken with age, and later roots fuse with the first one.
+        let age=rng(&own);
+        let girth=p.radius*(0.12+0.24*age*age);
+        limb(next,state,Limb(0u,0.0,foot,top-foot,girth,10u,10u,1u,0.0,0.55));
+        axes[next].landing=RISING;
+        next++;
+        for(var q=0u;q<fused_roots(age);q++){
+            let way=radial(6.3*rng(&own));
+            let side=foot+way*(girth*(1.0+0.7*rng(&own)));
+            let size=girth*(0.42+0.3*rng(&own));
+            limb(next,&own,Limb(0u,0.0,side,top-side,size,10u,7u,1u,0.0,0.5));
+            axes[next].landing=RISING;
+            next++;
+        }
+
+        // Thin rootlets run out from the foot and slip under the soil.
+        for(var q=0u;q<3u;q++){
+            let way=radial(2.1*f32(q)+1.5*rng(&own));
+            var start=foot+way*(0.6*girth);
+            start.y=girth*(0.25+0.35*rng(&own));
+            let step=way*(girth*(1.5+1.9*rng(&own)))-UP*(1.1*start.y);
+            let size=girth*(0.13+0.1*rng(&own));
+            limb(next,&own,Limb(0u,0.0,start,step,size,5u,6u,2u,-0.12,0.3));
+            next++;
+        }
+    }
+    return next;
 }
 
 // Grows a tree's main limb and returns the first free axis after it.
@@ -223,13 +310,45 @@ fn tree_main(
         if native_fir {tier=mix(u,tier,0.26);}
     }
     var parent=leader(i);
+    var heading=a;
+    let count=leader_count();
+    let highest=i+count>=p.branches;
+
+    // Each stem of a tree that branches from the ground ends in a limb of its own. The outer
+    // stems clothe the side they lean to, and the first one fills the top.
+    let many=w.crown_stems!=0u;
+    let slot=i%count;
+    let order=i/count;
+    let outer=many && slot!=0u;
+    let ends=many && highest;
+    // Place of a side limb on its own stem, staggered between the stems.
+    let stagger=fract(f32(slot)*0.618034+f32(order)*0.38);
+    let rung=(f32(order)+stagger)/f32(max(1u,(p.branches-1u)/count));
+    if outer {
+        heading=axes[parent].flower_angle+select(1.0,-1.0,order%2u==1u)*select(0.7,0.25,ends)+0.35*signed(state);
+    }
+
     var main_t=p.start+(0.986-p.start)*select(tier,0.33+0.67*tier,w.bottle!=0u);
     if w.grandidier!=0u {main_t=0.74+0.21*p.start+u*(0.25-0.21*p.start);}
+    if many {
+        let low=max(p.start,0.1);
+        main_t=low+(0.88-low)*rung;
+    }
+    if ends || (highest && w.andean!=0u) {main_t=0.985;}
     var main_origin=axis_at(parent,main_t);
-    var heading=a;
+    let taper=point_scale(main_origin.y);
+    let room=axis_at(0u,1.0).y-main_origin.y;
+    let envelope=branch_reach(u,tier,heading);
     var reach=bough.reach;
-    if w.arms==0u {reach=h*p.spread*branch_reach(u,tier,a)*(0.87+(0.11+0.28*p.irregularity)*signed(state));}
-    var rise=branch_rise(main_origin.y,u,tier,a,reach,state);
+    if w.arms==0u {reach=h*p.spread*envelope*(0.87+(0.11+0.28*p.irregularity)*signed(state));}
+    if w.spired!=0u {reach=min(reach,0.006*h+0.5*room);}
+    var rise=branch_rise(main_origin.y,u,tier,heading,reach,state);
+    rise*=1.0-0.52*w.dome*pow(1.0-u,1.4);
+    if w.spired!=0u {
+        // Stay below the leader, twigs included, or the top splits into many equal tips.
+        let youngest=min(rise,1.3*room)+(1.0-taper)*reach*select(0.7,0.2,w.deodar!=0u);
+        rise=min(youngest,max(rise*taper,0.8*room));
+    }
     var radius=p.radius*select(0.48-0.405*u,0.46-0.2*u,w.grandidier!=0u || w.bottle!=0u)
         *select(select(1.0,1.04,w.oak+w.gum>0u),0.44,fir || w.redwood!=0u);
     var edge=0.0;
@@ -249,6 +368,22 @@ fn tree_main(
     if w.mountain!=0u || (w.andean!=0u && w.quadrijuga==0u) || w.bristle+w.sea_grape>0u {main_delta.x+=reach*select(0.3,0.48,w.mountain!=0u);}
     if w.snow_gum+w.lenga>0u {main_delta.x+=reach*select(0.58,0.43,w.snow_gum!=0u);}
     if swept || w.black_pine!=0u {main_delta.x+=reach*select(0.56,0.36,w.black_pine!=0u);}
+    let shell=crown_shell();
+    let round=w.dome>0.0;
+    if round {
+        var place=u;
+        if outer {place=select(0.1+0.62*rung,0.5+0.34*stagger,ends);}
+        else if many {place=select(0.5+0.38*rung,0.9,ends);}
+        let goal=shell_point(shell,heading,place,reach/(h*p.spread*envelope));
+        main_delta=mix(main_delta,goal-main_origin,w.dome);
+    }
+    if w.quadrijuga!=0u && highest {
+        // This limb carries its stem on, so it must not turn back over the crown.
+        let last=axes[parent].segments;
+        let ahead=unit(axes[parent].points[last].xyz-axes[parent].points[last-3u].xyz);
+        main_delta+=ahead*max(0.0,0.75*length(main_delta)-dot(main_delta,ahead));
+    }
+    if round {main_delta=trim_to_shell(shell,main_origin+main_delta,1.0)-main_origin;}
     let main_arch=branch_arch(u,state);
     limb(main_id,state,Limb(parent,main_t,main_origin,main_delta,radius,12u,select(16u,24u,p.close!=0u),1u,main_arch,0.0));
     var next=main_id+1u;
@@ -257,35 +392,31 @@ fn tree_main(
         limb(next,state,Limb(main_id,0.68,axis_at(main_id,0.68),prong,min(radius*0.38,cap(radius,0.68,p.tip_radius)),7u,6u,2u,-0.07,0.0));
         return next+1u;
     }
-    if w.organ==4u {mark_spray(main_id,main_origin,1.19,1.0);}
-    if w.loop_root!=0u && u<0.38 {
-        let top=axis_at(main_id,0.63);
-        limb(next,state,Limb(main_id,0.63,top,radial(a)*h*0.16-UP*(top.y+0.04),p.radius*0.225,12u,7u,2u,0.11,0.52));
+    // Leafy twigs clothe the tip of the stem, which would end as a bare spike.
+    let twigs=tip_twigs(i);
+    for(var k=9u-twigs;k<9u;k++){
+        let around=radial(f32(k)*2.4+0.5*signed(state));
+        let twig=around*(h*(0.045+0.02*rng(state)))+UP*(h*(0.02+0.022*rng(state)));
+        let t=0.8+0.022*f32(k);
+        limb(next,state,Limb(parent,t,axis_at(parent,t),twig,radius*0.11,3u,4u,3u,0.0,0.0));
+        mark_spray(next,main_origin,1.0,1.3);
         next++;
     }
-    if w.banyan!=0u && u<0.67 {
-        for(var k=0u;k<4u;k++){
-            var t=0.42+0.57*rng(state);
-            if k==0u {t=0.44+0.43*(t-0.42)/0.57;}
-            let top=axis_at(main_id,t);
-            var drop=top.y;
-            if k>0u {drop*=0.23+rng(state)*0.68;}
-            let dx=signed(state);
-            let delta=vec3f(dx*h*0.012,-drop,h*signed(state)*0.012);
-            limb(next,state,Limb(main_id,t,top,delta,p.radius*select(0.035,0.2,k==0u),10u,select(6u,8u,k==0u),1u,0.0,select(0.0,0.65,k==0u)));
-            next++;
-        }
-    }
+    if w.organ==4u {mark_spray(main_id,main_origin,1.19,1.0);}
+    if w.banyan!=0u && u<0.67 {next=prop_roots(next,main_id,state);}
     var forks=p.forks;
     if w.gum_crown!=0u {forks=gum_forks(state);}
     var fork_start=0.17;
-    if w.andean+w.kauri+w.high_crown+w.guanacaste+w.jack+w.stone+w.kapok+w.grandidier+w.silk+w.pohutukawa>0u {fork_start=0.61;}
+    if w.andean+w.kauri+w.high_crown+w.guanacaste+w.jack+w.stone+w.kapok+w.grandidier+w.silk+w.fever>0u {fork_start=0.61;}
     else if w.umbrella+w.willow+w.baobab+w.poinciana+w.black_pine>0u {fork_start=0.5;}
     else if w.oak+w.gum+w.olive+w.banyan>0u {fork_start=0.35;}
+    if w.fork_start>=0.0 {fork_start=w.fork_start;}
     if w.cherry!=0u {fork_start=0.66;}
     if w.sassafras!=0u {fork_start=0.57;}
     if w.arms!=0u {fork_start=select(0.43,0.19,w.fill!=0u);}
-    if w.gum_crown!=0u {fork_start=select(0.56,0.42,w.fill!=0u);}
+    if w.gum_crown!=0u {fork_start=select(select(0.36,0.3,w.fill!=0u),0.04,bough.last);}
+    // The limb that ends a leaning stem is leafy from its base.
+    if w.andean!=0u && highest {fork_start=0.08;}
     for (var f = 0u; f < forks; f++) {
         let v = (f32(f) + 0.6 + signed(state) * 0.31) / f32(forks);
         let fork_t = fork_start + (1.0 - fork_start) * v;
@@ -311,12 +442,24 @@ fn tree_main(
             let min_fork=lateral*select(0.046,0.009+0.047*(1.0-u),w.redwood+w.bald+w.larch>0u);
             extension=max(min_fork,span*(0.21+0.17*(1.0-v)));
         }
-        extension *= 0.98 + 0.28 * signed(state);
+        extension *= taper * (0.98 + 0.28 * signed(state));
+        // The last fork of a short limb must not shoot far past its neighbours.
+        if w.spired!=0u && fir && f+1u==forks {extension=min(extension,0.5*span);}
         let fork_width = select(select(select(0.87,0.66,w.yew!=0u),0.42,p.narrow!=0u),1.0,fir);
+        let fork_origin=axis_at(main_id,fork_t);
         var fork_delta=radial(phi)*extension*fork_width;
-        fork_delta.y=fork_lift(u,v,heading,f,extension,axis_at(main_id,fork_t).y,edge,state);
+        fork_delta.y=fork_lift(u,v,heading,f,forks,extension,fork_origin.y,edge,ends && !outer,state);
         if w.mountain!=0u {fork_delta.x+=extension*0.32;}
         if swept {fork_delta.x+=extension*0.64;}
+        if w.spired!=0u && fork_delta.y>0.0 {fork_delta.y*=0.25+0.75*taper;}
+        if round {
+            // A steep fork would outgrow its shoots and lift a lone tuft over the crown.
+            fork_delta*=min(1.0,1.25*extension/max(length(fork_delta),1e-6));
+            let limit=select(0.95,0.84,w.sea_grape!=0u || many);
+            fork_delta=trim_to_shell(shell,fork_origin+fork_delta,limit)-fork_origin;
+            // A rosette on a sagging twig would hang below the crown on its own.
+            if w.parasol!=0u {fork_delta.y=max(fork_delta.y,0.15*extension);}
+        }
         var fork_radius=min(radius*(0.46-0.26*v),cap(radius,fork_t,p.tip_radius));
         if w.gum_crown!=0u {
             fork_radius=gum_radius(radius,fork_t,1u,0.0)*select(0.42,0.66,f+1u==forks)/1.28;
@@ -326,7 +469,7 @@ fn tree_main(
         let fork_id = next;
         next++;
         limb(fork_id, state, Limb(
-            main_id, fork_t, axis_at(main_id, fork_t), fork_delta,
+            main_id, fork_t, fork_origin, fork_delta,
             fork_radius, 6u, 7u, 2u, fork_arch, 0.0,
         ));
 
@@ -347,6 +490,13 @@ fn tree_main(
         let cluster = axis_at(fork_id, 0.59);
         let light = 0.68 + 0.39 * rng(state) + 0.27 * u;
         if w.organ==4u || w.organ==5u {mark_spray(fork_id,cluster,light+0.18,1.0);}
+        if w.spired!=0u && fir && f+2u>=forks && extension>1.1*f32(p.shoots)*p.shoot_length {
+            // Shoots stand far apart on the long outer forks of a tall conifer. Clothe the
+            // wood between them, or the last sprays float beside the crown.
+            mark_spray(fork_id,cluster,light,0.9);
+            size_spray(fork_id,0.9*taper,0.04);
+            axes[fork_id].bud_seed=p.seed+72911u*(i+1u)+577u*f-893u;
+        }
         let seed = p.seed + 104729u * (i + 1u) + 4441u * (f + 1u);
         // Round the bud count up or down at random. Adding the draw to the
         // fraction alone keeps f32 rounding from exceeding the axis block.
@@ -381,7 +531,15 @@ fn tree_main(
                 turn = 0.62 + 0.46 * (1.0 - t) + signed(state) * 0.25;
             }
             let shoot_angle=phi+flip(m)*turn;
-            let delta=shoot_step(u,v,t,shoot_angle,lateral,extension,axis_at(fork_id,t).y,state);
+            let shoot_origin=axis_at(fork_id,t);
+            var delta=shoot_step(u,v,t,shoot_angle,lateral,extension,shoot_origin.y,taper,state);
+            // Taken before the shell trims the shoot, as its thickness follows its full length.
+            let full=length(delta.xz);
+            if round && w.willow==0u {
+                let limit=select(1.0,0.88,w.sea_grape!=0u || many);
+                delta=trim_to_shell(shell,shoot_origin+delta,limit)-shoot_origin;
+            }
+            if round && w.parasol!=0u {delta.y=max(delta.y,0.0);}
             let conifer = p.conifer != 0u;
             let want = select(0.0011 * (h / 10.0), 0.009 * min(h / 13.0, 1.0), conifer);
             var shoot_radius = min(
@@ -389,15 +547,19 @@ fn tree_main(
                 cap(fork_radius, t, p.tip_radius),
             );
             if w.gum_crown!=0u {
-                let len=length(delta.xz)/select(1.0,0.56,p.narrow!=0u);
-                shoot_radius=min(0.002+0.005*len,gum_radius(fork_radius,t,2u,0.0)*select(0.36,0.24,added));
+                let len=full/select(1.0,0.56,p.narrow!=0u);
+                shoot_radius=min(0.002+0.005*min(1.0,len),gum_radius(fork_radius,t,2u,0.0)*select(0.36,0.24,added));
             }
             limb(next, state, Limb(
-                fork_id, t, axis_at(fork_id, t), delta,
+                fork_id, t, shoot_origin, delta,
                 shoot_radius, select(3u,8u,w.willow+w.silver>0u), 3u, 3u,
                 select(select(select(0.16,-0.055,native_fir),0.21,w.silver!=0u),0.024,w.willow!=0u), select(0.0, 0.49, conifer),
             ));
-            mark_spray(next, cluster, light, w.spray);
+            // Only the last two shoots of a fork carry a parasol of large leaves.
+            if w.parasol==0u || m+2u>=p.shoots {
+                mark_spray(next, cluster, light, w.spray*(0.4+0.6*taper));
+                size_spray(next,taper,0.0);
+            }
             axes[next].bud_seed = bud;
             next++;
             if added {

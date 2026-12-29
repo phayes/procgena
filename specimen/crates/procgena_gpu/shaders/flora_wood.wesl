@@ -1,8 +1,8 @@
 import package::flora_continuation::taper;
 // Growth paths keep their original stations. Render detail samples these
 // stations, without moving the attachment used by a child or its leaf spray.
-import package::flora_common::{skin_tag,tag,bone,ring_sides,curve_segments,p,axes,vertices,Point,UP,PI,unit,emit,reserve,trunk_samples,rng,SHOOT_SPRIGS};
-import package::flora_socket::{sample_path,trunk_cols,trunk_rows,junction,collar,roots,reserve_roots,quad};
+import package::flora_common::{skin_tag,tag,bone,ring_sides,curve_segments,p,axes,vertices,Point,UP,PI,RISING,FALLING,unit,emit,reserve,trunk_samples,rng,SHOOT_SPRIGS};
+import package::flora_socket::{FOOT,fin_at,fin_column,sample_path,trunk_cols,trunk_rows,junction,collar,roots,reserve_roots,quad};
 import package::texture_bark::relief;
 import package::flora_form::curve;
 import package::flora_scaffold::bole_radius;
@@ -14,6 +14,14 @@ fn safe(v:vec3f,fallback:vec3f)->vec3f {
 struct Ring {
     center:vec3f, axis:vec3f, other:vec3f, dir:vec3f,
     t:f32, radius:f32, flare:f32, distance:f32,
+}
+
+// Height of one repeat of the bark along an axis, in metres.
+fn bark_tile(id:u32) -> f32 {
+    let around=2.0*PI*axes[id].radius;
+    let height=min(1.14*p.bark_scale,max(around*1.6,0.15));
+    if p.ringed!=0u {return 2.8*p.bark_scale;}
+    return height*select(1.0,p.s.bark_tile,axes[id].level==0u);
 }
 
 fn fluting(a:f32,t:f32,phase:f32) -> f32 {
@@ -28,8 +36,11 @@ fn sample_ring(id:u32,r:Ring,f:f32)->Point {
     let level=axes[id].level;
     let stem=level==0u;
     let phase=axes[id].phase;
-    let a=f*2.0*PI;
     let t=r.t;
+    let landing=axes[id].landing;
+    let planks=stem && p.s.plank>0.0 && t<FOOT;
+    var a=f*2.0*PI;
+    if planks {a=fin_column(a,t);}
     let n=r.axis*cos(a)+r.other*sin(a);
     var ripple=0.0;
     if stem {
@@ -37,15 +48,22 @@ fn sample_ring(id:u32,r:Ring,f:f32)->Point {
             +0.007*sin(29.0*a+t*25.0+phase)+0.003*cos(a*44.0+12.0*t);
     }
     var k=select(1.0,0.31,p.bands!=0u && stem)*(ripple+fluting(a,t,phase))+profile(a,t)
-        +r.flare*(1.0+select(0.56,0.35,p.grounded!=0u)*cos(9.0*a+2.0*t));
+        +r.flare*(1.0+p.s.lobes*cos(9.0*a+2.0*t));
+    if landing==RISING {
+        // A root parts into a few uneven ridges where it enters the soil.
+        k+=(0.24*cos(3.0*a+phase)+0.15*cos(5.0*a-2.0*phase))*exp(-9.0*t);
+    }
     if stem {
         let w=p.s;
         if w.olive+w.cork+w.bristle+w.andean+w.argan>0u {
             k+=0.16*sin(6.0*a+12.0*t)+0.083*cos(4.0*a-7.0*t);
         }
-        if w.buttress!=0u && t<0.29 {
-            let ridge=pow(0.5+0.5*cos(7.0*a+0.55*sin(10.0*t)),12.0);
-            k+=ridge*select(1.6+2.25*p.flare,1.74,w.buttress==2u)*pow(1.0-t/0.29,2.6);
+        if planks {
+            // A low `plank` gives rounded flutes instead of thin fins.
+            let fin=fin_at(a,t,phase);
+            let ridge=w.plank*fin.y*pow(fin.x,3.0+8.0*w.plank);
+            let height=select(1.6+2.25*p.flare,2.6,w.fig!=0u);
+            k+=ridge*height*pow(1.0-t/FOOT,2.6);
         }
         if w.tingle!=0u {
             let ridge=pow(0.5+0.5*cos(6.0*a+0.48*sin(10.0*t)),3.0);
@@ -55,17 +73,24 @@ fn sample_ring(id:u32,r:Ring,f:f32)->Point {
             k+=select(0.064,0.149,w.yew!=0u)*sin(8.0*a+1.57*t+0.31*sin(13.0*t))*(1.0-0.6*t);
         }
     }
-    let circumference=2.0*PI*axes[id].radius;
+    let circumference=2.0*PI*axes[id].radius*select(1.0,p.s.bole_girth,stem);
     let loops=max(1.0,floor(circumference/(0.91*p.bark_scale)+0.5));
-    let tile=select(min(1.14*p.bark_scale,max(circumference*1.6,0.15)),2.8*p.bark_scale,p.ringed!=0u);
+    let tile=bark_tile(id);
     var uv=vec2f(f*loops,r.distance/tile)+phase;
+    // The scars of a ringed stem would crowd on the thin roots that it stands on.
+    if landing==FALLING && p.ringed!=0u {uv.y=0.03+r.distance/(15.0*tile);}
     var stain=0.0;
     var displacement=0.0;
     if stem {
         let drift=noise(vec2f(f,t),5u,11u)-0.5;
         let warp=select(1.0,0.18,p.s.continuation!=0u);
         uv.x+=warp*(0.12*drift+0.14*sin(9.0*t+phase));
-        uv.y+=warp*select(0.78,0.055,p.bands!=0u)*(0.16*drift+0.073*cos(3.0*a+4.0*t));
+        // Smooth gum bark turns a little with height, so that its patches do not stack up.
+        if p.s.mottled!=0u {uv.x+=0.27*r.distance/tile+0.11*sin(23.0*t+2.0*phase);}
+        // On a slender stem the same drift is a large part of the girth, and would fold the
+        // grain into chevrons.
+        let wander=select(0.78*min(1.0,1.35*axes[id].radius/tile),0.055,p.s.girdled!=0u);
+        uv.y+=warp*wander*(0.16*drift+0.073*cos(3.0*a+4.0*t));
         stain=noise(vec2f(f,t),8u,6u)-0.5;
         displacement=min(0.019*p.bark_scale,r.radius*0.065)*relief(uv);
     }
@@ -78,16 +103,26 @@ fn sample_ring(id:u32,r:Ring,f:f32)->Point {
         split=max(0.0,1.0-abs(atan2(sin(scar),cos(scar)))/0.24);
     }
     var pos=r.center+n*((k-0.42*split)*r.radius+displacement*(1.0-age));
+    if stem && t<FOOT {
+        // The foot of a leaning stem stays level, and its buttresses run along the ground.
+        pos.y-=n.y*r.radius*(max(0.0,k-1.0)+min(k,1.0)*(1.0-smoothstep(0.0,0.12,t)));
+    }
     if p.s.habit!=9u {
         pos.y=select(max(0.0,pos.y),0.0,stem && t==0.0 && p.grounded!=0u);
     }
-    let moss=p.weathering*max(0.0,1.0-pos.y/(p.height*0.21))*(0.6+0.4*sin(4.0*a+phase+t*15.0));
+    // Bottle trunks grow in dry, sunny places and stay clean.
+    let moss=p.weathering*select(1.0,0.25,p.s.bottle!=0u)*max(0.0,1.0-pos.y/(p.height*0.21))*(0.6+0.4*sin(4.0*a+phase+t*15.0));
     let ao=(0.6+0.4*min(t*7.0,1.0))*(0.68+0.32*min(1.0,pos.y/(0.06*p.height)));
     var colour=(1.0+vec3f(-0.52,0.09,-0.45)*moss)*ao*(1.0+stain*0.49)*(1.0+(p.young-1.0)*age*select(0.38,1.0,upper>0.001));
     if p.s.babul!=0u && level==3u && axes[id].segments==2u {colour=vec3f(8.6,9.1,9.0)*(0.56+0.44*t);}
     if split>0.04 {colour=vec3f(1.64,1.24,0.56)*select(1.0,0.096,split>0.76);}
     if p.s.habit==2u {colour*=0.59+0.31*cos(a*8.0+t*7.0)+0.18*sin(t*93.0);}
     if stem && p.s.royal!=0u && t>0.86 {colour*=vec3f(0.37,0.73,0.23);}
+    if landing==FALLING {
+        // Stilt roots are browner than the ringed stem that they carry.
+        if p.ringed!=0u {colour*=vec3f(0.72,0.56,0.45);}
+        if p.s.stilt!=0u {colour*=vec3f(0.5,0.42,0.38);}
+    }
     let slope=0.12*sin(5.0*a+3.0*t)+0.1*cos(13.0*a+5.0*t+phase)+r.flare*0.39*sin(9.0*a+2.0*t);
     let normal=unit(n+r.axis*(-slope*sin(a))+r.other*(slope*cos(a))+r.dir*select(0.05,0.065+r.flare*0.38,stem));
     return Point(pos,normal,colour,uv,1u);
@@ -125,6 +160,15 @@ fn stem_radius(t:f32,end:f32)->f32 {
     if w.dragon!=0u {r=(1.0-0.39*t)*(1.0-0.97*pow(t,12.0));}
     if w.giant!=0u {r=1.0-0.97*pow(t,1.9);}
     if w.redwood!=0u {r=1.0-0.97*pow(t,1.35);}
+    r*=1.0+w.girth*exp(-pow(t/w.girth_reach,1.6));
+    if w.stilt!=0u {
+        // The stem fades out inside its cone of roots.
+        r*=0.3+0.7*smoothstep(0.01,0.16,t);
+        if w.iriartea!=0u {
+            let q=(t-0.56)/0.17;
+            r*=1.0+0.42*exp(-q*q);
+        }
+    }
     return r;
 }
 
@@ -156,8 +200,11 @@ fn transport(id:u32,row:u32,rows:u32,previous:Ring) -> Ring {
         let crown=max(0.0,(t-0.77)/0.23);
         scale=(shoulder+(1.5-shoulder)*(1.0-t)*(1.0-t)+0.083*sin(11.0*t+axes[id].phase))*sqrt(max(0.035,1.0-crown*crown));
     }
+    // A root spreads into the soil where it lands.
+    if axes[id].landing==RISING {scale*=1.0+0.3*exp(-15.0*t);}
     let radius=axes[id].radius*scale;
-    return Ring(center,axis,other,dir,t,radius,select(0.0,p.flare*exp(-select(20.0,11.0,p.s.bald!=0u)*t),stem),
+    let flare=p.flare*select(1.0,0.6,p.s.palm!=0u);
+    return Ring(center,axis,other,dir,t,radius,select(0.0,flare*exp(-select(20.0,11.0,p.s.bald!=0u)*t),stem),
         previous.distance+distance(before,center));
 }
 
@@ -171,6 +218,104 @@ fn prepare_trunk(lane:u32) {
             trunk_samples[row*(cols+1u)+col]=sample_ring(0u,ring,f32(col)/f32(cols));
         }
     }
+    storageBarrier();
+    shade_foot(lane,rows,cols);
+    if lane==0u && p.s.plank>0.0 {chart_foot(rows,cols);}
+}
+
+// Takes the normals of the flutes and fins at the foot of the trunk from their actual faces,
+// and fades back into the round bole above.
+fn shade_foot(lane:u32,rows:u32,cols:u32) {
+    let foot=u32(ceil(0.31*f32(rows)));
+    let last=min(rows-1u,foot);
+    if last<4u || cols<8u {return;}
+    // Smooth bark is stretched tight. Read it over a wider span to lose the ripples.
+    let soft=p.s.tight!=0u && p.s.plank==0.0;
+    let span=select(1u,max(1u,u32(floor(f32(cols)/26.0+0.5))),soft);
+    let stride=cols+1u;
+    for(var row=0u;row<=last;row++){
+        let weight=select(1.0,0.7,soft)*(1.0-smoothstep(0.55,1.0,f32(row)/f32(foot)));
+        for(var col=lane;col<=cols;col+=32u){
+            let id=row*stride+col;
+            let around=trunk_samples[row*stride+(col+span)%cols].p-trunk_samples[row*stride+(col+cols-span)%cols].p;
+            let along=trunk_samples[(row+1u)*stride+col%cols].p-trunk_samples[(max(row,1u)-1u)*stride+col%cols].p;
+            var n=cross(along,around);
+            if dot(n,n)<1e-18 {continue;}
+            n=unit(n);
+            let old=trunk_samples[id].n;
+            if dot(n,old)<0.0 {n=-n;}
+            trunk_samples[id].n=unit(mix(old,n,weight));
+        }
+    }
+}
+
+// Length of a trunk edge that runs around the stem.
+fn edge_width(row:u32,col:u32,cols:u32) -> f32 {
+    let i=row*(cols+1u)+col;
+    return distance(trunk_samples[i].p,trunk_samples[i+1u].p);
+}
+
+// The outline of a row of the trunk, compared with that of a round stem.
+fn outline(row:u32,cols:u32) -> f32 {
+    var sum=0.0;
+    for(var col=0u;col<cols;col++){sum+=edge_width(row,col,cols);}
+    return sum/(2.0*PI*axes[0].radius);
+}
+
+// Planks have up to seven times the outline of the stem above them, which would smear the
+// bark sideways. This gives the foot bark coordinates of its own, measured on the surface.
+// They are stored after the last row of the trunk, and the first of them holds the number of
+// rows that use them.
+fn chart_foot(rows:u32,cols:u32) {
+    let stride=cols+1u;
+    let first=(rows+1u)*stride;
+    trunk_samples[first].material=0u;
+    let foot=u32(ceil(0.31*f32(rows)));
+    let last=min(rows-1u,foot);
+    if last<4u || cols<8u || outline(1u,cols)<2.3 {return;}
+
+    // Change over where the trunk's own bark is stretched to between 1.5 and 2.4 times its
+    // size.
+    var top=1u;
+    while top<last && outline(top,cols)>1.55 {top++;}
+    var end=0u;
+    while end<top && outline(end,cols)>2.35 {end++;}
+    end=min(end,max(top,2u)-2u);
+    if end<1u {return;}
+    let seam=min(top,end+(top-end)/2u);
+
+    // A column keeps one position around the stem, so the fibres run down each fin.
+    var total=0.0;
+    for(var col=0u;col<cols;col++){
+        var width=0.0;
+        for(var row=0u;row<=end;row++){width+=edge_width(row,col,cols)/f32(end+1u);}
+        trunk_samples[first+col+1u].uv.x=width;
+        total+=width;
+    }
+    let loops=max(1.0,floor(total/(0.91*p.bark_scale)+0.5));
+    let tile=bark_tile(0u);
+    var u=trunk_samples[0].uv.x;
+    for(var col=0u;col<=cols;col++){
+        if col>0u {u+=trunk_samples[first+col].uv.x/total*loops;}
+        var v=trunk_samples[seam*stride+col].uv.y;
+        for(var row=seam+1u;row>0u;row--){
+            let id=(row-1u)*stride+col;
+            if row<=seam {v-=distance(trunk_samples[id+stride].p,trunk_samples[id].p)/tile;}
+            // The widths of the first row are still needed for the next columns.
+            if row>1u {trunk_samples[first+id].uv=vec2f(u,v);}
+            else {trunk_samples[first+id].uv.y=v;trunk_samples[first+id].p.x=u;}
+        }
+    }
+    for(var col=0u;col<=cols;col++){
+        trunk_samples[first+col].uv.x=trunk_samples[first+col].p.x;
+    }
+    trunk_samples[first].material=seam;
+}
+
+// The last row of the trunk that uses the coordinates from `chart_foot`, or 0 for none.
+fn foot_seam() -> u32 {
+    if p.s.plank==0.0 {return 0u;}
+    return trunk_samples[(trunk_rows()+1u)*(trunk_cols()+1u)].material;
 }
 
 fn grid_point(id:u32,ring:Ring,row:u32,col:u32,cols:u32) -> Point {
@@ -184,32 +329,75 @@ fn station(i:u32,total:u32,steps:u32) -> u32 {
 
 var<workgroup> strip_start:u32;
 
+// Values of `Wood::peel_kind`, which `peels` in `flora/woody.rs` picks.
+const PAPER=1u;
+const SHAG=2u;
+const FIBRE=3u;
+const RIBBON=4u;
+const HICKORY=5u;
+const TATTERS=6u;
+
+// A point on a row of the trunk, at a share of the way from column `side` to the one `cols`
+// further on.
+fn strip_edge(row:u32,side:u32,cols:u32,stride:u32,share:f32) -> vec3f {
+    let i=row*stride+side;
+    return mix(trunk_samples[i].p,trunk_samples[i+cols].p,share);
+}
+
 // Peel strips begin on cached trunk edges. Keep them in the trunk joint
 // so adding a strip never renumbers limbs or shifts their growth streams.
 fn peel(lane:u32,segments:u32,sides:u32){
     if p.s.peels==0u || segments<10u {return;}
-    let paper=p.s.peel_kind==1u;
-    let shag=p.s.peel_kind==2u;
-    let fibre=p.s.peel_kind==3u;
-    let cols=select(select(3u,1u,fibre),5u,paper);
-    let rows=select(7u,10u,paper);
+    let kind=p.s.peel_kind;
+    let paper=kind==PAPER;
+    let shag=kind==SHAG;
+    let fibre=kind==FIBRE;
+    let hickory=kind==HICKORY;
+    let tatters=kind==TATTERS;
+    let gum=p.s.eucalypt!=0u && (fibre || kind==RIBBON);
+    let sheet=paper || tatters;
+    let cols=select(select(3u,1u,fibre),4u,sheet);
+    let rows=select(select(7u,5u,hickory),9u,sheet);
     if cols>=sides {return;}
     let stride=sides+1u;
+    let draws=select(5u,6u,sheet || gum);
     for(var i=lane;i<p.s.peels;i+=32u){
-        var state=p.seed+80731u+0x6d2b79f5u*i*select(5u,6u,paper);
+        var state=p.seed+80731u+0x6d2b79f5u*i*draws;
         let pick=rng(&state);
-        let t=select(0.19+0.56*pick,p.bark_transition*(0.5+0.54*pick),p.bark_transition<1.0);
+        var t=select(0.12,0.03,hickory)+0.6*pick;
+        if p.bark_transition<1.0 {
+            t=p.bark_transition*select(0.5+0.54*pick,0.66+0.56*pick,gum);
+        }
         let row=clamp(u32(floor(t*f32(segments)+0.5)),2u,segments-1u);
         let side=u32(rng(&state)*f32(sides-cols));
         let anchor=row*stride+side;
         let start=trunk_samples[anchor];
-        var roll=select(0.47,1.35,shag);
-        if paper {roll=3.6+1.72*rng(&state);}
-        let f=select(select(select(3.75,2.2,fibre),1.9,shag),0.59,paper);
-        let len=min(min(p.height*0.21,p.radius*(0.6+rng(&state))*f),p.height*t*0.86);
+
+        // How tightly a strip curls, how long it is and how much of its width it keeps.
+        var roll=0.47;
+        var size=3.75;
+        var share=0.66;
+        if shag {roll=1.35;size=1.9;}
+        if hickory {roll=0.8;size=0.95;}
+        if fibre {size=select(1.5,0.8,gum);share=select(0.19,0.6,gum);}
+        if paper {roll=0.9+1.9*rng(&state);size=0.62;share=0.89;}
+        if tatters {
+            let curl=rng(&state);
+            roll=0.35+2.4*curl*curl;
+            size=1.5;
+        }
+        let len=min(min(p.height*0.21,p.radius*(0.6+rng(&state))*size),p.height*t*0.86);
         let axis=unit(trunk_samples[anchor+stride].p-trunk_samples[anchor-stride].p);
-        let fraction=select(select(0.66,0.89,paper),0.19,fibre)*(0.69+0.3*rng(&state));
-        let colour=vec3f(1.16,0.95,0.73)*(0.72+0.55*rng(&state));
+        let part=rng(&state);
+        let fraction=select(share*(0.69+0.3*part),0.2+0.45*part,tatters);
+        var twist=0.0;
+        if gum {twist=2.0*rng(&state)-1.0;}
+        var colour=vec3f(1.16,0.95,0.73);
+        if gum {colour=select(vec3f(1.08,0.96,0.82),vec3f(1.12,1.04,0.95),fibre);}
+        colour*=select(0.72,0.8,hickory)+0.55*rng(&state);
+        // Loose fibre stays matted against the bole.
+        let lift=p.s.peel_lift*len*select(1.0,select(0.16,0.3,gum),fibre);
+        let drop=len/distance(trunk_samples[anchor+stride].p,start.p);
         let first=reserve(rows*cols*6u);
         tag(2u,0u,1u,smoothstep(0.0,0.16,f32(row)/f32(segments)));
         for(var k=0u;k<cols;k++){
@@ -224,10 +412,32 @@ fn peel(lane:u32,segments:u32,sides:u32){
                     let a=z*roll;
                     let width=fraction*(1.0-z*(0.23+0.1*sin(f32(j)*4.0+f32(i))));
                     let normal=unit(mix(start.n,to.n,width));
-                    let offset=(1.0-cos(a))/roll*select(1.0,0.45,shag)+0.09*z+0.042*z*sin(PI*column/f32(cols));
-                    var loc=mix(start.p,to.p,width)-axis*len*sin(a)/roll+normal*p.s.peel_lift*len*offset;
-                    if p.s.habit!=9u {loc.y=max(0.001,loc.y);}
                     let uv=vec2f(mix(start.uv.x,to.uv.x,width),start.uv.y-len*z/p.bark_scale);
+                    let across=column/f32(cols);
+                    if gum {
+                        // Gum ribbons hang from the upper edge of the old bark and follow the
+                        // bole down, bowing out and curling.
+                        let level=max(0.2,f32(row)-drop*z);
+                        let low=u32(level);
+                        let at=width*across;
+                        let round=strip_edge(row,side,cols,stride,at)-strip_edge(row-1u,side,cols,stride,at);
+                        let sideways=unit(cross(round,normal));
+                        let bow=0.055*sin(PI*pow(z,0.8))+0.045*z+0.02*twist*z*(across-0.5);
+                        let hang=mix(strip_edge(low,side,cols,stride,at),strip_edge(low+1u,side,cols,stride,at),level-f32(low))
+                            +normal*(lift*bow+0.002*z)+sideways*(len*0.045*twist*sin(3.3*z)*z);
+                        strip[edge]=Point(hang,normal,colour,uv,1u);
+                        continue;
+                    }
+                    let offset=(1.0-cos(a))/roll*select(1.0,0.45,shag)+0.09*z+0.042*z*sin(PI*across);
+                    var loc=mix(start.p,to.p,width)-axis*len*sin(a)/roll+normal*lift*offset;
+                    if tatters {
+                        // Thin sheets flutter, twist and tear to a ragged end.
+                        let n=f32(i);
+                        loc+=cross(axis,normal)*(len*z*(0.1*sin(5.0*z+n)+0.16*sin(2.3*n)*z));
+                        loc+=normal*(len*z*(0.09*sin(7.0*z+1.7*n)+0.1*sin(1.9*n+4.0*z)*(across-0.5)));
+                        if j==rows {loc+=axis*(len*0.03*sin(2.6*column+n));}
+                    }
+                    if p.s.habit!=9u {loc.y=max(0.001,loc.y);}
                     strip[edge]=Point(loc,unit(normal*cos(a)+axis*sin(a)),colour,uv,1u);
                 }
                 if j!=0u {
@@ -245,7 +455,10 @@ fn wood(id:u32,lane:u32){
     let distant=p.factor<0.03;
     let segments=axes[id].segments;
     // Skip the shoot's wood when the sprig already includes the twig.
-    let visible=segments>0u && !(distant && level>=3u) && !(p.sprigs==SHOOT_SPRIGS && level==3u);
+    // Palms stand on a mat of fine roots, and mangroves and swamp cypresses on roots of their
+    // own, so the usual ones only shape their growth.
+    let spur=id>=1u && id<=9u && p.s.palm+p.s.mangrove+p.s.bald>0u && p.s.habit!=9u;
+    let visible=segments>0u && !spur && !(distant && level>=3u) && !(p.sprigs==SHOOT_SPRIGS && level==3u);
     let root=p.grounded!=0u && id>=1u && id<=9u;
     let cols=select(ring_sides(axes[id].sides),trunk_cols(),id==0u);
     let rows=curve_segments(segments);
@@ -257,8 +470,7 @@ fn wood(id:u32,lane:u32){
     let h=min(rows+extra,max(min_h,u32(floor(f32(rows+extra)*step+0.5))));
     let w=min(cols,max(min_w,u32(floor(f32(cols)*step+0.5))));
     let cap=!stem && p.cap_tips!=0u;
-    let circumference=2.0*PI*axes[id].radius;
-    let tile=select(min(1.14*p.bark_scale,max(circumference*1.6,0.15)),2.8*p.bark_scale,p.ringed!=0u);
+    let tile=bark_tile(id);
     // Reserve once per axis. This keeps the original grid order within each
     // stable instance, independent of lane scheduling and workgroup order.
     if lane==0u && visible {
@@ -291,6 +503,7 @@ fn wood(id:u32,lane:u32){
         bone(id+1u,select(parent+1u,0u,stem || pinned),kind,axes[id].points[0].xyz,
              axes[id].points[1].xyz,select(axes[parent].points[0].xyz,vec3f(0),stem || pinned),rest,axes[id].t);
     }
+    let seam=foot_seam();
     for(var x=lane;x<w;x+=32u){
         let left=station(x,cols,w);
         let right=station(x+1u,cols,w);
@@ -319,7 +532,16 @@ fn wood(id:u32,lane:u32){
                 let first=start+6u*((y-1u)*w+x);
                 let flare=stem && p.bush==0u && y==1u && p.flare>0.0;
                 tag(select(kind,15u,flare),id,id+1u,1.0);
-                quad(first,ordinal,a,b,c,d);
+                var corners=array<Point,4>(a,b,c,d);
+                if stem && index<=seam {
+                    let above=(rows+1u+index)*(cols+1u);
+                    let below=(rows+1u+station(y-1u,rows+extra,h))*(cols+1u);
+                    corners[0].uv=trunk_samples[below+left].uv;
+                    corners[1].uv=trunk_samples[below+right].uv;
+                    corners[2].uv=trunk_samples[above+right].uv;
+                    corners[3].uv=trunk_samples[above+left].uv;
+                }
+                quad(first,ordinal,corners[0],corners[1],corners[2],corners[3]);
                 // Both copies of a shared ring must use identical weights.
                 for(var j=0u;j<6u;j++){
                     let row_id=select(y-1u,y,j==2u || j>=4u);

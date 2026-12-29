@@ -82,7 +82,7 @@ fn leaves(id: u32) {
     if w.trumpet!=0u {trumpet(id,&state);return;}
     if w.habit!=5u {
         if w.monkey!=0u || (w.parana!=0u && p.conifer==0u) {scales(id,&state);return;}
-        if w.joshua+w.quiver+w.dragon>0u {rosette(id,&state);return;}
+        if w.joshua+w.quiver+w.dragon+w.tuft>0u {rosette(id,&state);return;}
         if (w.organ==4u || w.organ==5u) && axes[id].level<3u && p.bush==0u {
             tree_cluster(id,&state,first);return;
         }
@@ -111,7 +111,8 @@ fn leaves(id: u32) {
         var begin=select(0.045,0.18,p.s.gum_leaf!=0u);
         if sprig && p.s.pine!=0u {begin=0.24;}
         if w.gum_crown!=0u {begin=select(0.61,0.24,w.gum_scale>0.0);}
-        if p.s.tip_spray!=0u {begin=0.68;}
+        if p.s.tip_spray!=0u {begin=0.86;}
+        begin=max(begin,axes[id].leaf_start);
         let t = select(begin+(1.0-begin)*along/f32(count),1.0,leader);
         let s = t*f32(segments);
         let k = min(segments-1u,u32(s));
@@ -130,7 +131,7 @@ fn leaves(id: u32) {
             let lift = select(0.31*t-0.53*p.droop,0.39-0.55*p.droop,p.s.pine!=0u)+signed(&state)*select(0.37,0.36,p.s.pine!=0u);
             dir = unit(tangent+flank*sweep+normal*lift);
             side = roll_about(unit(cross(dir,normal)),dir,select(0.64,0.84,p.s.pine!=0u)*sin(phase+f32(i)*2.4)+select(0.24,0.19,p.s.pine!=0u)*signed(&state));
-            size = base_size*select(0.83+0.11*t,1.06,leader)*(1.0+0.21*signed(&state));
+            size = base_size*select(0.83+0.11*t,1.06,leader)*(1.0+0.21*signed(&state))*axes[id].leaf_scale;
             light *= 0.91+0.16*t;
         } else {
             var angle = phase+f32(i/group)*PI*0.5+f32(i%group)*2.0*PI/f32(group);

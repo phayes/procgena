@@ -44,7 +44,16 @@ struct Axis {
     cluster:vec3f, light:f32,
     spray:f32, flower_angle:f32, bells:u32, bud_seed:u32,
     leaf_seed:u32, leaf_base:u32, leaf_count:u32, ordinal:u32,
+    // Size of the leaves of the spray, and how far along the axis they start.
+    leaf_scale:f32, leaf_start:f32,
+    // How a root that carries the tree meets the ground: a value of `RISING` or `FALLING`,
+    // or 0 for any other axis.
+    landing:u32,
 }
+// An axis that starts in the ground.
+const RISING=1u;
+// An axis that ends in the ground.
+const FALLING=2u;
 struct Vertex {
     position:vec3f, part:u32, normal:vec3f, instance:u32,
     colour:vec3f, material:u32, uv:vec2f, padding:vec2u,

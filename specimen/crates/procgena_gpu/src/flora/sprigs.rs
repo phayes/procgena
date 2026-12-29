@@ -97,7 +97,8 @@ impl Kind {
             Self::Cards
         } else if p.palm
             || woody::cane(p)
-            || woody::trumpet(p)
+            || woody::sparse_canes(p)
+            || woody::parasol(p) > 0
             || woody::rosette(p) > 0
             || woody::hanging(p)
             || p.habit == "pollarded"
@@ -476,8 +477,11 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
                 (forks * (1 + shoots), 1.26)
             } else {
                 let shoots = p.shoots as u64 + u64::from(r.extra);
-                (forks * shoots, super::woody::spray(p))
+                (forks * shoots, super::woody::spray(p).max(1.3))
             };
+            let shoots = shoots
+                + p.branches as u64 * u64::from(super::woody::side_shoots(p))
+                + u64::from(super::woody::leader_shoots(p));
             let organs = if p.bush {
                 forks * super::woody::flowers_per_fork(p)
             } else {

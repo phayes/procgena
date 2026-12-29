@@ -26,6 +26,14 @@ fn mark_spray(id: u32, cluster: vec3f, light: f32, scale: f32) {
     axes[id].cluster = cluster;
     axes[id].light = light;
     axes[id].spray = scale;
+    size_spray(id, 1.0, 0.0);
+}
+
+// Changes the size of the leaves in a spray, and how far along the axis they start. Call it
+// after `mark_spray`.
+fn size_spray(id: u32, scale: f32, start: f32) {
+    axes[id].leaf_scale = scale;
+    axes[id].leaf_start = start;
 }
 
 // Removes any spray left on an axis by an earlier recipe.
@@ -108,6 +116,9 @@ fn limb(id: u32, state: ptr<function, u32>, l: Limb) {
                 pt+=lateral*arc*0.066*sin(t*8.0+phase);
             }
         }
+        if p.s.willow != 0u && l.level == 3u {
+            pt.x += sin(10.0 * t + phase) * span * 0.015;
+        }
         points[i] = pt;
     }
 
@@ -137,12 +148,21 @@ fn limb(id: u32, state: ptr<function, u32>, l: Limb) {
     axes[id].parent = l.parent;
     axes[id].t = l.t;
     axes[id].radius = l.radius;
-    axes[id].sides = l.sides;
+    axes[id].sides = max(l.sides, least_sides(l.level, l.radius));
     axes[id].level = l.level;
     axes[id].phase = phase;
     axes[id].end = l.end;
     axes[id].ordinal = 0u;
+    axes[id].landing = 0u;
     clear_spray(id);
+}
+
+// The least number of sides a limb is drawn with. Thick limbs need more to look round.
+fn least_sides(level: u32, radius: f32) -> u32 {
+    if level == 1u && radius > 0.006 * p.height {
+        return select(16u, 32u, p.close != 0u);
+    }
+    return select(0u, 16u, level == 2u && p.close != 0u && radius > 0.002 * p.height);
 }
 
 // Position at fraction `t` along a stored axis.
