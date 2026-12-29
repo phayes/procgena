@@ -12,6 +12,7 @@ import package::flora_sprig_blooms::{bloom, bloom_model, MOP};
 import package::flora_sprig_mesh::sprig_draws;
 import package::flora_sprig_organs::organ_length;
 import package::flora_sprigs::{placement_capacity, placements, Placement};
+import package::flora_trim::{is_added, stays};
 import package::streams::{axis_angle, qmul};
 
 // Values of `Bloom::pose`, the way that heads face: away from the branch, at the sky from the
@@ -45,6 +46,9 @@ fn draw() -> f32 {
 
 // Places a head at `foot` that faces along `way`, `size` metres long.
 fn place(foot: vec3f, way: vec3f, size: f32, light: f32, id: u32) {
+    if !stays(id, foot) {
+        return;
+    }
     let slot = placed;
     placed++;
     if slot >= placement_capacity() {
@@ -120,7 +124,8 @@ fn heads(id: u32, count: f32, range: vec2f, cluster: vec3f, bark: f32) {
 // Whether axis `id` is a leafy shoot that can carry heads. The twigs around the tip of a stem
 // carry none.
 fn is_bearing(id: u32) -> bool {
-    if axes[id].spray <= 0.0 || axes[id].segments == 0u {
+    // New twigs of a plant that was cut or pruned carry no heads either.
+    if axes[id].spray <= 0.0 || axes[id].segments == 0u || is_added(id) {
         return false;
     }
     if p.s.drawn == KANUKA {
@@ -275,7 +280,7 @@ fn place_blooms() {
     }
     if p.s.cane != 0u {
         for (var id = p.s.first; id < p.axis_count; id++) {
-            if axes[id].spray > 0.0 && p.organ_native != 0u {
+            if axes[id].spray > 0.0 && p.organ_native != 0u && !is_added(id) {
                 racemes(id);
             }
         }
@@ -285,7 +290,7 @@ fn place_blooms() {
 
     // Limbs and shoots take turns, in the order that they grew.
     for (var id = p.s.first; id < p.axis_count; id++) {
-        if bloom.wood > 0.0 && (id - p.s.first) % p.stride == 0u && axes[id].segments > 0u {
+        if bloom.wood > 0.0 && (id - p.s.first) % p.stride == 0u && axes[id].segments > 0u && !is_added(id) {
             heads(id, bloom.wood, vec2f(0.16, 0.9), axes[id].points[0].xyz, 0.9 * axes[id].radius);
         }
         if bloom.outer == 0.0 && is_bearing(id) {

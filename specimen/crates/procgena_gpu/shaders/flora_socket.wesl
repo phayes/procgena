@@ -1,6 +1,8 @@
 // The bark cache is indexed at the original resolution at every LOD.
 // A collar and a root both interpolate the two triangles of each bark cell.
 import package::flora_common::{tag,bone,ring_sides,curve_segments,p, axes, Point, UP, PI, unit, rng, reserve, emit, trunk_samples};
+import package::flora_saw::crest_limit;
+import package::flora_trim::is_cut;
 
 // The share of a trunk's height that its buttresses reach.
 const FOOT=0.29;
@@ -41,7 +43,53 @@ fn trunk_cols() -> u32 {
 }
 
 fn trunk_rows() -> u32 {
-    return curve_segments(axes[0].segments);
+    return axes[0].rows;
+}
+
+// Spreads the rings of the trunk over its whole length, or over its lower part if the rest is
+// sawn off. Call it once the trunk has grown.
+fn plan_trunk_rows() {
+    let rows = curve_segments(axes[0].segments);
+    axes[0].rows = rows;
+    if is_cut() && p.bush == 0u {
+        let reach = saw_reach();
+        axes[0].reach = reach;
+        axes[0].rows = max(2u, u32(f32(rows) * min(1.0, max(1.5 * reach, 1.0 / 3.0)) + 0.5));
+    }
+}
+
+// How far up the trunk its rings must go to clear the upper edge of the cut, from 0 to 1.
+fn saw_reach() -> f32 {
+    let last = axes[0].segments;
+    let row = path_above(p.cut.height);
+    if row > last {
+        return 1.0;
+    }
+    let t = f32(row) / f32(last);
+    let wide = p.radius
+        * (2.0 + 3.0 * p.flare * exp(-20.0 * t) + 6.0 * p.s.plank * pow(max(0.0, 1.0 - t / FOOT), 2.6));
+    let top = path_above(p.cut.height + wide * (0.3 + p.cut.slope));
+    return min(1.0, f32(top + 1u) / f32(last));
+}
+
+// The first point of the trunk's path above a height, or one past the last point.
+fn path_above(height: f32) -> u32 {
+    var i = 0u;
+    while i <= axes[0].segments && axes[0].points[i].y <= height {
+        i++;
+    }
+    return i;
+}
+
+// Share of the trunk's whole length at a row of its rings, which may lie between two rings.
+fn trunk_share(row: f32) -> f32 {
+    return row / f32(trunk_rows()) * axes[0].reach;
+}
+
+// The first of the trunk's rings that reaches a share of its whole length. On a cut trunk it may
+// lie past the last ring.
+fn trunk_row_at(share: f32) -> u32 {
+    return u32(ceil(share / axes[0].reach * f32(trunk_rows())));
 }
 
 fn surface(row:f32, angle:f32) -> Point {
@@ -61,6 +109,9 @@ fn surface(row:f32, angle:f32) -> Point {
         pa.colour*wa+pb.colour*wb+pc.colour*wc,pa.uv*wa+pb.uv*wb+pc.uv*wc,1u);
 }
 
+// Rings that a collar adds at the foot of a limb.
+const COLLAR=5u;
+
 struct Joint {
     k:u32,
     direction:vec3f,
@@ -78,12 +129,12 @@ fn junction(id:u32,rows:u32) -> Joint {
     let t = axes[id].t;
     if p.s.palm!=0u || axes[id].level!=1u || axes[id].parent!=0u || t<=0.05 || t>=0.97 {return Joint();}
     let last = f32(trunk_rows());
-    let row = t*last;
+    let row = t*last/axes[0].reach;
     let i = clamp(floor(row+0.5),1.0,last-1.0);
-    let chord = sample_path(0u,(i+1.0)/last)-sample_path(0u,(i-1.0)/last);
+    let chord = sample_path(0u,trunk_share(i+1.0))-sample_path(0u,trunk_share(i-1.0));
     if dot(chord,chord)<1e-12 {return Joint();}
     let tangent = unit(chord);
-    let center = sample_path(0u,i/last);
+    let center = sample_path(0u,trunk_share(i));
     let cols = trunk_cols();
     let start = u32(i)*(cols+1u);
     var r = 0.0;
@@ -197,7 +248,7 @@ fn wall_at(row:u32,dir:vec3f) -> vec2f {
 var<private> wall:array<vec2f,128>;
 
 fn wall_rows() -> u32 {
-    return min(127u,u32(ceil(0.35*f32(trunk_rows()))));
+    return min(min(127u,trunk_rows()),trunk_row_at(0.35));
 }
 
 fn measure_wall(dir:vec3f) {
@@ -320,18 +371,19 @@ fn root_point(run:Run, i:u32, f:f32, dist:f32) -> Point {
     if !run.fork && dist<run.foot+p.radius {
         let rows = trunk_rows();
         var k = 0u;
-        while k+1u<rows && sample_path(0u,f32(k+1u)/f32(rows)).y<pos.y {k++;}
-        let left = sample_path(0u,f32(k)/f32(rows));
-        let right = sample_path(0u,f32(k+1u)/f32(rows));
+        while k+1u<rows && sample_path(0u,trunk_share(f32(k+1u))).y<pos.y {k++;}
+        let left = sample_path(0u,trunk_share(f32(k)));
+        let right = sample_path(0u,trunk_share(f32(k+1u)));
         let h = clamp((pos.y-left.y)/max(0.0001,right.y-left.y),0.0,0.999);
         let center = mix(left,right,h);
         var angle = atan2(center.z-pos.z,pos.x-center.x);
-        if p.s.plank>0.0 {angle = fin_angle(angle,(f32(k)+h)/f32(rows));}
+        if p.s.plank>0.0 {angle = fin_angle(angle,trunk_share(f32(k)+h));}
         let base = surface(f32(k)+h,angle);
         let weight = 1.0-smoothstep(0.08,0.94,distance(pos,base.p)/p.radius);
         n = unit(mix(n,base.n,weight));
         colour = mix(colour,base.colour,weight);
     }
+    if is_cut() {pos.y = min(pos.y,crest_limit(pos));}
     return Point(pos,n,colour,vec2f(f+run.phase,dist/p.bark_scale+run.phase),1u);
 }
 

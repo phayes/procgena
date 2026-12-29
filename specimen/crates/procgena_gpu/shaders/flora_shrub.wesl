@@ -98,10 +98,12 @@ fn shrub_main(first: u32, i: u32, around: f32, state: ptr<function, u32>) -> u32
             // `branch_state` counts the draws of the stem left out here.
             *state += LINK_DRAWS * DRAW;
         } else {
+            // The wood that joins the stems of a shrub that was cut swells to a stool.
             let joint = axis_at(0u, 0.16);
+            let stool = p.cut.height > 0.0;
             limb(next, state, Limb(
                 0u, 0.16, joint, origin - joint,
-                radius * 1.3, 4u, 5u, 1u, 0.03, 0.6,
+                radius * select(1.3, 1.5, stool), 4u, select(5u, 7u, stool), 1u, 0.03, select(0.6, 0.86, stool),
             ));
             next++;
         }

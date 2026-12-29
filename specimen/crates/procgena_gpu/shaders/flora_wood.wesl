@@ -2,7 +2,9 @@ import package::flora_continuation::taper;
 // Growth paths keep their original stations. Render detail samples these
 // stations, without moving the attachment used by a child or its leaf spray.
 import package::flora_common::{skin_tag,tag,bone,ring_sides,curve_segments,p,axes,vertices,Point,UP,PI,RISING,FALLING,unit,emit,reserve,trunk_samples,rng,SHOOT_SPRIGS};
-import package::flora_socket::{FOOT,fin_at,fin_column,sample_path,trunk_cols,trunk_rows,junction,collar,roots,reserve_roots,quad};
+import package::flora_socket::{COLLAR,FOOT,fin_at,fin_column,sample_path,trunk_cols,trunk_row_at,trunk_rows,trunk_share,junction,collar,roots,reserve_roots,quad};
+import package::flora_saw::{CUT_END,Grid,close_cut,column_end,read_rings,sawn_point};
+import package::flora_trim::{SAWN,is_gone,wood_end};
 import package::texture_bark::relief;
 import package::flora_form::curve;
 import package::flora_tree_ferns::bole;
@@ -207,10 +209,11 @@ fn transport(id:u32,row:u32,rows:u32,previous:Ring) -> Ring {
     let tip=select(clamp(p.tip_radius,0.01,0.5),0.027,stem);
     let gum=select(select(1.45,1.28,level==2u),1.12,level==1u);
     let exponent=select(0.86,gum,p.s.gum_crown!=0u);
-    let t=f32(row)/f32(rows);
+    let reach=axes[id].reach;
+    let t=f32(row)/f32(rows)*reach;
     let center=sample_path(id,t);
-    let before=sample_path(id,f32(max(row,1u)-1u)/f32(rows));
-    let after=sample_path(id,f32(min(rows,row+1u))/f32(rows));
+    let before=sample_path(id,f32(max(row,1u)-1u)/f32(rows)*reach);
+    let after=sample_path(id,f32(min(rows,row+1u))/f32(rows)*reach);
     let dir=safe(after-before,UP);
     var axis=select(previous.axis,vec3f(1,0,0),row==0u);
     if abs(dot(axis,dir))>0.98 {axis=UP;}
@@ -248,7 +251,7 @@ fn prepare_trunk(lane:u32) {
 // Takes the normals of the flutes and fins at the foot of the trunk from their actual faces,
 // and fades back into the round bole above.
 fn shade_foot(lane:u32,rows:u32,cols:u32) {
-    let foot=u32(ceil(0.31*f32(rows)));
+    let foot=trunk_row_at(0.31);
     let last=min(rows-1u,foot);
     if last<4u || cols<8u {return;}
     // Smooth bark is stretched tight. Read it over a wider span to lose the ripples.
@@ -292,7 +295,7 @@ fn chart_foot(rows:u32,cols:u32) {
     let stride=cols+1u;
     let first=(rows+1u)*stride;
     trunk_samples[first].material=0u;
-    let foot=u32(ceil(0.31*f32(rows)));
+    let foot=trunk_row_at(0.31);
     let last=min(rows-1u,foot);
     if last<4u || cols<8u || outline(1u,cols)<2.3 {return;}
 
@@ -390,7 +393,9 @@ fn peel(lane:u32,segments:u32,sides:u32){
         if p.bark_transition<1.0 {
             t=p.bark_transition*select(0.5+0.54*pick,0.66+0.56*pick,gum);
         }
-        let row=clamp(u32(floor(t*f32(segments)+0.5)),2u,segments-1u);
+        let row=clamp(u32(floor(t/axes[0].reach*f32(segments)+0.5)),2u,segments-1u);
+        // Strips hang from the bark below a cut.
+        if axes[0].saw.state==SAWN && row+1u>axes[0].saw.base {continue;}
         let side=u32(rng(&state)*f32(sides-cols));
         let anchor=row*stride+side;
         let start=trunk_samples[anchor];
@@ -421,7 +426,7 @@ fn peel(lane:u32,segments:u32,sides:u32){
         let lift=p.s.peel_lift*len*select(1.0,select(0.16,0.3,gum),fibre);
         let drop=len/distance(trunk_samples[anchor+stride].p,start.p);
         let first=reserve(rows*cols*6u);
-        tag(2u,0u,1u,smoothstep(0.0,0.16,f32(row)/f32(segments)));
+        tag(2u,0u,1u,smoothstep(0.0,0.16,trunk_share(f32(row))));
         for(var k=0u;k<cols;k++){
             var before:array<Point,2>;
             for(var j=0u;j<=rows;j++){
@@ -480,18 +485,22 @@ fn wood(id:u32,lane:u32){
     // Palms stand on a mat of fine roots, and mangroves and swamp cypresses on roots of their
     // own, so the usual ones only shape their growth.
     let spur=id>=1u && id<=9u && p.s.palm+p.s.mangrove+p.s.bald>0u && p.s.habit!=9u;
-    let visible=segments>0u && !spur && !(distant && level>=3u) && !(p.sprigs==SHOOT_SPRIGS && level==3u);
+    let visible=segments>0u && !spur && !(distant && level>=3u) && !(p.sprigs==SHOOT_SPRIGS && level==3u) && !is_gone(id);
     let root=p.grounded!=0u && id>=1u && id<=9u;
-    let cols=select(ring_sides(axes[id].sides),trunk_cols(),id==0u);
-    let rows=curve_segments(segments);
+    let sawn=axes[id].saw.state==SAWN;
+    let cols=limb_cols(id);
+    let rows=limb_rows(id);
     let joint=junction(id,rows);
-    let extra=select(0u,5u,joint.k!=0u);
+    let extra=select(0u,COLLAR,joint.k!=0u);
+    // A cut limb ends sooner.
+    let last=select(rows+extra,axes[id].saw.top,sawn);
     let step=sqrt(p.factor);
     let min_h=select(select(1u,select(3u,2u,distant),level==1u),select(9u,5u,distant),stem);
     let min_w=select(select(3u,5u,!distant && level==1u),select(8u,5u,distant),stem);
-    let h=min(rows+extra,max(min_h,u32(floor(f32(rows+extra)*step+0.5))));
+    let h=min(last,max(min_h,u32(floor(f32(last)*step+0.5))));
     let w=min(cols,max(min_w,u32(floor(f32(cols)*step+0.5))));
-    let cap=!stem && p.cap_tips!=0u;
+    let cap=!stem && p.cap_tips!=0u && !sawn;
+    let grid=Grid(id,rows,cols,extra,joint);
     let tile=bark_tile(id);
     // Reserve once per axis. This keeps the original grid order within each
     // stable instance, independent of lane scheduling and workgroup order.
@@ -499,8 +508,9 @@ fn wood(id:u32,lane:u32){
         if root {
             strip_start=reserve_roots(id);
         } else {
-            strip_start=reserve(6u*h*w+select(0u,3u*(w-2u),cap));
+            strip_start=reserve(6u*h*w+select(select(0u,3u*(w-2u),cap),3u*w,sawn));
         }
+        if sawn {read_rings(grid);}
     }
     workgroupBarrier();
     if !visible {return;}
@@ -521,9 +531,14 @@ fn wood(id:u32,lane:u32){
         for(var i=1u;i<=segments;i++){
             rest+=distance(axes[id].points[i-1u].xyz,axes[id].points[i].xyz);
         }
+        // A stilt that was cut free of the stem stands on its own.
+        let turned=sawn && axes[id].saw.turned!=0u;
+        let alone=stem || pinned || turned;
         let parent=axes[id].parent;
-        bone(id+1u,select(parent+1u,0u,stem || pinned),kind,axes[id].points[0].xyz,
-             axes[id].points[1].xyz,select(axes[parent].points[0].xyz,vec3f(0),stem || pinned),rest,axes[id].t);
+        let foot=select(0u,segments,turned);
+        bone(id+1u,select(parent+1u,0u,alone),kind,axes[id].points[foot].xyz,
+             axes[id].points[select(1u,segments-1u,turned)].xyz,select(axes[parent].points[0].xyz,vec3f(0),alone),
+             rest*wood_end(id),min(1.0,axes[id].t/wood_end(parent)));
     }
     let seam=foot_seam();
     for(var x=lane;x<w;x+=32u){
@@ -534,28 +549,46 @@ fn wood(id:u32,lane:u32){
         var b:Point;
         var ring:Ring;
         var row=0u;
+        // Where these two columns meet the cut.
+        var ends=vec2f(0);
+        if sawn {ends=vec2f(column_end(grid,left).x,column_end(grid,right).x);}
         for(var y=0u;y<=h;y++){
-            let index=station(y,rows+extra,h);
-            let source=max(index,extra+joint.k)-extra;
-            if id!=0u {
-                while row<=source {
-                    ring=transport(id,row,rows,ring);
-                    row++;
+            let index=station(y,last,h);
+            var c:Point;
+            var d:Point;
+            if sawn {
+                c=sawn_point(grid,index,right,ends.y,false);
+                d=sawn_point(grid,index,left,ends.x,false);
+            } else {
+                let source=max(index,extra+joint.k)-extra;
+                if id!=0u {
+                    while row<=source {
+                        ring=transport(id,row,rows,ring);
+                        row++;
+                    }
                 }
-            }
-            var c=grid_point(id,ring,source,right,cols);
-            var d=grid_point(id,ring,source,left,cols);
-            if index<extra+joint.k {
-                let t=f32(index)/f32(extra+joint.k);
-                c=collar(joint,c,ring.center,tile,t);
-                d=collar(joint,d,ring.center,tile,t);
+                c=grid_point(id,ring,source,right,cols);
+                d=grid_point(id,ring,source,left,cols);
+                if index<extra+joint.k {
+                    let t=f32(index)/f32(extra+joint.k);
+                    c=collar(joint,c,ring.center,tile,t);
+                    d=collar(joint,d,ring.center,tile,t);
+                }
             }
             if y>0u {
                 let first=start+6u*((y-1u)*w+x);
                 let flare=stem && p.bush==0u && y==1u && p.flare>0.0;
                 tag(select(kind,15u,flare),id,id+1u,1.0);
                 var corners=array<Point,4>(a,b,c,d);
-                if stem && index<=seam {
+                if sawn {
+                    if id==0u && index<=seam {
+                        let low=station(y-1u,last,h);
+                        corners[0].uv=sawn_point(grid,low,left,ends.x,true).uv;
+                        corners[1].uv=sawn_point(grid,low,right,ends.y,true).uv;
+                        corners[2].uv=sawn_point(grid,index,right,ends.y,true).uv;
+                        corners[3].uv=sawn_point(grid,index,left,ends.x,true).uv;
+                    }
+                } else if stem && index<=seam {
                     let above=(rows+1u+index)*(cols+1u);
                     let below=(rows+1u+station(y-1u,rows+extra,h))*(cols+1u);
                     corners[0].uv=trunk_samples[below+left].uv;
@@ -568,7 +601,7 @@ fn wood(id:u32,lane:u32){
                 for(var j=0u;j<6u;j++){
                     let row_id=select(y-1u,y,j==2u || j>=4u);
                     // Keep roots fixed in the ground as the tree sways.
-                    let bend=select(smoothstep(0.0,select(0.35,0.16,stem),f32(row_id)/f32(h)),0.0,pinned);
+                    let bend=select(smoothstep(0.0,select(0.35,0.16,stem),f32(row_id)/f32(h)*wood_end(id)),0.0,pinned);
                     tag(select(kind,15u,flare),id,id+1u,bend);
                     if first+j<arrayLength(&vertices){
                         vertices[first+j].padding=skin_tag;
@@ -587,10 +620,25 @@ fn wood(id:u32,lane:u32){
                     if dst<arrayLength(&vertices) {vertices[dst].padding.x=0xffffffffu;}
                 }
             }
+            if y==h && sawn {
+                // The end shows its wood, with the ring of the bark for its edge.
+                let bend=select(smoothstep(0.0,select(0.35,0.16,stem),wood_end(id)),0.0,pinned);
+                tag(CUT_END,id,id+1u,bend);
+                close_cut(id,start+6u*h*w+3u*x,ordinal,d,c);
+            }
             a=d;
             b=c;
         }
     }
+}
+
+// How many rings and sides limb `id` is drawn with at full detail. The rings of its collar are
+// not counted.
+fn limb_rows(id:u32) -> u32 {
+    return select(curve_segments(axes[id].segments),trunk_rows(),id==0u);
+}
+fn limb_cols(id:u32) -> u32 {
+    return select(ring_sides(axes[id].sides),trunk_cols(),id==0u);
 }
 
 // Use the actual mean of the original columns. With only three sides
@@ -611,10 +659,10 @@ fn ring_mean(r:Ring, cols:u32, phase:f32) -> vec3f {
 fn shoot_anchor(shoot:u32,t:f32) -> vec3f {
     let omitted=p.factor<0.03 && axes[shoot].level==3u;
     let id=select(shoot,axes[shoot].parent,omitted);
-    let rows=curve_segments(axes[id].segments);
+    let rows=limb_rows(id);
     let cols=ring_sides(axes[id].sides);
     let h=max(1u,u32(floor(f32(rows)*sqrt(p.factor)+0.5)));
-    let x=select(t,axes[shoot].t,omitted)*f32(h);
+    let x=min(1.0,select(t,axes[shoot].t,omitted)/axes[id].reach)*f32(h);
     let left=station(u32(floor(x)),rows,h);
     let right=station(u32(ceil(x)),rows,h);
     var ring:Ring;

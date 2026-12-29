@@ -639,17 +639,68 @@ fn blooms_match_treegen() {
     );
 }
 
+/// Checks the painted wood of cut stems against that of ProcThreeTree.
+///
+/// Record it first with `flora/tools/cuts.mjs`, and set `PROCGENA_FLORA_CUTS` to the folder,
+/// or the test does nothing.
+#[test]
+#[ignore = "requires a GPU and recorded maps"]
+fn cut_ends_match_treegen() {
+    let Some(folder) = std::env::var_os("PROCGENA_FLORA_CUTS") else {
+        return;
+    };
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let painter = super::flora_maps::Painter::default();
+
+    let mut checked = 0;
+    let mut wrong = vec![];
+    for entry in std::fs::read_dir(folder).unwrap() {
+        // Paint the same plant.
+        let path = entry.unwrap().path();
+        let stem = path.file_stem().unwrap().to_str().unwrap();
+        let (species, habit) = stem.rsplit_once('.').unwrap();
+        let input = serde_json::json!({
+            "species": species, "habit": habit, "cutHeight": 1, "cutWeathering": 0.4,
+        });
+        let options = import_treegen(&input.to_string()).unwrap().options;
+        let maps = painter.readback_cut_ends(&device, &queue, &options);
+        let maps = maps.unwrap().unwrap();
+
+        // Compare all bytes of each map.
+        let recorded = std::fs::read(&path).unwrap();
+        let size = maps.albedo.len();
+        assert_eq!(recorded.len(), 3 * size, "{stem}: size {}", maps.size);
+        let painted = [&maps.albedo, &maps.normal, &maps.orm];
+        let far = std::array::from_fn::<_, 3, _>(|map| {
+            let theirs = &recorded[map * size..(map + 1) * size];
+            let off = painted[map].iter().zip(theirs);
+            off.filter(|(a, b)| a.abs_diff(**b) > 6).count() as f32 / size as f32
+        });
+        eprintln!("{stem}: share of bytes that are off {far:?}");
+        if far.iter().any(|&share| share > 0.005) {
+            wrong.push(stem.to_owned());
+        }
+        checked += 1;
+    }
+    assert!(checked > 0 && wrong.is_empty(), "{checked}: {wrong:?}");
+}
+
 /// Checks the surface of the wood of some trees and shrubs, without leaves, against that of
 /// ProcThreeTree.
 ///
 /// Record it first with `flora/tools/wood.mjs`, and set `PROCGENA_FLORA_WOOD` to the folder,
-/// or the test does nothing.
+/// or the test does nothing. The plants grow with the settings in its `settings.json`.
 #[test]
 #[ignore = "requires a GPU and recorded wood"]
 fn wood_matches_treegen() {
     let Some(folder) = std::env::var_os("PROCGENA_FLORA_WOOD") else {
         return;
     };
+    let settings = std::path::Path::new(&folder).join("settings.json");
+    let settings: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_slice(&std::fs::read(settings).unwrap()).unwrap();
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let (device, queue) = block_on(adapter.request_device(&Default::default())).unwrap();
@@ -669,7 +720,10 @@ fn wood_matches_treegen() {
             .collect();
 
         let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
-        let input = serde_json::json!({"species": name, "detail": "balanced", "density": 0});
+        let mut input = serde_json::json!({"species": name, "detail": "balanced", "density": 0});
+        for (setting, value) in &settings {
+            input[setting] = value.clone();
+        }
         recipe.flora = import_treegen(&input.to_string()).unwrap().options;
         recipe.flora.game_level = GameLevel::Full;
         let mut encoder = device.create_command_encoder(&Default::default());

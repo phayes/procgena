@@ -4,6 +4,9 @@ import package::flora_basal::trunk;
 import package::flora_buds::prepare_leaves;
 import package::flora_leaves::leaves;
 import package::flora_wood::{wood,prepare_trunk};
+import package::flora_regrow::{grow_buds,regrow};
+import package::flora_saw::{saw_stems,CUT_WOOD};
+import package::flora_socket::plan_trunk_rows;
 import package::flora_fern::fern;
 import package::flora_sprigs::{gather_cards,grow_organ_model,grow_petal_model,grow_sprig,grow_twiglets,place_sprigs,settle_sprig};
 import package::flora_sprig_blooms::grow_bloom;
@@ -13,7 +16,11 @@ import package::flora_harvest::place_harvest;
 import package::flora_sprig_needles::grow_needles;
 
 @compute @workgroup_size(1)
-fn start_tree() { draw.instances=1u; trunk(); }
+fn start_tree() { draw.instances=1u; trunk(); plan_trunk_rows(); }
+
+// Runs after `trunk_cache`, and only for a plant that is cut or pruned.
+@compute @workgroup_size(1)
+fn trim_stems() { grow_buds(); saw_stems(); regrow(); }
 
 @compute @workgroup_size(1)
 fn grow_crown(@builtin(workgroup_id) group:vec3u) { crown(group.x); }
@@ -71,6 +78,11 @@ fn shade_canopy(@builtin(global_invocation_id) id:vec3u){
     let cell=select(voxel(vertices[id.x].position),vertices[id.x].padding.x,vertices[id.x].part==2u);
     let d=bitcast<f32>(atomicLoad(&density[cell]));
     vertices[id.x].colour *= 0.18+0.82*exp(-1.28*d);
+    if vertices[id.x].part==1u && vertices[id.x].material==CUT_WOOD {
+        // Cut wood is bright, and only darkens about half as much.
+        vertices[id.x].colour=0.45+0.55*vertices[id.x].colour;
+        return;
+    }
     if vertices[id.x].part==2u {vertices[id.x].padding.x=vertices[id.x].instance;}
     // Heartwood is exposed after canopy shading.
     if vertices[id.x].part==1u && vertices[id.x].padding.x==0xffffffffu {

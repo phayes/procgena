@@ -23,7 +23,8 @@ import package::flora_sprig_organs::{grow_organ, organ_length};
 import package::flora_sprig_petals::{grow_truss, grow_trussless, trussless};
 import package::flora_sprig_twiglets::grow_twiglet;
 import package::flora_sprig_twigs::{grow_spray, SPRAY_LEAVES};
-import package::streams::{qmul, axis_angle};
+import package::flora_trim::{box_share, into_box, is_pruned, prune_copy, stays, SAWN};
+import package::streams::{qmul, axis_angle, between};
 import package::surface::{Point, rotate};
 import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
 
@@ -405,6 +406,10 @@ fn place_sprigs() {
         if p.bush == 0u && axes[id].level < 3u && axes[id].leaf_count == 0u {
             continue;
         }
+        // A twig that a cut goes through leaves a bare stub.
+        if !stays(id, axis_at(id, 0.5)) || axes[id].saw.state == SAWN {
+            continue;
+        }
         let origin = axes[id].points[0].xyz;
         let chord = axes[id].points[axes[id].segments].xyz - origin;
         let span = max(1e-4, length(chord));
@@ -505,7 +510,7 @@ fn settle_sprig(slot: u32) {
     if kind >= kinds() || slot % placement_capacity() >= sprig_draws[kind].instances {
         return;
     }
-    let place = placements[slot];
+    var place = placements[slot];
     let reach = place.scale * rotate(place.rotation, end_of(kind));
     var shade = 0.0;
     for (var i = 0u; i < 3u; i++) {
@@ -521,6 +526,16 @@ fn settle_sprig(slot: u32) {
     placements[slot].tint = tint * shade;
     placements[slot].shade = shade;
 
+    if is_pruned() {
+        let kept = prune_copy(place.position, reach);
+        place.position = kept.start;
+        place.scale *= kept.share;
+        place.rotation = qmul(between(unit(reach), kept.way), place.rotation);
+        placements[slot].position = place.position;
+        placements[slot].scale = place.scale;
+        placements[slot].rotation = place.rotation;
+    }
+
     let draw = sprig_draws[kind];
     if draw.vertices == 0u {
         return;
@@ -532,6 +547,18 @@ fn settle_sprig(slot: u32) {
         let at = place.position + place.scale * rotate(place.rotation, local);
         low = min(low, at);
         high = max(high, at);
+    }
+    if is_pruned() {
+        // Leaves that spread from the end of the twig may still reach out of the box, and a
+        // long twig may not fit in a small one.
+        let share = box_share(high - low);
+        placements[slot].scale = place.scale * share;
+        low = mix(place.position, low, share);
+        high = mix(place.position, high, share);
+        let shift = into_box(low, high);
+        placements[slot].position += shift;
+        low += shift;
+        high += shift;
     }
     let lows = encode_ordered_vec3f(-low);
     let highs = encode_ordered_vec3f(high);

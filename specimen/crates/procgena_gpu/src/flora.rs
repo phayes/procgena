@@ -9,6 +9,7 @@ use std::{
 };
 use wgpu::{util::DeviceExt, *};
 
+mod cuts;
 mod plans;
 mod plants;
 mod scrub;
@@ -22,7 +23,7 @@ pub(crate) use sprigs::joins_leaflets;
 
 pub(crate) const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
 pub(crate) const BOTANICAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_plants.wgsl"));
-const AXIS_BYTES: u64 = 145 * 16 + 8 * 16;
+const AXIS_BYTES: u64 = 145 * 16 + 13 * 16;
 
 // The table covers grid sizes 0 through 144. One extra entry keeps
 // the next setting on a 16-byte boundary.
@@ -62,6 +63,10 @@ struct Request {
     sprigs: Option<sprigs::Kind>,
     // Lower fern cards sample the same atlas as the full specimen.
     patch_atlas: bool,
+    // The new shoots of a plant that is cut, and the most twigs that break out behind the
+    // clipped ends of one that is pruned. Their limbs come last, those twigs first.
+    regrowth: cuts::Regrowth,
+    back_buds: u32,
 }
 impl Request {
     fn new(o: &FloraOptions, lower: bool) -> Result<Self, String> {
@@ -84,6 +89,11 @@ impl Request {
         // A measured plant has no cards, so it is a mesh at every level of detail.
         let plan = plant.then(|| plans::pack(&p)).flatten();
         let plan = plan.filter(|plan| p.close || plan.measured);
+        let (regrowth, back_buds) = if fern || plant {
+            Default::default()
+        } else {
+            (cuts::Regrowth::of(&p, sprigs), cuts::back_buds(&p, stride))
+        };
         let axes = if let Some(plan) = &plan {
             plan.limbs
         } else if plant {
@@ -102,7 +112,11 @@ impl Request {
         } else {
             // Everything around the stems of a tree fern but its living fronds comes last.
             let parts = tree_ferns::Parts::of(&p).map_or(0, tree_ferns::Parts::axes);
-            10 + woody::basal(&p) + p.branches as u32 * stride + tree_ferns::stems(&p) * parts
+            10 + woody::basal(&p)
+                + p.branches as u32 * stride
+                + tree_ferns::stems(&p) * parts
+                + back_buds
+                + regrowth.axes()
         };
         let factor = match level {
             GameLevel::Full => 1.,
@@ -121,6 +135,8 @@ impl Request {
             plan,
             sprigs,
             patch_atlas: fern && o.recipe.detail == "closeup",
+            regrowth,
+            back_buds,
         })
     }
 
@@ -281,6 +297,7 @@ impl Request {
         data.push(bits(
             crate::flora_maps::bloom(p).map_or(0., |bloom| bloom.leafless()),
         ));
+        data.extend(cuts::words(self));
         data.resize(data.len().next_multiple_of(4), 0);
         data
     }
@@ -371,7 +388,8 @@ impl Request {
             let w = ((cols as f64 * step).round() as u64)
                 .max([8, 5, 3, 3][level])
                 .min(cols);
-            h * w * 6 + if p.tip_radius > 0.027 { 3 * w } else { 0 }
+            let capped = p.tip_radius > 0.027 || cuts::is_cut(p);
+            h * w * 6 + if capped { 3 * w } else { 0 }
         };
         let (rows, cols) = match (p.bush, p.close) {
             (true, true) => (16, 28),
@@ -582,7 +600,20 @@ impl Request {
             } else {
                 0
             };
-        (wood, leaves)
+
+        // Twigs that broke out after the plant was cut or pruned.
+        let new = &self.regrowth;
+        let twigs = u64::from(new.pieces + new.twigs);
+        let sprouts = u64::from(new.shoots) * (branch(10, 7) + twigs * shoots(4, 4))
+            + u64::from(self.back_buds) * shoots(3, 3);
+        let dressed = cuts::leaves_per_twig(p, blades(1.26));
+        let leaves = if cuts::is_pruned(p) {
+            (leaves as f64 * cuts::CROWDED).ceil() as u64
+        } else {
+            leaves
+        } + u64::from(new.shoots) * (1 + twigs) * dressed
+            + u64::from(self.back_buds) * cuts::leaves_per_twig(p, blades(0.48));
+        (wood + sprouts, leaves)
     }
 }
 
@@ -600,7 +631,7 @@ pub fn flora_limits(o: &FloraOptions, lower: bool) -> ([u32; 2], [f32; 3], f32) 
     )
 }
 
-const ENTRIES: [&str; 36] = [
+const ENTRIES: [&str; 37] = [
     "start_tree",
     "grow_crown",
     "count_sprays",
@@ -610,6 +641,7 @@ const ENTRIES: [&str; 36] = [
     "grow_fern",
     "shade_canopy",
     "trunk_cache",
+    "trim_stems",
     "finish_plants",
     "grow_meadow",
     "grow_flowers",
@@ -640,12 +672,12 @@ const ENTRIES: [&str; 36] = [
 ];
 // The first of the three passes for a plant with a plan. A measured plant has the last two
 // entries as well, between the first pass and the second.
-const PLACE_PLAN: usize = 31;
+const PLACE_PLAN: usize = 32;
 // Pieces that one workgroup of the second of these passes draws.
 const PIECES_PER_GROUP: u64 = 8;
 // The two water families share an entry point. Indices after the
 // finishing pass are the botanical family codes from plants::family.
-const FINISH_PLANTS: usize = 9;
+const FINISH_PLANTS: usize = 10;
 pub struct Flora {
     layout: BindGroupLayout,
     pipeline_layout: PipelineLayout,
@@ -860,8 +892,11 @@ impl Flora {
             } else {
                 run(&mut pass, 0, 1);
                 run(&mut pass, 1, r.p.branches as u32);
-                run(&mut pass, 2, 1);
                 run(&mut pass, 8, 1);
+                if cuts::is_cut(&r.p) || cuts::is_pruned(&r.p) {
+                    run(&mut pass, 9, 1);
+                }
+                run(&mut pass, 2, 1);
                 run(&mut pass, 3, r.axes);
                 if let Some((sprigs, scratch)) = &sprigs {
                     // Use the same outline for each modelled leaf and its painted image.
@@ -939,6 +974,9 @@ impl Flora {
                     format!("flora/leaf/{leaf_key}")
                 }
             }),
+            // The wood of cut ends.
+            secondary: (wood > 0 && !r.fern && !r.plant && cuts::is_cut(&r.p))
+                .then(|| format!("flora/cut/{key}")),
             // The triangles follow the leaf edges, so the texture need not hide any pixels.
             cutoff: if r.sprigs.is_some() {
                 0.

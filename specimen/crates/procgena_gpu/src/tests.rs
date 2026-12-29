@@ -606,6 +606,7 @@ fn full(key: &str) -> procgena_flora::FloraRecipe {
     recipe
 }
 
+mod cuts;
 mod sprigs;
 
 #[test]

@@ -1,0 +1,352 @@
+//! Cut, regrown and pruned trees and shrubs.
+use super::*;
+use glam::Vec3;
+use procgena_flora::{GameLevel, Recipe};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+/// The material of cut ends.
+const CUT_WOOD: u32 = 3;
+
+/// Trees and shrubs that differ in how their stems, roots and leaves grow.
+const PLANTS: [&str; 10] = [
+    "tg_english_oak_full",
+    "tg_scots_pine",
+    "tg_silver_birch",
+    "tg_white_willow",
+    "tg_common_hazel",
+    "tg_common_box",
+    "tg_red_mangrove",
+    "tg_bigleaf_maple",
+    "tg_coconut_palm",
+    "tg_red_huckleberry",
+];
+
+/// Changes a recipe's settings.
+type Change = fn(&mut Recipe);
+
+struct Nursery {
+    d: wgpu::Device,
+    q: wgpu::Queue,
+    generator: Generator,
+}
+
+impl Nursery {
+    fn new() -> Self {
+        let (d, q) = device();
+        let generator = Generator::new(&d);
+        Self { d, q, generator }
+    }
+
+    /// The vertices of a built-in plant with some settings changed, its sprigs among them.
+    fn grow(&self, key: &str, lower: bool, change: impl Fn(&mut Recipe)) -> Vec<Vertex> {
+        self.try_grow(key, lower, change)
+            .unwrap_or_else(|error| panic!("{key}, lower {lower}: {error}"))
+    }
+
+    /// The same, or the reason why the generator refuses to grow the plant.
+    fn try_grow(
+        &self,
+        key: &str,
+        lower: bool,
+        change: impl Fn(&mut Recipe),
+    ) -> Result<Vec<Vertex>, String> {
+        let mut recipe = (*crate::test_library::flora(key)).clone();
+        recipe.flora.game_level = GameLevel::Full;
+        change(&mut recipe.flora.recipe);
+        let bark = &recipe.flora.bark_texture;
+        let bark = (!bark.is_empty())
+            .then(|| procgena_texture::TextureOptions::find(&asset_library(), bark).unwrap());
+
+        let spec = Specimen::of(&recipe);
+        let mut encoder = self.d.create_command_encoder(&Default::default());
+        let bark = bark.as_ref();
+        let mesh = self
+            .generator
+            .encode_flora(&self.d, &mut encoder, &spec, bark, lower)?;
+        self.q.submit([encoder.finish()]);
+        let vertices = mesh
+            .read_vertices(&self.d, &self.q)
+            .unwrap_or_else(|error| panic!("{key}, lower {lower}: {error}"));
+        let numbers = |v: &Vertex| [v.position, v.normal, v.colour].concat();
+        assert!(
+            vertices.iter().flat_map(numbers).all(f32::is_finite),
+            "{key}, lower {lower}"
+        );
+        Ok(vertices)
+    }
+}
+
+fn place(v: &Vertex) -> Vec3 {
+    v.position.into()
+}
+
+/// The triangles of all cut ends, by the limb that they close.
+fn ends(vertices: &[Vertex]) -> BTreeMap<u32, Vec<[Vertex; 3]>> {
+    let mut ends = BTreeMap::<_, Vec<_>>::new();
+    for corners in vertices.as_chunks::<3>().0 {
+        if corners[0].material == CUT_WOOD {
+            let limb = flora_rig::binding(&corners[0]);
+            assert_eq!(flora_rig::class_name(limb.kind), "Cut end");
+            ends.entry(limb.source).or_default().push(*corners);
+        }
+    }
+    ends
+}
+
+/// Whether a triangle is part of the bark of a limb.
+fn is_bark(v: &Vertex, limb: u32) -> bool {
+    let bound = flora_rig::binding(v);
+    let kind = flora_rig::class_name(bound.kind);
+    let wood = ["Root", "Trunk", "Stem", "Branch", "Twig", "Shoot", "Flare"];
+    v.part == 1 && v.material == 1 && bound.source == limb && wood.contains(&kind)
+}
+
+/// Every cut end is a flat face that joins the bark all the way around, and no bark of a cut
+/// stem is left above it.
+#[test]
+#[ignore = "requires a GPU"]
+fn cut_ends_are_closed_and_nothing_of_the_stem_stands_above_them() {
+    let nursery = Nursery::new();
+    let changes: [(&str, Change); 4] = [
+        ("low", |r| r.cut_height = 0.3),
+        ("slanted", |r| (r.cut_height, r.cut_angle) = (1.2, 35.)),
+        ("clear", |r| {
+            // Low enough for the main stems of the smallest shrub.
+            r.cut_height = 0.6;
+            r.cut_branches = "clear".into();
+        }),
+        ("fallen", |r| {
+            (r.cut_height, r.habit) = (1.2, "uprooted".into());
+            r.detail = "balanced".into();
+        }),
+    ];
+    for key in PLANTS {
+        for lower in [false, true] {
+            for (label, change) in changes {
+                let name = format!("{key}, lower {lower}, {label}");
+                let vertices = nursery.grow(key, lower, |r| {
+                    change(r);
+                    r.regrowth_years = 0.;
+                });
+                let ends = ends(&vertices);
+                // Fallen trees are never cut.
+                assert_eq!(ends.is_empty(), label == "fallen", "{name}");
+
+                for (limb, faces) in ends {
+                    let bark = vertices.as_chunks::<3>().0;
+                    let bark = bark.iter().filter(|corners| is_bark(&corners[0], limb));
+                    let bark: Vec<_> = bark.collect();
+
+                    // Two triangles meet at each side of the face, one of them bark at its rim.
+                    // The first and last columns of a limb meet within a hundredth of a
+                    // millimetre.
+                    let mut spots = Vec::<Vec3>::new();
+                    for v in faces.iter().flatten() {
+                        if spots.iter().all(|spot| spot.distance(place(v)) > 1e-5) {
+                            spots.push(place(v));
+                        }
+                    }
+                    let spot = |v: &Vertex| {
+                        let near = |spot: &Vec3| spot.distance(place(v)) <= 1e-5;
+                        spots.iter().position(near)
+                    };
+                    let sides = |corners: &[Vertex; 3]| {
+                        let [a, b, c] = corners.each_ref().map(spot);
+                        let sides = [(a, b), (b, c), (c, a)].map(|(a, b)| (a.min(b), a.max(b)));
+                        // Where a limb grows right at the cut, some triangles have no area.
+                        let flat = sides.iter().any(|(a, b)| a.is_some() && a == b);
+                        sides.into_iter().filter(move |_| !flat)
+                    };
+                    let mut shared = HashMap::<_, u32>::new();
+                    for side in faces.iter().flat_map(sides) {
+                        *shared.entry(side).or_default() += 1;
+                    }
+                    for side in bark.iter().flat_map(|corners| sides(corners)) {
+                        shared.entry(side).and_modify(|count| *count += 1);
+                    }
+                    let open = shared.values().filter(|&&count| count != 2).count();
+                    assert_eq!(open, 0, "{name}, limb {limb}: open sides");
+
+                    // The face is flat, and the bark lies below it.
+                    let [middle, normal] =
+                        [faces[0][0].position, faces[0][0].normal].map(Vec3::from);
+                    let above = |v: &Vertex| (place(v) - middle).dot(normal);
+                    let flat = faces.iter().flatten().all(|v| above(v).abs() < 2e-4);
+                    assert!(flat, "{name}, limb {limb}");
+                    let highest = bark.iter().copied().flatten().map(above);
+                    let highest = highest.fold(-1., f32::max);
+                    assert!(
+                        highest < 2e-4,
+                        "{name}, limb {limb}: {highest} m above the cut"
+                    );
+                }
+
+                // Without side branches, nothing at all rises above the cut.
+                if label == "clear" {
+                    let top = vertices.iter().map(|v| v.position[1]).fold(0., f32::max);
+                    assert!(top < 0.63, "{name}: {top} m high");
+                }
+            }
+        }
+    }
+}
+
+/// Regrowth adds shoots to a cut plant and leaves the rest of it in place.
+#[test]
+#[ignore = "requires a GPU"]
+fn new_shoots_rise_from_the_cut_and_grow_with_the_years() {
+    let nursery = Nursery::new();
+    for key in ["tg_english_oak_full", "tg_white_willow", "tg_common_hazel"] {
+        for lower in [false, true] {
+            let years = [0., 1., 3., 10.].map(|years| {
+                let vertices = nursery.grow(key, lower, |r| {
+                    (r.cut_height, r.regrowth_years) = (0.4, years);
+                    r.cut_branches = "clear".into();
+                });
+                let top = vertices.iter().map(|v| v.position[1]).fold(0., f32::max);
+                let leaves = vertices.iter().filter(|v| v.material == 2).count();
+                (vertices, top, leaves)
+            });
+            let name = format!("{key}, lower {lower}");
+            let tops = years.each_ref().map(|year| year.1);
+            assert!(tops.is_sorted_by(|a, b| a < b), "{name}: {tops:?}");
+            assert_eq!(years[0].2, 0, "{name}: leaves on a bare stump");
+            assert!(years[1..].iter().all(|year| year.2 > 0), "{name}");
+
+            // Every triangle of the bare stump is still there.
+            let key_of = |corners: &[Vertex; 3]| corners.map(|v| v.position.map(f32::to_bits));
+            let grown = years[2].0.as_chunks::<3>().0;
+            let grown: HashSet<_> = grown.iter().map(key_of).collect();
+            let stump = years[0].0.as_chunks::<3>().0;
+            assert!(
+                stump.iter().map(key_of).all(|t| grown.contains(&t)),
+                "{name}"
+            );
+        }
+    }
+}
+
+/// Pruned plants stay inside their box, whatever they grow.
+#[test]
+#[ignore = "requires a GPU"]
+fn pruned_plants_fit_their_box() {
+    let nursery = Nursery::new();
+    let changes: [(Change, [f32; 3]); 3] = [
+        (
+            |r| (r.height_cap, r.width_cap, r.depth_cap) = (2.4, 2., 1.4),
+            [1., 2.4, 0.7],
+        ),
+        (|r| r.height_cap = 1.5, [f32::MAX, 1.5, f32::MAX]),
+        (|r| r.depth_cap = 1.2, [f32::MAX, f32::MAX, 0.6]),
+    ];
+    // Palms can't be pruned to a box.
+    for key in PLANTS.into_iter().filter(|key| !key.contains("palm")) {
+        for lower in [false, true] {
+            for (change, size) in changes {
+                let vertices = nursery.grow(key, lower, change);
+                for v in &vertices {
+                    let [x, y, z] = v.position;
+                    let out = [x.abs(), y, z.abs()];
+                    let fits = out.iter().zip(size).all(|(at, cap)| *at < cap + 1e-3);
+                    let kind = flora_rig::class_name(flora_rig::binding(v).kind);
+                    assert!(fits, "{key}, lower {lower}: {kind} at {out:?} of {size:?}");
+                }
+            }
+        }
+    }
+}
+
+/// The same recipe gives the same plant every time, and settings that only shape a cut do
+/// nothing to a whole one.
+#[test]
+#[ignore = "requires a GPU"]
+fn cuts_are_repeatable_and_change_no_whole_plant() {
+    let nursery = Nursery::new();
+    // Workgroups reserve space for their triangles in any order.
+    let sorted = |vertices: Vec<Vertex>| {
+        let triangles = vertices.as_chunks::<3>().0.iter();
+        let mut bytes: Vec<_> = triangles.map(|t| bytemuck::bytes_of(t).to_vec()).collect();
+        bytes.sort_unstable();
+        bytes
+    };
+    let cut: Change = |r| {
+        (r.cut_height, r.cut_angle, r.regrowth_years) = (1., 20., 4.);
+        (r.height_cap, r.width_cap) = (3., 2.5);
+    };
+    let idle: Change = |r| {
+        (r.cut_angle, r.cut_weathering, r.regrowth_years) = (40., 1., 12.);
+        (r.cut_branches, r.cut_colour) = ("clear".into(), "#ff0000".into());
+    };
+    for key in PLANTS {
+        for lower in [false, true] {
+            let grow = |change: Change| sorted(nursery.grow(key, lower, change));
+            assert!(grow(cut) == grow(cut), "{key}, lower {lower}");
+            assert!(grow(idle) == grow(|_| ()), "{key}, lower {lower}");
+        }
+    }
+}
+
+/// Leaves grow only between the two limits of their band.
+#[test]
+#[ignore = "requires a GPU"]
+fn leaves_keep_to_their_band() {
+    let nursery = Nursery::new();
+    for key in ["tg_english_oak_full", "tg_scots_pine", "tg_common_hazel"] {
+        for lower in [false, true] {
+            let heights = |change: Change| {
+                let vertices = nursery.grow(key, lower, change);
+                let leaves = vertices.iter().filter(|v| v.material == 2);
+                let heights: Vec<_> = leaves.map(|v| v.position[1]).collect();
+                (heights.len(), heights.into_iter().fold(f32::MAX, f32::min))
+            };
+            let (all, lowest) = heights(|_| ());
+            let (some, raised) = heights(|r| r.leaf_low = 0.6);
+            assert!(0 < some && some < all, "{key}: {some} of {all}");
+            assert!(raised > lowest, "{key}: {raised} above {lowest}");
+        }
+    }
+}
+
+/// Cut and pruned plants have room for all they grow at the ends of the settings that add most
+/// to them. A plant without it has no triangles at all.
+#[test]
+#[ignore = "requires a GPU"]
+fn cut_and_pruned_plants_fit_their_buffers() {
+    let nursery = Nursery::new();
+    let changes: [Change; 5] = [
+        |r| (r.cut_height, r.regrowth_years, r.density) = (0.4, 20., 1.8),
+        |r| (r.cut_height, r.regrowth_years, r.density) = (4., 20., 1.8),
+        |r| (r.cut_height, r.cut_angle, r.density) = (0.02, 45., 0.05),
+        |r| {
+            (r.height_cap, r.width_cap, r.depth_cap, r.density) = (0.3, 0.3, 0.3, 1.8);
+        },
+        |r| {
+            (r.height_cap, r.width_cap, r.depth_cap) = (2., 1., 1.);
+            (r.cut_height, r.regrowth_years, r.density) = (1., 20., 1.8);
+        },
+    ];
+    for key in PLANTS {
+        for (i, change) in changes.into_iter().enumerate() {
+            let mut grown = 0;
+            for detail in ["balanced", "sprigs"] {
+                for lower in [false, true] {
+                    let plant = nursery.try_grow(key, lower, |r| {
+                        if r.uses_sprigs() || detail == "balanced" {
+                            r.detail = detail.into();
+                        }
+                        change(r);
+                    });
+                    // A plant that could be larger than any buffer is refused beforehand.
+                    match plant {
+                        Ok(vertices) => {
+                            assert!(!vertices.is_empty(), "{key}, {detail}, change {i}");
+                            grown += 1;
+                        }
+                        Err(error) => assert!(error.contains("Reduce the"), "{key}: {error}"),
+                    }
+                }
+            }
+            assert!(grown > 1, "{key}, change {i}: only {grown} of 4 fit");
+        }
+    }
+}

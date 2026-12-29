@@ -81,6 +81,8 @@ const BLOSSOM_BUDGET: u64 = 10_000_000;
 const MODEL_BYTES: u64 = 128 << 20;
 const TRIANGLE_BYTES: u64 = 3 * size_of::<Vertex>() as u64;
 const BRANCH_TRIANGLES: [u64; 2] = [150, 4800];
+// The fewest for a pruned conifer, whose clipped surface has many more branches.
+const PRUNED_TRIANGLES: u64 = 90;
 
 // Strokes that can be painted on each picture, `CAPACITY` in `flora_shoot.wesl`.
 const STROKES: u64 = 4 * 32768;
@@ -670,6 +672,8 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
             } else {
                 shoots * u64::from(super::woody::tree_flowers(p))
             };
+            // Twigs that broke out after the plant was cut or pruned do not flower.
+            let shoots = shoots + u64::from(r.regrowth.axes() + r.back_buds);
 
             // Allow for the fuller sprig, which has 12.5% more leaves before rounding.
             let leaves = u64::from((1.125 * r.density() * spray).ceil() as u32 + 1);
@@ -692,7 +696,10 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
             (kinds, largest, shoots.max(organs), total, flowers)
         }
         Kind::Cards => {
-            let [least, most] = BRANCH_TRIANGLES;
+            let [mut least, most] = BRANCH_TRIANGLES;
+            if super::cuts::is_pruned(p) {
+                least = PRUNED_TRIANGLES;
+            }
             let branch = if needles(p) {
                 (CONIFER_TRIANGLES / cards).clamp(least, most)
             } else {

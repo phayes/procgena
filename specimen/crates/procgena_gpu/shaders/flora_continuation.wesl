@@ -6,6 +6,7 @@
 // PCG draw indices of the original growth stream without a host skeleton.
 import package::flora_common::{p,axes,UP,PI,unit};
 import package::flora_limb::{axis_at,clear_spray,mark_spray};
+import package::flora_trim::WHOLE;
 import package::streams::{qmul,axis_angle,rand,ranged,reset,counter};
 import package::noise::derive;
 
@@ -82,6 +83,8 @@ fn path(id:u32,parent:u32,rank:u32,t:f32,origin:vec3f,initial:vec4f,radius:f32,n
     axes[id].sides=vec4u(16,12,7,3)[rank];
     axes[id].phase=2.0*PI*fract(f32(id)*0.618034);
     axes[id].end=0.0;
+    axes[id].reach=1.0;
+    axes[id].saw.state=WHOLE;
     clear_spray(id);
     var q=initial;
     var pt=origin;

@@ -6,7 +6,8 @@ import package::flora_limb::{axis_at,wooded};
 import package::flora_wood::shoot_anchor;
 import package::flora_common::{p,axes,rng,signed,UP,PI,unit,SHOOT_SPRIGS};
 import package::flora_buds::{flat_angle,group_size,FLAT_RANK,FLAT_ROLL,FLAT_TILT};
-import package::flora_spray::{blade,carrier,fresh_tint,leaf_tint,roll_about,keep_leaf};
+import package::flora_spray::{blade,carrier,fresh_tint,grower,leaf_tint,roll_about,keep_leaf};
+import package::flora_trim::is_gone;
 import package::flora_fronds::{palm,scales,rosette,trumpet};
 import package::flora_clusters::{tree_cluster,shrub_cluster,cane};
 import package::flora_drawn_crowns::{drawn_leaves,headed};
@@ -71,7 +72,8 @@ fn continuation_leaves(id:u32){
     }
 }
 fn leaves(id: u32) {
-    if id >= p.axis_count || axes[id].spray <= 0.0 { return; }
+    if id >= p.axis_count || axes[id].spray <= 0.0 || is_gone(id) { return; }
+    grower=id;
     // Shoots without wood of their own have no joint, so a thicker limb carries the leaves.
     let bare=p.factor<0.03 || p.sprigs==SHOOT_SPRIGS;
     carrier=1u+select(id,wooded(id),bare);
