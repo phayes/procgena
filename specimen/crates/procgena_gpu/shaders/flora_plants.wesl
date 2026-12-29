@@ -1,7 +1,7 @@
 // Botanical draw entry points. Cover uses its projected atlas for reduced
 // levels. Nature always remains geometry at every level.
 import package::flora_fern::grow_card;
-import package::flora_plants_surfaces::{begin, nature, detail, family, count, transform};
+import package::flora_plants_surfaces::{begin, nature, family, count, transform};
 import package::flora_plants_ferns::ferns;
 import package::flora_plants_crops::crops;
 import package::flora_plants_flowers::flowers;
@@ -11,7 +11,6 @@ import package::flora_plants_water::{carnivore,water,marsh};
 import package::flora_plants_edible::berries;
 import package::flora_plants_epiphytes::epiphyte;
 import package::flora_plants_ground::{moss,ground};
-import package::flora_plants_meadow::meadow;
 import package::flora_plants_plan::grow_plan;
 import package::flora_plan_surfaces::{draw_piece, measure_piece, fit_plant};
 import package::flora_plan_tiers::grow_tiers;
@@ -20,6 +19,7 @@ import package::flora_plan_pasture::grow_pasture;
 import package::flora_plan_meadow::grow_meadow_grass;
 import package::flora_plan_sward::grow_sward;
 import package::flora_plan_herbs::grow_herbs;
+import package::flora_plan_paramo::grow_paramo;
 import package::flora_plan_wetland::grow_wetland;
 import package::flora_plan_tussock::grow_tussock;
 import package::flora_plan_spires::grow_spires;
@@ -61,9 +61,15 @@ import package::flora_common::{draw, vertices};
 // species family on demand. A uniform switch still inlines all families.
 fn start(id:u32) -> bool {
     if id==0u { draw.instances=1u; }
-    if !nature() && !detail() { grow_card(id); return false; }
     begin(id);
     return !nature() || family()==5u || id<count();
+}
+
+// Draws the crossed cards of a cover plant that is not a mesh.
+@compute @workgroup_size(1)
+fn grow_cards(@builtin(workgroup_id) group:vec3u) {
+    if group.x==0u { draw.instances=1u; }
+    grow_card(group.x);
 }
 
 @compute @workgroup_size(64)
@@ -95,6 +101,8 @@ fn place_meadow() {draw.instances=1u; grow_meadow_grass();}
 fn place_sward() {draw.instances=1u; grow_sward();}
 @compute @workgroup_size(1)
 fn place_herbs() {draw.instances=1u; grow_herbs();}
+@compute @workgroup_size(1)
+fn place_paramo() {draw.instances=1u; grow_paramo();}
 @compute @workgroup_size(1)
 fn place_wetland(){draw.instances=1u; grow_wetland();}
 @compute @workgroup_size(1)
@@ -180,11 +188,6 @@ fn scale_plan() {fit_plant();}
 fn finish_plan() {
     let fits=atomicLoad(&draw.count)<=arrayLength(&vertices) && stems.pieces<=arrayLength(&pieces);
     if !fits {atomicStore(&draw.count,0u);}
-}
-
-@compute @workgroup_size(1)
-fn grow_meadow(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { meadow(group.x); }
 }
 
 @compute @workgroup_size(1)

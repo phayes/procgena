@@ -1,4 +1,4 @@
-//! Upload original controls for TreeGen meadow, crop, flower, fern and nature
+//! Upload original controls for TreeGen crop, flower, fern and nature
 //! recipes. Growth, attachment, variation and final dimensions stay on the GPU.
 use procgena_flora::{GameLevel, Recipe, plan::plan, profile, srgb};
 use serde_json::Value;
@@ -33,10 +33,40 @@ pub(super) fn family(info: &Value) -> u32 {
     }
 }
 
+/// Whether a plant is drawn as crossed cards instead of a mesh.
+fn on_cards(p: &Recipe) -> bool {
+    p.asset.is_empty() && p.detail != "closeup"
+}
+
+/// The shader that draws a plant without its plan: its entry point is this name after `grow_`.
+/// Panics for the mesh of a grass, because all grasses have plans.
+pub(super) fn entry(p: &Recipe) -> &'static str {
+    if on_cards(p) {
+        return "cards";
+    }
+    match family(profile(&p.species).unwrap()) {
+        2 => "flowers",
+        3 => "crops",
+        4 => "ferns",
+        5 => "cactus",
+        6 => "succulent",
+        7 => "bamboo",
+        8 => "tropical",
+        9 => "moss",
+        10 => "ground",
+        11 => "plantation",
+        12 => "carnivore",
+        13 | 14 => "water",
+        15 => "climber",
+        16 => "berries",
+        17 => "epiphyte",
+        18 => "marsh",
+        _ => unreachable!("a family with plans for all its plants"),
+    }
+}
+
 fn form(info: &Value) -> &Value {
-    info.get("nature")
-        .or_else(|| info.get("meadow"))
-        .unwrap_or(&info["cover"])
+    info.get("nature").unwrap_or(&info["cover"])
 }
 
 fn value(s: &Value, key: &str, default: f64) -> f64 {
@@ -47,9 +77,7 @@ fn value(s: &Value, key: &str, default: f64) -> f64 {
 // the counts again from the controls and reserves its own triangle ranges.
 fn count(info: &Value) -> f64 {
     let s = form(info);
-    if family(info) == 1 && s["tuft"].is_string() {
-        value(s, "stems", value(s, "count", 1.))
-    } else if family(info) == 2 {
+    if family(info) == 2 {
         value(
             &info["wild"],
             "count",
@@ -71,7 +99,7 @@ fn count(info: &Value) -> f64 {
 }
 
 pub(super) fn axes(p: &Recipe) -> u32 {
-    if p.asset.is_empty() && p.detail != "closeup" {
+    if on_cards(p) {
         return 4;
     }
     let info = profile(&p.species).unwrap();
@@ -85,16 +113,7 @@ pub(super) fn axes(p: &Recipe) -> u32 {
         "peak" => 1.55,
         _ => 1.,
     };
-    let heads = if family(info) == 1 {
-        if form(info)["form"] == "paramo" {
-            23.
-        } else {
-            value(form(info), "heads", 11.) * 1.65
-        }
-    } else {
-        0.
-    };
-    (count * multiplier * p.density).ceil() as u32 + (heads * p.density).ceil() as u32 + 2
+    (count * multiplier * p.density).ceil() as u32 + 2
 }
 
 pub(super) fn vertices(p: &Recipe, level: GameLevel, axes: u32) -> u32 {
@@ -106,29 +125,9 @@ pub(super) fn vertices(p: &Recipe, level: GameLevel, axes: u32) -> u32 {
     let name = model["form"].as_str().unwrap();
     // Quads per axis, including side shoots and all reproductive parts.
     let per_axis = match family(info) {
-        1 => {
-            let heads = (value(model, "heads", 11.) * p.density * 1.65).ceil() as u32;
-            if let Some(tuft) = model["tuft"].as_str() {
-                let quads = match tuft {
-                    "panicle" => axes * 22 + axes.div_ceil(13) * 2100,
-                    "june" => axes * 26 + axes.div_ceil(9) * 469,
-                    "mound" => axes * 44 + axes.div_ceil(29) * 76,
-                    "fountain" => axes * 11 + axes.div_ceil(47) * 204,
-                    _ => axes * 10,
-                };
-                return quads * 6;
-            }
-            let quads = match name {
-                "digits" => 16 * 19 * 4 + 4,
-                "cloud" | "silk" | "fine" => 360,
-                _ => 760,
-            };
-            return (axes * 32 + (heads + 1) * quads) * 6;
-        }
         2 => match name {
-            "spire" | "umbel" | "raceme" | "eye" | "torch" => 8400,
-            "daisy" | "fringe" | "gerbera" | "ice" | "rayBand" | "lily" => 7100,
-            _ if model["head"] == "axillary" => 6200,
+            "eye" | "torch" => 8400,
+            "daisy" | "fringe" | "rayBand" => 7100,
             _ => 4600,
         },
         3 => match name {
@@ -185,12 +184,6 @@ pub(super) fn vertices(p: &Recipe, level: GameLevel, axes: u32) -> u32 {
 
 pub(super) fn words(p: &Recipe) -> [u32; 32] {
     let info = profile(&p.species).unwrap();
-    // A plan holds everything else about its plant.
-    if plan(&p.species).is_some() {
-        return std::array::from_fn(|i| if i == 0 { family(info) } else { 0 });
-    }
-    let s = form(info);
-    let wild = &info["wild"];
     let variant = match p.variant.as_str() {
         "sparse" => 1,
         "lush" => 2,
@@ -208,6 +201,16 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
         "spreading" => 14,
         _ => 0,
     };
+    // A plan holds everything else about its plant.
+    if plan(&p.species).is_some() {
+        return std::array::from_fn(|i| match i {
+            0 => family(info),
+            3 => variant,
+            _ => 0,
+        });
+    }
+    let s = form(info);
+    let wild = &info["wild"];
     let colour = srgb(s["core"].as_str().unwrap_or("#e9af32")).map(|x| {
         if x < 0.04045 {
             x / 12.92
@@ -218,7 +221,6 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
     let ff = |x: f64| (x as f32).to_bits();
     let uf = |x: &str, d: f64| ff(value(s, x, d));
     let u = |x: &str, d: f64| value(s, x, d) as u32;
-    let habit = s["habit"].as_str().unwrap_or_default();
     let width = value(
         wild,
         "width",
@@ -230,12 +232,7 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
         value(
             s,
             "stature",
-            match s["form"].as_str() {
-                Some("ice" | "primrose") => 0.55,
-                Some("wool") => 0.62,
-                _ if info["clustered"] == true => 0.6,
-                _ => 0.86,
-            },
+            if info["clustered"] == true { 0.6 } else { 0.86 },
         ),
     );
     let mut words = [
@@ -249,8 +246,8 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
         uf("stipe", 0.2),
         uf("rise", 0.62),
         uf("arch", 0.16),
-        uf("panicle", 0.22),
-        u("heads", 11.),
+        0,
+        0,
         u("pairs", 0.),
         u("count", 1.),
         info["head"].as_u64().unwrap() as u32,
@@ -263,25 +260,18 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
         uf("girth", 0.0043),
         uf("radius", value(s, "size", 0.05)),
         u("rays", value(s, "petals", value(s, "count", 5.))),
-        matches!(habit, "reed" | "sasa" | "basket" | "tier") as u32,
-        match habit {
-            "tumble" => 16,
-            "spokes" => 7,
-            "pennant" | "comb" => 1,
-            _ => 3,
-        },
+        0,
+        0,
         (wild.is_object()) as u32,
         (info["basal"] == true || s["basal"] == true || s["arrangement"] == "basal") as u32,
-        (s["arrangement"] == "opposite" || s["opposite"] == true) as u32,
+        0,
         match p.species.as_str() {
             "Christmas Fern" => 1,
             "Cinnamon Fern" => 2,
-            "Dallisgrass" => 3,
-            "Brownseed Paspalum" => 4,
             _ => 0,
         },
-        u("florets", 12.),
-        (s["whiteTips"] == true) as u32,
+        0,
+        0,
     ];
     if family(info) == 2 {
         // Meadow flowers use these slots for the original petal profile.
@@ -291,39 +281,22 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
         words[7] = uf("height", 1.);
         words[11] = ff(info["disc"].as_f64().unwrap());
         words[12] = uf("spike", 0.33);
-        words[24] = u("whorl", if words[28] == 1 { 2. } else { 1. });
-        words[25] = u("branches", 0.);
         words[26] = match wild["leaf"].as_str() {
             Some("spoon") => 1,
-            Some("lobed") => 2,
             Some("rough") => 3,
             Some("lance") => 4,
-            Some("palmate") => 5,
-            Some("divided") => 6,
             Some("rosette") => 7,
             Some("thread") => 8,
             Some("broad") => 9,
-            Some("feather") => 10,
             _ => 0,
         };
         words[29] = match p.species.as_str() {
             "Blue Flag Iris" => 1,
             "Blanketflower" => 2,
             "Tidy Tips" => 3,
-            "Chinese Pink" => 4,
-            "Common Milkweed" => 5,
-            "Wild Geranium" => 6,
             "Flannel Flower" => 7,
             "Royal Bluebell" => 8,
             _ => 0,
-        };
-        words[31] = u("leaflets", 1.);
-    } else if family(info) == 1 {
-        words[29] = match habit {
-            "comb" => 5,
-            "oats" => 6,
-            "flameBlade" => 7,
-            _ => words[29],
         };
     }
     words

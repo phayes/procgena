@@ -9,6 +9,7 @@ import package::flora_plan_data::{word, number, numbers, colour_at, plan_scale, 
     on_plane, stem_point, fit, fitted, Fit, Plane, Piece, Sample, pieces, stems, STEP};
 import package::flora_plan_brush::{CONE, RIBBED, PEAR, LEMON, ALMOND};
 import package::flora_plan_own::own_sample;
+import package::flora_plants_surfaces::translucent;
 
 const TAU=6.28318530717959;
 
@@ -469,15 +470,8 @@ fn corner(index:u32,row:u32,i:u32) {
     }
     uv=0.5+0.25*(tile+0.055+0.89*uv);
 
-    // Thin pale petals let light through, which would otherwise make their shaded sides look
-    // beige.
-    var c=v.colour;
-    if uv.x>=0.75 && uv.y<=0.75 {
-        let bright=max(c.x,max(c.y,c.z));
-        let pale=saturate((min(c.x,min(c.y,c.z))/max(bright,1e-4)-0.45)/0.35);
-        let lift=1.0+0.34*pale*min(1.0,2.0*bright);
-        c*=lift*(1.0+pale*vec3f(0.0,0.08,0.25));
-    }
+    let petal=uv.x>=0.75 && uv.y<=0.75;
+    let c=select(v.colour,translucent(v.colour),petal);
     vertices[index]=Vertex(pos,2u,normals[row%2u][i],piece.limb,c,2u,uv,skin_tag);
 }
 
