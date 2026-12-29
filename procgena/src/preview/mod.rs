@@ -260,6 +260,9 @@ impl Preview {
     }
     /// Whether the open Biome or Ecotope looks as good as it will get. False
     /// for a moment whenever the view moves, until its edges are smooth again.
+    ///
+    /// Only in builds with debug assertions.
+    #[cfg(debug_assertions)]
     pub fn settled(&self) -> bool {
         let feedback = self.feedback.lock().unwrap();
         !feedback.refining && !feedback.smoothing && feedback.baking == 0
