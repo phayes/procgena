@@ -68,7 +68,9 @@ const LUSH=32u;
 const SPARSE=64u;
 const PEAK=128u;
 const MEASURED=256u;
-const STRETCHED=512u;
+// The skin of a cactus takes most of its texture, and the four materials a strip above it.
+const CACTUS=512u;
+const STRETCHED=1024u;
 
 const TIERS_N=0u;
 const TIERS_SIZE=1u;

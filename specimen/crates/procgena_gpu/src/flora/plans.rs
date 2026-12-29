@@ -407,8 +407,9 @@ impl Packer<'_> {
             _ => 0,
         };
         let measured = 256 * u32::from(self.measured());
+        let cactus = 512 * u32::from(plan.layout.as_ref().is_some_and(|l| l.cactus));
         let stretched_layout = plan.layout.as_ref().filter(|l| l.stretched);
-        let stretched = 512 * u32::from(stretched_layout.is_some());
+        let stretched = 1024 * u32::from(stretched_layout.is_some());
         let stature = match stretched_layout {
             Some(layout) if recipe.variant == "young" => layout.young.unwrap_or(1.),
             Some(_) => 1.,
@@ -433,7 +434,7 @@ impl Packer<'_> {
                 cover["spread"].as_f64().unwrap()
             })
             .int(stems)
-            .int(bud | picture | rests | state | measured | stretched)
+            .int(bud | picture | rests | state | measured | cactus | stretched)
             .real(stature)
             .real(plan.uneven.unwrap_or(0.32))
             .real(plan.girth.unwrap_or(0.002))

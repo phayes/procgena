@@ -1,15 +1,16 @@
 // Places berry plants: strawberry, cloudberry, cranberry, raspberry, blackberry, gooseberry and
 // currants. They grow, flower and fruit as in ProcThreeTree 2.31.0, nature/edible.js. See
-// flora/LICENSE-TreeGen. The toothed and lobed leaves, and the separate drupelets of raspberries
-// and blackberries, are our own.
+// flora/LICENSE-TreeGen. These are our own: the toothed and lobed leaves, the separate drupelets of
+// raspberries and blackberries, the stalks of single currants, the feet of blackberry canes on the
+// ground, the places of a strawberry's seeds, and the cloudberry shoots that end in a flower or fruit.
 import package::surface::{PI, UP};
 import package::flora_plan_data::{around, pieces, rand, state, STEP};
 import package::flora_plants_plan::{next, TAU, TURN};
-import package::flora_plan_brush::{begin_layout, end_layout, power, count_at};
+import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, power, count_at};
 import package::flora_plan_herb::{ink, polar, either_way, varied, new_limb, hair, straight_hair, stem, ball, stamens,
-    BARK, LEAF, PETAL, FRUIT};
+    BARK, PETAL, FRUIT};
 import package::flora_plan_growth::{base, accent, beyond, shaped, upright, toothed_upright, lobed_fan, begin_tube,
-    begin_strand, mark, REACH, bulb, petals, receptacle, Ring};
+    begin_strand, mark, REACH, bulb, on_bulb, petals, receptacle, Ring};
 import package::flora_plan_looks::{WHITE, PLAIN, DRUPELET, STRAWBERRY, STRIPED, SHADED};
 import package::flora_plan_values::berries as n;
 
@@ -86,8 +87,9 @@ fn fruit_parts(at:vec3f,r:f32,phase:f32) {
         bulb(centre,UP,r,h,c,7u,11u,PETAL,STRAWBERRY,vec3f(0.0));
         for(var j=0u;j<26u;j++) {
             let y=1.0-2.0*(f32(j)+0.7)/27.0;
-            let seed=centre+polar(f32(j)*TURN,r*sqrt(1.0-y*y)*(0.92+0.36*y),h*y);
-            ball(seed,UP,0.055*r,0.085*r,ink(0xf2c96cu),2u,4u,FRUIT);
+            // The seeds sit a little inside the skin.
+            let seed=0.98*on_bulb(y,f32(j)*TURN,r,h,7u,11u,STRAWBERRY);
+            ball(centre+seed,UP,0.055*r,0.085*r,ink(0xf2c96cu),2u,4u,FRUIT);
         }
         fruit_calyx(at,UP,r,8u,0.95,0.22,0.35,phase);
     } else {
@@ -146,6 +148,12 @@ fn leaflet(at:vec3f,a:f32,length:f32,colour:vec3f,droop:f32,outer:f32) {
 
 fn low_stalk(foot:vec3f,out:vec3f,h:f32,reach:f32,t:f32) -> vec3f {return foot+UP*(h*t)+out*(0.6*reach*t*t);}
 
+// Where the leafy part of each shoot of a cloudberry starts and ends. The shoot goes on from there to
+// its flower or fruit.
+const MOST_SHOOTS=16u;
+struct Leafy {foot:vec3f, end:vec3f}
+var<private> leafy:array<Leafy,MOST_SHOOTS>;
+
 fn low(phase:f32) {
     let cloud=form()==CLOUDBERRY;
     let green=mix(base(),ink(0x9a7a4au),0.25);
@@ -171,6 +179,7 @@ fn low(phase:f32) {
             compound(end,d,0.225,base(),Compound(1u,1.25,0.75,true,0.0));
             continue;
         }
+        leafy[min(i,MOST_SHOOTS-1u)]=Leafy(foot,end);
         for(var k=0u;k<2u;k++) {
             let root=low_stalk(foot,out,h,reach,select(0.55,1.0,k==1u));
             let d=a+select(2.3,0.0,k==1u);
@@ -181,15 +190,23 @@ fn low(phase:f32) {
         }
     }
 
-    // Every flower or fruit has a stalk of its own from the ground.
+    // A strawberry has more stalks for its flowers and fruit. Each shoot of a cloudberry bears
+    // one at its top.
     for(var i=0u;i<count;i++) {
-        let a=phase+1.1+f32(i)*TURN;
-        let r=select(0.62,0.5,cloud)*sqrt((f32(i)+0.4)/f32(count));
+        let a=phase+select(1.1,0.0,cloud)+f32(i)*TURN;
+        let r=0.62*sqrt((f32(i)+0.4)/f32(count));
         let high=select(0.42,0.8,cloud)+select(0.34,0.14,cloud)*rand();
-        let top=polar(a,r+0.06,high);
-        let foot=polar(a,0.7*r,0.0);
         let out=polar(a,1.0,0.0);
-        new_limb(foot,top);
+        var foot=polar(a,0.7*r,0.0);
+        var top=polar(a,r+0.06,high);
+        if cloud {
+            let shoot=leafy[min(i,MOST_SHOOTS-1u)];
+            foot=shoot.end;
+            top=foot+out*0.05+UP*(high-foot.y);
+            begin_stem(i,shoot.foot,top);
+        } else {
+            new_limb(foot,top);
+        }
         begin_tube(5u,5u,green,BARK);
         for(var j=0u;j<=5u;j++) {
             let t=f32(j)/5.0;
@@ -264,9 +281,11 @@ struct Shoot {i:f32, a:f32, q:f32, h:f32}
 fn cane_at(s:Shoot,t:f32) -> vec3f {
     switch form() {
         // Long canes rise, arch over and run back down towards the ground.
+        // Taller ones start higher, which is taken away at the foot.
         case BLACKBERRY:{
+            let foot=s.h*1.12*sin(0.12)-0.08;
             return polar(s.a+0.35*sin(2.0*t+s.i),0.05+(0.55+0.5*s.q)*t,
-                0.02+s.h*1.12*sin(min(PI,0.12+t*(1.75+0.6*s.q)))-0.1);
+                s.h*1.12*sin(min(PI,0.12+t*(1.75+0.6*s.q)))-0.08-foot*(1.0-t));
         }
         case RASPBERRY:{return polar(s.a,0.13*s.q+0.27*s.q*t*t,s.h*t-0.1*s.q*t*t*t*t);}
         default:{
@@ -367,8 +386,10 @@ fn bush(s:Shoot,i:u32,wood:vec3f,phase:f32) {
         begin_strand(4u,0.003,mix(base(),accent(),0.2),0.3,BARK,strig(node,out,0.0),strig(node,out,1.0),0.0);
         for(var k=0u;k<=4u;k++) {mark(k,strig(node,out,0.25*f32(k)),UP,0.0);}
         for(var k=0u;k<many;k++) {
-            let at=strig(node,out,0.3+0.7*f32(k)/f32(many-1u));
-            fruit(beyond(at,f32(k)*TURN,0.0135,-0.002),select(0.0145,0.0125,red)*(1.0-0.045*f32(k)),phase);
+            let from_at=strig(node,out,0.3+0.7*f32(k)/f32(many-1u));
+            let at=beyond(from_at,f32(k)*TURN,0.0135,-0.002);
+            stem(from_at,at,0.0011,0.0009,mix(base(),accent(),0.2),4u);
+            fruit(at,select(0.0145,0.0125,red)*(1.0-0.045*f32(k)),phase);
         }
     }
     bush_leaf(cane_at(s,1.0),s.a);

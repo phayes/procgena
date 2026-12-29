@@ -28,6 +28,9 @@ const fruit = {
     currant: all(ball(5, 7), ball(2, 5)),
 }
 
+// A berry on a stalk of its own.
+const stalkedCurrant = all(grid(1, 4), fruit.currant)
+
 // The space for the leaflets of a leaf with its stalks, and for a group of fruit.
 const compound = (shape, leaflets) => all(hair(2), times(leaflets, all(hair(1), ownLeaf(shape))))
 const truss = (n) => all(traced(3, 1), times(n, all(hair(2), either(fruit.raspberry, all(flower(5, smallPetal), stamens(10))))))
@@ -39,8 +42,8 @@ const openFlower = all(flower(5, openPetal, times(5, leaf(sepal))), stamens(18))
 const forms = {
     woodberry: (n) => [3 * n, all(times(2 * n, all(traced(4, 5), compound(leaves.woodberry, 3))),
         times(n, all(traced(5, 5), either(openFlower, times(2, all(hair(2), fruit.woodberry))))))],
-    cloudberry: (n) => [2 * n, all(times(n, all(traced(4, 5), times(2, all(grid(1, 7), ownLeaf(leaves.cloudberry))))),
-        times(n, all(traced(5, 5), either(openFlower, fruit.cloudberry))))],
+    cloudberry: (n) => [n, times(n, all(traced(4, 5), times(2, all(grid(1, 7), ownLeaf(leaves.cloudberry))),
+        traced(5, 5), either(openFlower, fruit.cloudberry)))],
     cranberry: (n) => [2 * n, times(2 * n, all(traced(7, 4),
         times(6, all(hair(2), times(10, leaf(cranberryLeaf)), hair(2), fruit.currant))))],
     raspberry: (n) => [n, times(n, all(traced(17, 6), times(11, compound(leaves.raspberry, 5)), times(4, truss(4)), times(12, hair(1))))],
@@ -49,9 +52,9 @@ const forms = {
     gooseberry: (n) => [n, times(n, all(traced(17, 6), times(3, leafy(leaves.gooseberry)),
         times(4, shoot(leaves.gooseberry, times(3, hair(1)), times(2, all(hair(1), fruit.gooseberry))))))],
     redcurrant: (n) => [n, times(n, all(traced(17, 6), times(3, leafy(leaves.redcurrant)),
-        times(3, shoot(leaves.redcurrant, traced(4, 1), times(8, fruit.currant)))))],
+        times(3, shoot(leaves.redcurrant, traced(4, 1), times(8, stalkedCurrant)))))],
     blackcurrant: (n) => [n, times(n, all(traced(17, 6), times(3, leafy(leaves.blackcurrant)),
-        times(3, shoot(leaves.blackcurrant, traced(4, 1), times(6, fruit.currant)))))],
+        times(3, shoot(leaves.blackcurrant, traced(4, 1), times(6, stalkedCurrant)))))],
 }
 
 const names = Object.keys(forms)

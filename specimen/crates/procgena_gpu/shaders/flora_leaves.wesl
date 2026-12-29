@@ -3,12 +3,15 @@ import package::flora_paint_common::p as paint;
 import package::noise::derive;
 import package::streams::{axis_angle,qmul,reset,counter,rand,ranged};
 import package::flora_limb::{axis_at,wooded};
+import package::flora_form::WHOLE_HEADS;
 import package::flora_wood::shoot_anchor;
 import package::flora_common::{p,axes,rng,signed,UP,PI,unit,SHOOT_SPRIGS};
 import package::flora_buds::{flat_angle,group_size,FLAT_RANK,FLAT_ROLL,FLAT_TILT};
 import package::flora_spray::{blade,carrier,fresh_tint,leaf_tint,roll_about,keep_leaf};
 import package::flora_fronds::{palm,scales,rosette,trumpet};
 import package::flora_clusters::{tree_cluster,shrub_cluster,cane};
+import package::flora_drawn_crowns::{drawn_leaves,headed};
+import package::flora_tree_ferns::fern_leaflets;
 
 // The authored spray is one physical branch attached by its petiole. Build
 // the original 40 degree attachment frame and slerp the entire frame 70%
@@ -78,9 +81,11 @@ fn leaves(id: u32) {
     let first = axes[id].leaf_base;
     var state = axes[id].leaf_seed;
     let w=p.s;
+    if w.fern.grows!=0u {fern_leaflets(id,&state);return;}
     if w.palm!=0u {palm(id,&state);return;}
     if w.cane!=0u {cane(id,&state);return;}
     if w.trumpet!=0u {trumpet(id,&state);return;}
+    if headed() {drawn_leaves(id,&state,count);return;}
     if w.habit!=5u {
         if w.monkey!=0u || (w.parana!=0u && p.conifer==0u) {scales(id,&state);return;}
         if w.joshua+w.quiver+w.dragon+w.tuft>0u {rosette(id,&state);return;}
@@ -187,7 +192,7 @@ fn leaves(id: u32) {
         }
         blade(&state,first+i,base,dir,side,size,width,axes[id].cluster,light,0u,support);
     }
-    if axes[id].bells != 0u {
+    if axes[id].bells != 0u && (p.s.flower_flags&WHOLE_HEADS)==0u {
         if p.bush!=0u {
             state+=0x6d2b79f5u;
             shrub_cluster(id,&state,first+count);

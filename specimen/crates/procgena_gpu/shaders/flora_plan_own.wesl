@@ -11,6 +11,7 @@ import package::flora_plan_woodland::{VIOLET_LEAF, PARIS_LEAF, VINCA_PETAL, wood
 import package::flora_plan_fields::{RIBBED_LEAF, SCABIOUS_LIP, field_sample};
 import package::flora_plan_ponds::{LILY_PAD, lily_pad};
 import package::flora_plan_thicket::{SCRUB_LEAF, scrub_leaf_sample};
+import package::flora_plan_cacti::{PLEATED, PAD, COMB, cactus_sample};
 import package::flora_plan_succulents::{ROSETTE_LEAF, STONE, rosette_leaf, stone_leaf};
 import package::flora_plan_herb::{FIRST_HERB, LAST_HERB, herb_sample};
 import package::flora_plan_growth::{FIRST_GROWTH, LAST_GROWTH, growth_sample};
@@ -71,6 +72,7 @@ fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
         case VIOLET_LEAF,PARIS_LEAF,VINCA_PETAL:{return woodland_sample(q,row,column);}
         case RIBBED_LEAF,SCABIOUS_LIP:{return field_sample(q,row,column);}
         case LILY_PAD:{return lily_pad(q,row,column);}
+        case PLEATED,PAD,COMB:{return cactus_sample(q,row,column);}
         case FAN_LEAF:{return fan_leaf(q,row,column);}
         case PAINTED_RAY:{return painted_ray(q,row,column);}
         case LOBED_LEAF:{return lobed_leaf(q,row,column);}

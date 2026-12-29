@@ -1,12 +1,12 @@
 // Botanical draw entry points. Cover uses its projected atlas for reduced
 // levels. Nature always remains geometry at every level.
 import package::flora_fern::grow_card;
-import package::flora_plants_surfaces::{begin, nature, family, count, transform};
+import package::flora_plants_surfaces::{begin, nature, count, transform};
 import package::flora_plants_ferns::ferns;
 import package::flora_plants_crops::crops;
 import package::flora_plants_flowers::flowers;
-import package::flora_plants_arid::{cactus, succulent};
-import package::flora_plants_canopy::{bamboo,tropical,plantation,climber};
+import package::flora_plants_arid::succulent;
+import package::flora_plants_canopy::{bamboo,tropical,climber};
 import package::flora_plants_water::{carnivore,water,marsh};
 import package::flora_plants_epiphytes::epiphyte;
 import package::flora_plants_ground::{moss,ground};
@@ -57,6 +57,8 @@ import package::flora_plan_grains::grow_grains;
 import package::flora_plan_vegetables::grow_vegetables;
 import package::flora_plan_garden_crops::grow_garden_crops;
 import package::flora_plan_bush_crops::grow_bush_crops;
+import package::flora_plan_strawberry::grow_strawberry;
+import package::flora_plan_cacti::grow_cacti;
 import package::flora_plan_bells::grow_bells;
 import package::flora_plan_umbels::grow_umbels;
 import package::flora_plan_parsley::grow_parsley;
@@ -77,6 +79,9 @@ import package::flora_plan_sunny::grow_sunny;
 import package::flora_plan_campions::grow_bellflowers;
 import package::flora_plan_allotment::grow_allotment;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
+import package::flora_scrub::scrub;
+import package::flora_vines::vine;
+import package::flora_rock_daisy::rock_daisy;
 
 import package::flora_common::{draw, vertices};
 
@@ -85,7 +90,7 @@ import package::flora_common::{draw, vertices};
 fn start(id:u32) -> bool {
     if id==0u { draw.instances=1u; }
     begin(id);
-    return !nature() || family()==5u || id<count();
+    return !nature() || id<count();
 }
 
 // Draws the crossed cards of a cover plant that is not a mesh.
@@ -195,6 +200,8 @@ fn place_allotment() {draw.instances=1u; grow_allotment();}
 @compute @workgroup_size(1)
 fn place_berries() {draw.instances=1u; grow_berry_plants();}
 @compute @workgroup_size(1)
+fn place_strawberry() {draw.instances=1u; grow_strawberry();}
+@compute @workgroup_size(1)
 fn place_kitchen() {draw.instances=1u; grow_kitchen_herbs();}
 @compute @workgroup_size(1)
 fn place_wayside() {draw.instances=1u; grow_wayside();}
@@ -240,6 +247,8 @@ fn place_vegetables() {draw.instances=1u; grow_vegetables();}
 fn place_garden_crops() {draw.instances=1u; grow_garden_crops();}
 @compute @workgroup_size(1)
 fn place_bush_crops() {draw.instances=1u; grow_bush_crops();}
+@compute @workgroup_size(1)
+fn place_cacti() {draw.instances=1u; grow_cacti();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {
@@ -277,11 +286,6 @@ fn grow_ferns(@builtin(workgroup_id) group:vec3u) {
 }
 
 @compute @workgroup_size(1)
-fn grow_cactus(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { cactus(group.x); }
-}
-
-@compute @workgroup_size(1)
 fn grow_succulent(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { succulent(group.x); }
 }
@@ -307,11 +311,6 @@ fn grow_ground(@builtin(workgroup_id) group:vec3u) {
 }
 
 @compute @workgroup_size(1)
-fn grow_plantation(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { plantation(group.x); }
-}
-
-@compute @workgroup_size(1)
 fn grow_carnivore(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { carnivore(group.x); }
 }
@@ -334,4 +333,19 @@ fn grow_epiphyte(@builtin(workgroup_id) group:vec3u) {
 @compute @workgroup_size(1)
 fn grow_marsh(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { marsh(group.x); }
+}
+
+@compute @workgroup_size(1)
+fn grow_scrub(@builtin(workgroup_id) group:vec3u) {
+    if start(group.x) { scrub(group.x); }
+}
+
+@compute @workgroup_size(1)
+fn grow_vine(@builtin(workgroup_id) group:vec3u) {
+    if start(group.x) { vine(group.x); }
+}
+
+@compute @workgroup_size(1)
+fn grow_rock_daisy(@builtin(workgroup_id) group:vec3u) {
+    if start(group.x) { rock_daisy(group.x); }
 }

@@ -1,0 +1,24 @@
+name: Wire-netting Bush
+group: Scrub
+tags:
+- scrub
+- oceania
+- new-zealand
+- dry
+- riparian
+- forest
+- edge
+- rocky
+- evergreen
+- divaricating
+- zigzag
+- flowering
+- yellow
+- red
+- berries
+aliases:
+- Corokia cotoneaster
+flora:
+  default_seed: 829160
+  recipe:
+    species: Wire-netting Bush

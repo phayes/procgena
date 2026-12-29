@@ -1,0 +1,22 @@
+name: Kiekie
+group: Climber
+tags:
+- climber
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- wetland
+- coastal
+- shade
+- evergreen
+- strap
+- leaves
+- white
+- bracts
+aliases:
+- Freycinetia banksii
+flora:
+  default_seed: 826265
+  recipe:
+    species: Kiekie

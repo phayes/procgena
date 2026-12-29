@@ -1,0 +1,22 @@
+name: Māpou
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- coastal
+- forest
+- margins
+- scrub
+- evergreen
+- wavy
+- red
+- oval-leaf
+- fine-bark
+aliases:
+- Myrsine australis
+flora:
+  default_seed: 820861
+  recipe:
+    species: Māpou

@@ -5,7 +5,7 @@ import package::surface::{PI, UP};
 import package::flora_plan_data::{number, rand, Piece, Sample};
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, end_layout, power, count_at};
-import package::flora_plan_herb::{ink, polar, either_way, varied, new_limb, stem, ball, next_hoop, on_hoop, herb,
+import package::flora_plan_herb::{ink, polar, either_way, varied, new_limb, stem, ball, next_hoop, on_hoop,
     closed_herb, Herb, spot, BARK, PETAL, FRUIT};
 import package::flora_plan_growth::{base, accent, begin_tube, mark, REACH, begin_net, knot, needle_across, bulb,
     trumpet, Trumpet, corolla, Corolla};

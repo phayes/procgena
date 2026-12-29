@@ -3,7 +3,7 @@
 
 import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI};
-import package::flora_compound::{arc, joined_row, joined_width, JOINED_ROWS};
+import package::flora_compound::{arc, joined_row, joined_rows, joined_width};
 import package::flora_spray::Blade;
 import package::flora_sprig_leaves::{above_petiole, leaf_triangle, petiole, raised_point, STALK_FOOT};
 import package::flora_toothed::{teeth_per_vein, toothed_leaflet, toothed_width, tooth_shift, vein_count, worn_width, Toothed, TOOTHED};
@@ -198,7 +198,8 @@ fn unfold_leaflets(blade: Blade, leaf: u32) {
 
 // Toothed leaflets, as on brambles and roses: one at the end of the stalk, then the pairs
 // along it. Each is folded along its middle. `p.pinnule_rows` is 5 for the finest ones, 3
-// for ones with fewer folds, or 2 for ones without teeth.
+// for ones with fewer folds, 2 for ones without teeth, or 1 for ones with three points on each
+// edge.
 fn toothed_leaf(blade: Blade, leaf: u32) {
     let variant = f32(blade.tile);
     let terminal = paint.terminal != 0u;
@@ -232,9 +233,12 @@ fn toothed_leaf(blade: Blade, leaf: u32) {
 fn half_leaflet(blade: Blade, l: Toothed, long: vec2f, aside: vec2f, lower: bool, leaf: u32) {
     let foot = vec2f(0.0, l.foot);
     let plain = p.pinnule_rows <= 2u;
+    let plainest = p.pinnule_rows == 1u;
     let teeth = teeth_per_vein() * vein_count();
-    let count = select(2u * teeth, LEAFLET_STEPS - 1u, plain);
-    let per_rib = select(2u * teeth_per_vein() * select(3u, 1u, p.pinnule_rows == 5u), 2u, plain);
+    let count = select(select(2u * teeth, LEAFLET_STEPS - 1u, plain), 3u, plainest);
+    let per_rib = select(
+        select(2u * teeth_per_vein() * select(3u, 1u, p.pinnule_rows == 5u), 2u, plain), 3u, plainest,
+    );
 
     var rib = posed_point(blade, foot);
     var edge = rib;
@@ -246,7 +250,7 @@ fn half_leaflet(blade: Blade, l: Toothed, long: vec2f, aside: vec2f, lower: bool
         var width = 0.0;
         var back = 0.0;
         if plain {
-            t = STEPS[j] + select(0.0, 0.02, j == 0u);
+            t = select(STEPS[j] + select(0.0, 0.02, j == 0u), 0.12 + 0.36 * f32(j), plainest);
             width = worn_width(l, t, lower);
         } else {
             width = toothed_width(l, t, lower);
@@ -291,7 +295,7 @@ fn plain_leaflets(blade: Blade, leaf: u32) {
     let each = clamp(p.pinnule_rows, 2u, 3u);
     let joined = divided && p.pinnule_rows == 0u;
     let whole = select(plain_rows + 2u, LEAFLET_STEPS, plain_rows == 0u);
-    let rows = select(select(whole, each * u32(ceil(paint.pinnae)) + each + 1u, divided), JOINED_ROWS, joined);
+    let rows = select(select(whole, each * u32(ceil(paint.pinnae)) + each + 1u, divided), joined_rows(), joined);
     for (var i = 0u; i < 2u * u32(pairs); i++) {
         let pair = f32(i / 2u);
         let side = f32(i % 2u) * 2.0 - 1.0;
@@ -475,7 +479,7 @@ fn divided_leaflet(blade: Blade, l: Leaflet, pairs: u32, leaf: u32) {
     let alternate = has_trait(ALTERNATE_PINNULES);
     let long_form = (pairs == 3u && paint.pinnae >= 10.0) || fine;
     if p.pinnule_rows == 0u {
-        for (var j = 0u; j < JOINED_ROWS; j++) {
+        for (var j = 0u; j < joined_rows(); j++) {
             let t = joined_row(j);
             let width = joined_width(t);
             if j == 0u {
@@ -554,7 +558,8 @@ fn unfold_fingers(blade: Blade, leaf: u32) {
             // Each finger may start with a short stalk of its own.
             let t = select(0.0, mix(paint.petiolule, 1.0, steps[max(j, 1u) - 1u]), j > 0u);
             let length = t * reach;
-            var width = 0.18 * paint.finger_width * pow(2.0 / half_count, 0.65) * arc(t, 0.89) * (0.86 + t * 0.22);
+            // The straight edges between points cut off a little of the painted 0.18.
+            var width = 0.189 * paint.finger_width * pow(2.0 / half_count, 0.65) * arc(t, 0.89) * (0.86 + t * 0.22);
             // Cut through the middle of the teeth.
             if has_trait(SAW_FINGERS) {
                 width *= 1.0 - 0.22 * paint.tooth;

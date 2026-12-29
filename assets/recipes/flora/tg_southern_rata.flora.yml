@@ -1,0 +1,23 @@
+name: Southern Rātā
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- mountain
+- forest
+- coastal
+- evergreen
+- flowering
+- red
+- oval-leaf
+- fibrous-bark
+aliases:
+- Metrosideros umbellata
+flora:
+  default_seed: 816229
+  recipe:
+    species: Southern Rātā

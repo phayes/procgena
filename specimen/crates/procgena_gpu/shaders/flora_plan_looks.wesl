@@ -2,7 +2,7 @@
 // has a number, its `look`, and 0 is a plain one. `looks` in flora/tools/plan-growth.mjs has the
 // same numbers. After ProcThreeTree 2.31.0, nature/. See flora/LICENSE-TreeGen.
 import package::flora_common::p;
-import package::surface::{PI, UP, unit};
+import package::surface::PI;
 import package::flora_plan_brush::power;
 import package::flora_plan_herb::ink;
 

@@ -8,16 +8,20 @@
 // The arithmetic keeps the operand order of the JavaScript source, so that the
 // two can be compared texel by texel.
 
+import package::flora_leaf_marks::{eaten,leaf_mark};
+import package::flora_leaf_spray_paint::paint_spray;
 import package::flora_native_leaf::native_leaf;
+import package::flora_native_outlines::native_foot;
 import package::flora_paint_common::{p, Texel, noise, rand, PI};
 
 import package::flora_compound::{leaflet,palmate};
 import package::flora_lobes::BLUNT_LOBES;
+import package::flora_pinnules::pinnules;
 import package::flora_toothed::{lobed_spot, toothed_spot, ToothedSpot, TOOTHED};
 import package::flora_blade::{maple,outline_width,edge_offset,vein_pattern};
 
-import package::flora_heads::{paint_elder, paint_petal, paint_wattle};
-import package::flora_organ::{paint_organ, pigment, fruit, varied_flowers, ELDER_HEADS, PETALS};
+import package::flora_heads::{paint_bloom, paint_elder, paint_petal, paint_wattle};
+import package::flora_organ::{paint_organ, pigment, fruit, varied_flowers, BLOOMS, ELDER_HEADS, PETALS};
 
 // Marks a setting that the recipe leaves to the species.
 const UNSET: f32 = -1.0;
@@ -72,6 +76,12 @@ fn paint_leaves(pixel: vec2u) -> Texel {
     // each leaf.
     let tile = vec2u(atlas * 2.0);
     let quadrant = tile.x + 2u * tile.y;
+    if (p.organ_flags & 64u) != 0u && all(pixel > vec2u(0)) && all(pixel <= vec2u(5u * p.size / 128u)) {
+        // A white spot beside the first leaf's stalk, for the solid fruit of
+        // `flora_sprig_harvest.wesl` and the heads of `flora_sprig_heads.wesl`. They bring
+        // their own colours.
+        return Texel(vec4f(1), vec3f(1.0, 0.51, 0.0), 0.0);
+    }
     if p.close!=0u && p.cover_leaf>=3u && quadrant<select(2u,3u,p.cover_leaf==3u) {
         return native_leaf(quadrant,fract(atlas*2.0),vec2f(pixel%(p.size/2u)),size*0.5);
     }
@@ -82,7 +92,13 @@ fn paint_leaves(pixel: vec2u) -> Texel {
         if p.blossom == PETALS {
             return paint_petal(quadrant, fract(atlas * 2.0));
         }
+        if p.blossom == BLOOMS {
+            return paint_bloom(quadrant, fract(atlas * 2.0));
+        }
         return paint_wattle(quadrant, fract(atlas * 2.0));
+    }
+    if p.spray.form != 0u && !(blooms && quadrant >= 2u) {
+        return paint_spray(quadrant, fract(atlas * 2.0));
     }
     let variant = f32(quadrant);
     let u = fract(atlas.x * 2.0);
@@ -150,6 +166,10 @@ fn paint_leaves(pixel: vec2u) -> Texel {
             let result=leaflet(x,v,side,variant);
             cover=Cover(result.inside,result.vein);
         }
+        if p.pinnules.half>0.0 {
+            let result=pinnules(x,f,v,side,variant);
+            cover=Cover(result.inside,result.vein);
+        }
         if (p.traits&TOOTHED)!=0u {
             let spot=toothed_spot(x,v,side,variant,atlas);
             cover=Cover(spot.inside,spot.vein);
@@ -163,7 +183,8 @@ fn paint_leaves(pixel: vec2u) -> Texel {
             cover.vein=max(cover.vein,0.93*exp(-abs(f-basal)*86.0));
         }
         if p.form==21u && f>0.965-0.093*exp(-x*11.0) {cover.inside=false;}
-        if !stem && f<p.basal_notch*exp(-x*5.0) {cover.inside=false;}
+        if !stem && f<max(p.basal_notch*exp(-x*5.0),native_foot(x)) {cover.inside=false;}
+        if eaten(across,f,variant) {cover.inside=false;}
         if p.cleft>0.0 {
             // One blade with two round lobes. Its ribs spread from the stalk.
             let edges=cleft_edges(x);
@@ -236,6 +257,10 @@ fn paint_leaves(pixel: vec2u) -> Texel {
         let wax = p.gum_wax * (0.57 + 0.37 * mottled + 0.11 * variant);
         rough += 0.17 * wax;
         colour = mix(colour, vec3f(0.53, 0.64, 0.68), wax);
+    } else if p.marble > 0.0 {
+        // Pale islands between the veins.
+        let islands = ease(saturate((0.55 * mottled + 0.45 * mottling - 0.43) * 7.0));
+        colour = mix(colour, 1.12 * p.tips, p.marble * islands * saturate(1.0 - 1.2 * vein));
     }
     if (p.organ_flags & 32u) != 0u { rough *= 0.63; }
     // Fade broad leaves toward a pale atlas so the vertex pigments can
@@ -246,7 +271,15 @@ fn paint_leaves(pixel: vec2u) -> Texel {
         let parchment = vec3f(0.94,0.88,0.69)*(0.93+0.17*blend+mottle)*fade;
         colour = mix(colour,parchment,smoothstep(0.0,0.32,p.autumn));
     }
+    if p.marks != 0u && !flower {
+        let mark = leaf_mark(x, side, f, outline, variant);
+        colour = mix(colour, mark.tint, mark.amount) * mark.light;
+    }
     colour = mix(colour, RUST_COLOUR, freckles * 0.84);
+    let dry = vec3f(p.pinnules.dry_red, p.pinnules.dry_green, p.pinnules.dry_blue);
+    if quadrant == 2u && any(dry > vec3f(0.0)) {
+        colour = dry * (0.8 + 0.4 * blend);
+    }
 
     return Texel(
         vec4f(saturate(value * colour), select(0.0, 1.0, visible)),
@@ -266,7 +299,12 @@ fn midrib_shift(v: f32, variant: f32, column: u32) -> f32 {
 // Adjust the distance from the central vein to one edge at fraction `f` along the leaf.
 // The recipe controls the teeth, taper, asymmetry and sharpness of the tip.
 fn trimmed(width: f32, f: f32, side: f32) -> f32 {
-    var outline=width+edge_offset(f*setting(p.leaf_teeth,12.0)+0.19*side);
+    var outline=width;
+    if p.drip_tip>0.0 {
+        let narrow=saturate((1.0-f)/p.drip_tip);
+        outline*=0.27+0.73*ease(narrow);
+    }
+    outline+=edge_offset(f*setting(p.leaf_teeth,12.0)+0.19*side);
     outline*=1.0+p.taper*(f-0.5)+side*p.asymmetry*sin(PI*f);
     if p.apex>0.0 {outline*=1.0-0.91*saturate((f-1.0+p.apex)*2.0/p.apex);}
     return min(0.974,outline);

@@ -1,5 +1,7 @@
 //! TreeGen's growth profile. All sampling, attachment, path construction
 //! and tessellation take place in the growth kernels. See flora/LICENSE-TreeGen.
+use super::shrub_flowers::Measured;
+use super::tree_ferns;
 use super::twiglets::Twiglet;
 use procgena_flora::Settings;
 use serde_json::Value;
@@ -19,6 +21,7 @@ fn stem(p: &Settings) -> f64 {
         "California Fan Palm" => 0.727 + 0.11 * p.start,
         "English Yew" => 0.689,
         "Silver Tree Fern" => 0.72,
+        _ if tree_ferns::Parts::of(p).is_some() => number(&p.host["frond"]["trunk"], 0.7),
         "Mountain Birch" | "Argan Tree" | "Sea Grape" | "Andean Polylepis" => 0.61,
         s if s.starts_with("Polylepis") => 0.61,
         "Himalayan Rhododendron" | "Apple Tree" | "Sweet Orange" | "Ghaf Tree" => 0.68,
@@ -162,9 +165,16 @@ pub(super) fn leader_shoots(p: &Settings) -> u32 {
     if spired(p) { 10 } else { 0 }
 }
 
+/// Whether the shrub is a forsythia in flower, whose leaves only open later.
+pub(super) fn flowers_first(p: &Settings) -> bool {
+    shrub_bloom(p) == 22 && crate::flora_maps::shrub_heads(p).is_some()
+}
+
 /// The most leafy shoots that one main limb or shrub cane has besides those on its forks.
 pub(super) fn side_shoots(p: &Settings) -> u32 {
-    skirt(p) + if p.bush { 0 } else { tip_twigs(p) }
+    // A tree with a crown of its own grows none.
+    let bare = p.bush || drawn(p).is_some();
+    skirt(p) + if bare { 0 } else { tip_twigs(p) }
 }
 
 /// How a shrub differs from the usual thicket of slender, leafy canes.
@@ -307,6 +317,9 @@ pub(super) fn spray(p: &Settings) -> f64 {
         0.59
     } else if hanging(p) {
         1.86
+    } else if drawn(p) == Some(Drawn::Kanuka) {
+        // Few, whole leafy shoots.
+        6.9 * p.density / density(p).max(1e-6)
     } else if p.shape == "redbud" {
         0.32
     } else if p.host["scaffold"]["adultLength"].is_number() {
@@ -322,7 +335,7 @@ pub(super) fn cane(p: &Settings) -> bool {
 
 // Whether a shrub's stems are long wands with short leafy branches, which
 // `flora_shrub.wesl` grows.
-fn wand(p: &Settings) -> bool {
+pub(super) fn wand(p: &Settings) -> bool {
     p.stem_form == "wand"
 }
 
@@ -396,7 +409,12 @@ pub(super) fn basal(p: &Settings) -> u32 {
                 + crown_stems(p).saturating_sub(1)
         }
     };
-    roots(p) + leader_shoots(p) + leaders + arm_slots(p) + p.stems.saturating_sub(1)
+    roots(p) + leader_shoots(p) + ropes(p) + leaders + arm_slots(p) + p.stems.saturating_sub(1)
+}
+
+// Roots that clasp the trunk of a tree that began its life on the branches of another.
+fn ropes(p: &Settings) -> u32 {
+    number(&p.host["crown"]["ropes"], 0.) as u32
 }
 
 // Leafy twigs around the tip of a stem, which grow with its highest limb.
@@ -425,6 +443,13 @@ pub(super) fn stride(p: &Settings, extra: u32) -> u32 {
     if p.bush {
         let shoots = shrub_shoots(p) * (1 + green_twigs(p));
         return 2 + skirt(p) + joints(p) + forks * (1 + spurs(p) + shoots);
+    }
+    match drawn(p) {
+        Some(Drawn::Ferox) => return 1,
+        // Each fork carries four twigs.
+        Some(Drawn::Kanuka) => return 1 + (forks + 1) * 5,
+        Some(Drawn::Neinei) => return 7,
+        None => {}
     }
     if tuft(p) > 0 {
         return (1 + forks).max(5);
@@ -468,6 +493,9 @@ pub(super) fn green_twigs(p: &Settings) -> u32 {
 }
 
 pub(super) fn frond_pairs(p: &Settings) -> u32 {
+    if tree_ferns::Parts::of(p).is_some() {
+        return tree_ferns::pairs(p)[0];
+    }
     let base = match p.species.as_str() {
         "Quindío Wax Palm" => 42 + 3 * p.forks,
         "Silver Tree Fern" | "Tasmanian Tree Fern" => 12 + p.forks,
@@ -487,8 +515,43 @@ pub(super) fn tuft(p: &Settings) -> u32 {
     p.host["crown"]["tuft"].as_u64().unwrap_or(0) as u32
 }
 
+/// Crowns that are neither a set of boughs nor a plain rosette. The values match the constants
+/// in `flora_drawn_crowns.wesl`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u32)]
+pub(super) enum Drawn {
+    /// A bare pole hung with long leaves: a young toothed lancewood.
+    Ferox = 1,
+    /// Steep boughs from several stems that end in upswept plumes.
+    Kanuka = 2,
+    /// Bare arms that fork like a candelabrum, each with a head of long leaves.
+    Neinei = 3,
+}
+
+/// The crown of that sort that the plant has, or `None`.
+pub(super) fn drawn(p: &Settings) -> Option<Drawn> {
+    match p.host["crown"]["draw"].as_str()? {
+        "ferox" => Some(Drawn::Ferox),
+        "kanuka" => Some(Drawn::Kanuka),
+        "neinei" => Some(Drawn::Neinei),
+        _ => None,
+    }
+}
+
+/// How many main limbs the plant has, for a recipe that asks for `p.branches`. Settings that
+/// already hold the result must not be passed again.
+pub(super) fn limbs(p: &Settings) -> usize {
+    match drawn(p) {
+        Some(Drawn::Ferox) => 1,
+        Some(Drawn::Kanuka) => (1.45 * p.branches as f64).round() as usize,
+        _ => p.branches,
+    }
+}
+
 pub(super) fn rosette(p: &Settings) -> u32 {
     let blades = match p.species.as_str() {
+        _ if drawn(p) == Some(Drawn::Ferox) => 92.,
+        _ if drawn(p) == Some(Drawn::Neinei) => 52.,
         _ if tuft(p) > 0 => f64::from(tuft(p)),
         _ if forked_rosettes(p) => number(&p.host["crown"]["rosette"], 38.),
         "Quiver Tree" => 68.,
@@ -502,6 +565,10 @@ pub(super) fn rosette(p: &Settings) -> u32 {
 pub(super) fn organ(p: &Settings) -> u32 {
     if p.organ == "none" {
         return 0;
+    }
+    if crate::flora_maps::blooms(p) {
+        // Whole heads of flowers or fruit, which grow apart from the leaves.
+        return 11;
     }
     if p.organ != "native" {
         return 10;
@@ -550,10 +617,15 @@ pub(super) fn shrub_bloom(p: &Settings) -> u32 {
 }
 
 pub(super) fn shrub_flowers(p: &Settings) -> u32 {
-    if p.organ == "none" || p.shape != "bloom" || p.density == 0. {
+    let heads = crate::flora_maps::shrub_heads(p).is_some();
+    if p.organ == "none" || p.shape != "bloom" || p.density == 0. || heads {
         return 0;
     }
-    match shrub_bloom(p) {
+    let measured = Measured::of(p);
+    if let Some(measured) = measured.as_ref().filter(|measured| measured.lone) {
+        return measured.flowers;
+    }
+    let head = match shrub_bloom(p) {
         1 => 30,
         2 => 12,
         3 => {
@@ -583,7 +655,13 @@ pub(super) fn shrub_flowers(p: &Settings) -> u32 {
         23 => 111,
         24 => 5,
         _ => 0,
-    }
+    };
+    measured.map_or(head, |measured| measured.flowers * measured.fill(head))
+}
+
+/// Whether the bells of a shrub stand in an upright spike instead of hanging in a row.
+pub(super) fn bell_spike(p: &Settings) -> bool {
+    p.host["shrub"]["bellSpike"] == true || p.species == "Common Heath"
 }
 
 /// The most flowers and fruit that one fork of a shrub can carry, on all its shoots.
@@ -592,11 +670,13 @@ pub(super) fn flowers_per_fork(p: &Settings) -> u64 {
     // `flora_buds.wesl` makes the same choice.
     let shoots = match shrub_bloom(p) {
         _ if wand(p) => 1,
-        1..=3 | 15..=18 | 23 => 2,
-        // Kerda flowers on three green twigs along each shoot, and Aak at the end of the
-        // fork itself.
-        19 => green_twigs(p) * shrub_shoots(p),
+        // Measured flowers open on the last three shoots, or on all.
         20 => 1,
+        _ if Measured::of(p).is_some() => shrub_shoots(p),
+        1..=3 | 15..=18 | 23 => 2,
+        // Kerda flowers on three green twigs along each shoot, and Aak, above, at the end of
+        // the fork itself.
+        19 => green_twigs(p) * shrub_shoots(p),
         _ => shrub_shoots(p),
     };
     u64::from(shoots) * u64::from(shrub_flowers(p))
@@ -712,6 +792,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
     let s = &p.host["shrub"];
     let g = &p.host["scaffold"];
     let l = p.foliage;
+    let measured = Measured::of(p);
     let name = p.species.as_str();
     let habit = match p.habit.as_str() {
         "dead" => 1,
@@ -801,9 +882,14 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
             number(&l["bloomScale"], 1.),
             p.organ_size,
             p.organ_density,
-            number(&s["flowerScale"], 1.) * number(&s["bellScale"], 1.),
+            measured.as_ref().map_or_else(
+                || number(&s["flowerScale"], 1.) * number(&s["bellScale"], 1.),
+                |measured| measured.scale,
+            ),
             number(&s["flowerFrequency"], 1.),
-            number(&s["fruitScale"], 1.),
+            measured
+                .as_ref()
+                .map_or_else(|| number(&s["fruitScale"], 1.), |measured| measured.fruit),
             number(&s["flowerDrop"], 0.),
             number(&s["tubeLength"], 1.08),
             number(&s["funnel"], 0.),
@@ -936,7 +1022,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
             banksia(name),                                      // banksia
             parasol(p) > 0,                                     // trumpet
             s["caudex"].is_number(),                            // caudex
-            s["bellSpike"] == true,                             // spike
+            bell_spike(p),                                      // spike
             matches!(name, "Common Box"),                       // boxwood
             matches!(name, "Rosemary"),                         // rosemary
             matches!(name, "Big Sagebrush"),                    // sage
@@ -1088,7 +1174,24 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
     data.extend([
         u32::from(p.shoot["burst"] == true),
         bits(number(&p.shoot["weep"], 0.)),
-        bits(number(&l["upright"], 0.)),
+        // Kanuka's leafy shoots all sweep up.
+        bits(if drawn(p) == Some(Drawn::Kanuka) {
+            1.6
+        } else {
+            number(&l["upright"], 0.)
+        }),
+        bits(number(&l["sunTile"], 0.)),
+        ropes(p),
+        drawn(p).map_or(0, |crown| crown as u32),
     ]);
+    let arc = match drawn(p).filter(|_| p.donor() == name) {
+        Some(Drawn::Ferox) => [0.13, 0.23, 0.3],
+        Some(Drawn::Neinei) => [1.2, 1.75, 0.55],
+        _ => [0.; 3],
+    };
+    data.extend(arc.map(bits));
+    data.extend(tree_ferns::words(p));
+    data.extend(tree_ferns::shaft_words(p));
+    data.extend(Measured::words(p, measured.as_ref()));
     data.extend(Twiglet::words(Twiglet::of(p)));
 }

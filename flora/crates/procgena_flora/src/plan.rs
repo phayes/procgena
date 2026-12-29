@@ -95,7 +95,7 @@ pub struct Plan {
     pub layout: Option<Layout>,
     /// How many times as many stems a plant in full flower has. 1.5 if left out.
     pub crowd: Option<f64>,
-    /// The same for a sparse plant. 0.5 if left out.
+    /// How many times as many stems a sparse plant has. 0.5 if left out.
     pub thin: Option<f64>,
     /// Colours of a plant that has faded, if they aren't the usual ones.
     pub fading: Option<Fading>,
@@ -155,6 +155,10 @@ pub struct Layout {
     /// Lengths are in metres on a plant with the height of its species, instead of fractions of
     /// the height.
     pub metres: bool,
+    /// The plant is a cactus. Its texture holds the skin of its stems, which repeats along them,
+    /// and its table `coat` says how many ribs and spines that skin has. Only for a `measured`
+    /// layout.
+    pub cactus: bool,
     /// Makes the plant a tufted grass.
     pub tuft: Option<Tuft>,
 }

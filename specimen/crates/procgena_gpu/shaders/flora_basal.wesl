@@ -4,6 +4,9 @@ import package::flora_continuation::maple_stems;
 import package::flora_common::{p,axes,UP,PI,FALLING,signed,rng,radial,unit};
 import package::flora_scaffold::grow_arms;
 import package::flora_limb::{Limb,limb,axis_at,mark_spray,size_spray};
+import package::flora_drawn_crowns::FEROX;
+import package::flora_ropes::grow_ropes;
+import package::flora_tree_ferns::stain_stems;
 import package::flora_shell::{crown_shell,trim_to_shell};
 
 fn roots(first:u32,state:ptr<function,u32>)->u32 {
@@ -194,11 +197,13 @@ fn grow_tip(first:u32) {
 fn native_leaders(first:u32,state:ptr<function,u32>) {
     let w=p.s;
     let h=p.height;
-    var next=first;
+    // The stems come last, where `leader` looks for them.
+    var next=first+w.ropes;
     if w.crown_stems>1u {
         grow_stems(next,state);
         next+=w.crown_stems-1u;
     }
+    grow_ropes(first,state);
     if w.grey_mangrove!=0u {
         let phase=signed(state)*PI;
         for(var i=0u;i<2u;i++){
@@ -292,6 +297,7 @@ fn trunk() {
         next+=10u;
     }
     native_leaders(next,&state);
+    if w.fern.grows!=0u {stain_stems();}
     axes[0].bud_seed=state;
-    if w.joshua+w.tuft!=0u && w.habit!=5u {mark_spray(0u,axis_at(0u,1.0),0.0,1.0);}
+    if w.drawn==FEROX || (w.joshua+w.tuft!=0u && w.habit!=5u) {mark_spray(0u,axis_at(0u,1.0),0.0,1.0);}
 }

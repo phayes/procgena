@@ -1,0 +1,20 @@
+name: Northern Rātā
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- evergreen
+- flowering
+- red
+- oval-leaf
+- shaggy-bark
+aliases:
+- Metrosideros robusta
+flora:
+  default_seed: 816036
+  recipe:
+    species: Northern Rātā

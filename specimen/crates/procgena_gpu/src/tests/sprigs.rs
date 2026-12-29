@@ -56,6 +56,14 @@ fn visible_size(vertices: &[Vertex], pictures: &procgena_flora::Maps) -> [f32; 3
     (high - low).to_array()
 }
 
+/// Size in metres of all `vertices` together, along x, y and z.
+fn span(vertices: &[Vertex]) -> [f32; 3] {
+    let places = vertices.iter().map(|v| glam::Vec3::from(v.position));
+    let start = [glam::Vec3::MAX, glam::Vec3::MIN];
+    let [low, high] = places.fold(start, |[low, high], at| [low.min(at), high.max(at)]);
+    (high - low).to_array()
+}
+
 /// Grows `recipe`, which must ask for sprigs, and compares it with the same plant
 /// drawn with cards.
 fn check_sprigs(
@@ -135,14 +143,54 @@ fn check_sprigs(
     }
 
     // The plant is about as large as with cards.
+    let class_of = |v: &Vertex| v.padding[1] >> 24;
     let card_vertices = card_mesh.read_vertices(d, q).map_err(|e| e.to_string())?;
     let pictures = painter.readback(d, q, &cards.flora, None, true)?;
     let shown = visible_size(&card_vertices, &pictures);
+    let sizes = if crate::flora_maps::shrub_heads(&recipe.flora.recipe).is_some() {
+        // Whole heads of flowers have measured sizes and places of their own. They may reach
+        // further than the flowers on cards, but the rest of the plant may not.
+        for (now, before) in size.size().into_iter().zip(shown) {
+            let change = (now - before).abs() / shown[1];
+            if change > 0.25 {
+                fault(format!(
+                    "flowers change a size of {before:.3} m to {now:.3} m"
+                ));
+            }
+        }
+        let plain = |t: &&[Vertex; 3]| t[0].part != 2 || !matches!(class_of(&t[0]), 9 | 10 | 16);
+        let without_flowers = |vertices: &[Vertex]| {
+            let triangles = vertices.as_chunks::<3>().0.iter();
+            triangles
+                .filter(plain)
+                .flatten()
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        let mut grown = without_flowers(&wood);
+        let leafy: Vec<_> = sprigs
+            .iter()
+            .map(|sprig| PlacedSprig {
+                vertices: without_flowers(&sprig.vertices),
+                placements: sprig.placements.clone(),
+            })
+            .collect();
+        crate::sprigs::flatten(&leafy, &mut grown);
+        let before = without_flowers(&card_vertices);
+        [
+            span(&grown),
+            visible_size(&before, &pictures),
+            span(&before),
+        ]
+    } else {
+        [size.size(), shown, card_size.size()]
+    };
+    let [size, shown, card_size] = sizes;
     for i in 0..3 {
-        let change = (size.size()[i] - shown[i]).abs() / shown[1];
+        let change = (size[i] - shown[i]).abs() / shown[1];
         if change > 0.08 {
-            let whole = (size.size()[i] - card_size.size()[i]).abs() / card_size.size()[1];
-            let [now, before] = [size.size()[i], shown[i]];
+            let whole = (size[i] - card_size[i]).abs() / card_size[1];
+            let [now, before] = [size[i], shown[i]];
             fault(format!(
                 "axis {i} changed by {change:.3}, or {whole:.3} with the clear edges of cards: \
                  {before:.3} m with cards, {now:.3} m now"
@@ -150,18 +198,28 @@ fn check_sprigs(
         }
     }
 
-    // It has leaves, flowers, stalks, fruit and cones if the cards show them.
-    let class_of = |v: &Vertex| v.padding[1] >> 24;
+    // It has leaves, flowers, stalks, fruit and cones if the cards show them. Whole heads and
+    // clusters only grow as sprigs, and may be fruit where the cards show flowers.
+    let clusters = crate::flora_maps::harvest(&recipe.flora.recipe).is_some()
+        || crate::flora_maps::shrub_heads(&recipe.flora.recipe).is_some();
+    let modelled = clusters || crate::flora_maps::blooms(&recipe.flora.recipe);
     let has = |vertices: &[Vertex], classes: &[u32]| {
         let mut leaves = vertices.iter().filter(|v| v.part == 2);
         leaves.any(|v| classes.contains(&class_of(v)))
     };
     let leaves: &[u32] = &[7, 8, 11, 13, 14];
-    for classes in [leaves, &[9], &[16], &[17]] {
+    let kinds: &[&[u32]] = if modelled {
+        &[leaves, &[9, 16], &[17]]
+    } else {
+        &[leaves, &[9], &[16], &[17]]
+    };
+    for &classes in kinds {
         let placed = sprigs.iter().filter(|s| !s.placements.is_empty());
         let grown = has(&wood, classes) || placed.into_iter().any(|s| has(&s.vertices, classes));
-        let shown = has(&card_vertices, classes);
-        if grown != shown {
+        let shown = has(&card_vertices, classes) || (modelled && classes == [9, 16]);
+        // With whole heads, forsythias flower before their leaves open.
+        let bare = clusters && recipe.flora.recipe.species == "Golden Bell" && classes == leaves;
+        if grown != (shown && !bare) {
             fault(format!(
                 "class {classes:?}: {shown} with cards, {grown} with sprigs"
             ));
@@ -224,9 +282,13 @@ fn check_sprigs(
         }
     }
     let half = side / 2;
+    // `paint_leaves` in `flora_broadleaf.wesl` paints a white spot for clusters that is no leaf.
+    let spot = if clusters { 5 * side / 128 } else { 0 };
     let painted = (0..side * side).filter(|i| {
         let [x, y] = [i % side, i / side];
-        tiles[usize::from(x >= half) + 2 * usize::from(y >= half)] && opaque(x, y)
+        (x > spot || y > spot)
+            && tiles[usize::from(x >= half) + 2 * usize::from(y >= half)]
+            && opaque(x, y)
     });
     let (mut shown, mut all) = (0, 0);
     for i in painted {

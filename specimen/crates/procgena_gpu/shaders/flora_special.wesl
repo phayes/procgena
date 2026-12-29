@@ -1,6 +1,7 @@
 // Crown grammars that do not follow the usual fork and shoot pattern.
 import package::flora_common::{p,axes,signed,rng,radial,unit,UP,PI};
-import package::flora_basal::leader;
+import package::flora_basal::{leader,leader_count};
+import package::flora_tree_ferns::{fern_frond,fern_parts};
 import package::flora_limb::{limb,Limb,axis_at,mark_spray};
 
 fn pollard(first:u32,id:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
@@ -50,6 +51,11 @@ fn palm(first:u32,i:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
     var angle=a;
     var dry=false;
     var keep=true;
+    if w.fern.grows!=0u {
+        fern_frond(first,i,a,state);
+        if i<leader_count() {fern_parts(i,a,state);}
+        return first+1u;
+    }
     if w.traveller!=0u {
         let side=select(-1.0,1.0,i%2u==0u);
         angle=side*(0.025+1.41*u+0.043*signed(state));

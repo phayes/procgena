@@ -3,15 +3,9 @@
 // shoot.
 import package::flora_common::{p, radial, unit, PI, UP};
 import package::flora_plants_forms as f;
-import package::flora_leaf_halves::Serrate;
-import package::flora_plants_leaves::spray;
 import package::flora_plants_surfaces::{attach, base, accent, TURN, TAU, phase, rand, jitter, vary, form, count, variant, width, ring, tube, lamina, ribbon, bead, bloom};
 
 fn core() -> vec3f {return bitcast<vec3f>(p.plant[4].xyz);}
-// Virginia Wild Strawberry, the only one of these plants that is measured in metres at its
-// native height.
-fn strawberry() -> bool {return p.plant[3].z!=0u;}
-fn metres() -> f32 {return select(1.0,1.0/bitcast<f32>(p.plant[1].w),strawberry());}
 // The shape of the leaves of a wildflower, see `plants::words`. 0 for all other flowers.
 fn wild() -> u32 {return p.plant[6].z;}
 const SPOON=1u;
@@ -30,22 +24,6 @@ fn point(s:Stem,t:f32) -> vec3f {
     var q=s.dir*(s.reach*(s.extent.x+s.extent.y*t)+0.026*bow)+s.bend*bow+UP*(s.h*t-0.014);
     if variant()==7u {q.x+=0.21*t*t;}
     return q;
-}
-
-// Three toothed leaflets on an upright stalk, for each leaf.
-fn strawberry_leaves(s:Stem,i:u32) {
-    for(var j=0u;j<3u;j++) {
-        let t=f32(j)/3.0;
-        let d=radial(f32(i)*TURN+f32(j)*TURN);
-        let node=point(s,0.035);
-        rand();
-        let shade=base*(0.71+0.46*rand()+0.19*t);
-        let span=width()*(0.9+0.17*rand())*metres()*0.5;
-        let top=node+d*(0.25+0.3*t)*(0.8+0.4*rand())+UP*(0.42+0.22*rand()-0.2*t);
-        tube(node,top,0.0011*metres(),0.0008*metres(),base,5u);
-        let leaflets=Serrate(7u,1u,0.22,0.0,0.72,1.1,0.55,0.35,0.32,0.9,0.7,0.12);
-        spray(top,d+UP*(0.35-0.3*t),span*(1.0-0.15*t),0.27,3u,0.04,leaflets,shade);
-    }
 }
 
 fn foliage(s:Stem,i:u32) {
@@ -283,8 +261,7 @@ fn field(top:vec3f,d:vec3f,r:f32,c:vec3f,g:u32) {
 
 fn flowers(i:u32) {
     let g=form();
-    let small=strawberry();
-    let abundance=select(select(1.0,select(1.55,1.3,small),variant()==9u),select(0.5,0.55,small),variant()==1u);
+    let abundance=select(select(1.0,1.55,variant()==9u),0.5,variant()==1u);
     let n=max(1u,u32(floor(0.5+f32(count())*p.density*abundance)));
     if p.density<=0.0 || i>=n {return;}
     if variant()==10u {
@@ -303,30 +280,24 @@ fn flowers(i:u32) {
     if p.plant[7].y==1u {extent=vec2f(0.37,0.065);}
     if wild()!=0u {extent=vec2f(0.23,0.42);}
     if g==f::TWIN {extent=vec2f(0.84,0.0);}
-    if small {extent=vec2f(0.13,0.22);}
     let s=Stem(dir,radial(a+0.5*PI)*curve,h,reach,extent);
     let root=point(s,0.0);
     let top=point(s,1.0);
-    let girth=select(bitcast<f32>(p.plant[5].y)*metres(),0.01,g==f::BRACT || g==f::TORCH);
+    let girth=select(bitcast<f32>(p.plant[5].y),0.01,g==f::BRACT || g==f::TORCH);
     attach(3u,root,top);
     for(var j=0u;j<12u;j++){
         let u=f32(j)/12.0;
         let v=f32(j+1u)/12.0;
         tube(point(s,u),point(s,v),girth*(1.0-u/3.0),girth*(1.0-v/3.0),base,6u);
     }
-    if small {strawberry_leaves(s,i);} else {foliage(s,i);}
+    foliage(s,i);
 
     // The flower, or a bud on most stems of a plant in bud.
-    let r=bitcast<f32>(p.plant[5].z)*metres()*(0.9+rand()*0.34)*select(1.0,1.14,wild()!=0u && g==f::DAISY);
+    let r=bitcast<f32>(p.plant[5].z)*(0.9+rand()*0.34)*select(1.0,1.14,wild()!=0u && g==f::DAISY);
     let c=accent*vary(0.34);
     if variant()==8u && i%4u!=0u {
         bead(top,UP,r*0.27,r*0.52,1.0,c,3u,7u,4u);
         bead(top-UP*r*0.27,UP,r*0.29,r*0.32,1.0,base,3u,7u,4u);
-        return;
-    }
-    if small {
-        tube(point(s,0.7),top,0.0022,0.0012,base,4u);
-        bloom(top,UP,r,c,5u,1u,0.11,core());
         return;
     }
     switch g {

@@ -1,0 +1,21 @@
+name: Toro
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- rainforest
+- understory
+- hills
+- evergreen
+- upright
+- narrow
+- lance-leaf
+- furrowed-bark
+aliases:
+- Myrsine salicina
+flora:
+  default_seed: 820668
+  recipe:
+    species: Toro

@@ -1,0 +1,23 @@
+name: Koromiko
+group: Scrub
+tags:
+- scrub
+- oceania
+- new-zealand
+- south-america
+- chile
+- riparian
+- forest
+- edge
+- mountain
+- hebe
+- evergreen
+- flowering
+- white
+- spikes
+aliases:
+- Veronica salicifolia
+flora:
+  default_seed: 828195
+  recipe:
+    species: Koromiko

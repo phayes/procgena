@@ -1,0 +1,19 @@
+name: Mountain Toatoa
+group: Conifers
+tags:
+- conifer
+- tree
+- oceania
+- new-zealand
+- mountain
+- forest
+- alpine
+- evergreen
+- oval-leaf
+- fine-bark
+aliases:
+- Phyllocladus trichomanoides var. alpinus
+flora:
+  default_seed: 814299
+  recipe:
+    species: Mountain Toatoa

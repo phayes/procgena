@@ -19,6 +19,7 @@ const BRUSH = 3u;
 const RANKS = 4u;
 const WHORLS = 5u;
 const NEEDLES = 6u;
+const PLUME = 7u;
 
 const HALF_WIDTH = 0.42;
 
@@ -67,6 +68,7 @@ fn grow_twiglet(blade: Blade, leaf: u32) {
         case RANKS: { ranks(); }
         case WHORLS: { whorls(); }
         case NEEDLES: { needles(); }
+        case PLUME: { plume(); }
         default: { alternate(); }
     }
     for (var i = 0u; i < stems; i++) {
@@ -88,7 +90,7 @@ struct Part {
 // The layout of the current twiglet. The styles only plan it. A single place then builds
 // every leaf, which keeps the shader small. Keep the sizes in step with
 // `src/flora/twiglets.rs`.
-const MOST_LEAVES = 240u;
+const MOST_LEAVES = 420u;
 const MOST_STEMS = 40u;
 var<workgroup> plan_leaves: array<Part, MOST_LEAVES>;
 var<workgroup> plan_stems: array<Part, MOST_STEMS>;
@@ -325,6 +327,46 @@ fn needles() {
     for (var k = 0u; k < 5u; k++) {
         leaf(vec2f(0, top), rest * (0.8 + 0.18 * chance()) * heading(0.3 * (f32(k) - 2.0)), 0.5);
     }
+}
+
+// Side stems all the way up, which leave the main one at an angle and sweep up towards the
+// light, with a row of needles on either side of each.
+fn plume() {
+    plume_row(vec2f(0), vec2f(0, 0.5), vec2f(0, 1.0 - p.s.twig_leaf));
+    for (var i = 1u; i <= p.s.twig_forks; i++) {
+        let foot = vec2f(0, 0.02 + 0.93 / f32(p.s.twig_forks + 2u) * f32(i) + 0.02 * chance());
+        let hand = select(-1.0, 1.0, i % 2u == 1u);
+        let long = (0.4 - 0.021 * f32(i)) * (0.86 + 0.24 * chance());
+        // Every stem ends below the tip of the plume.
+        let up = min(long, 1.0 - p.s.twig_leaf - foot.y);
+        let knee = vec2f(hand * 0.215 * long, 0.5 * up);
+        plume_row(foot, foot + knee, foot + vec2f(hand * 0.12 * long + knee.x * 0.2, up));
+    }
+}
+
+// A stem from `foot` to `end`, bent at `knee`, with its needles.
+fn plume_row(foot: vec2f, knee: vec2f, end: vec2f) {
+    stem(foot, knee - foot, 1.4);
+    stem(knee, end - knee, 1.0);
+    let size = p.s.twig_leaf;
+    let lower = distance(foot, knee);
+    let total = lower + distance(knee, end);
+    let sites = u32(floor(total / (p.s.twig_gap * size)));
+    for (var k = 0u; k < sites; k++) {
+        let along = total * (f32(k) + 0.5) / f32(sites);
+        let low = along < lower;
+        let reach = select(end - knee, knee - foot, low);
+        let at = select(knee, foot, low) + unit_flat(reach) * (along - select(lower, 0.0, low));
+        for (var s = 0u; s < 2u; s++) {
+            let hand = 2.0 * f32(s) - 1.0;
+            let turn = angle_of(reach) + hand * (p.s.twig_turn + 0.15 * jitter());
+            leaf(at, size * (0.7 + 0.3 * chance()) * heading(turn), 1.0);
+        }
+    }
+    leaf(end, size * heading(angle_of(end - knee)), 0.3);
+}
+fn unit_flat(v: vec2f) -> vec2f {
+    return v / max(length(v), 1e-6);
 }
 
 // Points along the leaves hung so far, four for each. They keep new ones clear of them.

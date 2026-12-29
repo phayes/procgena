@@ -57,6 +57,9 @@ pub struct Sprigs {
     /// One indirect draw command per sprig kind. Each starts at instance zero, so bind
     /// only that kind's block of `placements` or call [`draw`](Self::draw).
     pub draws: Buffer,
+    /// The tree's branches, as the shaders store them.
+    #[cfg(test)]
+    pub(crate) branches: Option<Buffer>,
 }
 
 impl Sprigs {

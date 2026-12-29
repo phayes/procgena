@@ -1,0 +1,21 @@
+name: Whipcord Hebe
+group: Scrub
+tags:
+- scrub
+- oceania
+- new-zealand
+- alpine
+- mountain
+- grassland
+- hebe
+- evergreen
+- flowering
+- white
+- scale
+- leaves
+aliases:
+- Veronica hectorii
+flora:
+  default_seed: 828581
+  recipe:
+    species: Whipcord Hebe

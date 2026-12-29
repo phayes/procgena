@@ -1,0 +1,26 @@
+name: Tītoki
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- lowland
+- forest
+- evergreen
+- pinnate
+- red
+- fruit
+- black
+- dense
+- crown
+- compound-leaf
+- smooth-bark
+aliases:
+- Alectryon excelsus
+flora:
+  default_seed: 817001
+  recipe:
+    species: Tītoki

@@ -1,0 +1,22 @@
+name: Karo
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- coastal
+- cliffs
+- island
+- evergreen
+- leathery
+- red
+- flowering
+- oval-leaf
+- fine-bark
+aliases:
+- Pittosporum crassifolium
+flora:
+  default_seed: 820475
+  recipe:
+    species: Karo

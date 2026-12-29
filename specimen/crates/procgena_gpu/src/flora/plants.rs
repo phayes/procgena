@@ -1,5 +1,6 @@
 //! Upload original controls for TreeGen crop, flower, fern and nature
 //! recipes. Growth, attachment, variation and final dimensions stay on the GPU.
+use super::scrub;
 use procgena_flora::{GameLevel, Recipe, plan::plan, profile, srgb};
 use serde_json::Value;
 
@@ -10,26 +11,28 @@ pub(super) fn supports(p: &Recipe) -> bool {
 // The family also determines the units of the artist's width control.
 // Nature models are measured and scaled in a separate GPU pass.
 pub(super) fn family(info: &Value) -> u32 {
+    if let Some(family) = scrub::family(info) {
+        return family;
+    }
     match info["plantKind"].as_str().unwrap() {
         "grass" => 1,
         "flower" => 2,
         "crop" => 3,
         "fern" => 4,
-        "cactus" => 5,
-        "succulent" => 6,
-        "bamboo" => 7,
-        "tropical" => 8,
-        "moss" | "liverwort" => 9,
-        "herb" | "scrub" | "ornamental" => 10,
-        "plantation" => 11,
-        "carnivorous" => 12,
-        "marine" => 13,
-        "aquatic" => 14,
-        "climber" => 15,
-        "epiphyte" => 16,
-        "marsh" => 17,
-        // Every berry plant has a plan, so there is no pass for this one.
-        "berry" => 18,
+        "succulent" => 5,
+        "bamboo" => 6,
+        "tropical" => 7,
+        "moss" | "liverwort" => 8,
+        "herb" | "scrub" | "ornamental" => 9,
+        "carnivorous" => 10,
+        "marine" => 11,
+        "aquatic" => 12,
+        "climber" => 13,
+        "epiphyte" => 14,
+        "marsh" => 15,
+        // All of these have plans, so there is no pass for them. `scrub::family` has the codes
+        // from 16 to 18.
+        "berry" | "cactus" | "plantation" => 19,
         _ => unreachable!("non-botanical family"),
     }
 }
@@ -49,18 +52,19 @@ pub(super) fn entry(p: &Recipe) -> &'static str {
         2 => "flowers",
         3 => "crops",
         4 => "ferns",
-        5 => "cactus",
-        6 => "succulent",
-        7 => "bamboo",
-        8 => "tropical",
-        9 => "moss",
-        10 => "ground",
-        11 => "plantation",
-        12 => "carnivore",
-        13 | 14 => "water",
-        15 => "climber",
-        16 => "epiphyte",
-        17 => "marsh",
+        5 => "succulent",
+        6 => "bamboo",
+        7 => "tropical",
+        8 => "moss",
+        9 => "ground",
+        10 => "carnivore",
+        11 | 12 => "water",
+        13 => "climber",
+        14 => "epiphyte",
+        15 => "marsh",
+        16 => "scrub",
+        17 => "vine",
+        18 => "rock_daisy",
         _ => unreachable!("a family with plans for all its plants"),
     }
 }
@@ -76,6 +80,9 @@ fn value(s: &Value, key: &str, default: f64) -> f64 {
 // These bounds only provision space and invocations. The shader computes
 // the counts again from the controls and reserves its own triangle ranges.
 fn count(info: &Value) -> f64 {
+    if let Some(branches) = scrub::branches(info) {
+        return branches.into();
+    }
     let s = form(info);
     if family(info) == 2 {
         value(
@@ -105,8 +112,7 @@ pub(super) fn axes(p: &Recipe) -> u32 {
     let info = profile(&p.species).unwrap();
     let count = count(info);
     if p.asset == "nature" {
-        // Allow a separate trunk for multi-armed columnar cacti.
-        return count as u32 + u32::from(family(info) == 5);
+        return count as u32;
     }
     let multiplier = match p.variant.as_str() {
         "lush" => 1.35,
@@ -121,6 +127,9 @@ pub(super) fn vertices(p: &Recipe, level: GameLevel, axes: u32) -> u32 {
         return 4 * 6;
     }
     let info = profile(&p.species).unwrap();
+    if let Some(quads) = scrub::quads(info) {
+        return quads * 6;
+    }
     let model = form(info);
     let name = model["form"].as_str().unwrap();
     // Quads per axis, including side shoots and all reproductive parts.
@@ -145,24 +154,14 @@ pub(super) fn vertices(p: &Recipe, level: GameLevel, axes: u32) -> u32 {
             "delta" => 4364,
             _ => 1700,
         },
-        5 => match name {
-            "galapageia" => 8600,
-            "pear" | "ears" | "beavertail" => 6500,
-            "wool" => 6800,
-            "thouarsii" => 5400,
-            "barrel" | "fishhook" | "globose" | "melocactus" => 660,
-            _ => 4400,
-        },
-        6 if axes > 40 => 600,
-        7 => 4000,
-        9 => 1250,
-        10 if name == "grasstree" => 90,
-        10 if axes > 60 => 360,
-        14 if name == "duckweed" => 120,
-        10 if name == "rose" => 3000,
-        15 if name == "grape" => 6000,
-        15 => 3500,
-        16 if name == "oncidium" => 8500,
+        5 if axes > 40 => 600,
+        6 => 4000,
+        8 => 1250,
+        9 if axes > 60 => 360,
+        12 if name == "duckweed" => 120,
+        13 if name == "grape" => 6000,
+        13 => 3500,
+        14 if name == "oncidium" => 8500,
         _ if axes > 48 => 480,
         _ => 2600,
     };
@@ -290,6 +289,8 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
             "Royal Bluebell" => 8,
             _ => 0,
         };
+    } else if let Some(mound) = scrub::words(info) {
+        words[4..17].copy_from_slice(&mound);
     }
     words
 }

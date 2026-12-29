@@ -9,6 +9,1150 @@ rewrites:
   b183b7f136a4a6034d49006ce4f85c1b3a77bb2b: Moved every recipe from code into a file of its own
   242331b03c5b970fca7961cac96e57632e386f96: Deleted the old copies of those recipes
 ours:
-  tg_bigleaf_maple: Procgena's own five-stem tree, made before the merge
+  tg_bigleaf_maple: Procgena's own five-stem tree, with its leaves and branching
   tg_bigleaf_maple_medium: Procgena's own single-stem tree, made before the merge
-plants: {}
+  tg_golden_rain_tree: toothed leaflets
+  tg_golden_wattle: sickle-shaped leaves
+  tg_salal: growth, leaves and flowers
+  tg_salmonberry: growth, leaves and flowers
+  tg_sickle_bush: flower heads
+  tg_american_elderberry: leaves and flower heads
+  tg_red_elderberry: leaves
+  tg_american_cranberrybush: leaves and shapes of single flowers
+  tg_common_ninebark: leaves and shapes of single flowers
+  tg_dog_rose: leaves and shapes of single flowers
+  tg_guelder_rose: leaves and shapes of single flowers
+  tg_japanese_rose: leaves and shapes of single flowers
+  tg_red_flowering_currant: leaves and shapes of single flowers
+  tg_aak: shapes of single flowers
+  tg_alpine_rose: shapes of single flowers
+  tg_american_witch_hazel: shapes of single flowers
+  tg_andean_fuchsia: shapes of single flowers
+  tg_annatto: shapes of single flowers
+  tg_antelope_bitterbrush: shapes of single flowers
+  tg_apache_plume: shapes of single flowers
+  tg_arizona_rosewood: shapes of single flowers
+  tg_arrowwood_viburnum: shapes of single flowers
+  tg_baccharis_dracunculifolia: shapes of single flowers
+  tg_bearberry: shapes of single flowers
+  tg_bell_heather: shapes of single flowers
+  tg_bigleaf_hydrangea: shapes of single flowers
+  tg_black_chokeberry: shapes of single flowers
+  tg_black_sage: shapes of single flowers
+  tg_blue_blossom: shapes of single flowers
+  tg_blue_iochroma: shapes of single flowers
+  tg_blushing_bride: shapes of single flowers
+  tg_brachyotum_ledifolium: shapes of single flowers
+  tg_brazilian_plume: shapes of single flowers
+  tg_brazilian_ragwort: shapes of single flowers
+  tg_brittlebush: shapes of single flowers
+  tg_brunfelsia_uniflora: shapes of single flowers
+  tg_california_buckwheat: shapes of single flowers
+  tg_california_flannelbush: shapes of single flowers
+  tg_candle_bush: shapes of single flowers
+  tg_cape_honeysuckle: shapes of single flowers
+  tg_cape_jasmine: shapes of single flowers
+  tg_cavendishia_bracteata: shapes of single flowers
+  tg_chamise: shapes of single flowers
+  tg_chuquiraga_jussieui: shapes of single flowers
+  tg_climbing_fuchsia: shapes of single flowers
+  tg_coastal_rosemary: shapes of single flowers
+  tg_cochlospermum_regium: shapes of single flowers
+  tg_combretum_lanceolatum: shapes of single flowers
+  tg_common_heath: shapes of single flowers
+  tg_common_heather: shapes of single flowers
+  tg_common_lilac: shapes of single flowers
+  tg_common_rock_rose: shapes of single flowers
+  tg_creosote_bush: shapes of single flowers
+  tg_croton_blanchetianus: shapes of single flowers
+  tg_darwins_barberry: shapes of single flowers
+  tg_darwins_cotton: shapes of single flowers
+  tg_dombeya_spectabilis: shapes of single flowers
+  tg_dwarf_delonix: shapes of single flowers
+  tg_dwarf_labrador_tea: shapes of single flowers
+  tg_firebush: shapes of single flowers
+  tg_glossy_abelia: shapes of single flowers
+  tg_golden_conebush: shapes of single flowers
+  tg_grey_spider_flower: shapes of single flowers
+  tg_gum_rockrose: shapes of single flowers
+  tg_gynoxys_buxifolia: shapes of single flowers
+  tg_hairpin_banksia: shapes of single flowers
+  tg_hawaiian_hibiscus: shapes of single flowers
+  tg_himalayan_honeysuckle: shapes of single flowers
+  tg_indian_barberry: shapes of single flowers
+  tg_indian_indigo: shapes of single flowers
+  tg_japanese_camellia: shapes of single flowers
+  tg_japanese_kerria: shapes of single flowers
+  tg_japanese_quince: shapes of single flowers
+  tg_japanese_spirea: shapes of single flowers
+  tg_jatropha_mollissima: shapes of single flowers
+  tg_jungle_geranium: shapes of single flowers
+  tg_kerda: shapes of single flowers
+  tg_labrador_tea: shapes of single flowers
+  tg_leadplant: shapes of single flowers
+  tg_lecocarpus_pinnatifidus: shapes of single flowers
+  tg_lingonberry: shapes of single flowers
+  tg_magellan_fuchsia: shapes of single flowers
+  tg_malabar_nut: shapes of single flowers
+  tg_manuka: shapes of single flowers
+  tg_mexican_bush_sage: shapes of single flowers
+  tg_miconia_robinsoniana: shapes of single flowers
+  tg_miconia_theaezans: shapes of single flowers
+  tg_mountain_laurel: shapes of single flowers
+  tg_myrtle: shapes of single flowers
+  tg_native_fuchsia: shapes of single flowers
+  tg_new_jersey_tea: shapes of single flowers
+  tg_northern_bush_honeysuckle: shapes of single flowers
+  tg_oakleaf_hydrangea: shapes of single flowers
+  tg_oleander: shapes of single flowers
+  tg_panicle_hydrangea: shapes of single flowers
+  tg_princess_flower: shapes of single flowers
+  tg_red_angels_trumpet: shapes of single flowers
+  tg_red_sesbania: shapes of single flowers
+  tg_rubber_rabbitbrush: shapes of single flowers
+  tg_ruellia_asperula: shapes of single flowers
+  tg_sage_leaved_rockrose: shapes of single flowers
+  tg_saskatoon_serviceberry: shapes of single flowers
+  tg_satsuki_azalea: shapes of single flowers
+  tg_scalesia_affinis: shapes of single flowers
+  tg_scalesia_helleri: shapes of single flowers
+  tg_silky_emu_bush: shapes of single flowers
+  tg_spanish_broom: shapes of single flowers
+  tg_sticky_monkeyflower: shapes of single flowers
+  tg_sweet_bursaria: shapes of single flowers
+  tg_sweet_mock_orange: shapes of single flowers
+  tg_texas_sage: shapes of single flowers
+  tg_trailing_lantana: shapes of single flowers
+  tg_uncarina_grandidieri: shapes of single flowers
+  tg_uncarina_roeoesliana: shapes of single flowers
+  tg_vallea_stipularis: shapes of single flowers
+  tg_western_gorse: shapes of single flowers
+  tg_white_angels_trumpet: shapes of single flowers
+  tg_white_arctic_heather: shapes of single flowers
+  tg_white_correa: shapes of single flowers
+  tg_whitebrush: shapes of single flowers
+  tg_wild_dagga: shapes of single flowers
+  tg_winter_heath: shapes of single flowers
+  tg_winterberry: shapes of single flowers
+  tg_wolf_apple: shapes of single flowers
+  tg_yellow_cordia: shapes of single flowers
+  tg_american_mountain_ash: toothed leaflets
+  tg_boxelder: toothed leaflets
+  tg_european_rowan: toothed leaflets
+  tg_service_tree: toothed leaflets
+  tg_staghorn_sumac: toothed leaflets
+  tg_english_oak: leaves and branching
+  tg_european_larch: shape of the shoots
+  tg_japanese_larch: shape of the shoots
+  tg_tamarack: shape of the shoots
+  tg_garden_rose: leaves
+  tg_grapevine: leaves and flowers
+  tg_western_sword_fern: modelled fronds
+  tg_ant_tree: flowers
+  tg_babul: flowers
+  tg_blue_palo_verde: flowers
+  tg_ceiba_insignis: flowers
+  tg_chinese_wingnut: flowers
+  tg_cockspur_coral_tree: flowers
+  tg_colvilles_glory: flowers
+  tg_decarys_delonix: flowers
+  tg_desert_ironwood: flowers
+  tg_eastern_redbud: flowers
+  tg_flowering_dogwood: flowers
+  tg_golden_chain_tree: flowers
+  tg_himalayan_rhododendron: flowers
+  tg_indian_beech: flowers
+  tg_kousa_dogwood: flowers
+  tg_pagoda_dogwood: flowers
+  tg_silk_floss_tree: flowers
+  tg_tree_wisteria: flowers
+  tg_ulmo: flowers
+  tg_red_raspberry: leaves and fruit
+  tg_blackberry_bramble: leaves and fruit
+  tg_cloudberry: leaves, and one flower or fruit on top of each leafy shoot
+  tg_redcurrant: leaves and berry stalks
+  tg_blackcurrant: leaves and berry stalks
+  tg_gooseberry: leaves
+  tg_wild_strawberry: leaves
+  tg_virginia_wild_strawberry: leaves
+plants:
+  tg_golden_rain_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_golden_wattle:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_african_tulip_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_almond_leaved_pear:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_andean_coral_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_andesanthus_lepidotus:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_bird_cherry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_black_locust:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_bowdichia_virgilioides:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_brazilian_coral_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_brazilwood:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_buttercup_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_cape_chestnut:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_cenostigma_pyramidale:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_cherry_bloom:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_cherry_plum:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_coast_banksia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_common_hawthorn:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_dove_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_empress_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_erythrina_velutina:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_european_crab_apple:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_firewood_banksia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_flame_of_the_forest:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_fuji_cherry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_golden_trumpet_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_golden_wonder_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_hancornia_speciosa:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_handroanthus_chrysanthus:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_illawarra_flame_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_indian_laburnum:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_jacaranda:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_jacaranda_copaia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_japanese_cherry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_japanese_pagoda_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_japanese_snowbell:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_japanese_stewartia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_judas_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_kielmeyera_coriacea:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_kobushi_magnolia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_kowhai:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_leopard_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_mahaleb_cherry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_malay_apple:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_manna_ash:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_mountain_immortelle:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_northern_catalpa:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_orchid_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_pacific_dogwood:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_pink_lapacho:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_pink_trumpet_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_pleroma_mutabile:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_purple_glory_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_qualea_parviflora:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_red_cinchona:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_sea_hibiscus:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_serviceberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_silky_oak:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_silver_trumpet_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_silver_wattle:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_southern_magnolia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_star_magnolia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_strawberry_snowball_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_swamp_immortelle:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_sweetbay_magnolia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_tree_fuchsia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_vachellia_caven:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_vachellia_macracantha:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_weeping_boer_bean:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_yellow_delonix:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_yellow_ipe:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_salal:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_salmonberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_sickle_bush:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_american_elderberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_red_elderberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_coastal_wattle:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_sunshine_wattle:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_american_cranberrybush:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_common_ninebark:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_dog_rose:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_guelder_rose:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_japanese_rose:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_red_flowering_currant:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_aak:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_alpine_rose:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_american_witch_hazel:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_andean_fuchsia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_annatto:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_antelope_bitterbrush:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_apache_plume:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_arizona_rosewood:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_arrowwood_viburnum:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_baccharis_dracunculifolia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_bearberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_bell_heather:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_bigleaf_hydrangea:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_black_chokeberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_black_sage:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_blue_blossom:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_blue_iochroma:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_blushing_bride:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_brachyotum_ledifolium:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_brazilian_plume:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_brazilian_ragwort:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_brittlebush:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_brunfelsia_uniflora:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_california_buckwheat:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_california_flannelbush:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_candle_bush:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_cape_honeysuckle:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_cape_jasmine:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_cavendishia_bracteata:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_chamise:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_chuquiraga_jussieui:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_climbing_fuchsia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_coastal_rosemary:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_cochlospermum_regium:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_combretum_lanceolatum:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_common_heath:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_common_heather:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_common_lilac:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_common_rock_rose:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_creosote_bush:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_croton_blanchetianus:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_darwins_barberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_darwins_cotton:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_dombeya_spectabilis:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_dwarf_delonix:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_dwarf_labrador_tea:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_firebush:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_glossy_abelia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_golden_conebush:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_grey_spider_flower:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_gum_rockrose:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_gynoxys_buxifolia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_hairpin_banksia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_hawaiian_hibiscus:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_himalayan_honeysuckle:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_indian_barberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_indian_indigo:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_japanese_camellia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_japanese_kerria:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_japanese_quince:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_japanese_spirea:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_jatropha_mollissima:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_jungle_geranium:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_kerda:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_labrador_tea:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_leadplant:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_lecocarpus_pinnatifidus:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_lingonberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_magellan_fuchsia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_malabar_nut:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_manuka:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_mexican_bush_sage:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_miconia_robinsoniana:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_miconia_theaezans:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_mountain_laurel:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_myrtle:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_native_fuchsia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_new_jersey_tea:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_northern_bush_honeysuckle:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_oakleaf_hydrangea:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_oleander:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_panicle_hydrangea:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_princess_flower:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_red_angels_trumpet:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_red_sesbania:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_rubber_rabbitbrush:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_ruellia_asperula:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_sage_leaved_rockrose:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_saskatoon_serviceberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_satsuki_azalea:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_scalesia_affinis:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_scalesia_helleri:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_silky_emu_bush:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_spanish_broom:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_sticky_monkeyflower:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_sweet_bursaria:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_sweet_mock_orange:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_texas_sage:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_trailing_lantana:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_uncarina_grandidieri:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_uncarina_roeoesliana:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_vallea_stipularis:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_western_gorse:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_white_angels_trumpet:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_white_arctic_heather:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_white_correa:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_whitebrush:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_wild_dagga:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_winter_heath:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_winterberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_wolf_apple:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_yellow_cordia:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_american_mountain_ash:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_boxelder:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_european_rowan:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_service_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_staghorn_sumac:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_bigleaf_maple:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_english_oak:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_european_larch:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_japanese_larch:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_tamarack:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_garden_rose:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_grapevine:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_western_sword_fern:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_african_locust_bean:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_black_cherry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_cabbage_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_guanacaste:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_joshua_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_monkey_puzzle:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_parana_pine:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_rocky_mtn_bristlecone_pine:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_royal_poinciana:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_ant_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_babul:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_blue_palo_verde:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_ceiba_insignis:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_chinese_wingnut:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_cockspur_coral_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_colvilles_glory:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_decarys_delonix:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_desert_ironwood:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_eastern_redbud:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_flowering_dogwood:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_golden_chain_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_himalayan_rhododendron:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_indian_beech:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_kousa_dogwood:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_pagoda_dogwood:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_silk_floss_tree:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_tree_wisteria:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_ulmo:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_red_raspberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_blackberry_bramble:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_cloudberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_redcurrant:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_blackcurrant:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_gooseberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_wild_strawberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_virginia_wild_strawberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad

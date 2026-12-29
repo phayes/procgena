@@ -51,6 +51,8 @@ pub(crate) struct Flower {
     pub count: u32,
     /// Petals of each flower, lobes of a tube's lip, or rays of a daisy.
     pub petals: u32,
+    /// Rows of petals, one inside another, from 1 to 4. Only open flowers have more than one.
+    pub rows: u32,
     pub stamens: u32,
     /// Whether the stamens are as long as the petals or longer.
     pub long_stamens: bool,
@@ -101,6 +103,7 @@ const OPEN: Flower = Flower {
     truss: Truss::Single,
     count: 1,
     petals: 5,
+    rows: 1,
     stamens: 9,
     long_stamens: false,
     size: 0.5,
@@ -840,7 +843,21 @@ fn species(name: &str) -> Option<Flower> {
             ..URN
         },
         // Overlapping petals that stay half closed.
-        "Brachyotum ledifolium" | "Vallea stipularis" => Flower {
+        "Brachyotum ledifolium" => Flower {
+            lean: 2.,
+            bend: 0.,
+            tip: 0.08,
+            throat: 0xefe58a,
+            ..FUNNEL
+        },
+        "Apache Plume" => Flower {
+            stamens: 22,
+            breadth: 1.05,
+            tip: 1.,
+            throat: 0xe6c24a,
+            ..OPEN
+        },
+        "Vallea stipularis" => Flower {
             size: 0.75,
             breadth: 1.25,
             lean: 1.15,
@@ -885,7 +902,7 @@ fn species(name: &str) -> Option<Flower> {
             throat: WINE,
             ..OPEN
         },
-        "Silky Oak" | "Malay Apple" | "Combretum lanceolatum" | "Apache Plume" => BURST,
+        "Silky Oak" | "Malay Apple" | "Combretum lanceolatum" => BURST,
 
         // Shrubs with large clusters of small flowers.
         "Blue Blossom" | "New Jersey Tea" => Flower {
@@ -901,7 +918,7 @@ fn species(name: &str) -> Option<Flower> {
             petals: 4,
             stamens: 0,
             size: 0.4,
-            breadth: 1.05,
+            breadth: 0.88,
             lean: 0.12,
             tip: 1.,
             stalk: 0.6,
@@ -966,6 +983,7 @@ fn species(name: &str) -> Option<Flower> {
         "Chamise" => Flower {
             count: 5,
             size: 0.24,
+            breadth: 0.65,
             long_stamens: true,
             ..TINY
         },
@@ -1237,14 +1255,17 @@ fn species(name: &str) -> Option<Flower> {
         },
         "Cape Jasmine" => Flower {
             petals: 6,
-            size: 0.4,
-            breadth: 0.1,
+            rows: 3,
+            stamens: 0,
+            breadth: 1.25,
+            lean: 0.15,
             tip: 1.,
-            stalk: 0.3,
-            ..PIPE
+            throat: 0xefd98c,
+            ..OPEN
         },
         "Japanese Camellia" => Flower {
             petals: 7,
+            rows: 2,
             stamens: 34,
             breadth: 1.7,
             lean: 0.55,
@@ -1289,11 +1310,21 @@ fn species(name: &str) -> Option<Flower> {
             throat: 0x6d4a94,
             ..OPEN
         },
-        "Jatropha mollissima" | "Black Sage" => Flower {
-            size: 0.55,
-            breadth: 0.2,
-            tip: 0.2,
-            ..FUNNEL
+        "Jatropha mollissima" => Flower {
+            stamens: 6,
+            breadth: 0.95,
+            lean: 0.35,
+            throat: 0xc9b04a,
+            ..OPEN
+        },
+        "Black Sage" => Flower {
+            petals: 3,
+            stamens: 2,
+            long_stamens: true,
+            breadth: 0.8,
+            lean: 0.7,
+            throat: 0x8b76a8,
+            ..OPEN
         },
         "Kerda" => Flower {
             petals: 4,
@@ -1347,10 +1378,14 @@ fn species(name: &str) -> Option<Flower> {
             ..OPEN
         },
         "Ulmo" => Flower {
+            truss: Truss::Umbel,
+            count: 5,
             petals: 4,
-            stamens: 36,
+            stamens: 28,
+            size: 0.42,
             breadth: 1.1,
             tip: 1.1,
+            stalk: 0.62,
             throat: PALE,
             ..OPEN
         },
@@ -1365,6 +1400,131 @@ fn species(name: &str) -> Option<Flower> {
             tip: 0.,
             stalk: 0.,
             throat: PALE,
+            ..OPEN
+        },
+
+        // Small two-lipped flowers, a few together among the needles.
+        "Rosemary" => Flower {
+            truss: Truss::Umbel,
+            count: 3,
+            stamens: 2,
+            long_stamens: true,
+            size: 0.24,
+            breadth: 0.75,
+            stalk: 0.2,
+            ..PEA
+        },
+
+        // Spikes of pea flowers.
+        "Black Broom" | "German Broom" | "Dyer's Greenweed" => Flower {
+            truss: Truss::Umbel,
+            count: 3,
+            size: 0.3,
+            breadth: 0.8,
+            stalk: 0.25,
+            throat: 0xe89a10,
+            ..PEA
+        },
+        "Common Broom" => Flower {
+            throat: 0xe89a10,
+            ..PEA
+        },
+
+        // Spikes and round heads crowded with small flowers.
+        "Mimosa tenuiflora" => BURST,
+        "Bridewort" => Flower {
+            count: 8,
+            stamens: 6,
+            long_stamens: true,
+            size: 0.13,
+            stalk: 0.5,
+            ..TINY
+        },
+        "Wild Privet" => Flower {
+            count: 6,
+            petals: 4,
+            stamens: 2,
+            size: 0.16,
+            breadth: 0.7,
+            stalk: 0.5,
+            tip: 0.4,
+            ..TINY
+        },
+        "Common Dogwood" => Flower {
+            count: 12,
+            petals: 4,
+            stamens: 4,
+            size: 0.21,
+            breadth: 0.6,
+            tip: 0.3,
+            ..TINY
+        },
+        "Wayfaring Tree" => Flower {
+            count: 12,
+            size: 0.2,
+            ..TINY
+        },
+        "Chinese Snowball" | "Pink Ball Tree" => Flower {
+            stamens: 0,
+            size: 0.42,
+            lean: 0.2,
+            tip: 1.,
+            stalk: 0.6,
+            ..OPEN
+        },
+
+        // Flowers on bare or barely leafy branches.
+        "Golden Bell" => Flower {
+            petals: 4,
+            stamens: 2,
+            size: 0.55,
+            breadth: 0.62,
+            lean: 0.55,
+            bend: -0.15,
+            tip: 0.75,
+            stalk: 0.2,
+            throat: 0xe08a08,
+            ..OPEN
+        },
+        "Mezereon" => Flower {
+            petals: 4,
+            stamens: 4,
+            size: 0.52,
+            breadth: 0.85,
+            tip: 0.45,
+            stalk: 0.2,
+            throat: GOLD,
+            ..OPEN
+        },
+
+        // Wild roses.
+        "Sweet Briar" | "Common Alpine Rose" | "French Rose" | "Burnet Rose" => Flower {
+            rows: if name == "French Rose" { 2 } else { 1 },
+            stamens: 30,
+            breadth: 1.2,
+            lean: 0.25,
+            tip: 1.6,
+            throat: PALE,
+            ..OPEN
+        },
+        "European Dewberry" => Flower {
+            stamens: 22,
+            breadth: 0.9,
+            lean: 0.2,
+            ..OPEN
+        },
+
+        // Narrow pointed bracts in a flat star.
+        "Poinsettia" => Flower {
+            petals: 7,
+            rows: 3,
+            stamens: 14,
+            breadth: 0.8,
+            lean: 0.1,
+            bend: -0.1,
+            tip: 0.1,
+            barrel: 0.1,
+            throat: 0xc9b83a,
             ..OPEN
         },
 
@@ -1406,6 +1566,39 @@ fn species(name: &str) -> Option<Flower> {
             stalk: 0.05,
             ..FUNNEL
         },
+
+        // Broad sprays of tiny flowers.
+        "Rangiora" => Flower {
+            count: 26,
+            stamens: 0,
+            size: 0.085,
+            breadth: 0.75,
+            stalk: 0.5,
+            stem: 0xe4dcc0,
+            throat: 0xf6ecb8,
+            ..TINY
+        },
+        // Stiff candles, crowded with tiny fruit.
+        "Kawakawa" => Flower {
+            truss: Truss::Spray,
+            count: 44,
+            size: 0.075,
+            stalk: 0.012,
+            stem: 0x6d8a3a,
+            ..BEAD
+        },
+        // Loose bunches of small, nodding bells.
+        "Inaka" => Flower {
+            truss: Truss::Umbel,
+            count: 9,
+            size: 0.13,
+            breadth: 0.3,
+            tip: 0.2,
+            stalk: 0.2,
+            droop: 0.7,
+            stem: 0xa8793f,
+            ..URN
+        },
         _ => return None,
     })
 }
@@ -1418,7 +1611,12 @@ pub(crate) fn flower(r: &Recipe) -> Option<Flower> {
         // Gums keep their bursts of stamens.
         "flower" if host["foliage"]["gumBlade"] == true => None,
         "flower" => Some(species(&r.species).unwrap_or(OPEN)),
-        "native" if host["shrub"]["berries"].as_u64().unwrap_or(0) > 0 => None,
+        "native"
+            if host["shrub"]["berries"].as_u64().unwrap_or(0) > 0
+                && !super::shrub_heads(r).is_some_and(|heads| heads.flower()) =>
+        {
+            None
+        }
         "native" => species(&r.species).or_else(|| unnamed(r, host)),
         _ => None,
     }
@@ -1452,6 +1650,7 @@ impl Flower {
             | (self.truss as u32) << 4
             | self.count << 8
             | self.petals << 16
+            | (self.rows - 1) << 22
             | stamens << 24;
         let bits = f32::to_bits;
         [
@@ -1473,10 +1672,23 @@ impl Flower {
         ]
     }
 
-    /// Upper bound on the triangles of one model at each level of detail. Keep the
-    /// counts in step with `flora_sprig_petals.wesl`.
-    pub fn triangles(&self) -> [u64; 3] {
-        let [count, petals, stamens] = [self.count, self.petals, self.stamens].map(u64::from);
+    /// Width of one flower, or its length if `long` is set, as a fraction of the model's length.
+    /// Only tubes and urns are ever measured along their length.
+    pub fn span(&self, long: bool) -> f32 {
+        let mouth = 2. * self.size * (self.breadth + self.tip);
+        match self.form {
+            Form::Tube if long => self.size.max(mouth),
+            Form::Tube => mouth,
+            Form::Open | Form::Daisy => 2. * self.size * self.lean.min(1.2).cos().max(0.5),
+            Form::Pea => 1.5 * self.size,
+            _ => self.size,
+        }
+    }
+
+    /// Upper bound on the triangles of one flower without its stalk, at each level of detail.
+    /// Keep the counts in step with `flora_sprig_petals.wesl`.
+    pub fn single(&self) -> [u64; 3] {
+        let [petals, stamens] = [self.petals, self.stamens].map(u64::from);
         // Stamens, the dome in the middle and the sepals.
         let middle = if self.barrel > 0. {
             [stamens * 5 + 6 + 5, stamens / 2 * 3 + 4, 0]
@@ -1484,7 +1696,9 @@ impl Flower {
             [stamens * 3 + 6 + 5, stamens / 2 + 4, 0]
         };
         let flower = match self.form {
-            Form::Open => std::array::from_fn(|i| [12, 8, 2][i] * petals + middle[i]),
+            Form::Open => {
+                std::array::from_fn(|i| [12, 8, 2][i] * petals * u64::from(self.rows) + middle[i])
+            }
             Form::Tube | Form::Fuchsia | Form::Urn => std::array::from_fn(|i| {
                 [22, 14, 4][i] * petals + [stamens * 3 + 5, stamens / 2, 0][i]
             }),
@@ -1492,7 +1706,7 @@ impl Flower {
             Form::Daisy => [8 * petals + 24 + 5, 2 * petals + 12, 2 * petals + 4],
             Form::Bud => [24, 24, 8],
             Form::Petal => [12, 8, 2],
-            Form::Burst => return [6 + 56 * 3, 6 + 24 * 3, 10 * 3],
+            Form::Burst => [6 + 56 * 3, 6 + 24 * 3, 10 * 3],
         };
         // A cap and its two bracts, and the extra sides of the bell below it.
         let cap = if self.cap > 0. {
@@ -1500,14 +1714,23 @@ impl Flower {
         } else {
             [0; 3]
         };
+        // Some flowers are still in bud.
+        std::array::from_fn(|i| cap[i] + flower[i].max(8))
+    }
 
+    /// Upper bound on the triangles of one model at each level of detail.
+    pub fn triangles(&self) -> [u64; 3] {
+        let flower = self.single();
+        if self.form == Form::Burst {
+            return flower;
+        }
         // The stem, then a stalk for each flower. Those of single flowers that hang are
-        // bent. Some flowers are still in bud.
+        // bent.
         let stalk = if self.truss == Truss::Single && self.droop > 0. {
             [8, 2, 2]
         } else {
             [2; 3]
         };
-        std::array::from_fn(|i| [18, 12, 6][i] + count * (stalk[i] + cap[i] + flower[i].max(8)))
+        std::array::from_fn(|i| [18, 12, 6][i] + u64::from(self.count) * (stalk[i] + flower[i]))
     }
 }

@@ -1,0 +1,20 @@
+name: Red Beech
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- mountain
+- forest
+- evergreen
+- oval-leaf
+- furrowed-bark
+aliases:
+- Nothofagus fusca
+flora:
+  default_seed: 813141
+  recipe:
+    species: Red Beech

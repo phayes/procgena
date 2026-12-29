@@ -11,6 +11,7 @@ import package::flora_leaf_halves::{half_corner, row_corners};
 import package::flora_plan_leaves::{begin_leaf, begin_half, crease};
 import package::flora_plan_brush::{CONE, RIBBED, PEAR, LEMON, ALMOND};
 import package::flora_plan_own::own_sample;
+import package::flora_plan_cacti::cactus_place;
 import package::flora_plants_surfaces::translucent;
 
 const TAU=6.28318530717959;
@@ -47,7 +48,7 @@ var<private> knot_count:u32;
 
 // Three rows of samples, which is enough to find the normals of the middle one, and the
 // normals of two rows.
-const WIDEST=81u;
+const WIDEST=97u;
 var<private> samples:array<array<Sample,WIDEST>,3>;
 var<private> normals:array<array<vec3f,WIDEST>,2>;
 
@@ -467,6 +468,7 @@ fn corner(index:u32,row:u32,i:u32) {
     let tile=vec2f(f32(surface.panel%2u),f32(surface.panel/2u));
     if is_measured {
         uv=0.5*(tile+0.024+0.952*v.uv);
+        if (word(d::PLANT_FLAGS)&d::CACTUS)!=0u {uv=cactus_place(piece,surface.panel,v.uv);}
         vertices[index]=Vertex(pos,2u,normals[row%2u][i],piece.limb,v.colour,2u,uv,skin_tag);
         return;
     }
@@ -757,7 +759,7 @@ fn widen_bounds() {
     }
 }
 
-// The toothed or lobed leaf of a measured plant. It has normals of its own.
+// A toothed or lobed leaf of our own. It has normals of its own.
 fn draw_leaf() {
     let halves=begin_leaf(piece);
     for(var h=0u;h<halves;h++) {
@@ -769,11 +771,17 @@ fn draw_leaf() {
                 let index=first+i*corners+m;
                 if index>=arrayLength(&vertices) {return;}
                 let v=half_corner(half,crease,i,m);
-                let pos=fitted(v.pos,final_fit);
+                var pos=v.pos*plan_scale();
+                var normal=v.normal;
+                var uv=0.5+0.25*(0.055+0.89*v.uv);
+                if is_measured {
+                    pos=fitted(v.pos,final_fit);
+                    normal=fitted_normal(v.normal,final_fit);
+                    uv=0.5*(vec2f(1.0,0.0)+0.024+0.952*v.uv);
+                }
                 lowest=min(lowest,pos);
                 highest=max(highest,pos);
-                let uv=0.5*(vec2f(1.0,0.0)+0.024+0.952*v.uv);
-                vertices[index]=Vertex(pos,2u,fitted_normal(v.normal,final_fit),piece.limb,v.colour,2u,uv,skin_tag);
+                vertices[index]=Vertex(pos,2u,normal,piece.limb,v.colour,2u,uv,skin_tag);
             }
         }
     }

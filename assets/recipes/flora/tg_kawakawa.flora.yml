@@ -1,0 +1,22 @@
+name: Kawakawa
+group: Shrubs
+tags:
+- shrub
+- bush
+- oceania
+- new-zealand
+- coastal
+- forest
+- understory
+- shade
+- evergreen
+- cordate
+- orange
+- bloom-leaf
+- ringed-bark
+aliases:
+- Piper excelsum
+flora:
+  default_seed: 821440
+  recipe:
+    species: Kawakawa

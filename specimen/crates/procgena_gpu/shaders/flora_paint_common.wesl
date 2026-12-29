@@ -18,7 +18,9 @@ struct Paint {
     // Species profile, packed by flora_maps/profile.rs.
     shape:u32, form:u32, palm:u32, oak:u32,
     margin:u32, venation:u32, organ:u32, traits:u32,
-    terminal:u32, parallel_ribs:u32, epiphyte:u32, plant_kind:u32,
+    // `tissue` is what the leaves, petals and stems of a small plant are like, as bits of
+    // `flora_nature`.
+    terminal:u32, parallel_ribs:u32, tissue:u32, plant_kind:u32,
     petiole:f32, tooth:f32, pairs:f32, pinnae:f32,
     slender:f32, stagger:f32, rise:f32, fingers:f32,
     tooth_depth:f32, asymmetry:f32, apex:f32, basal_notch:f32,
@@ -56,8 +58,83 @@ struct Paint {
     cord_angle:f32, cord_fingers:f32, cord_tilt:f32, cord_gap:f32, square_cords:u32,
     // How deeply a leaf with two round lobes is parted, from 0 (not such a leaf) to 1.
     cleft:f32,
+    // Share of the leaf that its long tip takes up, how strongly pale islands marble it, how
+    // far its edge waves up and down, and the marks on it: `flora_leaf_marks.wesl`.
+    drip_tip:f32, marble:f32, wave:f32, marks:u32,
+    // The teeth of `flora_native_outlines.wesl`, packed by flora_maps/outlines.rs.
+    native_teeth:f32, native_lean:f32, native_side:f32, native_variant:f32, native_start:f32,
+    native_steps:array<f32,4>,
+    // Leaves that grow in one arrangement everywhere, packed by flora_maps/sprays.rs.
+    spray:LeafSpray,
+    pinnules:Pinnules,
+    // The skin of a cactus, as the table `coat` of flora/tools/plan-cacti.mjs.
+    coat:Coat,
     // The shape and colouring of the bark, packed by flora_maps/barks.rs.
     bark_form:BarkForm,
+}
+// Lengths are in radii of a stem, and the colours in sRGB.
+struct Coat {
+    // The number of ribs, the distance between two areoles along a rib, and how many of those one
+    // repeat of the texture has.
+    ribs:f32, gap:f32, period:f32,
+    // The height of the corky foot, which is in the mesh, and how chalky the skin is.
+    foot:f32, pale:f32,
+    // 1 for the flat pads of a prickly pear.
+    pad:f32,
+    areole:f32,
+    // How strongly the crests of the ribs are coloured.
+    tint:f32,
+    // The spines at each areole: how many there are, their length and their width.
+    stars:f32, reach:f32, width:f32,
+    // The size of scars.
+    scab:f32,
+    // Below 0 where the crests have the colour of the skin, and the spines that of the tips.
+    crest_r:f32, crest_g:f32, crest_b:f32,
+    spine_r:f32, spine_g:f32, spine_b:f32,
+}
+// Leaves that grow in the same arrangement everywhere on a plant. `flora_leaf_spray.wesl` lays
+// them out, and gives the units.
+struct LeafSpray {
+    // A constant in flora_leaf_spray.wesl, or 0 where leaves grow one by one.
+    form:u32, count:u32,
+    // Half the width of the picture.
+    width:f32,
+    // Where the lowest and the highest leaf grow on the twig, or where all of them do.
+    first:f32, last:f32, hub:f32,
+    // Length and half width of a leaf, and how far the lowest ones turn from the axis.
+    length:f32, half:f32, angle:f32,
+    // A leaf is broadest below its middle under 1 and above it over 1. It is pointed if
+    // `round` is near 1 and blunt if it is less.
+    belly:f32, round:f32,
+    // Share of the leaf that is its stalk.
+    stalk:f32,
+    ribs:f32, teeth:f32, tooth:f32,
+    // Height of the waves along the edge, and how many there are.
+    wave:f32, waves:f32,
+    // Strength of the side veins and of the central one.
+    veins:f32, midrib:f32,
+    // Length and half the thickness of the twig.
+    twig_end:f32, twig_width:f32,
+    // How far the leaves cup around the tip of the twig, from 0 to 1.
+    whorl:f32,
+    // How far leaves curl down, how steeply they fold along their middle and how far they arch.
+    curl:f32, fold:f32, arch:f32,
+    // Colour of the twig in sRGB, or negative for a green one.
+    twig_red:f32, twig_green:f32, twig_blue:f32,
+}
+// Leaflets of tree ferns, cut into narrow segments. Packed by flora_maps/pinnules.rs.
+struct Pinnules {
+    // How far pinnules slant towards the tip.
+    lean:f32,
+    // Half their width, or 0 for other leaves, and the depth of the lobes on their edges. Both
+    // in distances between pinnules.
+    half:f32, depth:f32,
+    // How closely those lobes stand.
+    lobes:f32,
+    // How bluntly pinnules end, and how evenly long they are along the leaflet.
+    tip:f32, round:f32,
+    // Colour of the third picture in sRGB, which shows a dead leaflet, or black for none.
+    dry_red:f32, dry_green:f32, dry_blue:f32,
 }
 // What sets the bark of one species apart from another's.
 struct BarkForm {

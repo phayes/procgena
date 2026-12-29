@@ -48,6 +48,8 @@ import { treeFerns } from './plan-tree-ferns.mjs'
 import { climbers } from './plan-climbers.mjs'
 import { bamboos } from './plan-bamboos.mjs'
 import { grains, vegetables, gardenCrops, bushCrops } from './plan-crops.mjs'
+import { strawberries } from './plan-strawberry.mjs'
+import { cacti } from './plan-cacti.mjs'
 import { parsleys } from './plan-parsley.mjs'
 import { mulleins } from './plan-mulleins.mjs'
 import { umbels } from './plan-umbels.mjs'
@@ -84,12 +86,15 @@ const { speciesCatalog } = await load('catalog.js')
 const { rules, plantLimits, options } = await load('rules.js')
 const { integers, barkKeys, bladeDefaults, profileKeys } = await load('designer.js')
 const { shrubs, cover, plantKind } = await load('plants/catalog.js')
+const { shrubStyles } = await load('plants/shrub-styles.js')
+const { cardWidth } = await load('plants/shrub-blooms.js')
 const { woodlandCrowns } = await load('plants/woodlands.js')
 const { australianCrowns } = await load('plants/australian-trees.js')
 const { broadleaves } = await load('plants/broadleaves.js')
 const { fronds } = await load('plants/fronds.js')
 const { foliageProfile } = await load('foliage.js')
 const { nature } = await load('nature/catalog.js')
+const { cactusCoat } = await load('nature/cactus-skin.js')
 const { meadowProfile } = await load('plants/meadow.js')
 const { seedHeads, leafyShoots, tussocks } = await load('plants/seed-heads.js')
 const { wildflowerProfile } = await load('plants/wildflowers.js')
@@ -100,6 +105,9 @@ const { wildPlans } = await load('plants/wild-plans.js')
 const { outlines } = await load('plants/wild-organs.js')
 const { nativeLeaf } = await load('plants/native-leaves.js')
 const { countryDraw } = await load('plants/countries/index.js')
+const { flowerOrgans, treeFlower } = await load('tree-flowers.js')
+const { flowerSpan } = await load('tree-flower-geometry.js')
+const { treeFruit } = await load('plants/tree-fruit.js')
 
 // Settings of ProcThreeTree's leaf and branch cards. Flora models leaves instead, so an
 // import ignores these.
@@ -129,13 +137,14 @@ for (const [recipes, families] of [
         mustards, chicories, greens, beds, hedges, mists, sunnies,
         campions, allotments,
         pastures, meadowGrasses, wetlands, hillGrasses, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
-        prairieHerbs, paramoGrasses,
+        prairieHerbs, paramoGrasses, strawberries,
     ]],
     [cropCover, [grains, vegetables, gardenCrops, bushCrops]],
     [nature, [
         lilies, alpines, groundFerns, flaxes,
         berries, kitchen, wayside, garden, plantation, moss, understory, thicket, succulents,
         jungle, warmOrchids, epiphytes, tropics, waters, traps, wilds, outcrops, treeFerns, climbers, bamboos,
+        cacti(cactusCoat),
     ]],
 ])
     for (const family of families)
@@ -148,6 +157,70 @@ for (const [recipes, families] of [
 const meadow = speciesCatalog.filter(({ name, kind }) => kind === 'grass' && cover[name] && !plans[name]
     && !undrawn.has(name) && cover[name].form !== 'paramo' && !cover[name].tuft).map(({ name }) => name)
 Object.assign(plans, swards(meadow, meadowProfile, seedHeads, leafyShoots, tussocks)(cover))
+
+// The flowers or fruit that a tree carries as whole heads, or undefined if it has none.
+// Flora always draws them in full, so leave out what only applies to ProcThreeTree's reduced
+// heads and cards.
+function bloom(name, settings) {
+    const spec = treeFlower(settings)
+    if (!spec) return
+    const { far, tilt, face, ...rest } = spec
+    const full = (key) => Array.isArray(rest[key]) ? rest[key][1] : rest[key]
+    for (const key of ['n', 'hairs', 'stamens', 'sides']) if (key in rest) rest[key] = full(key)
+    const organ = flowerOrgans[name]
+    return {
+        ...rest,
+        // Some crowns of their own shape open one head at the very end of chosen shoots.
+        ...(woodlandCrowns[name]?.draw && { per: 1, along: [1, 1] }),
+        // Heads of many small flowers have simple petals.
+        fine: !Array.isArray(spec.n) || spec.n[1] <= 36,
+        // Scales the head so that its longest side is 1.
+        unit: flowerSpan(spec, settings).unit,
+        // The settings of a separate flower organ that count as the species' own.
+        organ: organ && { density: organ[0], size: organ[1], colour: organ[2] },
+        // Whether a recipe with another leaf shape loses the flowers.
+        shaped: !organ && (!spec.colour || Boolean(spec.tips)),
+    }
+}
+
+// How a shrub's flowers and fruit are built and arranged, or undefined if ProcThreeTree doesn't
+// say. The defaults are those of its `arrange` and `cardWidth`.
+function style(name) {
+    if (!shrubStyles[name]) return
+    const places = {
+        spike: 'axis', tube: 'axis', brush: 'axis', panicle: 'axis', bead: 'beads', puff: 'ball',
+        patch: 'head', berry: 'fruit', capsule: 'fruit',
+    }
+    const complete = (look) => look?.form && {
+        ...look,
+        place: look.place ?? places[look.form] ?? 'open',
+        w: cardWidth(look),
+        // ProcThreeTree draws these two smaller than they are listed.
+        cm: look.cm / ({ 'Bigleaf Hydrangea': 1.85, 'King Protea': 1.42 }[name] ?? 1),
+    }
+    const { fruit, ...flower } = shrubStyles[name]
+    return { flower: complete(flower), fruit: complete(fruit) }
+}
+
+// The same measurements for flowers that Flora arranges itself: how large the flowers or fruit
+// are in centimetres and how many the shrub bears.
+function heads(name) {
+    const { fruit, ...flower } = shrubStyles[name] ?? {}
+    const style = shrubs[name].bloom === 'berries' ? fruit ?? flower : flower
+    if (!style.form) return
+    // ProcThreeTree draws these two smaller than they are listed.
+    let cm = style.cm / ({ 'Bigleaf Hydrangea': 1.85, 'King Protea': 1.42 }[name] ?? 1)
+    let form = style.form
+    if (form === 'berry') {
+        // A single berry fills only part of its card. Others share one as a cluster.
+        if (style.n > 1) form = 'patch'
+        else { form = 'bead'; cm *= 1.56 * (style.w ?? 0.5) }
+    }
+    return {
+        form, cm: +cm.toFixed(3), count: style.count, each: style.n1, w: style.w,
+        along: style.along, even: style.even,
+    }
+}
 
 // Include only real botanical records. Missing recipes must fail here since
 // rules() silently falls back to English Oak for an unknown species.
@@ -190,12 +263,15 @@ for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
         plant = { nature: { form, width, count, collection } }
     } else if (woody) {
         plant = {
-            shrub: shrubs[name],
+            shrub: shrubs[name] && { ...shrubs[name], heads: heads(name), style: style(name) },
             crown: woodlandCrowns[name],
             broadleaf: broadleaves[name]?.crown,
             scaffold: australianCrowns[name],
             frond: fronds[name],
             foliage: foliageProfile(settings),
+            bloom: bloom(name, settings),
+            // Clusters of fruit that hang from the shoots or grow on old wood.
+            fruit: treeFruit(settings) ?? undefined,
         }
     } else {
         const s = cover[name]

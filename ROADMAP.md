@@ -1058,9 +1058,9 @@ in `procgena_core::chain`.
 #### FL1: TreeGen vegetation on the GPU
 
 **Botanical catalogue integrated.** See the [port plan](docs/treegen-port-plan.md)
-and [recipe guide](flora/README.md). The Flora library exposes 1,991 TreeGen
-profiles with a shared reader and inspector. It includes 906 trees, 223
-shrubs, 571 field plants and 291 other plants. Flora supplies trees for
+and [recipe guide](flora/README.md). The Flora library exposes 2,058 TreeGen
+profiles with a shared reader and inspector. It includes 958 trees, 229
+shrubs, 573 field plants and 298 other plants. Flora supplies trees for
 Studio and Ecotopes. Independent `plant` cover remains available. The renderer
 uses GPU growth, mesh generation, distance reduction, atlas projection and
 material synthesis. The two Procgena bigleaf maples use continuation growth
@@ -1079,11 +1079,11 @@ to omit an unsupported v1 shader graph.
   unsupported sketches, seasonal edits, custom paint and shader graphs.
 - Measure cold generation, memory, transitions and overdraw on the mixed
   forest and a ground-cover control before changing default worlds.
-- Describe more field plants as data. 738 of them are drawn from
+- Describe more field plants as data. 758 of them are drawn from
   [plans](flora/README.md#plants-described-by-plans). The species that
   TreeGen draws and Flora doesn't are listed in
   [pending.json](flora/tools/pending.json).
-- Replace leaf cards with modelled leaves. The 571 field plants use modelled
+- Replace leaf cards with modelled leaves. The 573 field plants use modelled
   leaves by default. Trees and shrubs grow *sprigs* (`detail: sprigs`) by
   default: modelled twigs, small branches, single leaves, flowers, fruit and
   cones, placed many times over the crown. [flora/README.md](flora/README.md)

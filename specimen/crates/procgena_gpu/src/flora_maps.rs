@@ -1,16 +1,30 @@
 //! Procedural material generation for TreeGen specimens.
 mod barks;
+mod blooms;
 mod flowers;
+mod harvest;
 mod leaflets;
 mod lobes;
+mod outlines;
+mod pinnules;
 mod profile;
-pub(crate) use flowers::flower;
+mod shrub_heads;
+mod sprays;
+pub(crate) use blooms::{bloom, blooms};
+pub(crate) use flowers::{Truss, flower};
+pub(crate) use harvest::{VERSIONS as HARVEST_VERSIONS, harvest};
 pub(crate) use leaflets::toothed;
 pub(crate) use lobes::lobes;
+pub(crate) use outlines::{has_bites, native_teeth};
+use outlines::{marks, native_form};
+pub(crate) use pinnules::pinnules;
 use procgena_flora::{FloraOptions, Maps, card_leaf_colours, srgb};
 use procgena_texture::Pattern;
 pub use procgena_texture::TextureOptions;
 pub(crate) use profile::{Blossom, blossom, cleft};
+use shrub_heads::petal_colour;
+pub(crate) use shrub_heads::shrub_heads;
+pub(crate) use sprays::sprayed_leaves;
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
 
@@ -45,12 +59,26 @@ pub fn size(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> u
 /// `bark` is as for [`size`].
 pub fn last_albedo_mip(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> u32 {
     let last = size(o, bark, foliage).max(1).ilog2();
-    if foliage && profile::organ(&o.recipe) != 0 {
+    let blossom = profile::blossom(&o.recipe);
+    if foliage && matches!(blossom, Some(Blossom::Blooms | Blossom::Petals)) {
+        // These pictures of petals fill their quadrants to the edge, beside those of stalks, so
+        // more of them mixes with the greens around them.
+        last.saturating_sub(4)
+    } else if foliage && (blossom.is_some() || profile::organ(&o.recipe) != 0) {
         last.saturating_sub(2)
     } else {
         last
     }
 }
+/// Whether the plant's foliage maps hold the skin of a cactus, which repeats along its stems.
+///
+/// Sample such maps with [`AddressMode::Repeat`] along U. Its vertices have U coordinates above 1.
+pub fn repeats(r: &procgena_flora::Recipe) -> bool {
+    procgena_flora::plan::plan(&r.species)
+        .and_then(|plan| plan.layout.as_ref())
+        .is_some_and(|layout| layout.cactus)
+}
+
 /// The paint settings buffer for `o`. `bark` is as for [`size`].
 pub(crate) fn settings(
     d: &Device,
@@ -159,7 +187,8 @@ fn paint_buffer(
     // Sprigs in place of a card take the colours of its leaves. The recipe's own
     // colours tint them, as they would the card.
     let card = card_leaf_colours(&r.leaf_card).filter(|_| foliage && r.uses_sprigs());
-    let [leaf, tips] = card.unwrap_or([&r.leaf, &r.tips]);
+    let petals = petal_colour(r);
+    let [leaf, tips] = card.unwrap_or([&r.leaf, petals.as_deref().unwrap_or(&r.tips)]);
     for c in [leaf, &r.bark, tips] {
         words.extend(srgb(c).map(|v| (v as f32).to_bits()));
         words.push(0);
@@ -330,6 +359,7 @@ pub struct Painter {
     needles: OnceLock<ComputePipeline>,
     fern: OnceLock<ComputePipeline>,
     nature: OnceLock<ComputePipeline>,
+    cactus: OnceLock<ComputePipeline>,
     finish: OnceLock<ComputePipeline>,
     mips: OnceLock<[ComputePipeline; 4]>,
     growth: OnceLock<crate::flora::Flora>,
@@ -622,6 +652,10 @@ fn encode(
             Snow => (&painter.snow, "surface_snow"),
         };
         cache.get_or_init(|| kernel(d, shader, entry))
+    } else if repeats(r) {
+        painter
+            .cactus
+            .get_or_init(|| kernel(d, shader, "cactus_atlas"))
     } else if r.asset == "nature" {
         painter
             .nature

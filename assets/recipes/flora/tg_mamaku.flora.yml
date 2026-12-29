@@ -1,0 +1,24 @@
+name: Mamaku
+group: Tree ferns
+tags:
+- fern
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- lowland
+- coastal
+- riparian
+- evergreen
+- tree-fern
+- black
+- tall
+- fern-leaf
+- fibrous-bark
+aliases:
+- Sphaeropteris medullaris
+flora:
+  default_seed: 823563
+  recipe:
+    species: Mamaku

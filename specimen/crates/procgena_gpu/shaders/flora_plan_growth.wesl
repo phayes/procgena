@@ -9,7 +9,7 @@
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
-import package::flora_plan_data::{rand, vary, around, state, word, number, colour_at, Piece, Sample, pieces, STEP};
+import package::flora_plan_data::{rand, around, state, number, Piece, Sample, pieces};
 import package::flora_plants_plan::{put, next, limb, BLADE, TAU, TURN};
 import package::flora_plan_brush::{turned, power};
 import package::flora_plan_herb::{polar, either_way, varied, herb, closed_herb, Herb, Spot, spot, next_hoop, on_hoop,
@@ -222,21 +222,23 @@ fn begin_marks(rows:u32) {
 }
 // Notes down the middle of the ring or row `row` of the tube or ribbon that was begun last, and
 // the direction in which it goes on from there. `r` is its radius.
-fn mark(row:u32,middle:vec3f,ahead:vec3f,r:f32) {
+fn mark(row:u32,middle:vec3f,ahead:vec3f,r:f32) {mark_with(row,middle,ahead,r,0.0);}
+// The same with one more number for the surface, which it finds as `Mark::more`.
+fn mark_with(row:u32,middle:vec3f,ahead:vec3f,r:f32,more:f32) {
     let at=first_mark+row/2u;
     if at>=arrayLength(&pieces) {return;}
     if row%2u==0u {
-        pieces[at]=Piece(vec4f(middle,r),vec4f(ahead,0.0),vec4f(0.0),vec4f(0.0),vec3f(0.0),0u,0u,0u,0u,0u,vec3f(0.0),0.0);
+        pieces[at]=Piece(vec4f(middle,r),vec4f(ahead,more),vec4f(0.0),vec4f(0.0),vec3f(0.0),0u,0u,0u,0u,0u,vec3f(0.0),0.0);
     } else {
         pieces[at].c=vec4f(middle,r);
-        pieces[at].d=vec4f(ahead,0.0);
+        pieces[at].d=vec4f(ahead,more);
     }
 }
-struct Mark {middle:vec3f, r:f32, ahead:vec3f}
+struct Mark {middle:vec3f, r:f32, ahead:vec3f, more:f32}
 fn mark_of(q:Piece,row:u32) -> Mark {
     let at=q.state+row/2u;
-    if row%2u==0u {return Mark(pieces[at].a.xyz,pieces[at].a.w,pieces[at].b.xyz);}
-    return Mark(pieces[at].c.xyz,pieces[at].c.w,pieces[at].d.xyz);
+    if row%2u==0u {return Mark(pieces[at].a.xyz,pieces[at].a.w,pieces[at].b.xyz,pieces[at].b.w);}
+    return Mark(pieces[at].c.xyz,pieces[at].c.w,pieces[at].d.xyz,pieces[at].d.w);
 }
 
 // Begins a tube of `rows` rings of squares. Call `mark` for each row from 0 to `rows`, with
@@ -425,6 +427,24 @@ fn flat_ball(at:vec3f,axis:vec3f,w:f32,h:f32,depth:f32,colour:vec3f,rows:u32,col
                 colour*(0.79+0.31*t));
         }
     }
+}
+
+// The point on the flat faces of an upright `bulb`, measured from its middle. `y` is its height, from
+// -1 at the foot to 1 at the top, and `a` its angle for `polar`. The other arguments are those that
+// drew the bulb, whose look must not depend on the angle.
+fn on_bulb(y:f32,a:f32,w:f32,h:f32,rows:u32,cols:u32,look:u32) -> vec3f {
+    let row=(asin(y)/PI+0.5)*f32(rows);
+    // `around` starts elsewhere than `polar`, and runs the other way.
+    let column=fract(-a/TAU-0.25)*f32(cols);
+    let left=around(UP,TAU*floor(column)/f32(cols));
+    let right=around(UP,TAU*(floor(column)+1.0)/f32(cols));
+    let out=mix(left,right,fract(column));
+    return mix(out*bulb_ring(floor(row),w,rows,look)+UP*(h*bulb_height(floor(row),rows)),
+        out*bulb_ring(floor(row)+1.0,w,rows,look)+UP*(h*bulb_height(floor(row)+1.0,rows)),fract(row));
+}
+fn bulb_height(row:f32,rows:u32) -> f32 {return sin(PI*(row/f32(rows)-0.5));}
+fn bulb_ring(row:f32,w:f32,rows:u32,look:u32) -> f32 {
+    return w*max(0.004,cos(PI*(row/f32(rows)-0.5)))*look_radius(look,bulb_height(row,rows),0.0,vec3f(0.0));
 }
 
 // A small open star or saucer. `cup` is how deep it is, and `depth` that of the gaps between its

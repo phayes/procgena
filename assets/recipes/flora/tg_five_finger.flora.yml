@@ -1,0 +1,27 @@
+name: Five Finger
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- lowland
+- montane
+- forest
+- evergreen
+- palmate
+- glossy
+- toothed
+- purple
+- black
+- fruit
+- palmate-leaf
+- smooth-bark
+aliases:
+- Neopanax arboreus
+flora:
+  default_seed: 818931
+  recipe:
+    species: Five Finger

@@ -15,6 +15,8 @@ pub struct Surface<'a> {
     /// has one.
     pub normal: Option<(&'a TextureView, TextureFormat)>,
     pub shading: Shading,
+    /// Whether the maps repeat along U and along V.
+    pub repeat: [bool; 2],
 }
 
 impl Surface<'_> {
@@ -200,20 +202,22 @@ pub fn encode(
     });
     pass.set_pipeline(pipeline);
     for (i, part) in parts.iter().enumerate() {
-        let mode = if i == 0 {
-            AddressMode::Repeat
-        } else {
-            AddressMode::ClampToEdge
-        };
+        let surface = &surfaces[i];
+        let [address_mode_u, address_mode_v] = surface.repeat.map(|repeat| {
+            if repeat {
+                AddressMode::Repeat
+            } else {
+                AddressMode::ClampToEdge
+            }
+        });
         let sampler = d.create_sampler(&SamplerDescriptor {
-            address_mode_u: mode,
-            address_mode_v: mode,
+            address_mode_u,
+            address_mode_v,
             mag_filter: FilterMode::Linear,
             min_filter: FilterMode::Linear,
             mipmap_filter: MipmapFilterMode::Linear,
             ..Default::default()
         });
-        let surface = &surfaces[i];
         let params = d.create_buffer_init(&util::BufferInitDescriptor {
             label: Some("Flora bake shading"),
             contents: bytemuck::cast_slice(&surface.uniform()),

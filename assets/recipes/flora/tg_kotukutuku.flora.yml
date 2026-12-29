@@ -1,0 +1,30 @@
+name: Kōtukutuku
+group: Flowering trees
+tags:
+- flowering
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- riparian
+- forest
+- margin
+- deciduous
+- fuchsia
+- peeling
+- orange
+- papery
+- bark
+- purple
+- red
+- hanging
+- flowers
+- lance-leaf
+- scroll-bark
+aliases:
+- Fuchsia excorticata
+flora:
+  default_seed: 818738
+  recipe:
+    species: Kōtukutuku

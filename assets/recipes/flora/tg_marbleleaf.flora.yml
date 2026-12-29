@@ -1,0 +1,26 @@
+name: Marbleleaf
+group: Flowering trees
+tags:
+- flowering
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- lowland
+- montane
+- riparian
+- evergreen
+- mottled
+- small
+- leaves
+- white
+- tiered
+- oval-leaf
+- mottled-bark
+aliases:
+- Carpodetus serratus
+flora:
+  default_seed: 818352
+  recipe:
+    species: Marbleleaf

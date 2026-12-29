@@ -1,0 +1,22 @@
+name: Horopito
+group: Shrubs
+tags:
+- shrub
+- bush
+- oceania
+- new-zealand
+- montane
+- forest
+- margins
+- scrub
+- evergreen
+- red
+- aromatic
+- bloom-leaf
+- fine-bark
+aliases:
+- Pseudowintera colorata
+flora:
+  default_seed: 821054
+  recipe:
+    species: Horopito

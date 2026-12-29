@@ -1,0 +1,27 @@
+name: Kohekohe
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- lowland
+- coastal
+- evergreen
+- pinnate
+- white
+- flowering
+- hanging
+- flowers
+- trunk
+- cauliflorous
+- compound-leaf
+- smooth-bark
+aliases:
+- Didymocheton spectabilis
+flora:
+  default_seed: 816808
+  recipe:
+    species: Kohekohe
