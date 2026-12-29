@@ -1,0 +1,26 @@
+name: Sweet Violet
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- hedge
+- bank
+- shade
+- perennial
+- spring
+- violet
+- scented
+- stolons
+- wildlife
+- farm
+- cutout
+aliases:
+- Viola odorata
+flora:
+  default_seed: 723589
+  recipe:
+    species: Sweet Violet

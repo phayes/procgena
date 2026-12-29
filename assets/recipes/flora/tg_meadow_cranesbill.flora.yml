@@ -1,0 +1,27 @@
+name: Meadow Cranesbill
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- uk
+- meadow
+- verge
+- stream
+- bank
+- perennial
+- blue
+- violet
+- palmate
+- bohemia
+- cutout
+aliases:
+- Geranium pratense
+flora:
+  default_seed: 772997
+  recipe:
+    species: Meadow Cranesbill

@@ -1,0 +1,25 @@
+name: Meadow Saxifrage
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- meadow
+- grassland
+- bank
+- verge
+- perennial
+- white
+- spring
+- rosette
+- bohemia
+- cutout
+aliases:
+- Saxifraga granulata
+flora:
+  default_seed: 774155
+  recipe:
+    species: Meadow Saxifrage

@@ -1,0 +1,29 @@
+name: White Campion
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- hedgerow
+- field
+- margin
+- grassland
+- roadside
+- white
+- opposite
+- notched
+- ribbed
+- wildlife
+- farm
+- cutout
+aliases:
+- Silene latifolia
+flora:
+  default_seed: 737485
+  recipe:
+    species: White Campion

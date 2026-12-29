@@ -1,0 +1,29 @@
+name: Bladder Campion
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- chalk
+- grassland
+- verge
+- bank
+- meadow
+- perennial
+- white
+- inflated
+- glaucous
+- wildlife
+- farm
+- cutout
+aliases:
+- Silene vulgaris
+flora:
+  default_seed: 741924
+  recipe:
+    species: Bladder Campion

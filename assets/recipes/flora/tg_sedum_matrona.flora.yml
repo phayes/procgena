@@ -1,0 +1,28 @@
+name: Sedum 'Matrona'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- garden
+- border
+- dry
+- gravel
+- perennial
+- succulent
+- pale
+- pink
+- purple
+- stonecrop
+- wildlife
+- farm
+- cutout
+aliases:
+- Hylotelephium 'Matrona'
+flora:
+  default_seed: 751767
+  recipe:
+    species: Sedum 'Matrona'

@@ -66,5 +66,5 @@ fn every_profile_has_a_recipe_and_every_recipe_a_profile() {
     let profiles: BTreeSet<String> = species().map(str::to_owned).collect();
     let missing: Vec<&String> = profiles.difference(&named).collect();
     assert!(missing.is_empty(), "profiles without a recipe: {missing:?}");
-    assert_eq!(built_in(&library).len(), 1463);
+    assert_eq!(built_in(&library).len(), 1509);
 }

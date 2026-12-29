@@ -1,0 +1,28 @@
+name: Musk Mallow
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- dry
+- meadow
+- hedgerow
+- field
+- margin
+- perennial
+- rose
+- pink
+- palmate
+- fragrant
+- wildlife
+- farm
+- cutout
+aliases:
+- Malva moschata
+flora:
+  default_seed: 722045
+  recipe:
+    species: Musk Mallow

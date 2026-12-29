@@ -1,0 +1,27 @@
+name: Hedge Bedstraw
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- hedgerow
+- roadside
+- meadow
+- sunny
+- bank
+- perennial
+- white
+- whorled
+- branching
+- wildlife
+- farm
+- cutout
+aliases:
+- Galium album
+flora:
+  default_seed: 734397
+  recipe:
+    species: Hedge Bedstraw

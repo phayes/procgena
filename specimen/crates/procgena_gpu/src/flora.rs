@@ -6,6 +6,7 @@ use procgena_texture::TextureOptions;
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
 
+mod plans;
 mod plants;
 mod sprigs;
 mod woody;
@@ -47,6 +48,8 @@ struct Request {
     extra: u32,
     fern: bool,
     plant: bool,
+    // Set for a field plant that is drawn as a mesh from its plan. Its cards need none.
+    plan: Option<plans::Packed>,
     sprigs: Option<sprigs::Kind>,
     // Lower fern cards sample the same atlas as the full specimen.
     patch_atlas: bool,
@@ -68,7 +71,14 @@ impl Request {
         }
         let extra = (p.shoots as f64 * p.buds).ceil() as u32;
         let stride = if fern { 0 } else { woody::stride(&p, extra) };
-        let axes = if plant {
+        let plan = if plant && p.close {
+            plans::pack(&p)
+        } else {
+            None
+        };
+        let axes = if let Some(plan) = &plan {
+            plan.limbs
+        } else if plant {
             plants::axes(&p)
         } else if fern {
             let abundance = match p.variant.as_str() {
@@ -98,6 +108,7 @@ impl Request {
             extra,
             fern,
             plant,
+            plan,
             sprigs,
             patch_atlas: fern && o.recipe.detail == "closeup",
         })
@@ -144,7 +155,12 @@ impl Request {
             [
                 p.height,
                 p.radius,
-                p.spread,
+                // Cards are as wide as the plants on them.
+                if self.plant && self.plan.is_none() {
+                    p.spread * procgena_flora::plan::reach(&p.species)
+                } else {
+                    p.spread
+                },
                 p.lean,
                 p.flare,
                 p.bend,
@@ -262,6 +278,15 @@ impl Request {
 
     fn vertices(&self) -> [u32; 2] {
         let p = &self.p;
+        if let Some(plan) = &self.plan {
+            // A plant of density 0 has no vertices, but still a buffer for them.
+            return [
+                0,
+                u32::try_from(plan.space.vertices)
+                    .unwrap_or(u32::MAX)
+                    .max(3),
+            ];
+        }
         if self.plant {
             return [0, plants::vertices(p, self.level, self.axes)];
         }
@@ -536,7 +561,7 @@ pub fn flora_limits(o: &FloraOptions, lower: bool) -> ([u32; 2], [f32; 3], f32) 
     )
 }
 
-const ENTRIES: [&str; 28] = [
+const ENTRIES: [&str; 31] = [
     "start_tree",
     "grow_crown",
     "count_sprays",
@@ -565,7 +590,14 @@ const ENTRIES: [&str; 28] = [
     "grow_berries",
     "grow_epiphyte",
     "grow_marsh",
+    "place_plan",
+    "draw_plan",
+    "finish_plan",
 ];
+// The first of the three passes for a plant with a plan.
+const PLACE_PLAN: usize = 28;
+// Pieces that one workgroup of the second of these passes draws.
+const PIECES_PER_GROUP: u64 = 8;
 // The two water families share an entry point. Indices after the
 // finishing pass are the botanical family codes from plants::family.
 const FINISH_PLANTS: usize = 9;
@@ -650,12 +682,17 @@ impl Flora {
         let [wood, leaves] = r.vertices();
         let count = wood.saturating_add(leaves);
         let bytes = u64::from(count) * size_of::<Vertex>() as u64;
-        let axis_bytes = if r.fern {
+        let axis_bytes = if let Some(plan) = &r.plan {
+            plan.space.pieces.max(1) * plans::PIECE_BYTES
+        } else if r.fern {
             AXIS_BYTES
         } else {
             AXIS_BYTES * u64::from(r.axes)
         };
-        let samples = if r.fern {
+        let samples = if let Some(plan) = &r.plan {
+            // The number of pieces comes before the stems.
+            16 + u64::from(plan.stems.max(1)) * plans::STEM_BYTES
+        } else if r.fern {
             64
         } else {
             // The foot of a buttressed trunk is stored twice, see `chart_foot` in the shader.
@@ -663,8 +700,13 @@ impl Flora {
             64 * (1 + (104. * r.p.ring_res).ceil().max(3.) as u64)
                 * (3 + rows as u64 + (0.31 * rows).ceil() as u64)
         };
+        let pieces = r
+            .plan
+            .as_ref()
+            .map_or(0, |plan| plan.space.pieces.div_ceil(PIECES_PER_GROUP));
         let l = d.limits();
         if r.axes > 65530
+            || pieces > u64::from(l.max_compute_workgroups_per_dimension)
             || count == 0
             || bytes.max(axis_bytes).max(samples)
                 > l.max_storage_buffer_binding_size.min(l.max_buffer_size)
@@ -704,7 +746,14 @@ impl Flora {
             16 + u64::from(slots) * 64,
             U::STORAGE | U::INDIRECT | U::COPY_SRC,
         );
-        let paint = crate::flora_maps::settings(d, &o, bark, false);
+        let paint = match &r.plan {
+            Some(plan) => d.create_buffer_init(&util::BufferInitDescriptor {
+                label: Some("Flora plan"),
+                contents: bytemuck::cast_slice(&plan.words),
+                usage: U::STORAGE,
+            }),
+            None => crate::flora_maps::settings(d, &o, bark, false),
+        };
         let trunk = buffer(samples, U::STORAGE);
         let resources = [
             &params, &axes, &vertices, &bounds, &args, &density, &paint, &trunk,
@@ -729,7 +778,11 @@ impl Flora {
                 pass.set_bind_group(0, &group, &[]);
                 pass.dispatch_workgroups(n, 1, 1);
             };
-            if r.plant {
+            if r.plan.is_some() {
+                run(&mut pass, PLACE_PLAN, 1);
+                run(&mut pass, PLACE_PLAN + 1, pieces as u32);
+                run(&mut pass, PLACE_PLAN + 2, 1);
+            } else if r.plant {
                 let info = procgena_flora::profile(&r.p.species).expect("validated plant profile");
                 let family = plants::family(info) as usize;
                 run(&mut pass, FINISH_PLANTS + family, r.axes);
@@ -782,8 +835,10 @@ impl Flora {
                     run(&mut pass, 5, 1);
                 }
             }
-            let finish = if r.plant { FINISH_PLANTS } else { 7 };
-            run(&mut pass, finish, count.div_ceil(64));
+            if r.plan.is_none() {
+                let finish = if r.plant { FINISH_PLANTS } else { 7 };
+                run(&mut pass, finish, count.div_ceil(64));
+            }
         }
         let key = serde_json::to_string(&o).map_err(|e| e.to_string())?;
         // Cards and sprigs have different pictures.

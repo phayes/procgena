@@ -1,0 +1,28 @@
+name: Hare's-Foot Clover
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- dry
+- sandy
+- grassland
+- field
+- margin
+- annual
+- pink
+- white
+- hairy
+- trifoliate
+- legume
+- bohemia
+- cutout
+aliases:
+- Trifolium arvense
+flora:
+  default_seed: 769909
+  recipe:
+    species: Hare's-Foot Clover

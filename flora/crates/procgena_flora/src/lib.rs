@@ -3,6 +3,7 @@
 mod cards;
 pub use cards::{LEAF_KINDS, authored_card, card_leaf_colours, leaf_has_normal_map};
 mod import;
+pub mod plan;
 mod recipe;
 mod recipes;
 mod settings;

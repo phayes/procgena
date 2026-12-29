@@ -341,7 +341,8 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
             n("lastPair", if terminal { 0.671 } else { 0.799 }),
             r.scale_rows.unwrap_or_else(|| n("rows", 7.)),
             r.needle_bundle.unwrap_or_else(|| n("tuft", 1.)),
-            host["cover"]["spread"].as_f64().unwrap_or(1.12),
+            host["cover"]["spread"].as_f64().unwrap_or(1.12)
+                * procgena_flora::plan::reach(&r.species),
             match r.habit.as_str() {
                 "short" => 0.58,
                 "young" => 0.66,

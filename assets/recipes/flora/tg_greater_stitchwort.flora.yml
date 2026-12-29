@@ -1,0 +1,27 @@
+name: Greater Stitchwort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- edge
+- hedge
+- bank
+- verge
+- perennial
+- spring
+- white
+- opposite
+- lanceolate
+- wildlife
+- farm
+- cutout
+aliases:
+- Stellaria holostea
+flora:
+  default_seed: 748100
+  recipe:
+    species: Greater Stitchwort

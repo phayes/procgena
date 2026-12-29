@@ -1,0 +1,30 @@
+name: Cow Parsley
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- hedgerow
+- roadside
+- verge
+- meadow
+- woodland
+- edge
+- white
+- fernlike
+- pinnate
+- umbel
+- wildlife
+- farm
+- cutout
+aliases:
+- Anthriscus sylvestris
+flora:
+  default_seed: 739801
+  recipe:
+    species: Cow Parsley

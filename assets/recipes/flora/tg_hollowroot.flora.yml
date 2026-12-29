@@ -1,0 +1,25 @@
+name: Hollowroot
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- woodland
+- floodplain
+- shade
+- perennial
+- spring
+- purple
+- spur
+- compound
+- tuber
+- bohemia
+- cutout
+aliases:
+- Corydalis cava
+flora:
+  default_seed: 766435
+  recipe:
+    species: Hollowroot

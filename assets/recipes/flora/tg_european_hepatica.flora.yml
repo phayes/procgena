@@ -1,0 +1,25 @@
+name: European Hepatica
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- woodland
+- forest
+- rocky
+- shade
+- perennial
+- spring
+- blue
+- lobed
+- rosette
+- bohemia
+- cutout
+aliases:
+- Hepatica nobilis
+flora:
+  default_seed: 764891
+  recipe:
+    species: European Hepatica

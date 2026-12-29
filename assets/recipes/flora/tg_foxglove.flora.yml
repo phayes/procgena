@@ -1,0 +1,28 @@
+name: Foxglove
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- clearing
+- heath
+- bank
+- garden
+- biennial
+- purple
+- pink
+- white
+- tubular
+- rosette
+- wildlife
+- farm
+- cutout
+aliases:
+- Digitalis purpurea
+flora:
+  default_seed: 730537
+  recipe:
+    species: Foxglove

@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
 const root = resolve(process.argv[2] ?? '../ProcThreeTree')
@@ -32,6 +33,8 @@ const { wildflowerProfile } = await load('plants/wildflowers.js')
 const { fieldHeads, basalLeaves } = await load('plants/field-flowers.js')
 const { resolveSpecies } = await load('plants/names.js')
 const { wildPlans } = await load('plants/wild-plans.js')
+const { outlines } = await load('plants/wild-organs.js')
+const { nativeLeaf } = await load('plants/native-leaves.js')
 const { countryDraw } = await load('plants/countries/index.js')
 
 // Settings of ProcThreeTree's leaf and branch cards. Flora models leaves instead, so an
@@ -51,6 +54,10 @@ function numbers(key) {
 }
 const petals = numbers('petalProfiles')
 const centres = numbers('centres')
+
+// Field plants described as data. Their profile holds no measurements for other generators.
+const plans = planData(wildPlans, outlines,
+    new Set(Object.keys(wildPlans).filter((species) => nativeLeaf({ species, detail: 'closeup' })?.herb)))
 
 // Include only real botanical records. Missing recipes must fail here since
 // rules() silently falls back to English Oak for an unknown species.
@@ -105,7 +112,7 @@ for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
         plant = { cover: s }
         if (kind === 'grass' && s.form !== 'paramo' && !s.tuft)
             plant.meadow = meadowProfile(s)
-        if (kind === 'flower') {
+        if (kind === 'flower' && !plans[name]) {
             plant.wild = wildflowerProfile(name)
             const rays = s.form === 'spire' ? 3 : s.form === 'umbel' ? 5 : s.count
             plant.petal = petals[s.form] ?? [2.3 / rays, s.form === 'cone' ? -0.43 : -0.04, 0.095]
@@ -173,3 +180,7 @@ const rows = Object.entries(profiles).map(([name, value]) =>
     '  ' + JSON.stringify(name) + ': ' + JSON.stringify(value))
 writeFileSync(out, JSON.stringify(header, null, 2).slice(0, -2)
     + ',\n"profiles": {\n' + rows.join(',\n') + '\n}\n}\n')
+
+for (const name of Object.keys(plans)) if (!profiles[name]) throw Error('A plan for a missing plant: ' + name)
+writeFileSync(new URL('../crates/procgena_flora/data/plans.json', import.meta.url),
+    '{\n' + Object.entries(plans).map(([name, plan]) => JSON.stringify(name) + ': ' + JSON.stringify(plan)).join(',\n') + '\n}\n')

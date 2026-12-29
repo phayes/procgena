@@ -1,0 +1,28 @@
+name: Daisy
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- short
+- grassland
+- lawn
+- pasture
+- verge
+- perennial
+- white
+- pink
+- yellow
+- rosette
+- wildlife
+- farm
+- cutout
+aliases:
+- Bellis perennis
+flora:
+  default_seed: 745012
+  recipe:
+    species: Daisy

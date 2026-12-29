@@ -370,6 +370,162 @@ fn skeletons_match_treegen() {
     );
 }
 
+/// The position, normal and colour of a vertex.
+fn painted(v: &Vertex) -> [Vec3; 3] {
+    [v.position, v.normal, v.colour].map(Vec3::from)
+}
+
+/// Looks for each recorded vertex among the `grown` ones. A vertex is its position, its normal
+/// and its colour or another attribute. Returns the shares of the recorded vertices that have
+/// no grown one within `tolerance` metres, that have one but with another normal, and with
+/// another colour. The first recorded vertex that is off in each of these ways comes with them.
+fn mismatch(
+    recorded: &[[Vec3; 3]],
+    grown: &[[Vec3; 3]],
+    tolerance: f32,
+) -> ([f32; 3], [Option<[Vec3; 3]>; 3]) {
+    // Sort our vertices into cells, so that a vertex is only compared with its neighbours.
+    let cell = |p: Vec3| (p / tolerance).floor().as_ivec3();
+    let mut cells = std::collections::HashMap::<glam::IVec3, Vec<usize>>::new();
+    for (i, v) in grown.iter().enumerate() {
+        cells.entry(cell(v[0])).or_default().push(i);
+    }
+
+    let mut off = [0; 3];
+    let mut first = [None; 3];
+    for &[position, normal, colour] in recorded {
+        let home = cell(position);
+        let near = (0..27)
+            .map(|i| home + glam::IVec3::new(i % 3, i / 3 % 3, i / 9) - 1)
+            .filter_map(|cell| cells.get(&cell))
+            .flatten()
+            .map(|&i| grown[i])
+            .filter(|v| position.distance(v[0]) < tolerance);
+        let errors = near.fold([f32::MAX; 2], |[n, c], v| {
+            [n.min(normal.distance(v[1])), c.min(colour.distance(v[2]))]
+        });
+        let missing = errors[0] == f32::MAX;
+        let wrong = [
+            missing,
+            !missing && errors[0] > 0.05,
+            !missing && errors[1] > 0.05,
+        ];
+        for i in (0..3).filter(|&i| wrong[i]) {
+            off[i] += 1;
+            first[i].get_or_insert([position, normal, colour]);
+        }
+    }
+    (off.map(|n| n as f32 / recorded.len() as f32), first)
+}
+
+/// Checks the plants that are drawn from a plan against those of ProcThreeTree.
+///
+/// Record them first with `flora/tools/plants.mjs`, and set `PROCGENA_FLORA_PLANTS` to the
+/// folder, or the test does nothing. The plants grow with the settings in its `settings.json`.
+/// `PROCGENA_FLORA_SPECIES` picks the species: parts of names, separated by commas.
+#[test]
+#[ignore = "requires a GPU and recorded plants"]
+fn plants_match_treegen() {
+    let Some(folder) = std::env::var_os("PROCGENA_FLORA_PLANTS") else {
+        return;
+    };
+    let words = std::env::var("PROCGENA_FLORA_SPECIES").unwrap_or_default();
+    let words: Vec<_> = words.split(',').collect();
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&device);
+
+    let folder = std::path::PathBuf::from(folder);
+    let mut files: Vec<_> = std::fs::read_dir(&folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    files.retain(|file| file.extension().is_some_and(|kind| kind == "f32"));
+    files.sort();
+    let settings: serde_json::Map<_, _> =
+        serde_json::from_slice(&std::fs::read(folder.join("settings.json")).unwrap()).unwrap();
+    let mut checked = 0;
+    let mut wrong = vec![];
+    for file in files {
+        let label = file.file_stem().unwrap().to_str().unwrap();
+        let (species, variant) = label.rsplit_once('.').unwrap();
+        if !words.iter().any(|word| species.contains(word)) {
+            continue;
+        }
+        let values = bytemuck::pod_collect_to_vec::<u8, f32>(&std::fs::read(&file).unwrap());
+        let recorded = values[1..].as_chunks::<11>().0;
+
+        let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
+        let mut input = settings.clone();
+        input.insert("species".into(), species.into());
+        input.insert("variant".into(), variant.into());
+        input.insert("detail".into(), "closeup".into());
+        let input = serde_json::Value::from(input);
+        recipe.flora = import_treegen(&input.to_string()).unwrap().options;
+        recipe.flora.game_level = GameLevel::Full;
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let mesh = generator
+            .encode_flora(&device, &mut encoder, &Specimen::of(&recipe), None, false)
+            .unwrap();
+        queue.submit([encoder.finish()]);
+        checked += 1;
+        let grown = match mesh.read_vertices(&device, &queue) {
+            Ok(grown) => grown,
+            Err(error) => {
+                wrong.push(format!("{label}: {error}"));
+                continue;
+            }
+        };
+        let tolerance = 1e-5 + 1e-4 * recipe.flora.recipe.height as f32;
+
+        // Compare the vertices once with their colours and once with their texture places.
+        let vector = |v: &[f32; 11], i: usize| Vec3::new(v[i], v[i + 1], v[i + 2]);
+        let theirs: Vec<_> = recorded
+            .iter()
+            .map(|v| [0, 3, 6].map(|i| vector(v, i)))
+            .collect();
+        let ours: Vec<_> = grown.iter().map(painted).collect();
+        let (share, first) = mismatch(&theirs, &ours, tolerance);
+        let theirs: Vec<_> = recorded
+            .iter()
+            .map(|v| [vector(v, 0), vector(v, 3), Vec3::new(v[9], v[10], 0.)])
+            .collect();
+        let ours: Vec<_> = grown
+            .iter()
+            .map(|v| {
+                [
+                    v.position.into(),
+                    v.normal.into(),
+                    Vec2::from(v.uv).extend(0.),
+                ]
+            })
+            .collect();
+        let (place, _) = mismatch(&theirs, &ours, tolerance);
+
+        let triangles = [values[0] as usize, grown.len() / 3];
+        let share = [share[0], share[1], share[2], place[2]];
+        let report = format!(
+            "{label}: {triangles:?} triangles, off: position {:.2}% normal {:.2}% colour {:.2}% \
+             texture {:.2}%, first {first:?}",
+            100. * share[0],
+            100. * share[1],
+            100. * share[2],
+            100. * share[3],
+        );
+        eprintln!("{report}");
+        if share.iter().any(|&share| share > 0.005) || triangles[0] != triangles[1] {
+            wrong.push(report);
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {checked} plants differ:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
 /// Checks the surface of the wood of some trees and shrubs, without leaves, against that of
 /// ProcThreeTree.
 ///
@@ -409,42 +565,10 @@ fn wood_matches_treegen() {
             .unwrap();
         queue.submit([encoder.finish()]);
         let grown = mesh.read_vertices(&device, &queue).unwrap();
-        let grown: Vec<_> = grown.iter().filter(|v| v.part == 1).collect();
+        let grown: Vec<_> = grown.iter().filter(|v| v.part == 1).map(painted).collect();
 
-        // Sort our vertices into cells, so that a vertex is only compared with its neighbours.
         let tolerance = 0.001 + 1e-4 * recipe.flora.recipe.height as f32;
-        let cell = |p: Vec3| (p / tolerance).floor().as_ivec3();
-        let mut cells = std::collections::HashMap::<glam::IVec3, Vec<usize>>::new();
-        for (i, v) in grown.iter().enumerate() {
-            cells.entry(cell(v.position.into())).or_default().push(i);
-        }
-
-        // Vertices that we lack, and those whose normal or colour is off.
-        let mut off = [0; 3];
-        let mut first = None;
-        for &[position, normal, colour] in &recorded {
-            let home = cell(position);
-            let near = (0..27)
-                .map(|i| home + glam::IVec3::new(i % 3, i / 3 % 3, i / 9) - 1)
-                .filter_map(|cell| cells.get(&cell))
-                .flatten()
-                .map(|&i| grown[i])
-                .filter(|v| position.distance(v.position.into()) < tolerance);
-            let errors = near.fold([f32::MAX; 2], |[n, c], v| {
-                [
-                    n.min(normal.distance(v.normal.into())),
-                    c.min(colour.distance(v.colour.into())),
-                ]
-            });
-            if errors[0] == f32::MAX {
-                off[0] += 1;
-                first.get_or_insert(position);
-            } else {
-                off[1] += usize::from(errors[0] > 0.05);
-                off[2] += usize::from(errors[1] > 0.05);
-            }
-        }
-        let share = off.map(|n| n as f32 / recorded.len() as f32);
+        let (share, first) = mismatch(&recorded, &grown, tolerance);
         eprintln!(
             "{name}: {} vertices, off: position {:.2}% normal {:.2}% colour {:.2}%, first {first:?}",
             recorded.len(),

@@ -12,6 +12,9 @@ import package::flora_plants_edible::berries;
 import package::flora_plants_epiphytes::epiphyte;
 import package::flora_plants_ground::{moss,ground};
 import package::flora_plants_meadow::meadow;
+import package::flora_plants_plan::grow_plan;
+import package::flora_plan_surfaces::draw_piece;
+import package::flora_plan_data::{pieces, stems};
 
 import package::flora_common::{draw, vertices};
 
@@ -32,6 +35,25 @@ fn finish_plants(@builtin(global_invocation_id) id:vec3u){
         return;
     }
     transform(id.x,live);
+}
+
+// A planned plant takes three passes: the first places its pieces, the second draws each of
+// them, and the last removes a plant that doesn't fit its buffers.
+@compute @workgroup_size(1)
+fn place_plan() {
+    draw.instances=1u;
+    grow_plan();
+}
+
+@compute @workgroup_size(8)
+fn draw_plan(@builtin(global_invocation_id) id:vec3u) {
+    draw_piece(id.x);
+}
+
+@compute @workgroup_size(1)
+fn finish_plan() {
+    let fits=atomicLoad(&draw.count)<=arrayLength(&vertices) && stems.pieces<=arrayLength(&pieces);
+    if !fits {atomicStore(&draw.count,0u);}
 }
 
 @compute @workgroup_size(1)

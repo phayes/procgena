@@ -1,0 +1,29 @@
+name: Wood Sorrel
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- japan
+- china
+- uk
+- woodland
+- forest
+- stream
+- damp
+- shade
+- perennial
+- spring
+- white
+- trifoliate
+- bohemia
+- cutout
+aliases:
+- Oxalis acetosella
+flora:
+  default_seed: 765277
+  recipe:
+    species: Wood Sorrel

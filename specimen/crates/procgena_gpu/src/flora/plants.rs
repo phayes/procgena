@@ -1,6 +1,6 @@
 //! Upload original controls for TreeGen meadow, crop, flower, fern and nature
 //! recipes. Growth, attachment, variation and final dimensions stay on the GPU.
-use procgena_flora::{GameLevel, Recipe, profile, srgb};
+use procgena_flora::{GameLevel, Recipe, plan::plan, profile, srgb};
 use serde_json::Value;
 
 pub(super) fn supports(p: &Recipe) -> bool {
@@ -185,6 +185,10 @@ pub(super) fn vertices(p: &Recipe, level: GameLevel, axes: u32) -> u32 {
 
 pub(super) fn words(p: &Recipe) -> [u32; 32] {
     let info = profile(&p.species).unwrap();
+    // A plan holds everything else about its plant.
+    if plan(&p.species).is_some() {
+        return std::array::from_fn(|i| if i == 0 { family(info) } else { 0 });
+    }
     let s = form(info);
     let wild = &info["wild"];
     let variant = match p.variant.as_str() {

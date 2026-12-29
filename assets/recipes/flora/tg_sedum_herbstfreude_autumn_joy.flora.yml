@@ -1,0 +1,27 @@
+name: Sedum 'Herbstfreude' (Autumn Joy)
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- garden
+- border
+- dry
+- beds
+- perennial
+- succulent
+- pink
+- bronze
+- stonecrop
+- wildlife
+- farm
+- cutout
+aliases:
+- Hylotelephium × mottramianum
+flora:
+  default_seed: 751574
+  recipe:
+    species: Sedum 'Herbstfreude' (Autumn Joy)
