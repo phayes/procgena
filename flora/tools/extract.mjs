@@ -27,6 +27,15 @@ import { lilies } from './plan-nz-lilies.mjs'
 import { alpines } from './plan-nz-alpines.mjs'
 import { groundFerns } from './plan-nz-fronds.mjs'
 import { flaxes } from './plan-nz-flax.mjs'
+import { berries } from './plan-berries.mjs'
+import { kitchen } from './plan-kitchen.mjs'
+import { wayside } from './plan-wayside.mjs'
+import { garden } from './plan-garden.mjs'
+import { plantation } from './plan-plantation.mjs'
+import { moss } from './plan-moss.mjs'
+import { understory } from './plan-understory.mjs'
+import { thicket } from './plan-thicket.mjs'
+import { succulents } from './plan-succulents.mjs'
 import { parsleys } from './plan-parsley.mjs'
 import { mulleins } from './plan-mulleins.mjs'
 import { umbels } from './plan-umbels.mjs'
@@ -109,7 +118,10 @@ for (const [recipes, families] of [
         pastures, meadowGrasses, wetlands, hillGrasses, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
         prairieHerbs, paramoGrasses,
     ]],
-    [nature, [lilies, alpines, groundFerns, flaxes]],
+    [nature, [
+        lilies, alpines, groundFerns, flaxes,
+        berries, kitchen, wayside, garden, plantation, moss, understory, thicket, succulents,
+    ]],
 ])
     for (const family of families)
         for (const [name, plan] of Object.entries(family(recipes))) {

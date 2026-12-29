@@ -4,8 +4,8 @@ import package::flora_common::{UP, PI, radial, unit};
 import package::flora_plants_forms as f;
 import package::flora_plants_surfaces::{attach, base, accent, TURN, TAU, phase, rand, jitter, vary, form, count, width, detail, tube, bead, fruit, bloom, blade, lamina, ribbon};
 import package::flora_plants_epiphytes::{fern, spray};
-import package::flora_plants_edible::kitchen;
-import package::flora_plants_leaves::{toothed, Serrate};
+import package::flora_leaf_halves::Serrate;
+import package::flora_plants_leaves::toothed;
 
 const ZERO=vec3f(0);
 const GOLD=vec3f(0.815,0.429,0.032);
@@ -346,7 +346,6 @@ fn garden(i:u32) {
 }
 fn ground(i:u32) {
     switch form() {
-        case f::BASIL,f::MINT,f::DILL,f::THYME,f::SAGE,f::PARSLEY,f::CHIVES,f::CORIANDER:{kitchen(i);}
         case f::ESPELETIA,f::PYCNOPHYLLA:{frailejon(i);}
         case f::HERCULES,f::GRASSTREE,f::HAMATA,f::RIGIDA_MAT,f::PAEPALANTHUS,f::SYNGONANTHUS,f::VELLOZIA,f::TRIMERA:{alpine(i);}
         case f::CARACASANA,f::ARBOREA,f::BRASILIENSE,f::MACROPHYLLUM,f::LOPHOSORIA:{fern(i);}

@@ -476,8 +476,8 @@ impl Packer<'_> {
 
     // Layouts ----------------------------------------------------------------------------
 
-    /// Puts the numbers, blades and colours of a layout right after the plant's own record,
-    /// each group in the order of the names. `flora_plan_layouts.wesl` has their places.
+    /// Puts the numbers, blades, colours and tables of a layout right after the plant's own
+    /// record, each group in the order of the names. `flora_plan_values` has their places.
     fn layout(mut self, layout: &Layout) -> Packed {
         let values = layout.numbers.values();
         let first = Record::default().reals(values.copied());
@@ -486,6 +486,9 @@ impl Packer<'_> {
         self.words.resize(links + layout.blades.len(), 0);
         for colour in layout.colours.values() {
             self.append(Record::default().colour(linear(colour)));
+        }
+        for table in layout.tables.values() {
+            self.append(Record::default().reals(table.iter().copied()));
         }
         for (i, blade) in layout.blades.values().enumerate() {
             self.words[links + i] = self.ribbon(blade).0;

@@ -408,7 +408,7 @@ fn mismatch(
         let wrong = [
             missing,
             !missing && errors[0] > 0.05,
-            !missing && errors[1] > 0.05,
+            !missing && errors[1] > 0.01,
         ];
         for i in (0..3).filter(|&i| wrong[i]) {
             off[i] += 1;

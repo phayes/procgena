@@ -26,9 +26,10 @@ pub(super) fn family(info: &Value) -> u32 {
         "marine" => 13,
         "aquatic" => 14,
         "climber" => 15,
-        "berry" => 16,
-        "epiphyte" => 17,
-        "marsh" => 18,
+        "epiphyte" => 16,
+        "marsh" => 17,
+        // Every berry plant has a plan, so there is no pass for this one.
+        "berry" => 18,
         _ => unreachable!("non-botanical family"),
     }
 }
@@ -58,9 +59,8 @@ pub(super) fn entry(p: &Recipe) -> &'static str {
         12 => "carnivore",
         13 | 14 => "water",
         15 => "climber",
-        16 => "berries",
-        17 => "epiphyte",
-        18 => "marsh",
+        16 => "epiphyte",
+        17 => "marsh",
         _ => unreachable!("a family with plans for all its plants"),
     }
 }
@@ -162,15 +162,7 @@ pub(super) fn vertices(p: &Recipe, level: GameLevel, axes: u32) -> u32 {
         10 if name == "rose" => 3000,
         15 if name == "grape" => 6000,
         15 => 3500,
-        16 => match name {
-            "raspberry" => 9000,
-            "blackberry" => 11000,
-            "redcurrant" => 9500,
-            "blackcurrant" => 8000,
-            "gooseberry" => 6000,
-            _ => 3800,
-        },
-        17 if name == "oncidium" => 8500,
+        16 if name == "oncidium" => 8500,
         _ if axes > 48 => 480,
         _ => 2600,
     };

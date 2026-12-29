@@ -10,6 +10,7 @@ import package::flora_plan_data as d;
 import package::flora_plan_data::{rand, vary, around, state, word, number, Piece, Sample, STEP};
 import package::flora_plants_plan::{put, limb, STEM, BLADE, FLOWER, TAU, TURN};
 import package::flora_plan_brush::{begin_layout, begin_stem, power};
+import package::flora_plan_looks::look_width;
 import package::flora_plan_herb_shapes::{Shape, shape_of, relief, paint, ball_shape, ball_paint};
 
 // Values ------------------------------------------------------------------------------------
@@ -107,6 +108,15 @@ fn sheet_sample(q:Piece,at:Spot) -> Sample {
     let id=u32(q.extra);
     let s=shape_of(id);
     let x=2.0*at.u-1.0;
+    let pos=sheet_point(q,at,s,0u,relief(id,at.t,x));
+    return Sample(pos,vec2f(at.u,at.t),paint(id,at.t,x,q.colour*sheet_light(s,at.t,x),q.tip,at.column));
+}
+
+// The point of a sheet with the shape `s`, for a piece with the numbers of `sheet_with`. `look`
+// is a number of `flora_plan_looks`, which can give it lobes. `raised` is how far it stands
+// off its smooth shape, in half widths.
+fn sheet_point(q:Piece,at:Spot,s:Shape,look:u32,raised:f32) -> vec3f {
+    let x=2.0*at.u-1.0;
     let edge=abs(x);
     let foot=q.c.w;
     let bend=select(q.d.x-foot,0.01,abs(q.d.x-foot)<0.01);
@@ -117,6 +127,7 @@ fn sheet_sample(q:Piece,at:Spot) -> Sample {
     let r=max(0.0,(v-s.widest)/(1.0-s.widest));
     var w=power(1.0-r*r,s.tip);
     if v<s.widest {w=s.narrow+(1.0-s.narrow)*sin(0.5*PI*(v/s.widest));}
+    if look>0u {w*=look_width(look,v);}
     if s.tooth>0.0 && at.row%2u==1u {w*=1.0-s.tooth*power(edge,s.bite);}
     w=max(0.012,w)*q.b.w;
 
@@ -125,15 +136,16 @@ fn sheet_sample(q:Piece,at:Spot) -> Sample {
     let rise=(sin(a)-sin(foot))/bend;
     let roll=q.d.y*v;
     let lift=w*(s.cup*x*x+s.fold*edge+x*sin(roll))+s.wave*q.b.w*x*x*sin(s.waves*TAU*v+q.d.w+x)
-        +relief(id,at.t,x)*q.b.w;
+        +raised*q.b.w;
     // The corners at the foot sweep back behind the stalk.
     let behind=-s.back*q.a.w*power(edge,s.corner)*(1.0-v)*(1.0-v)*(1.0-v);
-    let pos=q.a.xyz+q.b.xyz*(q.a.w*run+behind*sin(foot)-lift*cos(a))
+    return q.a.xyz+q.b.xyz*(q.a.w*run+behind*sin(foot)-lift*cos(a))
         +q.c.xyz*(q.a.w*rise+behind*cos(foot)+lift*sin(a))
         +side*(x*w*cos(roll)+q.d.z*q.a.w*v*v);
-
-    let glow=s.light.x+(s.light.y-s.light.x)*sqrt(at.t)+s.rib*(power(1.0-edge,6.0)-0.2);
-    return Sample(pos,vec2f(at.u,at.t),paint(id,at.t,x,q.colour*glow,q.tip,at.column));
+}
+// How bright it is there.
+fn sheet_light(s:Shape,t:f32,x:f32) -> f32 {
+    return s.light.x+(s.light.y-s.light.x)*sqrt(t)+s.rib*(power(1.0-abs(x),6.0)-0.2);
 }
 
 // Stalks ------------------------------------------------------------------------------------

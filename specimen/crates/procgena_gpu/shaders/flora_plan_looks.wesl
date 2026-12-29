@@ -1,0 +1,106 @@
+// Markings and lobes of the leaves, petals, fruit and stalks that `flora_plan_growth` draws. Each
+// has a number, its `look`, and 0 is a plain one. `looks` in flora/tools/plan-growth.mjs has the
+// same numbers. After ProcThreeTree 2.31.0, nature/. See flora/LICENSE-TreeGen.
+import package::surface::{PI, UP, unit};
+import package::flora_plan_brush::power;
+import package::flora_plan_herb::ink;
+
+const PLAIN=0u;
+
+const WHITE=vec3f(1.0,0.955973,0.871367);
+
+// Leaves and petals -------------------------------------------------------------------------
+
+const PALE_VEINS=1u;
+const DOMED=2u;
+const PEBBLED=3u;
+const CHEVRON=4u;
+const SPINY=5u;
+const EVEN=6u;
+const DEEP=7u;
+const MIDRIB=8u;
+const THALLUS=9u;
+const STRIPE=10u;
+
+// The width of a leaf at `v` of its length, as a share of what its shape gives.
+fn look_width(look:u32,v:f32) -> f32 {
+    return 1.0;
+}
+// Its colour `c` with the markings at `t` of the way to the tip and `x` across, from -1 to 1.
+// `mark` is the colour that the plant gave for them.
+fn look_paint(look:u32,t:f32,x:f32,c:vec3f,mark:vec3f) -> vec3f {
+    switch look {
+        case PALE_VEINS:{return mix(c,mark,0.16*max(0.0,cos(24.0*t-7.0*abs(x))));}
+        case DOMED:{return c*(1.0+0.07*cos(22.0*t-8.0*abs(x)));}
+        case PEBBLED:{return mix(c,WHITE,0.1*(0.5+0.5*cos(40.0*t)*cos(17.0*x)));}
+        case CHEVRON:{return mix(c,mark,max(0.0,1.0-9.0*abs(t-0.62+0.24*abs(x))));}
+        case MIDRIB:{return c*select(1.0,1.35,abs(x)<0.04);}
+        case STRIPE:{return mix(c,mark,select(0.0,0.455,abs(x)<0.061));}
+        // A dark groove along the middle, and an edge in the marking's colour.
+        case THALLUS:{return mix(c*(1.02-0.24*max(0.0,1.0-5.0*abs(x))),mark,0.4*power(abs(x),3.0));}
+        // These two are the marking's colour all over.
+        case EVEN:{return mark*(0.95+0.2*t);}
+        case DEEP:{return mark*(0.86+0.25*t);}
+        // Only the very edge is pale.
+        case SPINY:{return mix(c,mark,select(0.0,0.55,abs(x)==1.0));}
+        default:{return c;}
+    }
+}
+
+// Round parts -------------------------------------------------------------------------------
+
+const DRUPELET=1u;
+const STRAWBERRY=2u;
+const STRIPED=3u;
+const SHADED=4u;
+const TUFT=5u;
+const TAPERED=6u;
+const LINT=7u;
+const BLOOMY=8u;
+const GLOSSY=9u;
+const FLUTED=10u;
+const MOSSY=11u;
+const SWOLLEN=12u;
+const CAPSULE=13u;
+const COBBLE=14u;
+const PEARL=15u;
+
+// The radius of a ball at the angle `a` and the height `z`, from -1 to 1, as a share of the
+// usual one. `mark` is the colour that the plant gave for its markings. For `LINT` and `COBBLE`
+// it is a number that differs from ball to ball.
+fn look_radius(look:u32,z:f32,a:f32,mark:vec3f) -> f32 {
+    switch look {
+        case STRAWBERRY:{return 0.9+0.36*z;}
+        case FLUTED:{return (1.0+0.119*cos(10.0*a))*(1.0+0.19*z);}
+        case MOSSY:{return 1.0-0.28*z;}
+        case SWOLLEN:{return 1.0+0.15*z;}
+        case CAPSULE:{return 1.0-0.25*z;}
+        case COBBLE:{return 1.0+0.07*cos(2.0*a+mark.x)+0.05*cos(3.0*a-mark.x);}
+        case TUFT:{return 1.0+0.12*z;}
+        case TAPERED:{return 1.0-0.18*z;}
+        case LINT:{return 1.0+0.12*sin(3.0*a+5.0*z+mark.x)+0.09*sin(5.0*a-11.0*z);}
+        default:{return 1.0;}
+    }
+}
+// Its colour at `t` of the way from its foot to its top.
+fn look_skin(look:u32,t:f32,a:f32,c:vec3f,mark:vec3f) -> vec3f {
+    switch look {
+        case DRUPELET:{return mix(c*(0.82+0.3*t),mark,0.3*t*t);}
+        case STRAWBERRY:{return c*(0.86+0.24*t);}
+        // Veins that glow through a pale skin.
+        case STRIPED:{return mix(c*(0.86+0.22*t),WHITE,select(0.0,0.28,cos(8.0*a)>0.5));}
+        case SHADED:{return c*(0.75+0.4*t);}
+        // One pale line from the foot to the top.
+        case PEARL:{return mix(c,mark,select(0.0,0.4,cos(a)>0.9))*(0.94+0.1*t);}
+        // Coils of old growth circle the knob, darker towards its foot.
+        case COBBLE:{return c*(0.58+0.46*power(t,0.6)+0.045*cos(34.0*t+a));}
+        case TUFT:{return c*(0.94+0.06*t);}
+        case LINT:{return c*(0.9+0.1*t);}
+        // Overlapping leaf tips that lose their green towards the top.
+        case MOSSY:{return mix(c*(0.72+0.35*t),mark,0.75*t*t);}
+        // A soft gleam on one side.
+        case GLOSSY:{return mix(c,mark,0.35*power(cos(a),6.0)*sin(PI*t));}
+        case BLOOMY:{return mix(c,mark,0.22*t)*(0.8+0.3*t);}
+        default:{return c*(0.79+0.31*t);}
+    }
+}

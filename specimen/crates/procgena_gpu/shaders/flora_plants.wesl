@@ -8,7 +8,6 @@ import package::flora_plants_flowers::flowers;
 import package::flora_plants_arid::{cactus, succulent};
 import package::flora_plants_canopy::{bamboo,tropical,plantation,climber};
 import package::flora_plants_water::{carnivore,water,marsh};
-import package::flora_plants_edible::berries;
 import package::flora_plants_epiphytes::epiphyte;
 import package::flora_plants_ground::{moss,ground};
 import package::flora_plants_plan::grow_plan;
@@ -34,6 +33,15 @@ import package::flora_plan_lilies::grow_lilies;
 import package::flora_plan_alpines::grow_alpines;
 import package::flora_plan_fronds::grow_fronds;
 import package::flora_plan_flax::grow_flax;
+import package::flora_plan_berries::grow_berry_plants;
+import package::flora_plan_kitchen::grow_kitchen_herbs;
+import package::flora_plan_wayside::grow_wayside;
+import package::flora_plan_garden::grow_garden;
+import package::flora_plan_plantation::grow_plantation_crops;
+import package::flora_plan_moss::grow_mosses;
+import package::flora_plan_understory::grow_understory;
+import package::flora_plan_thicket::grow_thicket;
+import package::flora_plan_succulents::grow_succulents;
 import package::flora_plan_bells::grow_bells;
 import package::flora_plan_umbels::grow_umbels;
 import package::flora_plan_parsley::grow_parsley;
@@ -169,6 +177,24 @@ fn place_sunny() {draw.instances=1u; grow_sunny();}
 fn place_campions() {draw.instances=1u; grow_bellflowers();}
 @compute @workgroup_size(1)
 fn place_allotment() {draw.instances=1u; grow_allotment();}
+@compute @workgroup_size(1)
+fn place_berries() {draw.instances=1u; grow_berry_plants();}
+@compute @workgroup_size(1)
+fn place_kitchen() {draw.instances=1u; grow_kitchen_herbs();}
+@compute @workgroup_size(1)
+fn place_wayside() {draw.instances=1u; grow_wayside();}
+@compute @workgroup_size(1)
+fn place_garden() {draw.instances=1u; grow_garden();}
+@compute @workgroup_size(1)
+fn place_plantation() {draw.instances=1u; grow_plantation_crops();}
+@compute @workgroup_size(1)
+fn place_moss() {draw.instances=1u; grow_mosses();}
+@compute @workgroup_size(1)
+fn place_understory() {draw.instances=1u; grow_understory();}
+@compute @workgroup_size(1)
+fn place_thicket() {draw.instances=1u; grow_thicket();}
+@compute @workgroup_size(1)
+fn place_succulents() {draw.instances=1u; grow_succulents();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {
@@ -253,11 +279,6 @@ fn grow_water(@builtin(workgroup_id) group:vec3u) {
 @compute @workgroup_size(1)
 fn grow_climber(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { climber(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_berries(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { berries(group.x); }
 }
 
 @compute @workgroup_size(1)

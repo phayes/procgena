@@ -136,6 +136,8 @@ pub struct Layout {
     pub blades: BTreeMap<String, Ribbon>,
     /// Colours besides those of the recipe, as codes such as `#ffcc4a`.
     pub colours: BTreeMap<String, String>,
+    /// Lists of numbers that belong together, such as those that describe a leaf.
+    pub tables: BTreeMap<String, Vec<f64>>,
     /// How far a windswept plant leans at its tips, as a fraction of its spread.
     pub drift: f64,
     pub space: LayoutSpace,

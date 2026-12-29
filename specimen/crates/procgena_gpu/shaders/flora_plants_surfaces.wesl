@@ -184,7 +184,7 @@ fn bead_point(at:vec3f,axis:vec3f,w:f32,h:f32,depth:f32,tint:vec3f,panel:u32,u:f
 }
 fn bead(at:vec3f,axis:vec3f,w:f32,h:f32,depth:f32,tint:vec3f,panel:u32,cols:u32,rows:u32) {
     var first=reserve(rows*cols*6u);
-    part(select(9u,16u,family()==16u && panel==3u));
+    part(9u);
     for(var j=0u;j<rows;j++) {
         let a=f32(j)/f32(rows);
         let b=f32(j+1u)/f32(rows);
@@ -246,7 +246,6 @@ fn leaf_pigment(c:vec3f,t:f32,x:f32) -> vec3f {
             let margin=0.71*pow(a,4.0)+0.49*pow(max(0.0,cos(46.0*t-5.0*a)),8.0);
             return mix(c,select(base,accent,g==f::CROTON),saturate(margin));
         }
-        case f::MINT,f::SAGE,f::BASIL:{return mix(c,base*1.63,saturate(0.21-0.54*a));}
         case f::SERRATUM:{return mix(c,accent,0.44*pow(a,5.0));}
         case f::CHANTINII:{return c*(1.0+0.438*sin(47.0*t+1.6*x));}
         case f::ERYNGIUM:{return c*(1.0+0.58*pow(a,6.0));}
