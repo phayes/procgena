@@ -1091,6 +1091,9 @@ to omit an unsupported v1 shader graph.
   preview, its Ecotope and Biome viewers (with LODlets) and file export draw
   them. Next, add them to Bevy and impostors, find a lighter model for leaves
   with hundreds of leaflets, and give pears a shape of their own.
+- Place single fruits and vegetables. The 40 `produce` recipes, whole or cut
+  open, are drawn by Studio and Bevy and can be exported. Ecotopes can't
+  place them yet, and they have no impostors.
 
 #### FL2: Plant classification and skeletal rigging
 
