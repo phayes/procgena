@@ -172,6 +172,14 @@ and its lower mesh from eight angles. The test compares their rendered
 coverage and shadows to an empty frame. The GPU tests separately check
 triangle streams, selected texture samples and mip coverage.
 
+To compare the bark of every tree and shrub with a ProcThreeTree checkout,
+record its maps in an empty folder first.
+
+```sh
+node flora/tools/bark.mjs <checkout> <folder>
+PROCGENA_FLORA_BARK=<folder> cargo test -p procgena_gpu --lib bark_matches -- --ignored --nocapture
+```
+
 ## Upstream data
 
 This port uses [ProcThreeTree 2.17.2](https://github.com/SamG-Coder/ProcThreeTree/tree/255c8568de9326f328588ce5be78ea827061c4a4)

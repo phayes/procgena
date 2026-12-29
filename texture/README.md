@@ -150,7 +150,7 @@ checkout's `src/` and the [GPU shader directory](../specimen/crates/procgena_gpu
 
 | Source | GPU implementation and scope |
 | --- | --- |
-| `bark.js`, `bark-patterns.js`, `noise.js` | `flora_bark.wesl` implements furrowed and scaly relief. `texture_bark.wesl` adapts nine more treatments to periodic surface coordinates and shares the bark field and finish. Surface controls are separate from imported plants. |
+| `bark.js`, `bark-patterns.js`, `noise.js`, `plants/sheet-bark.js`, `plants/evergreen-bark.js`, `plants/gum-bark.js`, `treeFernBark` in `plants/countries/new-zealand/tree-ferns.js` | `flora_bark_forms.wesl` shapes every kind of species bark from the noise and splits in `flora_bark_fields.wesl`, and `flora_bark.wesl` colours it. `flora_maps/barks.rs` picks the shape and numbers of each species. `texture_bark.wesl` adapts nine treatments for texture recipes, and shares the fields and the finish. Surface controls are separate from imported plants. |
 | `rocks/field.js`, `rocks/material.js` | `texture_rock_field.wesl` and `texture_rock.wesl` adapt the 3D field, fracture, grain, clast, bedding, granite, marble and quartz treatments. An oblique plane with blended borders makes a repeating tile from the field used by the six-face atlas. The ore treatment adds metallic inclusions. |
 | `maps.js`, `conifer.js`, `foliage.js` | `flora_broadleaf.wesl` and `flora_needles.wesl` paint the plant-specific atlases used by imported flora. |
 | `plants/fern-surfaces.js`, `plants/crop-atlas.js` | `flora_fern_maps.wesl` and the projection pass in `flora_maps.rs` paint the Western Sword Fern atlas. |

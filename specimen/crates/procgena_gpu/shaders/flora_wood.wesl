@@ -195,11 +195,6 @@ fn transport(id:u32,row:u32,rows:u32,previous:Ring) -> Ring {
     if p.s.continuation!=0u && (id==0u || id>=10u) {
         scale=max(0.005,taper(level,t));
     }
-    if p.s.bald!=0u && id>=10u && id<10u+p.s.roots && level==1u && axes[id].segments==7u {
-        let shoulder=0.48+0.17*sin(axes[id].phase);
-        let crown=max(0.0,(t-0.77)/0.23);
-        scale=(shoulder+(1.5-shoulder)*(1.0-t)*(1.0-t)+0.083*sin(11.0*t+axes[id].phase))*sqrt(max(0.035,1.0-crown*crown));
-    }
     // A root spreads into the soil where it lands.
     if axes[id].landing==RISING {scale*=1.0+0.3*exp(-15.0*t);}
     let radius=axes[id].radius*scale;

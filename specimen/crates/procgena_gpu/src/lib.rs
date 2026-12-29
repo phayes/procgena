@@ -8,6 +8,7 @@ pub mod flora_maps;
 pub mod flora_rig;
 pub use flora::flora_limits;
 mod fruit;
+mod mulberry;
 mod mushroom;
 mod plan;
 mod plant;

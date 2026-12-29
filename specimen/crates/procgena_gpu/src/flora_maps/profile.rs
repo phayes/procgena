@@ -8,41 +8,6 @@ fn select(key: &str, list: &[&str]) -> u32 {
         .map_or(0, |i| i as u32 + 1)
 }
 
-pub(super) fn bark(r: &Recipe) -> u32 {
-    if r.habit == "charred" {
-        return 44;
-    }
-    match r.bark_type.as_str() {
-        "scaly" => 1,
-        "fibrous" => 19,
-        "fine" => 20,
-        "banded" => 21,
-        "peeling" => 22,
-        "smooth" => 23,
-        "lenticel" => 24,
-        "reticulate" => 25,
-        "block" => 26,
-        "plate" => 44,
-        "ringed" => 28,
-        "paper" => 29,
-        "scroll" => 30,
-        "shaggy" => 31,
-        "cork" => 32,
-        "mottled" => 33,
-        "spotted" => 34,
-        "diamond" => 35,
-        "box" => 36,
-        "ribbon" => 37,
-        "lace" => 38,
-        "stringybark" => 39,
-        "ironbark" => 40,
-        "rainbow" => 41,
-        "scribbly" => 42,
-        "satin" => 43,
-        _ => 0,
-    }
-}
-
 pub(super) fn organ(r: &Recipe) -> u32 {
     let shape = r.shape.as_str();
     let organ = match r.organ.as_str() {
@@ -117,9 +82,12 @@ pub(crate) fn cleft(r: &Recipe) -> Option<f64> {
     foliage["cleft"].as_f64().filter(|_| form == "bilobed")
 }
 
-/// Adds the settings that come from the species. `joined` joins the small leaflets along
-/// each side stalk of a leaf that is divided twice.
-pub(super) fn pack(r: &Recipe, joined: bool, words: &mut Vec<u32>) {
+/// Appends the species' profile to `words`, which already hold the recipe's own settings.
+///
+/// `joined` joins the small leaflets along each side stalk of a leaf that is divided twice.
+/// `weathered` also changes the bark, leaves and lichen of plants that are dead, charred, mossy
+/// or under snow.
+pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u32>) {
     let host = profile(&r.species).unwrap_or(&Value::Null);
     let donor = profile(leaf_donor(r)).unwrap_or(host);
     let f = &donor["foliage"];
@@ -153,9 +121,8 @@ pub(super) fn pack(r: &Recipe, joined: bool, words: &mut Vec<u32>) {
         Some("banana" | "ti" | "cane" | "tulip" | "cattail" | "espeletia")
     );
     if words[48] == 0 {
-        words[4] = bark(r);
         words[61] = bits(0.5);
-        if matches!(r.habit.as_str(), "dead" | "charred" | "moss" | "snow") {
+        if weathered && matches!(r.habit.as_str(), "dead" | "charred" | "moss" | "snow") {
             let (colour, weather, scar, lichen, rough) = match r.habit.as_str() {
                 "dead" => ("#897b66", 0.97, 1., 0.66, 0.95),
                 "charred" => {

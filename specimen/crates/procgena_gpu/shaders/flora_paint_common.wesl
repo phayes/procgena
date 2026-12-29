@@ -4,7 +4,7 @@ import package::flora_lobes::Lobes;
 const PI = 3.141592653589793;
 struct Paint {
     seed:u32, size:u32, species:u32, leaf_source:u32,
-    bark_type:u32, close:u32, variant:u32, foliage:u32,
+    unused:u32, close:u32, variant:u32, foliage:u32,
     height:f32, spread:f32, lean:f32, variation:f32,
     groove_scale:f32, groove_depth:f32, grain_lean:f32, scars:f32,
     weathering:f32, roughness:f32, ridges:f32, lichen:f32,
@@ -56,6 +56,43 @@ struct Paint {
     cord_angle:f32, cord_fingers:f32, cord_tilt:f32, cord_gap:f32, square_cords:u32,
     // How deeply a leaf with two round lobes is parted, from 0 (not such a leaf) to 1.
     cleft:f32,
+    // The shape and colouring of the bark, packed by flora_maps/barks.rs.
+    bark_form:BarkForm,
+}
+// What sets the bark of one species apart from another's.
+struct BarkForm {
+    // How the bark cracks and peels, a constant in flora_bark_forms.wesl.
+    shape:u32,
+    // How it is coloured, a constant in flora_bark.wesl.
+    coat:u32,
+    // Bits, defined next to the code that reads them.
+    traits:u32,
+    // 1 where the relief also moves the surface of the trunk.
+    displaces:u32,
+    // Multiplies the bark's colour, and is added to that where inner bark shows.
+    tint:vec3f,
+    // Strength of the fine fibres.
+    fibre:f32,
+    inner_tint:vec3f,
+    // Strength of the finest threads among them.
+    thread:f32,
+    // How grey the bark weathers, and how strongly fine wear marks it.
+    ash:f32, wear:f32,
+    // Tints of new and old skin.
+    warm:f32, cool:f32,
+    // How many features the noise along the fibres has around and along the trunk.
+    face:vec2f,
+    // How many thorns there are around the trunk, and as many along it.
+    thorns:u32,
+    // 1 where healed branch sockets show.
+    sockets:u32,
+    // Pale pores in the coloured skin of young stems: how many around and along the trunk,
+    // and their strength.
+    pores:vec3f,
+    // Numbers and colours that vary the shape. Each function in flora_bark_forms.wesl says
+    // what it reads.
+    numbers:array<vec4f,5>,
+    tones:array<vec4f,3>,
 }
 @group(0) @binding(6) var<storage,read> p:Paint;
 struct Texel {albedo:vec4f, orm:vec3f, height:f32}
