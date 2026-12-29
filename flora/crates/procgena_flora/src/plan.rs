@@ -149,6 +149,9 @@ pub struct Layout {
     /// spread of the recipe and leaned. [`drift`](Self::drift) is a slope for these plants,
     /// whatever their spread.
     pub stretched: bool,
+    /// Height of the `young` variant of a [`stretched`](Self::stretched) plant, as a fraction of
+    /// the height of the others. 1 if left out.
+    pub young: Option<f64>,
     /// Lengths are in metres on a plant with the height of its species, instead of fractions of
     /// the height.
     pub metres: bool,

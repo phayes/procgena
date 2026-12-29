@@ -407,7 +407,13 @@ impl Packer<'_> {
             _ => 0,
         };
         let measured = 256 * u32::from(self.measured());
-        let stretched = 512 * u32::from(plan.layout.as_ref().is_some_and(|l| l.stretched));
+        let stretched_layout = plan.layout.as_ref().filter(|l| l.stretched);
+        let stretched = 512 * u32::from(stretched_layout.is_some());
+        let stature = match stretched_layout {
+            Some(layout) if recipe.variant == "young" => layout.young.unwrap_or(1.),
+            Some(_) => 1.,
+            None => plan.stature.unwrap_or(0.9),
+        };
         // How much wider than usual a measured plant is.
         let breadth = match recipe.variant.as_str() {
             "compact" => 0.67,
@@ -428,7 +434,7 @@ impl Packer<'_> {
             })
             .int(stems)
             .int(bud | picture | rests | state | measured | stretched)
-            .real(plan.stature.unwrap_or(0.9))
+            .real(stature)
             .real(plan.uneven.unwrap_or(0.32))
             .real(plan.girth.unwrap_or(0.002))
             .real(plan.fine.unwrap_or(0.5))

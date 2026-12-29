@@ -1079,7 +1079,7 @@ to omit an unsupported v1 shader graph.
   unsupported sketches, seasonal edits, custom paint and shader graphs.
 - Measure cold generation, memory, transitions and overdraw on the mixed
   forest and a ground-cover control before changing default worlds.
-- Describe more field plants as data. 706 of them are drawn from
+- Describe more field plants as data. 738 of them are drawn from
   [plans](flora/README.md#plants-described-by-plans). The species that
   TreeGen draws and Flora doesn't are listed in
   [pending.json](flora/tools/pending.json).

@@ -446,7 +446,7 @@ fn fill_normals(row:u32) {
     }
 }
 
-// Set while a measured plant is drawn, with its final size, and for each of its closed surfaces.
+// Set while a measured plant is drawn, with its final size, and for each closed surface.
 var<private> is_measured:bool;
 var<private> final_fit:Fit;
 var<private> is_closed:bool;
@@ -472,7 +472,8 @@ fn corner(index:u32,row:u32,i:u32) {
     }
     uv=0.5+0.25*(tile+0.055+0.89*uv);
 
-    let petal=uv.x>=0.75 && uv.y<=0.75;
+    // The petals of stretched plants, which are grasses and crops, let no light through.
+    let petal=uv.x>=0.75 && uv.y<=0.75 && !d::is_stretched();
     let c=select(v.colour,translucent(v.colour),petal);
     vertices[index]=Vertex(pos,2u,normals[row%2u][i],piece.limb,c,2u,uv,skin_tag);
 }
@@ -863,7 +864,8 @@ fn draw_piece(id:u32) {
             knots[2]=piece.c.xyz;
             knots[3]=piece.d.xyz;
             knot_count=piece.data&255u;
-            draw_tube(piece.a.w,piece.b.w,piece.colour,piece.colour,(piece.data>>8u)&255u,piece.data>>16u);
+            is_closed=(piece.data&d::CLOSED)!=0u;
+            draw_tube(piece.a.w,piece.b.w,piece.colour,piece.colour,(piece.data>>8u)&255u,(piece.data>>16u)&127u);
         }
         case d::SHEET:{
             let at=plane(piece.a.xyz,piece.b.xyz,piece.c.xyz,piece.a.w,piece.c.w,piece.d.x,piece.d.y);
@@ -874,8 +876,9 @@ fn draw_piece(id:u32) {
                 piece.d.y,piece.d.z,piece.colour);
         }
         case d::BEAD:{
+            is_closed=(piece.data&d::CLOSED)!=0u;
             surface=Surface(BEAD,(piece.data>>8u)&255u,piece.data&255u,3u,piece.a.xyz,1.0,piece.b.xyz,0.0,
-                piece.colour,piece.a.w,piece.colour,piece.b.w,piece.data>>16u,0u,0u);
+                piece.colour,piece.a.w,piece.colour,piece.b.w,(piece.data>>16u)&127u,0u,0u);
             draw_surface();
         }
         case d::OWN:{

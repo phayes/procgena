@@ -356,9 +356,7 @@ const RANDOM_AGAIN=64u;
 //   and the shape, one of those of `flora_plan_brush`, are the bytes of `data`.
 // OWN: a surface that one layout has for itself. The rows, the columns, the material and the
 //   number of the surface in `flora_plan_own` are the bytes of `data`. More than 255 rows need
-//   `rows_word`. In a measured plant,
-//   which has nothing but these and leaves, `CLOSED` is set in it if the first and the last
-//   column are one edge.
+//   `rows_word`. A measured plant has nothing but these and leaves.
 // LEAF: a toothed or lobed leaf of `flora_plan_leaves`, with the shape at `data`. a: where it
 //   starts, and its size. b: the way it grows, and how far it bends over. c: its upper side,
 //   and the way that its foot faces.
@@ -374,6 +372,8 @@ struct Piece {
     state:u32,
     tip:vec3f, extra:f32,
 }
+// Set in the `data` of a `TUBE`, `BEAD` or `OWN` piece whose first and last column are one edge, so
+// that its shading has no seam there.
 const CLOSED=0x800000u;
 // The number of rows of an `OWN` piece, which can have up to 8191. `rows_word` gives the bits of
 // `data` for it. The high ones are above the material, which has two bits.
@@ -430,10 +430,12 @@ fn plan_scale() -> f32 {return select(p.height/number(PLANT_HEIGHT),1.0,measured
 fn measured() -> bool {return (word(PLANT_FLAGS)&MEASURED)!=0u;}
 
 fn is_stretched() -> bool {return (word(PLANT_FLAGS)&STRETCHED)!=0u;}
-// Where a point of a stretched plant ends up, both as fractions of the height.
+// Where a point of a stretched plant ends up, both as fractions of the height. Its
+// `PLANT_STATURE` is how tall it is at its stage, as a share of a grown plant.
 fn stretched(at:vec3f) -> vec3f {
     let wide=p.spread/number(PLANT_SPREAD);
-    return vec3f(at.x*wide+(p.lean+number(PLANT_DRIFT))*at.y,at.y,at.z*wide);
+    let high=at.y*number(PLANT_STATURE);
+    return vec3f(at.x*wide+(p.lean+number(PLANT_DRIFT))*high,high,at.z*wide);
 }
 
 // How a measured plant gets its final size: `centre` moves to the origin, and everything is

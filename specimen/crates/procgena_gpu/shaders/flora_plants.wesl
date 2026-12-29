@@ -53,6 +53,10 @@ import package::flora_plan_outcrops::grow_outcrops;
 import package::flora_plan_tree_ferns::grow_tree_ferns;
 import package::flora_plan_climbers::grow_climbers;
 import package::flora_plan_bamboos::grow_bamboos;
+import package::flora_plan_grains::grow_grains;
+import package::flora_plan_vegetables::grow_vegetables;
+import package::flora_plan_garden_crops::grow_garden_crops;
+import package::flora_plan_bush_crops::grow_bush_crops;
 import package::flora_plan_bells::grow_bells;
 import package::flora_plan_umbels::grow_umbels;
 import package::flora_plan_parsley::grow_parsley;
@@ -228,6 +232,14 @@ fn place_tree_ferns() {draw.instances=1u; grow_tree_ferns();}
 fn place_climbers() {draw.instances=1u; grow_climbers();}
 @compute @workgroup_size(1)
 fn place_bamboos() {draw.instances=1u; grow_bamboos();}
+@compute @workgroup_size(1)
+fn place_grains() {draw.instances=1u; grow_grains();}
+@compute @workgroup_size(1)
+fn place_vegetables() {draw.instances=1u; grow_vegetables();}
+@compute @workgroup_size(1)
+fn place_garden_crops() {draw.instances=1u; grow_garden_crops();}
+@compute @workgroup_size(1)
+fn place_bush_crops() {draw.instances=1u; grow_bush_crops();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

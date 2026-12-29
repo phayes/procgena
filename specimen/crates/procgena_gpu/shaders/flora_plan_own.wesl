@@ -15,6 +15,7 @@ import package::flora_plan_succulents::{ROSETTE_LEAF, STONE, rosette_leaf, stone
 import package::flora_plan_herb::{FIRST_HERB, LAST_HERB, herb_sample};
 import package::flora_plan_growth::{FIRST_GROWTH, LAST_GROWTH, growth_sample};
 import package::flora_plan_flesh::{LAMINA, PULP_LEAF, flesh_sample};
+import package::flora_plan_crop_parts::{FIRST_CROP, LAST_CROP, crop_sample};
 import package::flora_plan_lilies::{DISH, KEELED, SPINE, STARLET, lily_sample};
 import package::flora_plan_alpines::{WOOL_LOBE, MAT, FELT_BRACT, TUBER, alpine_sample};
 import package::flora_plan_fronds::{LEAFLET, RIB, CROZIER, STUMP, KIDNEY_BLADE, frond_sample};
@@ -50,6 +51,7 @@ fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
     let surface=q.data>>24u;
     if surface>=FIRST_HERB && surface<=LAST_HERB {return herb_sample(q,row,column);}
     if surface>=FIRST_GROWTH && surface<=LAST_GROWTH {return growth_sample(q,row,column);}
+    if surface>=FIRST_CROP && surface<=LAST_CROP {return crop_sample(q,row,column);}
     if surface==LAMINA || surface==PULP_LEAF {return flesh_sample(q,row,column);}
     switch surface {
         case DISH,KEELED,SPINE,STARLET:{return lily_sample(q,row,column);}

@@ -47,6 +47,7 @@ import { outcrops } from './plan-outcrops.mjs'
 import { treeFerns } from './plan-tree-ferns.mjs'
 import { climbers } from './plan-climbers.mjs'
 import { bamboos } from './plan-bamboos.mjs'
+import { grains, vegetables, gardenCrops, bushCrops } from './plan-crops.mjs'
 import { parsleys } from './plan-parsley.mjs'
 import { mulleins } from './plan-mulleins.mjs'
 import { umbels } from './plan-umbels.mjs'
@@ -93,6 +94,7 @@ const { meadowProfile } = await load('plants/meadow.js')
 const { seedHeads, leafyShoots, tussocks } = await load('plants/seed-heads.js')
 const { wildflowerProfile } = await load('plants/wildflowers.js')
 const { fieldHeads, basalLeaves } = await load('plants/field-flowers.js')
+const { cropCover } = await load('plants/crops.js')
 const { resolveSpecies } = await load('plants/names.js')
 const { wildPlans } = await load('plants/wild-plans.js')
 const { outlines } = await load('plants/wild-organs.js')
@@ -129,6 +131,7 @@ for (const [recipes, families] of [
         pastures, meadowGrasses, wetlands, hillGrasses, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
         prairieHerbs, paramoGrasses,
     ]],
+    [cropCover, [grains, vegetables, gardenCrops, bushCrops]],
     [nature, [
         lilies, alpines, groundFerns, flaxes,
         berries, kitchen, wayside, garden, plantation, moss, understory, thicket, succulents,
