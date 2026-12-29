@@ -221,6 +221,7 @@ fn spawn_baked(app: &mut App, key: &str) -> Entity {
 /// impostor is drawn. Panics, naming it `key`, if generation fails or the
 /// impostor never turns on.
 fn spawn_options(app: &mut App, key: &str, options: FloraOptions) -> Entity {
+    use bevy::render::renderer::RenderDevice;
     let entity = app
         .world_mut()
         .spawn(FloraBatch {
@@ -241,6 +242,10 @@ fn spawn_options(app: &mut App, key: &str, options: FloraOptions) -> Entity {
         {
             return entity;
         }
+
+        // Frames without a window take less time than the GPU needs to grow a plant.
+        let device = app.world().resource::<RenderDevice>();
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     }
     panic!("{key}: no impostor");
 }
