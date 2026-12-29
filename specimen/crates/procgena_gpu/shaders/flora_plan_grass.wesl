@@ -24,12 +24,17 @@ fn strip3(a:vec3f,b:vec3f,c:vec3f,wa:f32,wb:f32,wc:f32,across:vec3f,colour:vec3f
     strip(vec4f(a,wa),vec4f(b,wb),vec4f(c,wc),2u,across,colour,class_of);
 }
 fn strip(a:vec4f,b:vec4f,c:vec4f,rows:u32,across:vec3f,colour:vec3f,class_of:u32) {
+    strip4(a,b,c,vec4f(0.0),rows,across,colour,class_of);
+}
+// The same through up to four points, each with half the width as its fourth number. `rows` is
+// one less than the number of points.
+fn strip4(a:vec4f,b:vec4f,c:vec4f,e:vec4f,rows:u32,across:vec3f,colour:vec3f,class_of:u32) {
     // 3 is the plain material without a picture.
     let data=rows|(1u<<8u)|(3u<<16u)|(STRIP<<24u);
-    put(Piece(a,b,c,vec4f(across,0.0),colour,data,d::OWN,limb,class_of,0u,vec3f(0.0),0.0));
+    put(Piece(a,b,c,vec4f(across,0.0),colour,data,d::OWN,limb,class_of,0u,e.xyz,e.w));
 }
 fn strip_sample(q:Piece,row:u32,column:u32) -> Sample {
-    var points=array<vec4f,3>(q.a,q.b,q.c);
+    var points=array<vec4f,4>(q.a,q.b,q.c,vec4f(q.tip,q.extra));
     let point=points[row];
     let u=f32(column);
     let t=f32(row)/f32(q.data&255u);

@@ -52,11 +52,13 @@ const PLANT_TIERS=35u;
 const PLANT_CORE_COLOUR=36u;
 const PLANT_FADE=39u;
 const PLANT_HEADS=40u;
+const PLANT_SHOOTS=41u;
 // Bits of `PLANT_FLAGS`: all flowers are closed, leaves have a picture of their own, and
 // drooping leaves come to rest on the ground. The next ones say that the plant is ripe, dried
 // up, lush, which gives grasses more leaves and fewer flowers, sparse, or in full flower. The
 // pieces of a `MEASURED` plant can have any size: the plant is scaled to its height at the end,
-// and its texture has four quarters for the four materials instead of only the last one.
+// and its texture has four quarters for the four materials instead of only the last one. A
+// `STRETCHED` plant is placed with the spread of its species, and `stretched` widens and leans it.
 const IN_BUD=1u;
 const LEAF_PICTURE=2u;
 const RESTS=4u;
@@ -66,6 +68,7 @@ const LUSH=32u;
 const SPARSE=64u;
 const PEAK=128u;
 const MEASURED=256u;
+const STRETCHED=512u;
 
 const TIERS_N=0u;
 const TIERS_SIZE=1u;
@@ -415,6 +418,13 @@ fn stem_point(s:Stem,t:f32) -> vec3f {
 // Metres of the finished plant for each metre in the plan.
 fn plan_scale() -> f32 {return select(p.height/number(PLANT_HEIGHT),1.0,measured());}
 fn measured() -> bool {return (word(PLANT_FLAGS)&MEASURED)!=0u;}
+
+fn is_stretched() -> bool {return (word(PLANT_FLAGS)&STRETCHED)!=0u;}
+// Where a point of a stretched plant ends up, both as fractions of the height.
+fn stretched(at:vec3f) -> vec3f {
+    let wide=p.spread/number(PLANT_SPREAD);
+    return vec3f(at.x*wide+(p.lean+number(PLANT_DRIFT))*at.y,at.y,at.z*wide);
+}
 
 // How a measured plant gets its final size: `centre` moves to the origin, and everything is
 // scaled after that. `scale_plan` leaves both in the first record of `stems`.

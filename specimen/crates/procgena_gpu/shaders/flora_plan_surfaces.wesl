@@ -401,6 +401,7 @@ fn fill_row(row:u32) {
         // Drooping leaves come to rest on the ground instead of growing through it.
         if v.pos.y<0.0 && (word(d::PLANT_FLAGS)&d::RESTS)!=0u {v.pos.y*=0.04;}
         if is_measured {v.pos=fitted(v.pos,final_fit);}
+        if d::is_stretched() {v.pos=d::stretched(v.pos);}
         samples[row%3u][i]=v;
     }
 }
