@@ -1,5 +1,8 @@
 import package::flora_continuation::shoot_count;
+import package::flora_drawn_crowns::headed;
 import package::flora_common::{p,axes,next_word,rng};
+import package::flora_form::{FLOWERS_ALONG,FLOWERS_INSIDE};
+import package::flora_limb::axis_at;
 
 fn group_size() -> u32 {
     if p.arrangement==0u && p.s.opposite!=0u && p.s.gum_leaf!=0u {return 2u;}
@@ -69,6 +72,19 @@ fn spray_count(id:u32,multiple:f32,word:u32) -> u32 {
     return u32(whole)+u32(fraction>=0.0);
 }
 
+// Whether measured flowers open on shoot `id`, the `m`th on its fork. `roll` is a random number
+// from 0 to 1. Those at the end of a shoot need one of the last three, and most open where
+// light reaches the outside of the crown. ProcThreeTree 2.31.0 src/plants/shrub-blooms.js,
+// `shrubBloom`.
+fn measured_opens(id:u32,m:u32,roll:f32)->bool {
+    let w=p.s;
+    if (w.flower_flags&FLOWERS_ALONG)==0u && m<2u && w.flower!=20u {return false;}
+    let tip=axis_at(id,1.0);
+    let exposed=length(tip/vec3f(p.spread*1.15,1.0,p.spread*1.15))/p.height;
+    let reach=select(saturate(3.0*(exposed-0.4)),1.0,(w.flower_flags&FLOWERS_INSIDE)!=0u);
+    return roll<w.flower_odds*reach*(p.density/1.15)*select(1.0,0.46,p.sparse!=0u);
+}
+
 // Native flowers have independent runs at the end of their parent spray.
 // Count the actual branches in the run before assigning a stable leaf id.
 fn shrub_cluster(id:u32,state:ptr<function,u32>)->u32 {
@@ -76,6 +92,7 @@ fn shrub_cluster(id:u32,state:ptr<function,u32>)->u32 {
     if w.shrub_flowers==0u || axes[id].bells==0u {return 0u;}
     let k=w.flower;
     let m=axes[id].bells-1u;
+    if w.flower_odds>0.0 {return select(0u,w.shrub_flowers,measured_opens(id,m,rng(state)));}
     let outer=k<=3u || (k>=15u && k<=18u) || k==23u;
     if (outer && m<3u) || (k==14u && m<2u) {return 0u;}
     let sparse=select(1.0,select(0.48,0.45,k==3u),p.sparse!=0u);
@@ -138,7 +155,11 @@ fn prepare_leaves() {
         let special=w.habit!=5u;
         if w.palm!=0u {
             count=select(2u*w.pairs,1u,w.fan+w.traveller>0u);
+            if w.fern.dead>0u && axes[id].bells!=0u {count=2u*w.fern.dead_pairs;}
             state+=DRAW*select(count*6u,select(5u,3u,w.pleated!=0u),w.fan+w.traveller>0u);
+        } else if headed() {
+            count=w.rosette;
+            state+=DRAW*(1u+9u*count);
         } else if w.trumpet!=0u {
             count=u32(floor(f32(select(6u,w.parasol,w.parasol!=0u))*p.density*p.spacing+0.5));
             state+=DRAW*(1u+5u*count);

@@ -1347,10 +1347,14 @@ fn species(name: &str) -> Option<Flower> {
             ..OPEN
         },
         "Ulmo" => Flower {
+            truss: Truss::Umbel,
+            count: 5,
             petals: 4,
-            stamens: 36,
+            stamens: 28,
+            size: 0.42,
             breadth: 1.1,
             tip: 1.1,
+            stalk: 0.62,
             throat: PALE,
             ..OPEN
         },
@@ -1529,6 +1533,39 @@ fn species(name: &str) -> Option<Flower> {
             size: 0.78,
             stalk: 0.05,
             ..FUNNEL
+        },
+
+        // Broad sprays of tiny flowers.
+        "Rangiora" => Flower {
+            count: 26,
+            stamens: 0,
+            size: 0.085,
+            breadth: 0.75,
+            stalk: 0.5,
+            stem: 0xe4dcc0,
+            throat: 0xf6ecb8,
+            ..TINY
+        },
+        // Stiff candles, crowded with tiny fruit.
+        "Kawakawa" => Flower {
+            truss: Truss::Spray,
+            count: 44,
+            size: 0.075,
+            stalk: 0.012,
+            stem: 0x6d8a3a,
+            ..BEAD
+        },
+        // Loose bunches of small, nodding bells.
+        "Inaka" => Flower {
+            truss: Truss::Umbel,
+            count: 9,
+            size: 0.13,
+            breadth: 0.3,
+            tip: 0.2,
+            stalk: 0.2,
+            droop: 0.7,
+            stem: 0xa8793f,
+            ..URN
         },
         _ => return None,
     })

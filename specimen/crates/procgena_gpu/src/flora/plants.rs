@@ -1,5 +1,6 @@
 //! Upload original controls for TreeGen meadow, crop, flower, fern and nature
 //! recipes. Growth, attachment, variation and final dimensions stay on the GPU.
+use super::scrub;
 use procgena_flora::{GameLevel, Recipe, plan::plan, profile, srgb};
 use serde_json::Value;
 
@@ -10,6 +11,9 @@ pub(super) fn supports(p: &Recipe) -> bool {
 // The family also determines the units of the artist's width control.
 // Nature models are measured and scaled in a separate GPU pass.
 pub(super) fn family(info: &Value) -> u32 {
+    if let Some(family) = scrub::family(info) {
+        return family;
+    }
     match info["plantKind"].as_str().unwrap() {
         "grass" => 1,
         "flower" => 2,
@@ -46,6 +50,9 @@ fn value(s: &Value, key: &str, default: f64) -> f64 {
 // These bounds only provision space and invocations. The shader computes
 // the counts again from the controls and reserves its own triangle ranges.
 fn count(info: &Value) -> f64 {
+    if let Some(branches) = scrub::branches(info) {
+        return branches.into();
+    }
     let s = form(info);
     if family(info) == 1 && s["tuft"].is_string() {
         value(s, "stems", value(s, "count", 1.))
@@ -102,6 +109,9 @@ pub(super) fn vertices(p: &Recipe, level: GameLevel, axes: u32) -> u32 {
         return 4 * 6;
     }
     let info = profile(&p.species).unwrap();
+    if let Some(quads) = scrub::quads(info) {
+        return quads * 6;
+    }
     let model = form(info);
     let name = model["form"].as_str().unwrap();
     // Quads per axis, including side shoots and all reproductive parts.
@@ -325,6 +335,8 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
             "flameBlade" => 7,
             _ => words[29],
         };
+    } else if let Some(mound) = scrub::words(info) {
+        words[4..17].copy_from_slice(&mound);
     }
     words
 }

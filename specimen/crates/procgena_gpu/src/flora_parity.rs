@@ -585,7 +585,8 @@ fn blooms_match_treegen() {
         let grown = sprigs
             .iter()
             .flat_map(|sprig| &sprig.placements)
-            .filter(|place| place.source >= 1 << 23);
+            // Clusters of large fruit have higher numbers.
+            .filter(|place| (1 << 23..3 << 22).contains(&place.source));
         let settings = procgena_flora::growth_settings(&recipe.flora.recipe);
         let unit = (settings.height * settings.leaf_size * 0.1) as f32;
         let mut grown: Vec<[f32; 8]> = grown

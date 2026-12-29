@@ -1,6 +1,7 @@
 //! Twiglets: small twigs with leaves of their own that grow along the shoots of trees with
 //! many small leaves, such as evergreen oaks, birches and gums. `flora_sprig_twiglets.wesl`
 //! models them.
+use super::woody::{Drawn, drawn};
 use procgena_flora::Settings;
 
 /// How the leaves of a twiglet are arranged. The values match the constants in
@@ -20,6 +21,9 @@ pub(super) enum Style {
     Whorls = 5,
     /// Pairs of needles or scales along a single stem, as on rosemary and heathers.
     Needles = 6,
+    /// Rows of needles along every one of many side stems, which sweep up towards the tip, as
+    /// on kanuka.
+    Plume = 7,
 }
 
 /// The shape and number of a plant's twiglets. Lengths on a twiglet are fractions of its
@@ -84,6 +88,19 @@ impl Twiglet {
         let needled = f["needled"] == true || f["scales"] == true;
         let twiglet = if needled && !conifer {
             Self::needles(p, base)
+        } else if drawn(p) == Some(Drawn::Kanuka) {
+            Self {
+                style: Style::Plume,
+                chance: 1.,
+                span: 10.,
+                leaf: 0.042,
+                width: 0.13,
+                forks: 12,
+                gap: 0.6,
+                turn: 0.79,
+                paired: true,
+                ..base
+            }
         } else if let Some(twigs) = number("twigs").filter(|_| sprig.is_object()) {
             let set = |key: &str, default| sprig[key].as_f64().unwrap_or(default);
             let whorls = sprig["style"] == "whorl";
@@ -215,6 +232,13 @@ impl Twiglet {
             }
             Style::Whorls => (7 * forks + 6, forks + 1),
             Style::Needles => (3 * forks + 5, 1),
+            Style::Plume => {
+                // Two rows on every stem, and a needle at its tip. Side stems are bent in the
+                // middle, and up to 1.21 times as long as usual.
+                let row = |long: f64| 2 * (long / (self.gap * leaf)).ceil() as u32 + 1;
+                let along = |i: u32| row(1.21 * (0.4 - 0.021 * f64::from(i)));
+                ((1..=forks).map(along).sum::<u32>() + row(1.), 2 * forks + 1)
+            }
         };
         Self {
             leaves,

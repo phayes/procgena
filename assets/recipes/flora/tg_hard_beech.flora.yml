@@ -1,0 +1,18 @@
+name: Hard Beech
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- evergreen
+- oval-leaf
+- furrowed-bark
+aliases:
+- Nothofagus truncata
+flora:
+  default_seed: 813334
+  recipe:
+    species: Hard Beech

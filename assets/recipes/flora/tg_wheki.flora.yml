@@ -1,0 +1,23 @@
+name: Whekī
+group: Tree ferns
+tags:
+- fern
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- woodland
+- riparian
+- evergreen
+- tree-fern
+- brown
+- rough
+- fern-leaf
+- fibrous-bark
+aliases:
+- Dicksonia squarrosa
+flora:
+  default_seed: 823756
+  recipe:
+    species: Whekī

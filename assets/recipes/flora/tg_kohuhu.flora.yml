@@ -1,0 +1,28 @@
+name: Kōhūhū
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- lowland
+- montane
+- forest
+- scrub
+- evergreen
+- small
+- wavy
+- pale
+- leaves
+- black
+- dark
+- maroon
+- flowers
+- oval-leaf
+- smooth-bark
+aliases:
+- Pittosporum tenuifolium
+flora:
+  default_seed: 819896
+  recipe:
+    species: Kōhūhū

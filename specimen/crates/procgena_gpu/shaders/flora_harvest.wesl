@@ -12,8 +12,8 @@ import package::flora_sprig_mesh::sprig_draws;
 import package::flora_sprigs::{placement_capacity, placements, Placement};
 import package::streams::axis_angle;
 
-// Number of the first cluster, past those of all leaves.
-const FIRST_CLUSTER = 1u << 23u;
+// Number of the first cluster, past those of all leaves and flower heads.
+const FIRST_CLUSTER = 3u << 22u;
 
 var<private> stream: u32;
 var<private> placed: array<u32, VERSIONS>;

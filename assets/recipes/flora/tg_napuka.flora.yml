@@ -1,0 +1,22 @@
+name: Napuka
+group: Scrub
+tags:
+- scrub
+- oceania
+- new-zealand
+- coastal
+- cliff
+- hebe
+- evergreen
+- flowering
+- magenta
+- purple
+- spikes
+- broad
+- glossy
+aliases:
+- Veronica speciosa
+flora:
+  default_seed: 828388
+  recipe:
+    species: Napuka

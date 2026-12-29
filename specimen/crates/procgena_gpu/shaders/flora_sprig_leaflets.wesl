@@ -198,7 +198,8 @@ fn unfold_leaflets(blade: Blade, leaf: u32) {
 
 // Toothed leaflets, as on brambles and roses: one at the end of the stalk, then the pairs
 // along it. Each is folded along its middle. `p.pinnule_rows` is 5 for the finest ones, 3
-// for ones with fewer folds, or 2 for ones without teeth.
+// for ones with fewer folds, 2 for ones without teeth, or 1 for ones with three points on each
+// edge.
 fn toothed_leaf(blade: Blade, leaf: u32) {
     let variant = f32(blade.tile);
     let terminal = paint.terminal != 0u;
@@ -232,9 +233,12 @@ fn toothed_leaf(blade: Blade, leaf: u32) {
 fn half_leaflet(blade: Blade, l: Toothed, long: vec2f, aside: vec2f, lower: bool, leaf: u32) {
     let foot = vec2f(0.0, l.foot);
     let plain = p.pinnule_rows <= 2u;
+    let plainest = p.pinnule_rows == 1u;
     let teeth = teeth_per_vein() * vein_count();
-    let count = select(2u * teeth, LEAFLET_STEPS - 1u, plain);
-    let per_rib = select(2u * teeth_per_vein() * select(3u, 1u, p.pinnule_rows == 5u), 2u, plain);
+    let count = select(select(2u * teeth, LEAFLET_STEPS - 1u, plain), 3u, plainest);
+    let per_rib = select(
+        select(2u * teeth_per_vein() * select(3u, 1u, p.pinnule_rows == 5u), 2u, plain), 3u, plainest,
+    );
 
     var rib = posed_point(blade, foot);
     var edge = rib;
@@ -246,7 +250,7 @@ fn half_leaflet(blade: Blade, l: Toothed, long: vec2f, aside: vec2f, lower: bool
         var width = 0.0;
         var back = 0.0;
         if plain {
-            t = STEPS[j] + select(0.0, 0.02, j == 0u);
+            t = select(STEPS[j] + select(0.0, 0.02, j == 0u), 0.12 + 0.36 * f32(j), plainest);
             width = worn_width(l, t, lower);
         } else {
             width = toothed_width(l, t, lower);

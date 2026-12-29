@@ -1,0 +1,22 @@
+name: Houpara
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- coastal
+- cliffs
+- scrub
+- evergreen
+- glossy
+- palmate
+- berry
+- palmate-leaf
+- fine-bark
+aliases:
+- Pseudopanax lessonii
+flora:
+  default_seed: 821826
+  recipe:
+    species: Houpara

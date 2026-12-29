@@ -1,0 +1,22 @@
+name: Kātote
+group: Tree ferns
+tags:
+- fern
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- mountain
+- riparian
+- shade
+- evergreen
+- tree-fern
+- fern-leaf
+- fibrous-bark
+aliases:
+- Alsophila smithii
+flora:
+  default_seed: 824142
+  recipe:
+    species: Kātote

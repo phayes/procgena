@@ -1,0 +1,25 @@
+name: Patē
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- shaded
+- forest
+- riparian
+- evergreen
+- palmate
+- leaves
+- hanging
+- berries
+- palmate-leaf
+- smooth-bark
+aliases:
+- Schefflera digitata
+flora:
+  default_seed: 819124
+  recipe:
+    species: Patē

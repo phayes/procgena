@@ -23,6 +23,7 @@ const { speciesCatalog } = await load('catalog.js')
 const { rules, plantLimits, options } = await load('rules.js')
 const { integers, barkKeys, bladeDefaults, profileKeys } = await load('designer.js')
 const { shrubs, cover, plantKind } = await load('plants/catalog.js')
+const { shrubStyles } = await load('plants/shrub-styles.js')
 const { woodlandCrowns } = await load('plants/woodlands.js')
 const { australianCrowns } = await load('plants/australian-trees.js')
 const { broadleaves } = await load('plants/broadleaves.js')
@@ -75,6 +76,8 @@ function bloom(name, settings) {
     const organ = flowerOrgans[name]
     return {
         ...rest,
+        // Some crowns of their own shape open one head at the very end of chosen shoots.
+        ...(woodlandCrowns[name]?.draw && { per: 1, along: [1, 1] }),
         // Heads of many small flowers have simple petals.
         fine: !Array.isArray(spec.n) || spec.n[1] <= 36,
         // Scales the head so that its longest side is 1.
@@ -83,6 +86,26 @@ function bloom(name, settings) {
         organ: organ && { density: organ[0], size: organ[1], colour: organ[2] },
         // Whether a recipe with another leaf shape loses the flowers.
         shaped: !organ && (!spec.colour || Boolean(spec.tips)),
+    }
+}
+
+// How large the flowers or fruit of a shrub are in centimetres and how many it bears, or
+// undefined if ProcThreeTree doesn't say. The rest of its styles only applies to its cards.
+function heads(name) {
+    const { fruit, ...flower } = shrubStyles[name] ?? {}
+    const style = shrubs[name].bloom === 'berries' ? fruit ?? flower : flower
+    if (!style.form) return
+    // ProcThreeTree draws these two smaller than they are listed.
+    let cm = style.cm / ({ 'Bigleaf Hydrangea': 1.85, 'King Protea': 1.42 }[name] ?? 1)
+    let form = style.form
+    if (form === 'berry') {
+        // A single berry fills only part of its card. Others share one as a cluster.
+        if (style.n > 1) form = 'patch'
+        else { form = 'bead'; cm *= 1.56 * (style.w ?? 0.5) }
+    }
+    return {
+        form, cm: +cm.toFixed(3), count: style.count, each: style.n1, w: style.w,
+        along: style.along, even: style.even,
     }
 }
 
@@ -127,7 +150,7 @@ for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
         plant = { nature: { form, width, count, collection } }
     } else if (woody) {
         plant = {
-            shrub: shrubs[name],
+            shrub: shrubs[name] && { ...shrubs[name], heads: heads(name) },
             crown: woodlandCrowns[name],
             broadleaf: broadleaves[name]?.crown,
             scaffold: australianCrowns[name],

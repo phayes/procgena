@@ -1,6 +1,7 @@
 // Organ sites are sampled on the stored branch. A crossed cutout shares
 // one petiole even when only one plane survives the distance filter.
 import package::flora_common::{p,axes,rng,signed,radial,UP,PI,unit};
+import package::flora_form::{FLOWERS_ALONG,HEADS_SHIFT,LONE_FLOWERS};
 import package::flora_limb::axis_at;
 import package::flora_paint_common::p as paint;
 import package::flora_spray::{blade,crossed,roll_about};
@@ -64,6 +65,12 @@ fn tree_cluster(id:u32,state:ptr<function,u32>,first:u32){
     }
 }
 
+// Where flower `i` of `count` grows on shoot `id`: at its end, or spread along it.
+fn flower_site(id:u32,i:u32,count:u32)->vec3f {
+    if (p.s.flower_flags&FLOWERS_ALONG)==0u {return axis_at(id,1.0);}
+    return axis_at(id,0.12+0.86*(f32(i)+0.7*fract(0.618034*f32(i+id)))/f32(count));
+}
+
 fn tubes(id:u32,state:ptr<function,u32>,first:u32){
     let scale=p.height*p.leaf_size*0.1*p.s.flower_scale;
     // On a wand they grow from the joint, beside the leaves.
@@ -74,17 +81,18 @@ fn tubes(id:u32,state:ptr<function,u32>,first:u32){
     // Modelled bells with caps hang straight down from a stem of their own length. Cards
     // all share one layout.
     let hanging=p.sprigs!=0u && paint.cap>0.0;
-    let count=select(6u,10u,bells);
+    let count=p.s.shrub_flowers/select(2u,3u,bells);
     var last=tip;
     var index=first;
     for(var i=0u;i<count;i++){
         let t=f32(i+1u)/f32(count);
-        var base=tip;
+        var base=select(tip,flower_site(id,i,count),!bells);
         var dir=radial(angle+2.4*f32(i));
         var size=scale*(0.84-0.28*t);
         if bells {
             if p.s.spike!=0u {
                 base+=radial(angle)*scale*0.48*t+UP*scale*2.6*t;
+                if p.s.flower_odds>0.0 {size*=p.s.flower_girth;}
             } else {
                 let reach=scale*select(1.0,paint.raceme,hanging);
                 let drop=select(0.98,0.5,hanging);
@@ -113,7 +121,8 @@ fn tubes(id:u32,state:ptr<function,u32>,first:u32){
 fn shrub_cluster(id:u32,state:ptr<function,u32>,first:u32){
     let w=p.s;
     let k=w.flower;
-    if k==1u || k==2u {tubes(id,state,first);return;}
+    let lone=(w.flower_flags&LONE_FLOWERS)!=0u;
+    if k==2u || (k==1u && !lone) {tubes(id,state,first);return;}
     let tip=axis_at(id,1.0);
     let n=axes[id].bells;
     let angle=axes[id].flower_angle;
@@ -140,15 +149,22 @@ fn shrub_cluster(id:u32,state:ptr<function,u32>,first:u32){
         }
         return;
     }
-    for(var i=0u;i<n;i++){
-        let t=(f32(i)+0.5)/f32(n);
+    // A shoot may carry several heads.
+    let heads=max(1u,w.flower_flags>>HEADS_SHIFT);
+    let each=n/heads;
+    // Flowers that grow on their own share two layouts, and keep the size of theirs. Bells
+    // hang, and all others look up.
+    let hangs=k==1u || k==13u;
+    let layout_kind=select(k,select(11u,13u,hangs),lone);
+    for(var i=0u;i<each*heads;i++){
+        let t=(f32(i%each)+0.5)/f32(each);
         let az=f32(i)*2.4+angle+0.18*signed(state);
         var dir=radial(az);
-        var base=tip;
+        var base=flower_site(id,select(i/each,i,lone),select(heads,n,lone));
         var width=0.55;
         var span=1.0;
         var tile=2u+i%2u;
-        switch k {
+        switch layout_kind {
             case 4u:{
                 let y=2.0*t-1.0;
                 dir=dir*sqrt(1.0-y*y)+UP*y;
@@ -159,6 +175,7 @@ fn shrub_cluster(id:u32,state:ptr<function,u32>,first:u32){
                 base.y+=scale*t*select(2.1,3.3,k==7u || k==15u);
                 span=select(select(1.45-0.68*t,0.62,k==5u),1.04,k==7u);
                 if k==15u || k==16u {span=0.72;width=0.23;}
+                if w.flower_odds>0.0 {span*=w.flower_girth;}
                 dir.y=0.34;
             }
             case 10u:{
@@ -174,6 +191,8 @@ fn shrub_cluster(id:u32,state:ptr<function,u32>,first:u32){
                 base+=down*scale*select(w.tube*t,0.44+2.5*t,k==18u);
                 dir+=down*select(1.8,0.46,k==18u);
                 span=select(0.64,0.96,t<0.62);width=0.29;tile=select(3u,2u,t<0.62);
+                // The second picture of a bell is its stalk.
+                if k==1u {span=0.8;tile=2u;}
             }
             case 14u:{
                 if i==0u {dir=UP;span=2.75;width=0.05;tile=3u;}
@@ -186,7 +205,7 @@ fn shrub_cluster(id:u32,state:ptr<function,u32>,first:u32){
             }
             default:{
                 dir.y=select(1.5-1.4*t,2.0,k==9u);
-                if k!=11u {
+                if k!=11u && !lone {
                     base+=dir*scale*sqrt(t)*select(0.96,1.37,k==8u || k==9u);
                     base.y+=scale*select(1.16*(1.0-t),0.69-0.34*t,k==9u);
                 }

@@ -1,0 +1,23 @@
+name: Ribbonwood
+group: Flowering trees
+tags:
+- flowering
+- tree
+- oceania
+- new-zealand
+- lowland
+- forest
+- riparian
+- deciduous
+- toothed
+- yellow
+- green
+- leaves
+- oval-leaf
+- furrowed-bark
+aliases:
+- Plagianthus regius
+flora:
+  default_seed: 818159
+  recipe:
+    species: Ribbonwood

@@ -1,6 +1,7 @@
 //! GPU buffers and commands for building sprigs and placing them on a plant.
 use super::Request;
 use super::twiglets::Twiglet;
+use super::woody::Drawn;
 use crate::flora_maps::Blossom;
 use crate::{Placement, Sprigs, Vertex};
 use procgena_flora::{FloraOptions, Settings};
@@ -30,8 +31,9 @@ const LOBE_ROWS: u32 = 5;
 // The same for leaves without lobes: `SMOOTH_ROWS` and `ROWS_PER_RIB`.
 const SMOOTH_ROWS: u32 = 14;
 const ROWS_PER_RIB: u32 = 4;
-// `PALM_STEPS`, `RAGGED_STEPS`, `RAGGED_TOOTH`, `NOTCH_STEPS` and `CLEFT_STEPS` in the same
-// file.
+// `PALM_STEPS`, `RAGGED_STEPS`, `RAGGED_TOOTH`, `NOTCH_STEPS`, `CLEFT_STEPS` and
+// `BITTEN_STEPS` in the same file.
+const BITTEN_STEPS: u32 = 160;
 const CLEFT_STEPS: u32 = 12;
 const PALM_STEPS: u32 = 60;
 const RAGGED_STEPS: u32 = 135;
@@ -43,6 +45,9 @@ const LEAFLET_STEPS: u32 = 7;
 const FINGER_STEPS: u32 = 8;
 const RIB_STEPS: u32 = 4;
 const STALK_STEPS: u32 = 4;
+// Sections along the middle of a tree fern's leaflet. Keep in step with
+// `flora_sprig_pinnules.wesl`.
+const MIDRIB_STEPS: u32 = 4;
 // Sections along each finger of a fan leaf in `flora_sprig_fans.wesl`.
 const FAN_ROWS: u32 = 4;
 // The most shoots on one fork of a cane shrub.
@@ -354,6 +359,21 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
     let toothed = !matches!(r.p.margin.as_str(), "native" | "entire")
         && r.p.leaf_teeth.unwrap_or(native("teeth", 0.)) >= 1.;
 
+    if let Some(leaves) = crate::flora_maps::sprayed_leaves(&r.p) {
+        // Four triangles between two rows of points, and six for the twig.
+        let steps = if leaves == 1 {
+            20
+        } else {
+            (2 * rows).clamp(5, 10)
+        };
+        return 6 + leaves * 4 * steps;
+    }
+    if let Some(pinnules) = crate::flora_maps::pinnules(&r.p) {
+        // Two rows of pinnules with two or three rows of points and a tip each.
+        let each = if rows >= 3 { 5 } else { 3 };
+        return 2 * MIDRIB_STEPS + 2 * pinnules * each;
+    }
+
     // Every leaf has two triangles for its stalk.
     let blade = if shape == "pleated" {
         // Each finger has two halves. The four pictures differ by up to three fingers.
@@ -371,6 +391,7 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
             // each step along its middle, and one for the tip.
             let teeth = toothed.veins * toothed.teeth;
             let half = match rows {
+                1 => 5,
                 0..=2 => LEAFLET_STEPS - 1 + LEAFLET_STEPS / 2 + 1,
                 PINNULE_STEPS => 2 * teeth + toothed.veins + 1,
                 _ => 2 * teeth + toothed.veins / 3 + 1,
@@ -418,18 +439,31 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
         (PALM_STEPS / 5 * lobes)
             .max((4. * teeth).ceil() as u32)
             .max(if ragged { RAGGED_STEPS } else { 0 })
+    } else if crate::flora_maps::has_bites(&r.p) {
+        // One triangle in the middle of each slice, and two beyond each hole that it meets.
+        // Half of the slices meet one hole at most, and none more than three.
+        4 * BITTEN_STEPS
     } else {
         // A leaf with a central vein, or an open flower whose lobes spread from its stalk.
         let teeth = r.p.leaf_teeth.unwrap_or(native("teeth", 0.)).max(1.);
         let per_tooth = ((f64::from(SMOOTH_ROWS) / teeth).ceil() as u32).max(2);
-        let rows = (teeth.ceil() as u32 + 1) * per_tooth;
+        let mut rows = (teeth.ceil() as u32 + 1) * per_tooth;
+        if let Some(teeth) = crate::flora_maps::native_teeth(&r.p) {
+            rows = rows.max((teeth.count.ceil() as u32 + 1) * teeth.steps.len() as u32);
+        }
         let lobes = r.p.leaf_lobes.unwrap_or(native("lobes", 5.)).max(5.).ceil() as u32;
         let ragged = if native("tooth", 0.) > RAGGED_TOOTH {
             RAGGED_STEPS
         } else {
             0
         };
-        (2 * (rows + rows / ROWS_PER_RIB + 1 + 2 * NOTCH_STEPS))
+        // A leaf that bends in an arc has as many points along its middle as on each edge.
+        let ribs = if super::woody::drawn(&r.p).is_some() {
+            rows
+        } else {
+            rows / ROWS_PER_RIB
+        };
+        (2 * (rows + ribs + 1 + 2 * NOTCH_STEPS))
             .max(PALM_STEPS / 5 * lobes)
             .max(ragged)
     };
@@ -507,7 +541,8 @@ struct Size {
 #[derive(Clone, Copy)]
 pub(super) struct Detail {
     /// Rows of points along each part of a divided leaf, such as a mimosa's, or 0 to join
-    /// the parts along each side stalk into one strip. Toothed leaflets have all their folds at 5, fewer at 3, and lose their teeth at 2.
+    /// the parts along each side stalk into one strip. Toothed leaflets have all their folds
+    /// at 5, fewer at 3, and lose their teeth at 2. At 1 their edges have three points.
     pub pinnule_rows: u32,
     /// Rows of points along a leaf on a twiglet, or [`FULL_LEAF`] for leaves as fine as
     /// all others.
@@ -543,7 +578,9 @@ impl Detail {
             (3, 1),
             (2, 1),
         ];
-        for (pinnule_rows, twiglet_rows) in steps {
+        // Toothed leaflets can be plainer still.
+        let plainest = crate::flora_maps::toothed(&r.p).map(|_| (1, 1));
+        for (pinnule_rows, twiglet_rows) in steps.into_iter().chain(plainest) {
             let finer = Self {
                 pinnule_rows,
                 twiglet_rows,
@@ -615,6 +652,12 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
                 // A shrub's forks carry leaves too.
                 let shoots = u64::from(super::woody::shrub_shoots(p));
                 (forks * (1 + shoots), 1.26)
+            } else if super::woody::drawn(p) == Some(Drawn::Kanuka) {
+                // Four twigs on every fork.
+                (
+                    4 * p.branches as u64 * (p.forks as u64 + 1),
+                    super::woody::spray(p),
+                )
             } else {
                 let shoots = p.shoots as u64 + u64::from(r.extra);
                 (forks * shoots, super::woody::spray(p).max(1.3))
@@ -684,11 +727,16 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
         } + 1;
         let shoots = forks * (p.shoots as u64 + u64::from(r.extra));
         let trunks = 1 + u64::from(super::woody::basal(p));
-        let [most, heads] = if super::woody::cane(p) {
+        let limbs = p.branches as u64;
+        let [most, heads] = match super::woody::drawn(p) {
             // Every stem, fork and shoot may end in five racemes.
-            [5 * p.branches as u64 * (1 + p.forks as u64 * (1 + CANE_SHOOTS)); 2]
-        } else {
-            bloom.heads(shoots, p.branches as u64, trunks)
+            _ if super::woody::cane(p) => {
+                [5 * p.branches as u64 * (1 + p.forks as u64 * (1 + CANE_SHOOTS)); 2]
+            }
+            // Two twigs on every fork, or every fifth rosette.
+            Some(Drawn::Kanuka) => bloom.heads(limbs * (p.forks as u64 + 1) * 2, 0, 0),
+            Some(Drawn::Neinei) => bloom.heads(limbs, 0, 0),
+            _ => bloom.heads(shoots, limbs, trunks),
         };
         return Size {
             kinds,

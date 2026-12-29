@@ -1,0 +1,18 @@
+name: Pāhautea
+group: Conifers
+tags:
+- conifer
+- tree
+- oceania
+- new-zealand
+- mountain
+- forest
+- evergreen
+- scale-leaf
+- scroll-bark
+aliases:
+- Libocedrus bidwillii
+flora:
+  default_seed: 815071
+  recipe:
+    species: Pāhautea

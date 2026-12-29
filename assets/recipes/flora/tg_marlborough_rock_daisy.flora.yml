@@ -1,0 +1,22 @@
+name: Marlborough Rock Daisy
+group: Scrub
+tags:
+- scrub
+- oceania
+- new-zealand
+- coastal
+- rocky
+- cliff
+- mountain
+- evergreen
+- flowering
+- white
+- yellow
+- daisy
+- leathery
+aliases:
+- Pachystegia insignis
+flora:
+  default_seed: 832248
+  recipe:
+    species: Marlborough Rock Daisy

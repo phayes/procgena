@@ -9,6 +9,8 @@ import package::flora_buds::{flat_angle,group_size,FLAT_RANK,FLAT_ROLL,FLAT_TILT
 import package::flora_spray::{blade,carrier,fresh_tint,leaf_tint,roll_about,keep_leaf};
 import package::flora_fronds::{palm,scales,rosette,trumpet};
 import package::flora_clusters::{tree_cluster,shrub_cluster,cane};
+import package::flora_drawn_crowns::{drawn_leaves,headed};
+import package::flora_tree_ferns::fern_leaflets;
 
 // The authored spray is one physical branch attached by its petiole. Build
 // the original 40 degree attachment frame and slerp the entire frame 70%
@@ -78,9 +80,11 @@ fn leaves(id: u32) {
     let first = axes[id].leaf_base;
     var state = axes[id].leaf_seed;
     let w=p.s;
+    if w.fern.grows!=0u {fern_leaflets(id,&state);return;}
     if w.palm!=0u {palm(id,&state);return;}
     if w.cane!=0u {cane(id,&state);return;}
     if w.trumpet!=0u {trumpet(id,&state);return;}
+    if headed() {drawn_leaves(id,&state,count);return;}
     if w.habit!=5u {
         if w.monkey!=0u || (w.parana!=0u && p.conifer==0u) {scales(id,&state);return;}
         if w.joshua+w.quiver+w.dragon+w.tuft>0u {rosette(id,&state);return;}

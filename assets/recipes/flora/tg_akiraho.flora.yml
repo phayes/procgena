@@ -1,0 +1,22 @@
+name: Akiraho
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- coastal
+- cliffs
+- dry
+- scrub
+- evergreen
+- wavy
+- hedge
+- oval-leaf
+- furrowed-bark
+aliases:
+- Olearia paniculata
+flora:
+  default_seed: 822405
+  recipe:
+    species: Akiraho

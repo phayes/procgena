@@ -6,6 +6,7 @@
 
 import package::flora_basal::{leader, leader_count};
 import package::flora_common::{p, axes, deposit_leaf, radial, rng, signed, unit, PI, UP};
+import package::flora_drawn_crowns::{KANUKA, NEINEI};
 import package::flora_limb::{axis_at, wooded, DRAW};
 import package::flora_sprig_blooms::{bloom, bloom_model, MOP};
 import package::flora_sprig_mesh::sprig_draws;
@@ -119,7 +120,30 @@ fn heads(id: u32, count: f32, range: vec2f, cluster: vec3f, bark: f32) {
 // Whether axis `id` is a leafy shoot that can carry heads. The twigs around the tip of a stem
 // carry none.
 fn is_bearing(id: u32) -> bool {
-    return axes[id].spray > 0.0 && axes[id].segments > 0u && axes[id].level == 3u && axes[axes[id].parent].level == 2u;
+    if axes[id].spray <= 0.0 || axes[id].segments == 0u {
+        return false;
+    }
+    if p.s.drawn == KANUKA {
+        // The last two of the four twigs on each fork.
+        return ((id - p.s.first) % p.stride - 1u) % 5u >= 3u;
+    }
+    if p.s.drawn == NEINEI {
+        // Every fifth rosette, from the second.
+        var before = 0u;
+        for (var other = p.s.first; other < id; other++) {
+            before += u32(axes[other].spray > 0.0);
+        }
+        return before % 5u == 1u;
+    }
+    return axes[id].level == 3u && axes[axes[id].parent].level == 2u;
+}
+
+// The middle of the foliage around shoot `id`.
+fn cluster_of(id: u32) -> vec3f {
+    if p.s.drawn != 0u {
+        return axes[id].points[0].xyz;
+    }
+    return axes[id].cluster;
 }
 
 fn middle_of(id: u32) -> vec3f {
@@ -215,7 +239,7 @@ fn heads_outside() {
         if is_bearing(id) {
             let share = share_of(id, low);
             if share > 0.0 {
-                heads(id, bloom.per * share / mean, bloom.along, axes[id].cluster, 0.0);
+                heads(id, bloom.per * share / mean, bloom.along, cluster_of(id), 0.0);
             }
         }
     }
@@ -265,7 +289,7 @@ fn place_blooms() {
             heads(id, bloom.wood, vec2f(0.16, 0.9), axes[id].points[0].xyz, 0.9 * axes[id].radius);
         }
         if bloom.outer == 0.0 && is_bearing(id) {
-            heads(id, bloom.per, bloom.along, axes[id].cluster, 0.0);
+            heads(id, bloom.per, bloom.along, cluster_of(id), 0.0);
         }
     }
     if bloom.outer > 0.0 {

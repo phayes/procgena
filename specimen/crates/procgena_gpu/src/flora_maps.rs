@@ -5,16 +5,23 @@ mod flowers;
 mod harvest;
 mod leaflets;
 mod lobes;
+mod outlines;
+mod pinnules;
 mod profile;
+mod sprays;
 pub(crate) use blooms::{bloom, blooms};
-pub(crate) use flowers::flower;
+pub(crate) use flowers::{Form, Truss, flower};
 pub(crate) use harvest::{VERSIONS as HARVEST_VERSIONS, harvest};
 pub(crate) use leaflets::toothed;
 pub(crate) use lobes::lobes;
+pub(crate) use outlines::{has_bites, native_teeth};
+use outlines::{marks, native_form};
+pub(crate) use pinnules::pinnules;
 use procgena_flora::{FloraOptions, Maps, card_leaf_colours, srgb};
 use procgena_texture::Pattern;
 pub use procgena_texture::TextureOptions;
 pub(crate) use profile::{Blossom, blossom, cleft};
+pub(crate) use sprays::sprayed_leaves;
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
 
@@ -50,9 +57,9 @@ pub fn size(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> u
 pub fn last_albedo_mip(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> u32 {
     let last = size(o, bark, foliage).max(1).ilog2();
     let blossom = profile::blossom(&o.recipe);
-    if foliage && blossom == Some(Blossom::Blooms) {
-        // These pictures of flowers are nearly white and fill their quadrants to the edge, so
-        // more of them mixes with the leaves.
+    if foliage && matches!(blossom, Some(Blossom::Blooms | Blossom::Petals)) {
+        // These pictures of petals fill their quadrants to the edge, beside those of stalks, so
+        // more of them mixes with the greens around them.
         last.saturating_sub(4)
     } else if foliage && (blossom.is_some() || profile::organ(&o.recipe) != 0) {
         last.saturating_sub(2)

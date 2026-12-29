@@ -1,0 +1,19 @@
+name: Silver Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- wetland
+- evergreen
+- scale-leaf
+- lenticel-bark
+aliases:
+- Manoao colensoi
+flora:
+  default_seed: 814492
+  recipe:
+    species: Silver Pine

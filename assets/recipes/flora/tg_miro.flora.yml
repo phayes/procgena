@@ -1,0 +1,19 @@
+name: Miro
+group: Conifers
+tags:
+- conifer
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- evergreen
+- edible
+- needle-leaf
+- mottled-bark
+aliases:
+- Pectinopitys ferruginea
+flora:
+  default_seed: 813913
+  recipe:
+    species: Miro

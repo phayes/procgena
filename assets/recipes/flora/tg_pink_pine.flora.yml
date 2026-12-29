@@ -1,0 +1,20 @@
+name: Pink Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- oceania
+- new-zealand
+- mountain
+- forest
+- alpine
+- scrub
+- evergreen
+- scale-leaf
+- fibrous-bark
+aliases:
+- Halocarpus biformis
+flora:
+  default_seed: 814685
+  recipe:
+    species: Pink Pine

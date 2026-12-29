@@ -5,17 +5,19 @@ import package::camera::camera;
 import package::maps::{bark_detail, leaf, leaf_detail, repeat_sampler, secondary, surface};
 import package::pattern::{Pattern, patterned};
 
+// Values marked `centroid` are read where the triangle covers the pixel. At the pixel's
+// centre, a triangle smaller than the pixel can have another part's colour.
 struct Varyings {
     @builtin(position) clip: vec4f,
     @location(0) p: vec3f,
-    @location(1) normal: vec3f,
-    @location(2) colour: vec3f,
+    @location(1) @interpolate(perspective, centroid) normal: vec3f,
+    @location(2) @interpolate(perspective, centroid) colour: vec3f,
     @location(3) bary: vec3f,
     @interpolate(flat)
     @location(4) part: u32,
     @interpolate(flat)
     @location(5) material: u32,
-    @location(6) uv: vec2f,
+    @location(6) @interpolate(perspective, centroid) uv: vec2f,
     @location(7) local: vec3f,
     @location(8) @interpolate(flat) fade: f32,
 }

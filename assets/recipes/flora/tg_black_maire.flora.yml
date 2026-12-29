@@ -1,0 +1,29 @@
+name: Black Maire
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- lowland
+- montane
+- forest
+- evergreen
+- narrow
+- leaves
+- dark
+- leathery
+- red
+- fruit
+- rough
+- bark
+- lance-leaf
+- plate-bark
+aliases:
+- Nestegis cunninghamii
+flora:
+  default_seed: 817387
+  recipe:
+    species: Black Maire
