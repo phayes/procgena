@@ -38,7 +38,7 @@ const leaves = {
 const noLeaf = cropLeaf({ rows: 1, cols: 1 })
 const leaf = ([, , , , rows, cols]) => grid(rows, cols)
 /** Our own leaflet for the strawberry: it widens from a smooth foot to a blunt end with teeth. */
-const strawberryLeaflet = toothed({ half: 0.42, veins: 11, teeth: 1, large: 0.17, small: 0, bare: 0.32, foot: 1, tip: 0.72, crease: 0.8, climb: 0.32, point: 0.8, belly: 0.7, skew: 0.15 })
+const strawberryLeaflet = toothed({ half: 0.36, veins: 11, teeth: 1, large: 0.17, small: 0, bare: 0.32, foot: 1, tip: 0.72, crease: 0.8, climb: 0.32, point: 0.8, belly: 0.7, skew: 0.15 })
 
 // Space for the other parts ---------------------------------------------------------------------
 
@@ -97,7 +97,7 @@ export const grains = plans('grains', Object.keys(cereals), (kind, s, form) => {
         husk: { fold: 0.75, rows: 9, shape: 0.5 },
     }
     const ear = maize ? times(11, all(stem(), times(13, bead(4, 3))))
-        : s.form === 'sorghum' ? all(stem(), times(23, all(tube(3), times(12, bead(4, 3)))))
+        : s.form === 'sorghum' ? all(stem(), times(23, all(tube(3), times(12, bead(4, 3)), times(4, tube(3)))))
             : head.seeds ? all(stem(9), times(head.n, all(stem(3), times(head.seeds, bead(5, 3)))))
                 : all(stem(9), times(head.n, all(bead(6, 4), when(head.awn, times(2, tube(3))))))
     const cob = when(maize, all(fruit('cucumber'), times(8, blade(blades.husk)), times(30, stem(4))))
@@ -193,7 +193,7 @@ export const bushCrops = plans('bush_crops', bushForms, (kind, s, form) => {
     const truss = all(stem(), times(s.form === 'tomato' ? 4 : 1, all(stem(), fruit(s.form), times(6, blade(blades.calyx)))))
     const bloom = s.form === 'peanut' ? times(3, all(times(2, tube()), flower))
         : s.form === 'potato' ? times(2, all(tube(), times(4, all(tube(), blossom, bead(5, 3)))))
-            : pods ? times(s.form === 'soy' ? 6 : 4, all(times(pods, all(stem(3), pod, bead(5, 3))), flower))
+            : pods ? times(s.form === 'soy' ? 6 : 4, all(times(pods, all(stem(3), pod, bead(5, 3))), stem(3), flower))
                 : all(times(2, truss), blossom)
     return crop(kind, s, all(stem(), stem(11), times(nodes, all(pairs ? compound : all(tube(), one), when(s.form === 'pea', all(one, grid(19, 4))))), bloom), nothing, {
         numbers: { form, nodes, pairs, leafletSize: size, terminal, pods, podLength, podGirth }, blades, tables,

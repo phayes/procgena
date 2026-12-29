@@ -30,7 +30,7 @@ for (let j = 1; j < 25; j++) leaflets += 2 * (1 + j % 2) + 1
 const forms = {
     ivy: vine((t) => stalked(leaf(t.leaf))),
     wisteria: vine((t) => pinnate(11, leaf(t.leaflet)), cluster(times(52, all(grid(1, 1), times(2, net(2, 2)))))),
-    grape: vine((t) => stalked(ownLeaf(t.lobed)), cluster(times(38, ball(5, 6)))),
+    grape: vine((t) => stalked(ownLeaf(t.lobed)), cluster(times(38, all(grid(1, 3), ball(5, 6))))),
     liana: (n, t) => [n, all(
         times(n, all(net(38, 8, 39 * 8), times(14, stalked(times(2, pinnate(9, leaf(t.leaflet))))))),
         times(Math.min(3, n), all(grid(1, 7), net(27, 6))))],
