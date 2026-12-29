@@ -165,25 +165,26 @@ fn shaders_validate() {
     }
 }
 
-/// Test-only readback of the two split draw counts and the source count.
-fn read_counts(world: &World, mesh: &ExternalMesh) -> [u32; 3] {
+/// Test-only readback of the split draw counts (bark, leaves, cut ends) and
+/// the source count.
+fn read_counts(world: &World, mesh: &ExternalMesh) -> [u32; 4] {
     use bevy::render::renderer::{RenderDevice, RenderQueue};
     let device = world.resource::<RenderDevice>();
     let staging = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
-        size: 44,
+        size: 64,
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
     let mut encoder = device.create_command_encoder(&Default::default());
-    encoder.copy_buffer_to_buffer(&mesh.args, 0, &staging, 0, 44);
+    encoder.copy_buffer_to_buffer(&mesh.args, 0, &staging, 0, 64);
     world.resource::<RenderQueue>().submit([encoder.finish()]);
     staging
         .slice(..)
         .map_async(wgpu::MapMode::Read, |res| res.unwrap());
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     let bytes = staging.slice(..).get_mapped_range().unwrap();
-    [0, 20, 40].map(|offset| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()))
+    [0, 20, 40, 60].map(|offset| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()))
 }
 
 /// A headless app with a GPU and the flora plugin.
@@ -398,8 +399,11 @@ fn gpu_splits_game_and_lower_draws_without_losing_triangles() {
         let world = app.sub_app(RenderApp).world();
         let external = world.resource::<ExternalMeshes>();
         let job = &app.world().get::<Job>(entity).unwrap().0;
-        let counts = job.ids.map(|[wood, leaf]| {
-            let [x, y, total] = read_counts(world, &external.0[&wood]);
+        let counts = job.ids.each_ref().map(|ids| {
+            let [wood, leaf] = ids[..] else {
+                panic!("{key}: {} surfaces", ids.len())
+            };
+            let [x, y, _, total] = read_counts(world, &external.0[&wood]);
             assert_eq!(external.0[&leaf].args_offset, 20);
             assert!(total > 0 && y > 0, "{key}: empty flora draw");
             if key != "tg_western_sword_fern" {
@@ -416,10 +420,46 @@ fn gpu_splits_game_and_lower_draws_without_losing_triangles() {
     }
 }
 
+/// The cut ends of a sawn tree are drawn on their own, with maps that show
+/// their wood, at both levels.
+#[test]
+#[ignore = "requires a GPU"]
+fn gpu_cut_ends_have_a_surface_of_their_own() {
+    let mut app = gpu_app();
+    let mut options = flora("tg_english_oak");
+    options.recipe.cut_height = 1.;
+    options.recipe.regrowth_years = 3.;
+    let entity = spawn_options(&mut app, "a cut oak", options);
+    let world = app.sub_app(RenderApp).world();
+    let external = world.resource::<ExternalMeshes>();
+    let job = &app.world().get::<Job>(entity).unwrap().0;
+
+    // No triangle is lost or drawn with two surfaces.
+    for ids in &job.ids {
+        let meshes: Vec<_> = ids.iter().map(|id| &external.0[id]).collect();
+        let offsets: Vec<_> = meshes.iter().map(|mesh| mesh.args_offset).collect();
+        assert_eq!(offsets, [0, 20, 40]);
+        let [wood, leaf, cut, total] = read_counts(world, meshes[0]);
+        assert!(wood > 0 && leaf > 0 && cut > 0);
+        assert_eq!(wood + leaf + cut, total);
+    }
+
+    // The middle of the trunk's slice, in the lower left of the atlas, is bright bare wood.
+    let slot = &job.slot;
+    assert_eq!(slot.parts.len(), 6);
+    let maps = &job.maps[2];
+    let side = procgena_gpu::flora_maps::cut_size(&job.options).unwrap() as usize;
+    let albedo = read_image(world, &maps[0]);
+    assert_eq!(albedo.len(), side * side * 4);
+    let at = 4 * (side * 3 / 8 * side + side * 3 / 8 + side / 8);
+    let [red, _, blue, _] = albedo[at..at + 4].try_into().unwrap();
+    assert!(red > 90 && red > blue, "{red}, {blue}");
+}
+
 /// Test-only readback of the positions of a split mesh's live vertices.
 fn read_positions(world: &World, mesh: &ExternalMesh) -> Vec<Vec3> {
     use bevy::render::renderer::{RenderDevice, RenderQueue};
-    let [_, _, live] = read_counts(world, mesh);
+    let [.., live] = read_counts(world, mesh);
     let device = world.resource::<RenderDevice>();
     let size = u64::from(live) * 64;
     let staging = device.create_buffer(&wgpu::BufferDescriptor {
@@ -698,7 +738,7 @@ fn bake_quad(
         &sphere,
         &parts,
         views.each_ref(),
-        std::array::from_fn(|_| bake::Surface {
+        &[(); 2].map(|()| bake::Surface {
             albedo: &albedo,
             normal: normal.as_ref().map(|(view, format)| (view, *format)),
             shading,
@@ -1060,7 +1100,7 @@ fn gpu_a_project_bark_texture_shapes_the_relief_and_the_paint() {
         // Only the wood has bark relief. Growth may write the same
         // vertices in another order.
         let mesh = &world.resource::<ExternalMeshes>().0[&job.ids[0][0]];
-        let [wood, _, _] = read_counts(world, mesh);
+        let [wood, ..] = read_counts(world, mesh);
         let mut positions: Vec<[u32; 3]> = read_positions(world, mesh)
             .iter()
             .take(wood as usize)

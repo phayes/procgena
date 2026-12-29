@@ -3,7 +3,7 @@
 //! before any camera can use the resulting draw calls.
 use super::{
     Job, Request,
-    shader_constants::{DRAW_WORDS, LIVE_COUNT, WORKGROUP},
+    shader_constants::{DRAW_WORDS, LIVE_COUNT, SURFACES, WORKGROUP},
     surface::Sphere,
 };
 use bevy::{
@@ -82,8 +82,8 @@ fn prepare(
         {
             return true;
         }
-        for part in job.0.ids.into_iter().flatten() {
-            external.0.remove(&part);
+        for part in job.0.ids.iter().flatten() {
+            external.0.remove(part);
         }
         false
     });
@@ -108,13 +108,8 @@ fn prepare(
             Ok(parts) => {
                 queue.submit([encoder.finish()]);
                 let _ = request.submitted.set(Ok(()));
-                external.0.extend(
-                    request
-                        .ids
-                        .into_iter()
-                        .flatten()
-                        .zip(parts.into_iter().flatten()),
-                );
+                let ids = request.ids.iter().flatten().copied();
+                external.0.extend(ids.zip(parts.into_iter().flatten()));
             }
             Err(message) => {
                 error!(
@@ -186,7 +181,7 @@ impl Pipelines {
         e: &mut wgpu::CommandEncoder,
         r: &Arc<Request>,
         images: &RenderAssets<GpuImage>,
-    ) -> Result<[[ExternalMesh; 2]; 2], String> {
+    ) -> Result<[Vec<ExternalMesh>; 2], String> {
         let spec = Specimen {
             kind: "flora",
             value: procgena_core::recipe::to_value(&r.options).into(),
@@ -206,7 +201,12 @@ impl Pipelines {
                 Err(error) if i == 0 => return Err(error.clone()),
                 Err(_) => None,
             };
-            let maps = self.painter.encode(d, e, &r.options, found, i == 1)?;
+            let maps = if i == 2 {
+                let cut = self.painter.encode_cut_ends(d, e, &r.options)?;
+                cut.ok_or("the plant is not cut")?
+            } else {
+                self.painter.encode(d, e, &r.options, found, i == 1)?
+            };
             for (src, h) in [&maps.albedo, &maps.normal, &maps.orm]
                 .into_iter()
                 .zip(handles)
@@ -229,26 +229,31 @@ impl Pipelines {
                 }
             }
         }
-        let levels = [self.parts(d, e, &game)?, self.parts(d, e, &lower)?];
+        let surfaces = r.maps.len();
+        let levels = [
+            self.parts(d, e, &game, surfaces)?,
+            self.parts(d, e, &lower, surfaces)?,
+        ];
         if let Some(bake) = &r.bake {
             let sphere = self.measure(d, e, &game, &levels[0][0]);
             let targets = bake
                 .atlas
                 .each_ref()
                 .map(|h| &*images.get(h).unwrap().texture);
-            let surfaces = std::array::from_fn(|i| {
+            let surface = |(maps, &shading): (&Vec<Handle<Image>>, _)| {
                 let image = |h| images.get(h).unwrap();
                 super::bake::Surface {
-                    albedo: &image(&r.maps[i][0]).texture_view,
-                    normal: r.maps[i].get(1).map(|h| {
+                    albedo: &image(&maps[0]).texture_view,
+                    normal: maps.get(1).map(|h| {
                         let normal = image(h);
                         (&*normal.texture_view, normal.texture_descriptor.format)
                     }),
-                    shading: r.shading[i],
+                    shading,
                 }
-            });
+            };
+            let surfaces: Vec<_> = r.maps.iter().zip(&r.shading).map(surface).collect();
             self.filter.encode(d, e, targets, |e, targets| {
-                super::bake::encode(d, e, &self.bake, &sphere, &levels[0], targets, surfaces)
+                super::bake::encode(d, e, &self.bake, &sphere, &levels[0], targets, &surfaces)
             });
             // Hand the sphere to the main world once the GPU has measured it.
             let staging = d.create_buffer(&wgpu::BufferDescriptor {
@@ -308,12 +313,15 @@ impl Pipelines {
         sphere
     }
 
+    /// Split `mesh` into the draws of its first `surfaces` surfaces: bark,
+    /// leaves and cut ends. Pass all three for a plant whose stems are cut.
     fn parts(
         &self,
         d: &wgpu::Device,
         e: &mut wgpu::CommandEncoder,
         mesh: &GpuMesh,
-    ) -> Result<[ExternalMesh; 2], String> {
+        surfaces: usize,
+    ) -> Result<Vec<ExternalMesh>, String> {
         let n = mesh.vertex_count;
         let groups = workgroups(n);
         if groups > d.limits().max_compute_workgroups_per_dimension
@@ -330,11 +338,14 @@ impl Pipelines {
             })
         };
         let vertices = allocate(mesh.vertices.size(), U::STORAGE | U::VERTEX | U::COPY_SRC);
-        let indices = allocate(u64::from(n) * 8, U::STORAGE | U::INDEX);
-        // Two indexed indirect draws followed by the live source vertex count.
+        let indices = allocate(u64::from(n) * 4 * surfaces as u64, U::STORAGE | U::INDEX);
+        // One indexed indirect draw for each surface, each with its own share
+        // of the indices, then the live source vertex count.
+        let mut draws: Vec<_> = (0..SURFACES).flat_map(|i| [0, 1, i * n, 0, 0]).collect();
+        draws.push(n);
         let args = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Flora indexed draws"),
-            contents: bytemuck::cast_slice(&[0, 1, 0, 0, 0, 0, 1, n, 0, 0, n]),
+            contents: bytemuck::cast_slice(&draws),
             usage: U::STORAGE | U::COPY_DST | U::COPY_SRC | U::INDIRECT,
         });
         if let Some(live) = &mesh.indirect {
@@ -366,13 +377,11 @@ impl Pipelines {
             index_format: wgpu::IndexFormat::Uint32,
             layout: self.layout.clone(),
         };
-        Ok([
-            part.clone(),
-            ExternalMesh {
-                args_offset: u64::from(DRAW_WORDS * 4),
-                ..part
-            },
-        ])
+        let draw = |i| ExternalMesh {
+            args_offset: i as u64 * u64::from(DRAW_WORDS * 4),
+            ..part.clone()
+        };
+        Ok((0..surfaces).map(draw).collect())
     }
 }
 

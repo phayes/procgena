@@ -12,8 +12,11 @@ struct Vertex {
 @group(0) @binding(0) var<storage, read> source: array<Vertex>;
 @group(0) @binding(1) var<storage, read_write> packed: array<Packed>;
 @group(0) @binding(2) var<storage, read_write> indices: array<u32>;
-// The wood and leaf draws, then the live source vertex count.
+// One draw for each surface, then the live source vertex count.
 @group(0) @binding(3) var<storage, read_write> args: array<atomic<u32>>;
+
+// The material of the wood where a stem is cut.
+const CUT_WOOD = 3u;
 
 @compute @workgroup_size(WORKGROUP)
 fn split(@builtin(global_invocation_id) id: vec3u) {
@@ -29,7 +32,8 @@ fn split(@builtin(global_invocation_id) id: vec3u) {
     let orientation = select(1., -1., du.x * dv.y < du.y * dv.x);
     let tangent = (ab * dv.y - ac * du.y) * orientation;
     let bitangent = (ac * du.x - ab * dv.x) * orientation;
-    let layer = select(0u, 1u, a.part == 2u);
+    // Bark, leaves or cut ends: `SURFACES` in `shader_constants.rs`.
+    let layer = select(select(0u, 2u, a.material == CUT_WOOD), 1u, a.part == 2u);
     let start = atomicAdd(&args[layer * DRAW_WORDS], 3u) + layer * arrayLength(&source);
     for (var i = 0u; i < 3u; i++) {
         let v = source[first+i];
