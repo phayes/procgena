@@ -170,10 +170,15 @@ const PULP_LOOK=7u;
 // Outlines of thick leaves.
 const CLAW=1u;
 const SPOON=2u;
+const SICKLE=3u;
+const PADDLE=4u;
+const THORN=5u;
 // Markings of thick leaves.
 const BRACT=1u;
 const BLUSH=2u;
 const LIGHT_TIP=3u;
+const PALE_RIM=4u;
+const POWDERED=5u;
 
 // A thick leaf from `at` along `dir`, whose flat side faces `face`. `thick` is how deep it is, and
 // `arc` how far it bends to the side. `shape` is a table from `pulp`. What `mark` and `marks`
@@ -187,6 +192,9 @@ fn pulp_width(outline:u32,y:f32) -> f32 {
     switch outline {
         case CLAW:{return (0.62+0.5*sin(PI*min(1.0,1.5*y)))*power(1.0-y,0.75);}
         case SPOON:{return (0.24+0.78*power(y,1.4))*sqrt(max(0.0,1.0-power(y,9.0)));}
+        case SICKLE:{return (1.02-0.25*y)*sqrt(max(0.0,1.0-power(y,2.6)));}
+        case PADDLE:{return (0.8+0.35*sin(PI*min(1.0,1.25*y)))*sqrt(max(0.0,1.0-power(y,2.4)));}
+        case THORN:{return 0.98*power(1.0-y,0.8)+0.02;}
         default:{return 1.16*power(y,0.62)*sqrt(max(0.0,1.0-power(y,4.0)));}
     }
 }
@@ -207,10 +215,12 @@ fn pulp_sample(q:Piece,at:Spot) -> Sample {
     let w=max(neck,pulp_width(u32(number(table+PULP_OUTLINE)),select(y,1.0,at.t==1.0)))+0.004;
     let depth=q.c.w*(0.25+0.75*sqrt(min(1.0,w)))*select(1.0,0.55,s>0.0);
 
-    let middle=q.a.xyz+q.b.xyz*(length*y)+(over*number(table+PULP_BEND)+side*q.d.w)*(length*y*y);
+    let look=u32(number(table+PULP_LOOK));
+    let bend=number(table+PULP_BEND)+select(0.0,q.d.x,look==POWDERED);
+    let middle=q.a.xyz+q.b.xyz*(length*y)+(over*bend+side*q.d.w)*(length*y*y);
     let pos=middle+side*(x*w*width)+over*(min(3.0*w,1.0)*depth*s+number(table+PULP_KEEL)*width*w*x*x);
     let c=q.colour*(0.86+0.16*y+0.12*s);
-    return Sample(pos,vec2f(at.u,at.t),pulp_paint(u32(number(table+PULP_LOOK)),y,x,c,q.tip,q.d.xyz));
+    return Sample(pos,vec2f(at.u,at.t),pulp_paint(look,y,x,c,q.tip,q.d.xyz));
 }
 fn pulp_paint(look:u32,y:f32,x:f32,c:vec3f,mark:vec3f,marks:vec3f) -> vec3f {
     switch look {
@@ -224,6 +234,14 @@ fn pulp_paint(look:u32,y:f32,x:f32,c:vec3f,mark:vec3f,marks:vec3f) -> vec3f {
         // The edges have a little of the colour `mark`.
         case BLUSH:{return mix(c,mark,select(0.0,0.22,abs(x)>0.9 && y>0.3));}
         case LIGHT_TIP:{return c*(0.86+0.3*y);}
+        // Lighter towards the end, with sides in the colour `marks` and a tip in the colour `mark`.
+        case PALE_RIM:{
+            if y>0.95 {return mix(c,mark,0.35);}
+            return mix(c*(0.62+0.5*y),marks,select(0.0,0.45*y,abs(x)>0.6));
+        }
+        // Pale scales, most of them near the foot and along the edges. `marks.x` is how far this
+        // leaf bends, on top of the bend that its table gives.
+        case POWDERED:{return mix(c,mark,0.22*(1.0-y)+select(0.0,0.2,abs(x)>0.9));}
         default:{return c;}
     }
 }

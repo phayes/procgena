@@ -37,6 +37,8 @@ import { understory } from './plan-understory.mjs'
 import { thicket } from './plan-thicket.mjs'
 import { succulents } from './plan-succulents.mjs'
 import { jungle } from './plan-jungle.mjs'
+import { warmOrchids } from './plan-warm-orchids.mjs'
+import { epiphytes } from './plan-epiphytes.mjs'
 import { parsleys } from './plan-parsley.mjs'
 import { mulleins } from './plan-mulleins.mjs'
 import { umbels } from './plan-umbels.mjs'
@@ -122,7 +124,7 @@ for (const [recipes, families] of [
     [nature, [
         lilies, alpines, groundFerns, flaxes,
         berries, kitchen, wayside, garden, plantation, moss, understory, thicket, succulents,
-        jungle,
+        jungle, warmOrchids, epiphytes,
     ]],
 ])
     for (const family of families)
