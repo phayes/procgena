@@ -1,0 +1,30 @@
+name: Common Toadflax
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- roadside
+- bank
+- dunes
+- disturbed
+- grassland
+- perennial
+- pale
+- yellow
+- orange
+- spur
+- linear
+- wildlife
+- farm
+- cutout
+aliases:
+- Linaria vulgaris
+flora:
+  default_seed: 733625
+  recipe:
+    species: Common Toadflax

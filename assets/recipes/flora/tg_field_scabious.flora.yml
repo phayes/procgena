@@ -1,0 +1,29 @@
+name: Field Scabious
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- dry
+- meadow
+- grassland
+- verge
+- chalk
+- bank
+- perennial
+- lilac
+- blue
+- divided
+- opposite
+- wildlife
+- farm
+- cutout
+aliases:
+- Knautia arvensis
+flora:
+  default_seed: 728414
+  recipe:
+    species: Field Scabious

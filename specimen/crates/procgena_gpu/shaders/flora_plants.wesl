@@ -23,6 +23,8 @@ import package::flora_plan_spires::grow_spires;
 import package::flora_plan_whorls::grow_whorls;
 import package::flora_plan_towers::grow_towers;
 import package::flora_plan_composites::grow_composites;
+import package::flora_plan_rosettes::grow_rosettes;
+import package::flora_plan_legumes::grow_legumes;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -71,6 +73,10 @@ fn place_whorls() {draw.instances=1u; grow_whorls();}
 fn place_towers() {draw.instances=1u; grow_towers();}
 @compute @workgroup_size(1)
 fn place_composites() {draw.instances=1u; grow_composites();}
+@compute @workgroup_size(1)
+fn place_rosettes() {draw.instances=1u; grow_rosettes();}
+@compute @workgroup_size(1)
+fn place_legumes() {draw.instances=1u; grow_legumes();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

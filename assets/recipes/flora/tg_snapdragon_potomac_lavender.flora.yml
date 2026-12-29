@@ -1,0 +1,28 @@
+name: Snapdragon 'Potomac Lavender'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- garden
+- border
+- cultivated
+- beds
+- lavender
+- purple
+- pink
+- upright
+- spike
+- cultivar
+- wildlife
+- farm
+- cutout
+aliases:
+- Antirrhinum majus
+flora:
+  default_seed: 752153
+  recipe:
+    species: Snapdragon 'Potomac Lavender'
