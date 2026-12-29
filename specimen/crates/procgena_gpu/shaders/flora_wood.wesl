@@ -380,7 +380,11 @@ fn peel(lane:u32,segments:u32,sides:u32){
     let sheet=paper || tatters;
     let cols=select(select(3u,1u,fibre),4u,sheet);
     let rows=select(select(7u,5u,hickory),9u,sheet);
-    if cols>=sides {return;}
+    if cols>=sides || p.factor<0.03 {return;}
+    // At lower detail a strip only keeps some of its rows and columns.
+    let step=sqrt(p.factor);
+    let h=max(1u,u32(floor(f32(rows)*step+0.5)));
+    let w=min(cols,max(3u,u32(floor(f32(cols)*step+0.5))));
     let stride=sides+1u;
     let draws=select(5u,6u,sheet || gum);
     for(var i=lane;i<p.s.peels;i+=32u){
@@ -420,16 +424,18 @@ fn peel(lane:u32,segments:u32,sides:u32){
         // Loose fibre stays matted against the bole.
         let lift=p.s.peel_lift*len*select(1.0,select(0.16,0.3,gum),fibre);
         let drop=len/distance(trunk_samples[anchor+stride].p,start.p);
-        let first=reserve(rows*cols*6u);
+        let first=reserve(h*w*6u);
         tag(2u,0u,1u,smoothstep(0.0,0.16,f32(row)/f32(segments)));
-        for(var k=0u;k<cols;k++){
+        for(var k=0u;k<w;k++){
             var before:array<Point,2>;
-            for(var j=0u;j<=rows;j++){
+            for(var y=0u;y<=h;y++){
+                let j=station(y,rows,h);
                 let q=f32(j)/f32(rows);
                 var strip:array<Point,2>;
                 for(var edge=0u;edge<2u;edge++){
-                    let column=f32(k+edge);
-                    let to=trunk_samples[anchor+k+edge];
+                    let place=station(k+edge,cols,w);
+                    let column=f32(place);
+                    let to=trunk_samples[anchor+place];
                     let z=q*(0.93+0.07*sin(column*5.3+f32(i)));
                     let a=z*roll;
                     let width=fraction*(1.0-z*(0.23+0.1*sin(f32(j)*4.0+f32(i))));
@@ -462,8 +468,8 @@ fn peel(lane:u32,segments:u32,sides:u32){
                     if p.s.habit!=9u {loc.y=max(0.001,loc.y);}
                     strip[edge]=Point(loc,unit(normal*cos(a)+axis*sin(a)),colour,uv,1u);
                 }
-                if j!=0u {
-                    quad(first+6u*((j-1u)*cols+k),0u,before[0],strip[0],strip[1],before[1]);
+                if y!=0u {
+                    quad(first+6u*((y-1u)*w+k),0u,before[0],strip[0],strip[1],before[1]);
                 }
                 before=strip;
             }

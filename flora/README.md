@@ -210,7 +210,9 @@ Branches and fronds carry their attached leaves. Studio picking reports the
 botanical class and source ID. Export includes a skin, normalised weights and
 inverse bind matrices in GLB. The optional bend pass poses one subtree in a
 separate GPU buffer. A caller applying a pose must extend its culling bounds.
-The independent Rust geometry implementation is a test oracle. The runtime has no Node, Three.js or network dependency for flora.
+GPU tests compare plants and textures with samples recorded from ProcThreeTree,
+in `procgena_flora/data/reference.json`. The runtime has no Node, Three.js or
+network dependency for flora.
 
 Run from the workspace root with a compute-capable adapter.
 

@@ -92,6 +92,12 @@ fn expand(b: Blade, id: u32, support:vec3f) {
     let scale = select(select(1.61574641, 2.42674246, p.lod >= 2u), 1.0, p.lod == 0u);
     let start = reserve(rows * columns * 6u);
     let tile = vec2f(f32(b.tile % 2u), f32(b.tile / 2u));
+    // At lower detail a folded leaf loses the crease along its middle. Lower its raised foot
+    // corners, so that the leaf still meets its stalk.
+    var foot = b.base;
+    if columns == 1u && !card && p.conifer == 0u {
+        foot = 0.5 * (position(b, -1.0, 0.0) + position(b, 1.0, 0.0));
+    }
     for (var i = 0u; i < rows * columns * 6u; i++) {
         let corner = array<vec2u, 6>(
             vec2u(0,0), vec2u(1,0), vec2u(1,1),
@@ -101,7 +107,8 @@ fn expand(b: Blade, id: u32, support:vec3f) {
         let x = 2.0 * f32(cell % columns + corner.x) / f32(columns) - 1.0;
         let y = f32(cell / columns + corner.y) / f32(rows);
         let original = position(b,x,y);
-        var pos = b.base + (original - b.base) * scale + support*(1.0-0.35*y);
+        let pivot = select(foot, b.base, y > 0.0);
+        var pos = b.base + (original - pivot) * scale + support*(1.0-0.35*y);
         let fold = x * (select(0.41,0.29,b.twig) + p.leaf_fold + p.leaf_cup*y) + p.leaf_twist*y;
         var normal = unit(b.normal + b.side*fold + b.dir*((y-0.5)*0.38));
         var uv = (tile + vec2f(0.5+x*0.495,0.005+y*0.99))*0.5;

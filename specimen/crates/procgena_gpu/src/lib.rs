@@ -588,6 +588,6 @@ mod tests;
 #[cfg(test)]
 mod flora_parity;
 #[cfg(test)]
-mod flora_reference;
+mod flora_shapes;
 #[cfg(test)]
 mod foliage_mips;

@@ -11,7 +11,7 @@ fn linked_shader_validates() {
     .unwrap_or_else(|e| panic!("{}", e.emit_to_string(SHADER)));
 }
 
-fn device() -> (wgpu::Device, wgpu::Queue) {
+pub(super) fn device() -> (wgpu::Device, wgpu::Queue) {
     use futures_lite::future::block_on;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
@@ -350,10 +350,8 @@ fn flora_shader_validates() {
 #[test]
 #[ignore = "requires a GPU"]
 fn flora_growth() {
-    use crate::flora_reference::Reference;
     let (d, q) = device();
     let generator = Generator::new(&d);
-    // These are the species covered by the independent TreeGen reference.
     for recipe in [
         crate::test_library::flora_with_cards("tg_english_oak"),
         crate::test_library::flora_with_cards("tg_english_oak_full"),
@@ -367,20 +365,7 @@ fn flora_growth() {
             let mesh = encode_any(&generator, &d, &mut encoder, &spec, lower);
             q.submit([encoder.finish()]);
             let vertices = mesh.read_vertices(&d, &q).unwrap();
-            let reference = recipe.flora.plan(lower).unwrap();
             let leaves = vertices.iter().filter(|v| v.part == 2).count();
-            assert_eq!(
-                vertices.len() - leaves,
-                reference.wood.idx.len(),
-                "{} lower={lower} wood",
-                recipe.key
-            );
-            assert_eq!(
-                leaves,
-                reference.foliage.idx.len(),
-                "{} lower={lower} foliage",
-                recipe.key
-            );
             assert!(vertices.iter().all(|v| {
                 v.material == v.part
                     && v.position
@@ -392,23 +377,9 @@ fn flora_growth() {
             }));
             assert!(leaves > 0);
             if recipe.key == "tg_western_sword_fern" {
-                let mut ordered = vertices;
-                ordered.sort_by_key(|v| v.instance);
-                if lower {
-                    for (v, &i) in ordered.iter().zip(&reference.foliage.idx) {
-                        let [u, w] = reference.foliage.uv[i as usize];
-                        assert!((v.uv[0] - u).abs().max((v.uv[1] - w).abs()) < 1e-6);
-                        assert!(
-                            v.uv[0] < 0.5 || v.uv[1] < 0.5,
-                            "card samples the pigment swatch"
-                        );
-                    }
-                }
-                compare(
-                    &recipe.key,
-                    &ordered,
-                    &reference.foliage.pos,
-                    &reference.foliage.idx,
+                assert!(
+                    !lower || vertices.iter().all(|v| v.uv[0] < 0.5 || v.uv[1] < 0.5),
+                    "card samples the pigment swatch"
                 );
             } else {
                 assert!(vertices.len() > leaves);

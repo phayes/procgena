@@ -1158,7 +1158,7 @@ mod tests {
         ))
         .unwrap();
         let painter = Painter::default();
-        for row in oracle["rows"].as_array().unwrap() {
+        for row in oracle["maps"].as_array().unwrap() {
             let input = &row["input"];
             let species = input["species"].as_str().unwrap();
             let options = procgena_flora::import_treegen(&input.to_string())
