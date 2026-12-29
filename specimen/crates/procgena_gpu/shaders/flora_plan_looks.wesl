@@ -44,6 +44,11 @@ const PALE_RIB=30u;
 const WAX_TIP=31u;
 const TOOTHED_RIM=32u;
 const SCALLOPED_RIM=33u;
+const PALE_FOOT=34u;
+const GOLDEN_FOOT=35u;
+const BLOTCHED=36u;
+const EYED=37u;
+const DARK_MIDDLE=38u;
 
 // The width of a leaf at `v` of its length, as a share of what its shape gives.
 fn look_width(look:u32,v:f32) -> f32 {
@@ -120,6 +125,16 @@ fn look_paint(look:u32,t:f32,x:f32,c:vec3f,mark:vec3f) -> vec3f {
             let green=1.05*mix(c,ink(0x5c9a3au),0.55);
             return mix(green,ink(0x3d4a22u),select(0.0,0.4,abs(x)<0.04));
         }
+        // The marking's colour at the foot of a petal, across its lower half, or along its middle.
+        case PALE_FOOT:{return mix(c,mark,max(0.0,0.9-1.25*t));}
+        case GOLDEN_FOOT:{return mix(c,mark,max(0.0,0.8-1.7*t));}
+        case BLOTCHED:{return mix(c,mark,select(0.0,0.85,t>0.1 && t<0.42 && abs(x)<0.8));}
+        case DARK_MIDDLE:{return mix(c,mark,select(0.0,0.35*(1.0-t),abs(x)<0.4));}
+        // A yellow eye on a patch of the marking's colour.
+        case EYED:{
+            if abs(x)<0.2 && t>0.3 && t<0.7 {return ink(0xf3cf35u);}
+            return mix(c,mark,select(0.0,0.62-0.4*abs(x),t<0.85));
+        }
         case RED_FOOT:{return mix(c,mark,0.735*power(1.0-t,3.0));}
         // Lines of the marking's colour along a bract.
         case RINGED:{return select(1.1*c,mix(c,mark,0.72),abs(cos(7.0*x))<0.45);}
@@ -149,6 +164,7 @@ const PLEATED=17u;
 const ONE_TONE=18u;
 const BUD=19u;
 const SPADIX=20u;
+const FLOAT=21u;
 
 // The radius of a ball at the angle `a` and the height `z`, from -1 to 1, as a share of the
 // usual one. `mark` is the colour that the plant gave for its markings. For `LINT` and `COBBLE`
@@ -162,6 +178,7 @@ fn look_radius(look:u32,z:f32,a:f32,mark:vec3f) -> f32 {
         case GROOVED:{return (1.0-0.32*z)*(1.0+0.05*cos(6.0*a));}
         case PLEATED:{return 1.0+0.06*cos(5.0*a);}
         case BUD:{return 1.0-0.35*z;}
+        case FLOAT:{return 1.0-0.3*z;}
         case SWOLLEN:{return 1.0+0.15*z;}
         case CAPSULE:{return 1.0-0.25*z;}
         case COBBLE:{return 1.0+0.07*cos(2.0*a+mark.x)+0.05*cos(3.0*a-mark.x);}

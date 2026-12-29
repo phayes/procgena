@@ -269,11 +269,15 @@ fn hair_sample(q:Piece,at:Spot) -> Sample {
 
 // Stamens that stand inside the petals.
 fn stamens(at:vec3f,axis:vec3f,n:u32,r:f32,h:f32,colour:vec3f,anther:vec3f,width:f32,inner:f32) {
+    stamens_within(at,axis,n,r,h,colour,anther,width,inner,0.9);
+}
+// The same, where the outermost ones reach `outer` times as far as `r`.
+fn stamens_within(at:vec3f,axis:vec3f,n:u32,r:f32,h:f32,colour:vec3f,anther:vec3f,width:f32,inner:f32,outer:f32) {
     for(var i=0u;i<n;i++) {
         let k=sqrt((f32(i)+0.5)/f32(n));
         let a=f32(i)*TURN;
         let out=around(axis,a);
-        let reach=r*(inner+(0.9-inner)*k)*(0.92+0.16*rand());
+        let reach=r*(inner+(outer-inner)*k)*(0.92+0.16*rand());
         let top=at+out*reach+axis*(h*(1.0-0.35*k*k)*(0.9+0.2*rand()));
         herb(STAMEN,2u,1u,PETAL,Herb(vec4f(at+out*(r*inner*k),width),vec4f(top,0.0),vec4f(around(axis,a+0.5*PI),0.0),
             vec4f(0.0),colour,anther,0.0));

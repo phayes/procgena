@@ -451,12 +451,17 @@ fn speck_sample(q:Piece,at:Spot) -> Sample {
 // and the width are those of a sheet, as shares of `r`. `ring` counts the rings from outside.
 struct Ring {n:u32, foot:f32, tip:f32, length:f32, width:f32, ring:u32}
 fn petals(at:vec3f,axis:vec3f,r:f32,colour:vec3f,spin:f32,o:Ring,shape:u32) {
+    petals_marked(at,axis,r,colour,spin,o,shape,vec3f(0.0));
+}
+// The same with a colour for the markings of the shape.
+fn petals_marked(at:vec3f,axis:vec3f,r:f32,colour:vec3f,spin:f32,o:Ring,shape:u32,mark:vec3f) {
     for(var i=0u;i<o.n;i++) {
         let a=spin+(f32(i)+select(0.0,0.5,o.ring%2u==1u))*TAU/f32(o.n)+0.05*either_way();
         let dir=around(axis,a);
         let length=r*o.length*(0.96+0.08*rand());
         let tip=o.tip+0.07*either_way();
-        shaped(at+axis*(0.012*r*f32(o.ring))+dir*(0.02*r),dir,axis,length,r*o.width,colour,o.foot,tip,shape);
+        shaped_as(at+axis*(0.012*r*f32(o.ring))+dir*(0.02*r),dir,axis,length,r*o.width,colour,o.foot,tip,shape,
+            Turn(0.0,0.0,mark));
     }
 }
 // A smooth flower of `layers` whorls with up to `petals` petals each, whose inner ones stand
