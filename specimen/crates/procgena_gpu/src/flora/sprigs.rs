@@ -1,7 +1,7 @@
 //! GPU buffers and commands for building sprigs and placing them on a plant.
-use super::Request;
+use super::models::ModelKey;
 use super::twiglets::Twiglet;
-use super::woody::Drawn;
+use super::{Request, woody::Drawn};
 use crate::flora_maps::Blossom;
 use crate::{Placement, Sprigs, Vertex};
 use procgena_flora::{FloraOptions, Settings};
@@ -203,22 +203,44 @@ fn needles(p: &Settings) -> bool {
     matches!(p.shape.as_str(), "needle" | "pine" | "scale")
 }
 
-#[derive(Clone, Copy)]
+impl Pass {
+    /// All passes that build models, in the order to run them.
+    pub const MODELS: [Self; 10] = [
+        Self::Strokes,
+        Self::Needles,
+        Self::Model,
+        Self::Pack,
+        Self::Twiglets,
+        Self::Blooms,
+        Self::Heads,
+        Self::Organs,
+        Self::Petals,
+        Self::Fruit,
+    ];
+
+    /// The name of its entry point.
+    #[cfg(test)]
+    pub fn entry(self) -> &'static str {
+        STEPS[self as usize].0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Pass {
     /// Lays out the stems and needles of a conifer's branch models.
     Strokes,
-    /// Finds out how much room each twig and leaf needs in the models that `Model` builds.
-    /// Run it before `Model` if those have more than one piece.
-    Count,
-    /// Builds the shared meshes of leafy shoots, forked twigs and single leaves.
+    /// Builds the twigs and leaves of the shared meshes of leafy shoots and forked twigs, and
+    /// single leaves.
     Model,
+    /// Puts those together. Run it right after `Model`.
+    Pack,
     /// Adds the small leafy twigs that take the place of some leaves. Run it right after
-    /// `Model`.
+    /// `Pack`.
     Twiglets,
     /// Builds the shared meshes of fruit, cones and flowers without petals.
     Organs,
     /// Builds the shared meshes of flowers with petals, and adds those that open on leafy
-    /// shoots. Run it after `Model`.
+    /// shoots. Run it after `Pack`.
     Petals,
     /// Builds the shared meshes of a conifer's branches from their strokes.
     Needles,
@@ -249,8 +271,8 @@ pub(super) enum Pass {
 // The entry point of each pass and the buffer binding numbers that it uses.
 const STEPS: [(&str, &[u32]); 16] = [
     ("grow_shoot", &[0, 1, 2, 6]),
-    ("count_sprigs", &[0, 6, 8, 10, 15]),
     ("model_sprigs", &[0, 6, 8, 10, 15]),
+    ("pack_sprigs", &[0, 6, 8, 10, 15, 16]),
     ("model_twiglets", &[0, 6, 8, 10]),
     ("model_organs", &[0, 6, 8, 10]),
     ("model_petals", &[0, 6, 8, 10]),
@@ -284,12 +306,16 @@ pub(super) struct Tree<'a> {
 
 /// Buffers that are only needed while the sprigs are built.
 pub(super) struct Scratch {
+    /// Whether the models are those of an earlier plant, and must not be built again.
+    pub shared: bool,
     kind: Kind,
     // Whether twiglets take the place of some leaves.
     twiglets: bool,
-    // The most twigs and leaves in one model, and the size of each of them in every model.
+    // The most twigs and leaves in one model, the size of each of them in every model, and
+    // their vertices before `Pass::Pack`, if that has to run.
     pieces: u32,
     piece_sizes: Buffer,
+    loose: Option<Buffer>,
     /// One entry for every leaf card, flower and fruit. Bind it in place of the
     /// plant's vertices when running `unfold`. `None` if the plant has nothing that
     /// needs it.
@@ -352,6 +378,7 @@ impl Kernels {
             (_, 3) => tree.bounds,
             (_, 5) => tree.density,
             (_, 6) => tree.paint,
+            (Pass::Model, 8) | (_, 16) => scratch.loose.as_ref().expect("loose leaves"),
             (_, 8) => &sprigs.vertices,
             (_, 9) => &sprigs.placements,
             (_, 10) => &sprigs.draws,
@@ -379,21 +406,21 @@ impl Kernels {
         let groups = match step {
             Pass::Strokes
             | Pass::Needles
-            | Pass::Count
-            | Pass::Model
             | Pass::Twiglets
             | Pass::Organs
             | Pass::Petals
             | Pass::Blooms
             | Pass::Heads
             | Pass::Gather => sprigs.kinds(),
+            Pass::Model | Pass::Pack => leafy_kinds(scratch.kind, sprigs.kinds()),
             Pass::Fruit => crate::flora_maps::HARVEST_VERSIONS,
             Pass::Arrange | Pass::Scatter | Pass::Hang | Pass::Bear => 1,
             Pass::Settle => slots.div_ceil(32) as u32,
         };
-        // Each invocation builds one twig or leaf.
+        // Each invocation builds one twig or leaf, and each workgroup moves one.
         let rows = match step {
-            Pass::Count | Pass::Model => scratch.pieces.div_ceil(32),
+            Pass::Model => scratch.pieces.div_ceil(32),
+            Pass::Pack => scratch.pieces,
             _ => 1,
         };
         pass.set_pipeline(kernel);
@@ -656,7 +683,8 @@ impl Detail {
                 ..detail
             };
             let size = measure(r, kind, finer);
-            if size.total <= LEAF_BUDGET && size.model_bytes() <= MODEL_BYTES {
+            let bytes = size.model_bytes().max(loose_bytes(r, kind, finer, &size));
+            if size.total <= LEAF_BUDGET && bytes <= MODEL_BYTES {
                 return finer;
             }
         }
@@ -749,6 +777,28 @@ fn pieces(r: &Request, kind: Kind) -> u32 {
         // Every twig of the spray has a stem.
         Kind::Cards => SPRAY_LEAVES + SPRAY_TWIGS,
         Kind::Leaves => 1,
+    }
+}
+
+// Size of the buffer that `Pass::Model` builds twigs and leaves in. Each has as much room as the
+// largest leaf.
+fn loose_bytes(r: &Request, kind: Kind, detail: Detail, size: &Size) -> u64 {
+    let triangles = match kind {
+        Kind::Leaves => size.triangles,
+        _ => leaf_triangles(r, detail.pinnule_rows, FULL_LEAF)
+            .max(TWIG)
+            .into(),
+    };
+    u64::from(leafy_kinds(kind, size.kinds) * pieces(r, kind)) * triangles * TRIANGLE_BYTES
+}
+
+// How many of a plant's `kinds` models `Pass::Model` may build. They come first. Keep in step
+// with `leafy_kinds` in `flora_sprig_mesh.wesl`.
+fn leafy_kinds(kind: Kind, kinds: u32) -> u32 {
+    if kind == Kind::Shoots {
+        SHOOT_KINDS
+    } else {
+        kinds
     }
 }
 
@@ -935,7 +985,16 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
 ///
 /// Returns an error if either buffer would exceed the device's size limits, or if
 /// the whole plant could be too large to export as one 4 GB file.
-pub(super) fn buffers(d: &Device, r: &Request, kind: Kind) -> Result<(Sprigs, Scratch), String> {
+///
+/// `settings` are the plant's growth settings and its foliage's paint settings. The models of
+/// `last` are shared if they suit this plant too, and `Scratch::shared` says so.
+pub(super) fn buffers(
+    d: &Device,
+    r: &Request,
+    kind: Kind,
+    settings: [&[u32]; 2],
+    last: Option<&Sprigs>,
+) -> Result<(Sprigs, Scratch), String> {
     let p = &r.p;
     let detail = Detail::of(r, kind);
     let size = measure(r, kind, detail);
@@ -951,7 +1010,9 @@ pub(super) fn buffers(d: &Device, r: &Request, kind: Kind) -> Result<(Sprigs, Sc
     let limit = limits
         .max_storage_buffer_binding_size
         .min(limits.max_buffer_size);
-    if vertices.max(placements) > limit || total > MOST_TRIANGLES {
+    let pieces = pieces(r, kind);
+    let loose = loose_bytes(r, kind, detail, &size);
+    if vertices.max(placements).max(loose) > limit || total > MOST_TRIANGLES {
         return Err(format!(
             "The sprigs need too much memory for their {} million triangles in {} copies. \
              Reduce the branches or density, or set recipe.detail to balanced.",
@@ -969,43 +1030,40 @@ pub(super) fn buffers(d: &Device, r: &Request, kind: Kind) -> Result<(Sprigs, Sc
             mapped_at_creation: false,
         })
     };
-    let sprigs = Sprigs {
-        vertices: buffer("Sprigs", vertices, U::VERTEX | U::COPY_SRC),
-        placements: buffer("Sprig placements", placements, U::VERTEX | U::COPY_SRC),
-        draws: buffer(
-            "Sprig draws",
-            u64::from(kinds) * Sprigs::DRAW_BYTES,
-            U::INDIRECT | U::COPY_SRC,
-        ),
-        #[cfg(test)]
-        branches: None,
-    };
-    let settings = |label, words: Vec<u32>| {
-        d.create_buffer_init(&util::BufferInitDescriptor {
+    // Keep the settings that only some plants have, as their models depend on them.
+    let mut extras = vec![];
+    let mut settings_of = |label, words: Vec<u32>| {
+        let buffer = d.create_buffer_init(&util::BufferInitDescriptor {
             label: Some(label),
             contents: bytemuck::cast_slice(&words),
             usage: U::STORAGE,
-        })
+        });
+        extras.push(words);
+        buffer
     };
     let bloom = crate::flora_maps::bloom(p)
-        .map(|bloom| settings("Flower heads", bloom.words(detail.organs)));
+        .map(|bloom| settings_of("Flower heads", bloom.words(detail.organs)));
     let harvest = crate::flora_maps::harvest(p);
     let own = kinds
         - harvest
             .as_ref()
             .map_or(0, |_| crate::flora_maps::HARVEST_VERSIONS);
-    let harvest = harvest.map(|harvest| settings("Clusters of fruit", harvest.words()));
+    let harvest = harvest.map(|harvest| settings_of("Clusters of fruit", harvest.words()));
     let heads = crate::flora_maps::shrub_heads(p)
-        .map(|heads| settings("Heads of a shrub", heads.words(detail.organs)));
+        .map(|heads| settings_of("Heads of a shrub", heads.words(detail.organs)));
     let whole = bloom.is_some() || heads.is_some();
     let listed = kind != Kind::Shoots || (own > SHOOT_KINDS && !whole);
     let list = r.cards().max(1) * size_of::<Vertex>() as u64;
-    let pieces = pieces(r, kind);
-    let sizes = u64::from(kinds) * u64::from(pieces) * 4;
-    let scratch = Scratch {
+    let mut scratch = Scratch {
+        shared: false,
         kind,
         pieces,
-        piece_sizes: buffer("Sprig pieces", sizes, U::empty()),
+        piece_sizes: buffer(
+            "Sprig piece sizes",
+            u64::from(leafy_kinds(kind, kinds) * pieces) * 4,
+            U::empty(),
+        ),
+        loose: None,
         twiglets: kind != Kind::Cards && Twiglet::of(p).is_some(),
         cards: listed.then(|| buffer("Sprig cards", list, U::empty())),
         strokes: (kind == Kind::Cards && needles(p)).then(|| {
@@ -1016,36 +1074,53 @@ pub(super) fn buffers(d: &Device, r: &Request, kind: Kind) -> Result<(Sprigs, Sc
         harvest,
         heads,
     };
+
+    // Share the last plant's models if they would come out the same.
+    let [growth, paint] = settings;
+    let key = ModelKey::new(growth, paint, extras, scratch.models(), kinds, vertices);
+    let last = last.filter(|last| last.key == key);
+    scratch.shared = last.is_some();
+    if !scratch.shared && scratch.strokes.is_none() {
+        scratch.loose = Some(buffer("Sprig pieces", loose, U::empty()));
+    }
+    let commands = |usage| {
+        let size = u64::from(kinds) * Sprigs::DRAW_BYTES;
+        buffer("Sprig draws", size, usage | U::COPY_SRC | U::COPY_DST)
+    };
+    let sprigs = Sprigs {
+        vertices: last.map_or_else(
+            || buffer("Sprigs", vertices, U::VERTEX | U::COPY_SRC),
+            |last| last.vertices.clone(),
+        ),
+        placements: buffer("Sprig placements", placements, U::VERTEX | U::COPY_SRC),
+        draws: commands(U::INDIRECT),
+        key,
+        unplaced: last.map_or_else(|| commands(U::empty()), |last| last.unplaced.clone()),
+        #[cfg(test)]
+        branches: None,
+    };
     Ok((sprigs, scratch))
 }
 
 impl Scratch {
     /// The passes that build the models, to run before anything is placed.
     pub fn models(&self) -> Vec<Pass> {
-        let mut passes = if self.strokes.is_some() {
-            vec![Pass::Strokes, Pass::Needles]
-        } else if self.pieces > 1 {
-            vec![Pass::Count, Pass::Model]
-        } else {
-            vec![Pass::Model]
+        let runs = |pass: &Pass| match pass {
+            Pass::Strokes | Pass::Needles => self.strokes.is_some(),
+            Pass::Model | Pass::Pack => self.strokes.is_none(),
+            Pass::Twiglets => self.twiglets,
+            Pass::Blooms => self.bloom.is_some(),
+            Pass::Heads => self.bloom.is_none() && self.heads.is_some(),
+            Pass::Organs | Pass::Petals => self.bloom.is_none() && self.heads.is_none(),
+            Pass::Fruit => self.harvest.is_some(),
+            _ => false,
         };
-        if self.twiglets {
-            passes.push(Pass::Twiglets);
-        }
-        if self.bloom.is_some() {
-            passes.push(Pass::Blooms);
-        } else if self.heads.is_some() {
-            passes.push(Pass::Heads);
-        } else {
-            passes.extend([Pass::Organs, Pass::Petals]);
-        }
-        if self.harvest.is_some() {
-            passes.push(Pass::Fruit);
-        }
-        if self.kind == Kind::Shoots {
-            passes.push(Pass::Arrange);
-        }
-        passes
+        Pass::MODELS.into_iter().filter(runs).collect()
+    }
+
+    /// Whether to run [`Pass::Arrange`].
+    pub fn arranges_shoots(&self) -> bool {
+        self.kind == Kind::Shoots
     }
 
     /// The passes that place flowers and fruit, to run once the leaves are placed.

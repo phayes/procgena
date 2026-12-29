@@ -88,13 +88,8 @@ pub fn repeats(r: &procgena_flora::Recipe) -> bool {
         .is_some_and(|layout| layout.cactus)
 }
 
-/// The paint settings buffer for `o`. `bark` is as for [`size`].
-pub(crate) fn settings(
-    d: &Device,
-    o: &FloraOptions,
-    bark: Option<&TextureOptions>,
-    foliage: bool,
-) -> Buffer {
+/// The words of the paint settings buffer for `o`. `bark` is as for [`size`].
+pub(crate) fn settings(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> Vec<u32> {
     // The same pattern, seed and frequency drive the trunk displacement
     // and its painted relief. Organ classification and seasonal colour
     // come from the host even when the bark is a separate texture recipe.
@@ -104,9 +99,9 @@ pub(crate) fn settings(
         Target::Trunk
     };
     if !foliage && let Some(s) = bark {
-        return paint_buffer(d, &s.paint_settings(), target, Some(s), false, &o.recipe);
+        return paint_words(&s.paint_settings(), target, Some(s), false, &o.recipe);
     }
-    paint_buffer(d, o, target, None, false, &o.recipe)
+    paint_words(o, target, None, false, &o.recipe)
 }
 
 /// What paint settings are for.
@@ -1092,7 +1087,7 @@ fn project_fern(
         value: std::sync::Arc::new(procgena_core::recipe::to_value(&full)),
     };
     let growth = painter.growth.get_or_init(|| crate::flora::Flora::new(d));
-    let mesh = growth.encode(d, e, &spec, bark, false)?;
+    let mesh = growth.encode(d, e, &spec, bark, false, None)?;
     let pipeline = painter
         .projection
         .get_or_init(|| projection(d, &module(d, FERN)));

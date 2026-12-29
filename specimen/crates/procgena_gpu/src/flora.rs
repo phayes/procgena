@@ -1,6 +1,6 @@
 //! Native growth on the device. Only a fixed-size recipe crosses the bus.
 //! Capacities bound allocation; the compute passes own the live draw count.
-use super::{Bounds, GpuMesh, Materials, Specimen, Vertex};
+use super::{Bounds, GpuMesh, Materials, Specimen, Sprigs, Vertex};
 use procgena_flora::{FloraOptions, FloraRecipe, GameLevel, Settings, growth_settings};
 use procgena_texture::TextureOptions;
 use std::{
@@ -10,6 +10,7 @@ use std::{
 use wgpu::{util::DeviceExt, *};
 
 mod cuts;
+mod models;
 mod plans;
 mod plants;
 mod scrub;
@@ -19,6 +20,9 @@ mod tree_ferns;
 mod twiglets;
 mod woody;
 
+pub(crate) use models::ModelKey;
+#[cfg(test)]
+pub(crate) use models::{UNREAD, entries as model_entries};
 #[cfg(test)]
 pub(crate) use sprigs::SHOOT_KINDS;
 #[cfg(test)]
@@ -771,7 +775,9 @@ impl Flora {
     /// Records the commands that grow the plant in `spec`, at its lower
     /// level when `lower` is set. `bark` is the texture that the plant's
     /// `bark_texture` names, which shapes the trunk's relief and sets the
-    /// bark map's size; with `None` the species bark does.
+    /// bark map's size; with `None` the species bark does. Shares the models
+    /// of `last` if they suit this plant too. Those must be complete by the
+    /// time that these commands run.
     pub fn encode(
         &self,
         d: &Device,
@@ -779,6 +785,7 @@ impl Flora {
         spec: &Specimen,
         bark: Option<&TextureOptions>,
         lower: bool,
+        last: Option<&Sprigs>,
     ) -> Result<GpuMesh, String> {
         let o = spec.options::<FloraRecipe>()?;
         let r = Request::new(&o, lower)?;
@@ -829,11 +836,15 @@ impl Flora {
                 mapped_at_creation: false,
             })
         };
-        let params = d.create_buffer_init(&util::BufferInitDescriptor {
-            label: Some("Growth recipe"),
-            contents: bytemuck::cast_slice(&r.words()),
-            usage: U::STORAGE,
-        });
+        let settings = |label, words: &[u32]| {
+            d.create_buffer_init(&util::BufferInitDescriptor {
+                label: Some(label),
+                contents: bytemuck::cast_slice(words),
+                usage: U::STORAGE,
+            })
+        };
+        let growth = r.words();
+        let params = settings("Growth recipe", &growth);
         let axes = buffer(axis_bytes, U::STORAGE | U::COPY_SRC);
         let density = buffer(48 * 48 * 48 * 4, U::STORAGE);
         let vertices = buffer(bytes, U::STORAGE | U::VERTEX | U::COPY_SRC);
@@ -851,12 +862,11 @@ impl Flora {
             U::STORAGE | U::INDIRECT | U::COPY_SRC,
         );
         let paint = match &r.plan {
-            Some(plan) => d.create_buffer_init(&util::BufferInitDescriptor {
-                label: Some("Flora plan"),
-                contents: bytemuck::cast_slice(&plan.words),
-                usage: U::STORAGE,
-            }),
-            None => crate::flora_maps::settings(d, &o, bark, false),
+            Some(plan) => settings("Flora plan", &plan.words),
+            None => {
+                let words = crate::flora_maps::settings(&o, bark, false);
+                settings("Flora bark settings", &words)
+            }
         };
         let trunk = buffer(samples, U::STORAGE);
         let resources = [
@@ -871,10 +881,46 @@ impl Flora {
             layout: &self.layout,
             entries: &entries,
         });
+        // Use the same outline for each modelled leaf and its painted image.
+        let outline = r
+            .sprigs
+            .map(|_| crate::flora_maps::settings(&o, None, true))
+            .unwrap_or_default();
         let sprigs = r
             .sprigs
-            .map(|kind| sprigs::buffers(d, &r, kind))
+            .map(|kind| sprigs::buffers(d, &r, kind, [&growth, &outline], last))
             .transpose()?;
+        let leaf = sprigs
+            .is_some()
+            .then(|| settings("Flora leaf settings", &outline));
+        let grow_sprigs = |pass: &mut ComputePass<'_>, step| {
+            let (sprigs, scratch) = sprigs.as_ref().expect("a plant with sprigs");
+            let tree = sprigs::Tree {
+                params: &params,
+                axes: &axes,
+                bounds: &bounds,
+                density: &density,
+                paint: leaf.as_ref().expect("a plant with sprigs"),
+            };
+            let kernels = self.sprigs.get_or_init(Default::default);
+            kernels.run(d, self.module(d, false), pass, &tree, sprigs, scratch, step);
+        };
+
+        // Build the models, unless `last` has them. Both keep the draw commands from before
+        // anything is placed.
+        if let Some((sprigs, scratch)) = &sprigs {
+            let bytes = sprigs.draws.size();
+            if scratch.shared {
+                e.copy_buffer_to_buffer(&sprigs.unplaced, 0, &sprigs.draws, 0, bytes);
+            } else {
+                let mut pass = e.begin_compute_pass(&Default::default());
+                for step in scratch.models() {
+                    grow_sprigs(&mut pass, step);
+                }
+                drop(pass);
+                e.copy_buffer_to_buffer(&sprigs.draws, 0, &sprigs.unplaced, 0, bytes);
+            }
+        }
         {
             let mut pass = e.begin_compute_pass(&Default::default());
             let run = |pass: &mut ComputePass<'_>, i: usize, n: u32| {
@@ -912,23 +958,9 @@ impl Flora {
                 }
                 run(&mut pass, 2, 1);
                 run(&mut pass, 3, r.axes);
-                if let Some((sprigs, scratch)) = &sprigs {
-                    // Use the same outline for each modelled leaf and its painted image.
-                    let leaf = crate::flora_maps::settings(d, &o, None, true);
-                    let tree = sprigs::Tree {
-                        params: &params,
-                        axes: &axes,
-                        bounds: &bounds,
-                        density: &density,
-                        paint: &leaf,
-                    };
-                    let kernels = self.sprigs.get_or_init(Default::default);
-                    let module = self.module(d, false);
-                    let grow = |pass: &mut ComputePass<'_>, step| {
-                        kernels.run(d, module, pass, &tree, sprigs, scratch, step);
-                    };
-                    for step in scratch.models() {
-                        grow(&mut pass, step);
+                if let (Some((_, scratch)), Some(leaf)) = (&sprigs, &leaf) {
+                    if scratch.arranges_shoots() {
+                        grow_sprigs(&mut pass, sprigs::Pass::Arrange);
                     }
 
                     // List where the cards would go, instead of drawing them.
@@ -944,13 +976,13 @@ impl Flora {
                         pass.set_pipeline(self.pipeline(d, 4));
                         pass.set_bind_group(0, &group, &[]);
                         pass.dispatch_workgroups(r.axes.div_ceil(32), 1, 1);
-                        grow(&mut pass, sprigs::Pass::Gather);
+                        grow_sprigs(&mut pass, sprigs::Pass::Gather);
                     }
                     for step in scratch.trimmings() {
-                        grow(&mut pass, step);
+                        grow_sprigs(&mut pass, step);
                     }
                     run(&mut pass, 5, 1);
-                    grow(&mut pass, sprigs::Pass::Settle);
+                    grow_sprigs(&mut pass, sprigs::Pass::Settle);
                 } else {
                     run(&mut pass, 4, r.axes.div_ceil(32));
                     run(&mut pass, 5, 1);

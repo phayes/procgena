@@ -137,8 +137,24 @@ fn a_plant_wears_its_own_textures_at_once_if_they_look_the_same() {
     assert_eq!(screen.worn().surface, screen.own().surface);
 }
 
-/// Prints how long each step of a slider takes. `PROCGENA_FLORA_KEYS` lists the
-/// recipes to try, separated by commas.
+#[test]
+#[ignore = "requires a GPU"]
+fn twigs_and_leaves_are_kept_until_a_setting_changes_them() {
+    let mut screen = Screen::new("tg_english_oak_full");
+    let leaves = |screen: &mut Screen| {
+        screen.frame();
+        let mesh = &screen.renderer.mesh.as_ref().unwrap().1;
+        mesh.sprigs.as_ref().unwrap().vertices.clone()
+    };
+    let first = leaves(&mut screen);
+    screen.set("trunkNoise", 0.1);
+    assert_eq!(leaves(&mut screen), first);
+    screen.set("leafCurl", 0.3);
+    assert_ne!(leaves(&mut screen), first);
+}
+
+/// Prints how long each step of a slider takes, for one that changes the leaves of a tree and
+/// one that doesn't. `PROCGENA_FLORA_KEYS` lists the recipes to try, separated by commas.
 #[test]
 #[ignore = "a benchmark"]
 fn time_slider_steps() {
@@ -147,21 +163,25 @@ fn time_slider_steps() {
     for key in keys.split(',') {
         let mut screen = Screen::new(key);
         let first = screen.frame();
-        let height = screen.preview.main.specimen.value["recipe"]["height"]
-            .as_f64()
-            .unwrap();
-        let mut steps: Vec<f64> = (1..=12)
-            .map(|step| {
-                screen.set("height", height * (1. - 0.01 * f64::from(step)));
-                screen.frame()
-            })
-            .collect();
-        steps.sort_by(f64::total_cmp);
+        let mut time = |setting: &str| {
+            let start = screen.preview.main.specimen.value["recipe"][setting]
+                .as_f64()
+                .unwrap();
+            let mut steps: Vec<f64> = (1..=12)
+                .map(|step| {
+                    screen.set(setting, start * (1. - 0.01 * f64::from(step)));
+                    screen.frame()
+                })
+                .collect();
+            steps.sort_by(f64::total_cmp);
+            steps[6]
+        };
+        let (height, flare) = (time("height"), time("flare"));
         std::thread::sleep(QUIET);
         let rest: Vec<_> = (0..3).map(|_| screen.frame().round()).collect();
         println!(
-            "{key}: first {first:.0} ms, step {:.0} ms, at rest {rest:?}",
-            steps[6]
+            "{key}: first {first:.0} ms, height {height:.0} ms, flare {flare:.0} ms, \
+             at rest {rest:?}"
         );
     }
 }

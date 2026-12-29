@@ -15,7 +15,7 @@ const PLANTS: [&str; 5] = [
 
 /// The plant with each of its settings changed in turn, with the name of the setting. Leaves out
 /// changes that aren't valid.
-fn changes(o: &FloraOptions) -> Vec<(String, FloraOptions)> {
+pub(super) fn changes(o: &FloraOptions) -> Vec<(String, FloraOptions)> {
     let recipe = serde_json::to_value(&o.recipe).unwrap();
     let mut changed = vec![];
     for (name, value) in recipe.as_object().unwrap() {
@@ -45,7 +45,7 @@ fn changes(o: &FloraOptions) -> Vec<(String, FloraOptions)> {
 }
 
 /// Small maps, to paint many of them.
-fn small(key: &str) -> FloraOptions {
+pub(super) fn small(key: &str) -> FloraOptions {
     let mut o = crate::test_library::flora(key).flora.clone();
     o.recipe.resolution = 256;
     o.recipe.bark_resolution = 256;

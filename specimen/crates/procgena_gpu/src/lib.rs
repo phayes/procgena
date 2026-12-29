@@ -413,12 +413,36 @@ impl Generator {
         bark: Option<&procgena_texture::TextureOptions>,
         lower: bool,
     ) -> Result<GpuMesh, String> {
+        self.encode_flora_again(device, encoder, spec, bark, lower, None)
+    }
+
+    /// Does the same as [`encode_flora`](Self::encode_flora), in less time if
+    /// the plant differs little from `last`, a mesh that was made earlier.
+    /// Use it to grow a plant again after a change to its settings.
+    ///
+    /// The new mesh can share buffers with `last`. Submit the commands that
+    /// make `last` first, or record these ones in the same encoder. `last`
+    /// must be on the same `device`, and can be of any specimen.
+    ///
+    /// # Errors
+    ///
+    /// As for [`encode_flora`](Self::encode_flora).
+    pub fn encode_flora_again(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        spec: &Specimen,
+        bark: Option<&procgena_texture::TextureOptions>,
+        lower: bool,
+        last: Option<&GpuMesh>,
+    ) -> Result<GpuMesh, String> {
         if spec.kind != "flora" {
             return Err(format!("Expected a flora specimen, not {}", spec.kind));
         }
+        let last = last.and_then(|mesh| mesh.sprigs.as_ref());
         self.2
             .get_or_init(|| flora::Flora::new(device))
-            .encode(device, encoder, spec, bark, lower)
+            .encode(device, encoder, spec, bark, lower, last)
     }
 
     /// Grows the vine `options` over the host that `input` names, at its lower

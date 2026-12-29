@@ -1,7 +1,7 @@
 //! A sprig is a small piece of a plant's crown modelled as triangles: a twig with
 //! its leaves, a small branch with its needles, or one flower or fruit. Each plant
 //! can reuse the same sprig at many positions in its crown.
-use crate::Vertex;
+use crate::{Vertex, flora::ModelKey};
 use bytemuck::{Pod, Zeroable};
 use wgpu::{Buffer, RenderPass};
 
@@ -50,6 +50,7 @@ impl Placement {
 /// Draw these alongside the main mesh to show the complete tree.
 pub struct Sprigs {
     /// Triangle vertices in [`Vertex`] format, with equal space reserved for each sprig kind.
+    /// Don't write to them: several plants can share this buffer.
     pub vertices: Buffer,
     /// One equal-sized block of [`Placement`] entries per sprig kind. The instance count
     /// in the corresponding draw command tells you how many entries to use.
@@ -57,6 +58,10 @@ pub struct Sprigs {
     /// One indirect draw command per sprig kind. Each starts at instance zero, so bind
     /// only that kind's block of `placements` or call [`draw`](Self::draw).
     pub draws: Buffer,
+    /// What `vertices` depends on.
+    pub(crate) key: ModelKey,
+    /// The draw commands for `vertices` before any sprig is placed.
+    pub(crate) unplaced: Buffer,
     /// The tree's branches, as the shaders store them.
     #[cfg(test)]
     pub(crate) branches: Option<Buffer>,

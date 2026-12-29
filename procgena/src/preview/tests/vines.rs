@@ -84,8 +84,16 @@ fn studio_shows_vines_on_a_wall_and_a_trunk() {
         let spec = Specimen::resolve(&library, "vine", &entry.key, Layer::BuiltIn).unwrap();
         for (row, host) in (0i64..).zip([SampleHost::Wall, SampleHost::Trunk]) {
             let mut e = device.create_command_encoder(&Default::default());
-            let grown =
-                grow_to_show((&device, &q), &generator, &mut e, &spec, host, &library).unwrap();
+            let grown = grow_to_show(
+                (&device, &q),
+                &generator,
+                &mut e,
+                &spec,
+                host,
+                &library,
+                None,
+            )
+            .unwrap();
             q.submit([e.finish()]);
 
             // The host is drawn beside the vine, but doesn't count as part of it.

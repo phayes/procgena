@@ -73,7 +73,8 @@ fn gallery() {
         let mut encoder = device.create_command_encoder(&Default::default());
         let host = super::SampleHost::default();
         let gpu = (&device, &queue);
-        let grown = super::grow_to_show(gpu, &generator, &mut encoder, &spec, host, &registry);
+        let grown =
+            super::grow_to_show(gpu, &generator, &mut encoder, &spec, host, &registry, None);
         let mut mesh = grown.unwrap().shown;
         let count = mesh.vertex_count;
         let mut renders = Vec::new();

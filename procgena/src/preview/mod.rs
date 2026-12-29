@@ -816,6 +816,7 @@ fn draw_picture(
         spec,
         SampleHost::default(),
         stage.maps.library(),
+        None,
     )
     .map_err(|_| None)?
     .shown;
@@ -844,7 +845,7 @@ impl Grown {
 
 /// Records the commands that grow the asset `spec` at full detail to show it
 /// on its own, with textures from `library`. A vine is shown on `host`, and
-/// is grown at once instead.
+/// is grown at once instead. `last` is as for [`grow_again`].
 ///
 /// # Errors
 ///
@@ -856,6 +857,7 @@ fn grow_to_show(
     spec: &Specimen,
     host: SampleHost,
     library: &Library,
+    last: Option<&GpuMesh>,
 ) -> Result<Grown, String> {
     let spec = viewed(spec);
     if spec.kind == VINE {
@@ -866,7 +868,7 @@ fn grow_to_show(
         });
     }
     Ok(Grown {
-        shown: grow(generator, device, encoder, &spec, library)?,
+        shown: grow_again(generator, device, encoder, &spec, library, last)?,
         alone: None,
     })
 }
@@ -885,11 +887,28 @@ pub(crate) fn grow(
     spec: &Specimen,
     library: &Library,
 ) -> Result<GpuMesh, String> {
+    grow_again(generator, device, encoder, spec, library, None)
+}
+
+/// Does the same as [`grow`], in less time if `spec` differs little from what
+/// `last` shows. The commands that make `last` must have been submitted.
+///
+/// # Errors
+///
+/// The generator's errors.
+fn grow_again(
+    generator: &Generator,
+    device: &wgpu::Device,
+    encoder: &mut wgpu::CommandEncoder,
+    spec: &Specimen,
+    library: &Library,
+    last: Option<&GpuMesh>,
+) -> Result<GpuMesh, String> {
     if spec.kind != "flora" {
         return generator.encode(device, encoder, spec);
     }
     let bark = bark(spec, library);
-    generator.encode_flora(device, encoder, spec, bark.as_ref(), false)
+    generator.encode_flora_again(device, encoder, spec, bark.as_ref(), false, last)
 }
 
 /// Records the commands that grow `spec` at its lower level, as
@@ -1428,6 +1447,7 @@ impl Renderer {
                             spec,
                             subject.host,
                             library,
+                            self.mesh.as_ref().map(|(_, mesh)| mesh),
                         ) {
                             Ok(grown) => grown,
                             Err(error) => {

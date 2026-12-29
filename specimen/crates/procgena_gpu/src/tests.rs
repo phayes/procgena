@@ -580,6 +580,7 @@ fn full(key: &str) -> procgena_flora::FloraRecipe {
 mod compile;
 mod cuts;
 mod days;
+mod model_keys;
 mod paint_keys;
 mod sprigs;
 mod sums;

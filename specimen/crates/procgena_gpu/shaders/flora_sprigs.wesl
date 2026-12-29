@@ -17,7 +17,7 @@ import package::flora_buds::{cane_share, flat_angle, group_size, shoot_radius, F
 import package::flora_limb::{axis_at, wooded};
 import package::flora_spray::{Blade, fresh_tint, model_length, organ_tile, roll_about, autumn_tint};
 import package::flora_sprig_leaves::unfold_leaf;
-import package::flora_sprig_mesh::{begin_count, begin_model, begin_piece, end_count, end_piece, finish_model, kinds, piece, piece_capacity, resume_model, sprig_draws, sprig_vertices, triangle, SHOOT};
+import package::flora_sprig_mesh::{begin_model, begin_piece, end_piece, finish_model, kinds, pack_piece, piece, piece_capacity, resume_model, sprig_draws, sprig_vertices, triangle, SHOOT};
 import package::flora_organ::{BLOOMS, PETALS};
 import package::flora_sprig_organs::{grow_organ, organ_length};
 import package::flora_sprig_petals::{grow_truss, grow_trussless, trussless};
@@ -193,7 +193,6 @@ fn grow_petal_model(id: u32) {
 }
 
 // Builds piece `number` of model `id` of a broadleaf plant, unless it is a flower or fruit.
-// Run `count_sprig` for every piece first, unless models have a single piece.
 fn grow_sprig(id: u32, number: u32) {
     if id >= kinds() || is_organ(id) || number >= piece_capacity() {
         return;
@@ -203,14 +202,12 @@ fn grow_sprig(id: u32, number: u32) {
     end_piece(id);
 }
 
-// Finds out how much room piece `number` of model `id` needs.
-fn count_sprig(id: u32, number: u32) {
-    if id >= kinds() || is_organ(id) || number >= piece_capacity() {
-        return;
+// Puts piece `number` of model `id` in its place once `grow_sprig` has built all of them. Every
+// lane of `lanes` must call this.
+fn pack_sprig(id: u32, number: u32, lane: u32, lanes: u32) {
+    if id < kinds() && !is_organ(id) && number < piece_capacity() {
+        pack_piece(id, number, lane, lanes);
     }
-    begin_count(id, number);
-    grow_piece(id);
-    end_count(id);
 }
 
 // Adds the current piece of model `id`.

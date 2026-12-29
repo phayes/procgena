@@ -8,7 +8,7 @@ import package::flora_regrow::{grow_buds,regrow};
 import package::flora_saw::{saw_stems,CUT_WOOD};
 import package::flora_socket::plan_trunk_rows;
 import package::flora_fern::fern;
-import package::flora_sprigs::{count_sprig,gather_cards,grow_organ_model,grow_petal_model,grow_sprig,grow_twiglets,place_sprigs,settle_sprig};
+import package::flora_sprigs::{gather_cards,grow_organ_model,grow_petal_model,grow_sprig,grow_twiglets,pack_sprig,place_sprigs,settle_sprig};
 import package::flora_sprig_blooms::grow_bloom;
 import package::flora_blooms::place_blooms;
 import package::flora_sprig_heads::grow_heads;
@@ -95,13 +95,14 @@ fn shade_canopy(@builtin(global_invocation_id) id:vec3u){
 
 // Each column of workgroups takes one model, and each invocation one twig or leaf of it.
 @compute @workgroup_size(32)
-fn count_sprigs(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane:u32){
-    count_sprig(group.x,32u*group.y+lane);
-}
-
-@compute @workgroup_size(32)
 fn model_sprigs(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane:u32){
     grow_sprig(group.x,32u*group.y+lane);
+}
+
+// Each workgroup moves one twig or leaf.
+@compute @workgroup_size(64)
+fn pack_sprigs(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane:u32){
+    pack_sprig(group.x,group.y,lane,64u);
 }
 
 @compute @workgroup_size(1)
