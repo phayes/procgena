@@ -763,7 +763,7 @@ fn widen_bounds() {
     }
 }
 
-// The toothed or lobed leaf of a measured plant. It has normals of its own.
+// A toothed or lobed leaf of our own. It has normals of its own.
 fn draw_leaf() {
     let halves=begin_leaf(piece);
     for(var h=0u;h<halves;h++) {
@@ -775,11 +775,17 @@ fn draw_leaf() {
                 let index=first+i*corners+m;
                 if index>=arrayLength(&vertices) {return;}
                 let v=half_corner(half,crease,i,m);
-                let pos=fitted(v.pos,final_fit);
+                var pos=v.pos*plan_scale();
+                var normal=v.normal;
+                var uv=0.5+0.25*(0.055+0.89*v.uv);
+                if is_measured {
+                    pos=fitted(v.pos,final_fit);
+                    normal=fitted_normal(v.normal,final_fit);
+                    uv=0.5*(vec2f(1.0,0.0)+0.024+0.952*v.uv);
+                }
                 lowest=min(lowest,pos);
                 highest=max(highest,pos);
-                let uv=0.5*(vec2f(1.0,0.0)+0.024+0.952*v.uv);
-                vertices[index]=Vertex(pos,2u,fitted_normal(v.normal,final_fit),piece.limb,v.colour,2u,uv,skin_tag);
+                vertices[index]=Vertex(pos,2u,normal,piece.limb,v.colour,2u,uv,skin_tag);
             }
         }
     }

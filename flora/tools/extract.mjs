@@ -40,6 +40,7 @@ import { margins } from './plan-uk-margins.mjs'
 import { ponds } from './plan-uk-pond.mjs'
 import { lilies } from './plan-nz-lilies.mjs'
 import { berries } from './plan-berries.mjs'
+import { strawberries } from './plan-strawberry.mjs'
 import { kitchen } from './plan-kitchen.mjs'
 import { wayside } from './plan-wayside.mjs'
 import { garden } from './plan-garden.mjs'
@@ -109,7 +110,7 @@ const families = [
     ...[
         mints, nettles, bellflowers, umbels, parsleys, mulleins, whorls, towers, composites, rosettes, legumes,
         vines, mustards, chicories, greens, beds, hedges, mists, sunnies, campions, allotments, pastures,
-        meadowGrasses, wetlands, tussocks, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
+        meadowGrasses, wetlands, tussocks, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds, strawberries,
     ].map((family) => family(cover)),
     ...[lilies, berries, kitchen, wayside, garden, plantation, moss, understory, thicket, succulents, cacti(cactusCoat)].map((family) => family(nature)),
 ]

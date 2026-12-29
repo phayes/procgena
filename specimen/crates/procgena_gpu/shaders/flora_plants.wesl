@@ -48,6 +48,7 @@ import package::flora_plan_margins::grow_margins;
 import package::flora_plan_ponds::grow_ponds;
 import package::flora_plan_lilies::grow_lilies;
 import package::flora_plan_berries::grow_berry_plants;
+import package::flora_plan_strawberry::grow_strawberry;
 import package::flora_plan_kitchen::grow_kitchen_herbs;
 import package::flora_plan_wayside::grow_wayside;
 import package::flora_plan_garden::grow_garden;
@@ -157,6 +158,8 @@ fn place_ponds() {draw.instances=1u; grow_ponds();}
 fn place_lilies() {draw.instances=1u; grow_lilies();}
 @compute @workgroup_size(1)
 fn place_berries() {draw.instances=1u; grow_berry_plants();}
+@compute @workgroup_size(1)
+fn place_strawberry() {draw.instances=1u; grow_strawberry();}
 @compute @workgroup_size(1)
 fn place_kitchen() {draw.instances=1u; grow_kitchen_herbs();}
 @compute @workgroup_size(1)

@@ -73,12 +73,6 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
     for species in ["Garden Rose", "Grapevine"] {
         data["profiles"][species]["nature"]["foldedLeaves"] = json!(true);
     }
-    // Virginia strawberries have leaflets a few centimetres long, and small flowers on
-    // thin stems.
-    let strawberry = &mut data["profiles"]["Virginia Wild Strawberry"]["cover"];
-    strawberry["width"] = json!(0.08);
-    strawberry["size"] = json!(0.0105);
-    strawberry["girth"] = json!(0.0013);
     data["options"]["leafCard"] = json!(
         std::iter::once("native")
             .chain(crate::LEAF_KINDS)

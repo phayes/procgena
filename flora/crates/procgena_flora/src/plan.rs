@@ -95,6 +95,8 @@ pub struct Plan {
     pub layout: Option<Layout>,
     /// How many times as many stems a plant in full flower has. 1.5 if left out.
     pub crowd: Option<f64>,
+    /// How many times as many stems a sparse plant has. 0.5 if left out.
+    pub thin: Option<f64>,
     /// Colours of a plant that has faded, if they aren't the usual ones.
     pub fading: Option<Fading>,
     /// The colour called `core`, which the calyx and the middle of flowers often have.

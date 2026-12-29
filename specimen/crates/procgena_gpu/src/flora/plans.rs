@@ -256,7 +256,7 @@ impl Packer<'_> {
     /// How crowded the plant is.
     fn density(&self) -> f64 {
         let crowding = match self.recipe.variant.as_str() {
-            "sparse" => 0.5,
+            "sparse" => self.plan.thin.unwrap_or(0.5),
             "peak" => self.plan.crowd.unwrap_or(1.5),
             _ => 1.,
         };
