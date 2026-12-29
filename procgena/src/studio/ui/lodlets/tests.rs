@@ -291,6 +291,46 @@ fn a_changed_setting_makes_a_preset_custom() {
 }
 
 #[test]
+fn a_cubic_slider_gives_small_values_more_room() {
+    let ctx = Context::default();
+    let mut value = 1.;
+    let mut rect = Rect::NOTHING;
+    let mut frame = |events: Vec<Event>, value: &mut f32| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600., 100.))),
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            ui.spacing_mut().slider_width = 200.;
+            rect = cubic_slider(ui, value, 0.0..=64.).rect;
+        });
+        output.textures_delta.clear();
+        rect
+    };
+
+    // Showing a value doesn't change it.
+    frame(vec![], &mut value);
+    let rect = frame(vec![], &mut value);
+    assert_eq!(value, 1.);
+
+    // The middle is an eighth of the way up, and the end is the largest value.
+    for (x, expected, slack) in [(100., 8., 0.5), (199., 64., 0.)] {
+        let pos = pos2(rect.left() + x, rect.center().y);
+        for pressed in [true, false] {
+            let click = Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            frame(vec![Event::PointerMoved(pos), click], &mut value);
+        }
+        assert!((value - expected).abs() <= slack, "{value} at {x}");
+    }
+}
+
+#[test]
 fn the_viewing_distance_starts_at_that_of_the_view() {
     let mut bench = Bench::new("tg_english_oak_full");
     bench.grown(false, Some(PlantStatus::Drawn));

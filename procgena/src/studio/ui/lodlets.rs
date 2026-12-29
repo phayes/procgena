@@ -44,28 +44,60 @@ const SETTINGS: [Setting; 6] = [
     Setting {
         label: "Triangle error",
         help: "How many pixels simplified triangles may be off by. Raise it for fewer triangles.",
-        range: 0.25..=8.,
+        range: 0.25..=64.,
         value: |quality| &mut quality.triangle_error,
     },
     Setting {
         label: "Shadow cubes from",
         help: "Shadows turn into cubes before the plant does, while their finest cubes are at most this many shadow map pixels wide. At 0, both switch together.",
-        range: 0.0..=8.,
+        range: 0.0..=64.,
         value: |quality| &mut quality.shadow_switch,
     },
     Setting {
         label: "Shadow cube size",
         help: "How many shadow map pixels wide the cubes in shadows may get.",
-        range: 0.5..=12.,
+        range: 0.5..=64.,
         value: |quality| &mut quality.shadow_voxel_size,
     },
     Setting {
         label: "Shadow triangle error",
         help: "How many shadow map pixels the triangles in shadows may be off by.",
-        range: 0.25..=8.,
+        range: 0.25..=64.,
         value: |quality| &mut quality.shadow_triangle_error,
     },
 ];
+
+/// Adds a slider for a value in pixels that gives small values more room: the
+/// value grows with the cube of the distance from the slider's start. Rounds what
+/// the user chooses to hundredths, and leaves `value` alone otherwise.
+fn cubic_slider(ui: &mut Ui, value: &mut f32, range: RangeInclusive<f32>) -> Response {
+    let (start, end) = (f64::from(*range.start()), f64::from(*range.end()));
+    let pixels = move |at: f64| ((start + (end - start) * at.powi(3)) * 100.).round() / 100.;
+    let place = move |pixels: f64| ((pixels - start) / (end - start)).clamp(0., 1.).cbrt();
+
+    let mut at = place(f64::from(*value));
+    let slider = Slider::new(&mut at, 0.0..=1.)
+        .suffix(" px")
+        .custom_formatter(move |at, _| {
+            let pixels = pixels(at);
+            // Whole numbers keep one digit, such as 1.0.
+            let digits = if (pixels * 10.).fract().abs() < 1e-6 {
+                1
+            } else {
+                2
+            };
+            format!("{pixels:.digits$}")
+        })
+        .custom_parser(move |text| {
+            let number = text.trim().trim_end_matches("px").trim_end();
+            number.parse().ok().map(place)
+        });
+    let response = ui.add(slider);
+    if response.changed() {
+        *value = pixels(at) as f32;
+    }
+    response
+}
 
 /// The menu's state. Its settings last until Studio closes, and aren't saved
 /// with the recipe.
@@ -181,8 +213,7 @@ impl LodletsMenu {
             } in SETTINGS
             {
                 ui.label(label).on_hover_text(help);
-                let slider = Slider::new(value(&mut self.quality), range).suffix(" px");
-                ui.add(slider.max_decimals(2)).on_hover_text(help);
+                cubic_slider(ui, value(&mut self.quality), range).on_hover_text(help);
                 ui.end_row();
             }
         });
