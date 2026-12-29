@@ -231,6 +231,8 @@ fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f
         colour=mix(vec3f(dot(colour,vec3f(0.2126,0.7152,0.0722))),colour,0.22);
     }
     if !blossom { colour *= leaf_tint; }
+    // The picture of a dead fern leaflet has all of its colour.
+    if p.s.fern.dead>0u && picture==3u {colour=vec3f(tint);}
     let roll = rng(state);
     let curl = (roll * 2.0 - 1.0) * 0.12 + 0.085;
     var tile = id % select(4u,2u,bloom || p.organ_none != 0u);

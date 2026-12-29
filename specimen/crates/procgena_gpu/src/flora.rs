@@ -8,6 +8,7 @@ use wgpu::{util::DeviceExt, *};
 
 mod plants;
 mod sprigs;
+mod tree_ferns;
 mod twiglets;
 mod woody;
 
@@ -15,7 +16,7 @@ pub(crate) use sprigs::joins_leaflets;
 
 pub(crate) const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
 pub(crate) const BOTANICAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_plants.wgsl"));
-const AXIS_BYTES: u64 = 145 * 16 + 6 * 16;
+const AXIS_BYTES: u64 = 145 * 16 + 8 * 16;
 
 // The table covers grid sizes 0 through 144. One extra entry keeps
 // the next setting on a 16-byte boundary.
@@ -86,7 +87,9 @@ impl Request {
                 4
             }
         } else {
-            10 + woody::basal(&p) + p.branches as u32 * stride
+            // Everything around the stems of a tree fern but its living fronds comes last.
+            let parts = tree_ferns::Parts::of(&p).map_or(0, tree_ferns::Parts::axes);
+            10 + woody::basal(&p) + p.branches as u32 * stride + tree_ferns::stems(&p) * parts
         };
         let factor = match level {
             GameLevel::Full => 1.,
@@ -521,12 +524,24 @@ impl Request {
                 } else {
                     main(24, 16)
                 };
+        // The dead fronds, midribs, stubs and croziers around the stems of a tree fern.
+        let (parts, dead_blades) = tree_ferns::Parts::of(p).map_or((0, 0), |parts| {
+            let each = u64::from(parts.dead) * branch(10, 4)
+                + u64::from(parts.ribs) * branch(9, 4)
+                + u64::from(parts.stubs) * branch(2, 6)
+                + u64::from(parts.croziers) * main(46, 9);
+            let blades = 2 * u64::from(parts.dead * tree_ferns::pairs(p)[1]);
+            let stems = u64::from(tree_ferns::stems(p));
+            (stems * each, stems * blades)
+        });
         let wood = grid(0, rows, cols, 0)
             + woody::peel_vertices(p)
             + roots
             + basal
+            + parts
             + branches * per_limb.max(fracture);
         let leaves = branches * blades_per_limb
+            + dead_blades
             + u64::from(leader) * blades(1.3)
             + if (matches!(p.species.as_str(), "Joshua Tree" | "Cabbage Tree")
                 || woody::tuft(p) > 0)

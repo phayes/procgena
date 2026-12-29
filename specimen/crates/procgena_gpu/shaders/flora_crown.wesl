@@ -15,6 +15,7 @@ import package::flora_scaffold::{Bough,scaffold,gum_radius};
 import package::flora_architecture::{branch_reach,branch_rise,branch_arch,fork_lift,shoot_step};
 import package::flora_special::{special,pruned,fracture};
 import package::flora_drawn_crowns::drawn_limb;
+import package::flora_tree_ferns::{first_part,part_count,part_draws,FROND_DRAWS};
 import package::flora_shrub::{shrub_main,shrub_draws,cane_main};
 
 // Builds main limb `i` with its forks and shoots. Axes are packed from the
@@ -48,6 +49,10 @@ fn crown(i: u32) {
 
     let first = p.s.first + i * p.stride;
     var next = first;
+    if p.s.fern.grows!=0u && i<leader_count() {
+        // A damaged plant may lose the frond that these grow with.
+        clear_axes(first_part(i),first_part(i+1u));
+    }
     if p.s.continuation!=0u {
         next=maple_crown(i);
     } else if p.s.cane!=0u {
@@ -90,6 +95,7 @@ fn branch_draws()->vec2u {
     }
     if p.bush!=0u {return shrub_draws();}
     if w.palm!=0u {
+        if w.fern.grows!=0u {return vec2u(2u+FROND_DRAWS,0u);}
         if w.traveller!=0u {return vec2u(39u,0u);}
         if w.fan!=0u {return vec2u(32u,0u);}
         if w.wax!=0u || w.feather!=0u {return vec2u(71u,0u);}
@@ -142,7 +148,7 @@ fn branch_state(i:u32,start:u32,offset:f32)->u32 {
     if w.habit==5u && w.palm==0u {return start+DRAW*i*step;}
     let damage=w.habit>=1u && w.habit<=4u;
     let shortened=w.palm!=0u && (w.habit==5u || w.habit==6u);
-    if !damage && !shortened && w.bristle+w.banyan+w.arms+w.joshua+w.tuft+w.andean+w.crown_stems==0u {
+    if !damage && !shortened && w.bristle+w.banyan+w.arms+w.joshua+w.tuft+w.andean+w.crown_stems+w.fern.grows==0u {
         return start+DRAW*i*step;
     }
     var state=start;
@@ -189,10 +195,11 @@ fn branch_state(i:u32,start:u32,offset:f32)->u32 {
     return state;
 }
 
-// Draws that limb `i` takes for its heading along an outer stem, and for the leafy twigs
-// around the tip of the stem that it ends.
+// Draws that limb `i` takes for its heading along an outer stem, for the leafy twigs around
+// the tip of the stem that it ends, and for the parts around a tree fern's stem.
 fn tip_draws(i:u32)->u32 {
     let w=p.s;
+    if w.fern.grows!=0u {return part_draws(i);}
     if w.andean+w.crown_stems==0u {return 0u;}
     let n=leader_count();
     let side=u32(w.crown_stems!=0u && i%n!=0u);

@@ -1,5 +1,6 @@
 //! TreeGen's growth profile. All sampling, attachment, path construction
 //! and tessellation take place in the growth kernels. See flora/LICENSE-TreeGen.
+use super::tree_ferns;
 use super::twiglets::Twiglet;
 use procgena_flora::Settings;
 use serde_json::Value;
@@ -19,6 +20,7 @@ fn stem(p: &Settings) -> f64 {
         "California Fan Palm" => 0.727 + 0.11 * p.start,
         "English Yew" => 0.689,
         "Silver Tree Fern" => 0.72,
+        _ if tree_ferns::Parts::of(p).is_some() => number(&p.host["frond"]["trunk"], 0.7),
         "Mountain Birch" | "Argan Tree" | "Sea Grape" | "Andean Polylepis" => 0.61,
         s if s.starts_with("Polylepis") => 0.61,
         "Himalayan Rhododendron" | "Apple Tree" | "Sweet Orange" | "Ghaf Tree" => 0.68,
@@ -483,6 +485,9 @@ pub(super) fn green_twigs(p: &Settings) -> u32 {
 }
 
 pub(super) fn frond_pairs(p: &Settings) -> u32 {
+    if tree_ferns::Parts::of(p).is_some() {
+        return tree_ferns::pairs(p)[0];
+    }
     let base = match p.species.as_str() {
         "Quindío Wax Palm" => 42 + 3 * p.forks,
         "Silver Tree Fern" | "Tasmanian Tree Fern" => 12 + p.forks,
@@ -1153,5 +1158,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         _ => [0.; 3],
     };
     data.extend(arc.map(bits));
+    data.extend(tree_ferns::words(p));
+    data.extend(tree_ferns::shaft_words(p));
     data.extend(Twiglet::words(Twiglet::of(p)));
 }

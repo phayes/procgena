@@ -64,6 +64,7 @@ struct Paint {
     native_steps:array<f32,4>,
     // Leaves that grow in one arrangement everywhere, packed by flora_maps/sprays.rs.
     spray:LeafSpray,
+    pinnules:Pinnules,
     // The shape and colouring of the bark, packed by flora_maps/barks.rs.
     bark_form:BarkForm,
 }
@@ -96,6 +97,20 @@ struct LeafSpray {
     curl:f32, fold:f32, arch:f32,
     // Colour of the twig in sRGB, or negative for a green one.
     twig_red:f32, twig_green:f32, twig_blue:f32,
+}
+// Leaflets of tree ferns, cut into narrow segments. Packed by flora_maps/pinnules.rs.
+struct Pinnules {
+    // How far pinnules slant towards the tip.
+    lean:f32,
+    // Half their width, or 0 for other leaves, and the depth of the lobes on their edges. Both
+    // in distances between pinnules.
+    half:f32, depth:f32,
+    // How closely those lobes stand.
+    lobes:f32,
+    // How bluntly pinnules end, and how evenly long they are along the leaflet.
+    tip:f32, round:f32,
+    // Colour of the third picture in sRGB, which shows a dead leaflet, or black for none.
+    dry_red:f32, dry_green:f32, dry_blue:f32,
 }
 // What sets the bark of one species apart from another's.
 struct BarkForm {

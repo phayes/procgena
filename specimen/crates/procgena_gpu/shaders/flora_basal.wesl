@@ -6,6 +6,7 @@ import package::flora_scaffold::grow_arms;
 import package::flora_limb::{Limb,limb,axis_at,mark_spray,size_spray};
 import package::flora_drawn_crowns::FEROX;
 import package::flora_ropes::grow_ropes;
+import package::flora_tree_ferns::stain_stems;
 import package::flora_shell::{crown_shell,trim_to_shell};
 
 fn roots(first:u32,state:ptr<function,u32>)->u32 {
@@ -296,6 +297,7 @@ fn trunk() {
         next+=10u;
     }
     native_leaders(next,&state);
+    if w.fern.grows!=0u {stain_stems();}
     axes[0].bud_seed=state;
     if w.drawn==FEROX || (w.joshua+w.tuft!=0u && w.habit!=5u) {mark_spray(0u,axis_at(0u,1.0),0.0,1.0);}
 }

@@ -1,0 +1,22 @@
+name: Whekī-ponga
+group: Tree ferns
+tags:
+- fern
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- mountain
+- woodland
+- evergreen
+- tree-fern
+- brown
+- fern-leaf
+- fibrous-bark
+aliases:
+- Dicksonia fibrosa
+flora:
+  default_seed: 823949
+  recipe:
+    species: Whekī-ponga

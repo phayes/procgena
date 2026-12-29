@@ -554,6 +554,7 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
     ]);
     words.extend(super::native_teeth(r).map_or([0; 9], |teeth| teeth.words()));
     words.extend(super::sprays::words(r));
+    words.extend(super::pinnules::words(r));
     if !layout.is_empty() {
         words[20] = bits(r.leaf_bend.unwrap_or_else(|| n("bend", 0.)));
         words[82] = bits(r.leaf_pairs.unwrap_or_else(|| n("pairs", 10.)));

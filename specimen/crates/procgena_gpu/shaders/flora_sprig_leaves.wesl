@@ -10,6 +10,7 @@ import package::flora_lobes::{lobed_angle, lobed_points, lobed_rim, nearest_lobe
 import package::flora_sprig_leaflets::{unfold_fingers, unfold_leaflets};
 import package::flora_spray::{Blade, position};
 import package::flora_sprig_mesh::{add_triangle, LEAF};
+import package::flora_sprig_pinnules::unfold_pinnules;
 import package::flora_sprig_sprays::unfold_spray;
 import package::surface::Point;
 
@@ -93,6 +94,8 @@ fn unfold_leaf(blade: Blade, leaf: u32) {
     part = LEAF;
     if paint.spray.form != 0u {
         unfold_spray(blade, leaf);
+    } else if paint.pinnules.half > 0.0 {
+        unfold_pinnules(blade, leaf);
     } else if has_leaflets() {
         unfold_leaflets(blade, leaf);
     } else if has_fingers() {

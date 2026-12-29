@@ -10,6 +10,7 @@ import package::flora_spray::{blade,carrier,fresh_tint,leaf_tint,roll_about,keep
 import package::flora_fronds::{palm,scales,rosette,trumpet};
 import package::flora_clusters::{tree_cluster,shrub_cluster,cane};
 import package::flora_drawn_crowns::{drawn_leaves,headed};
+import package::flora_tree_ferns::fern_leaflets;
 
 // The authored spray is one physical branch attached by its petiole. Build
 // the original 40 degree attachment frame and slerp the entire frame 70%
@@ -79,6 +80,7 @@ fn leaves(id: u32) {
     let first = axes[id].leaf_base;
     var state = axes[id].leaf_seed;
     let w=p.s;
+    if w.fern.grows!=0u {fern_leaflets(id,&state);return;}
     if w.palm!=0u {palm(id,&state);return;}
     if w.cane!=0u {cane(id,&state);return;}
     if w.trumpet!=0u {trumpet(id,&state);return;}

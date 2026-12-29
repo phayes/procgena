@@ -43,6 +43,9 @@ const LEAFLET_STEPS: u32 = 7;
 const FINGER_STEPS: u32 = 8;
 const RIB_STEPS: u32 = 4;
 const STALK_STEPS: u32 = 4;
+// Sections along the middle of a tree fern's leaflet. Keep in step with
+// `flora_sprig_pinnules.wesl`.
+const MIDRIB_STEPS: u32 = 4;
 // Sections along each finger of a fan leaf in `flora_sprig_fans.wesl`.
 const FAN_ROWS: u32 = 4;
 // The most shoots on one fork of a cane shrub.
@@ -337,6 +340,11 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
             (2 * rows).clamp(5, 10)
         };
         return 6 + leaves * 4 * steps;
+    }
+    if let Some(pinnules) = crate::flora_maps::pinnules(&r.p) {
+        // Two rows of pinnules with two or three rows of points and a tip each.
+        let each = if rows >= 3 { 5 } else { 3 };
+        return 2 * MIDRIB_STEPS + 2 * pinnules * each;
     }
 
     // Every leaf has two triangles for its stalk.

@@ -5,6 +5,7 @@ import package::flora_common::{skin_tag,tag,bone,ring_sides,curve_segments,p,axe
 import package::flora_socket::{FOOT,fin_at,fin_column,sample_path,trunk_cols,trunk_rows,junction,collar,roots,reserve_roots,quad};
 import package::texture_bark::relief;
 import package::flora_form::curve;
+import package::flora_tree_ferns::bole;
 import package::flora_scaffold::bole_radius;
 import package::flora_paint_common::noise;
 
@@ -79,6 +80,8 @@ fn sample_ring(id:u32,r:Ring,f:f32)->Point {
     var uv=vec2f(f*loops,r.distance/tile)+phase;
     // The scars of a ringed stem would crowd on the thin roots that it stands on.
     if landing==FALLING && p.ringed!=0u {uv.y=0.03+r.distance/(15.0*tile);}
+    // A crownshaft shows long fibres and no leaf scars.
+    if on_shaft(level,t) {uv.y=floor(uv.y)+0.5+0.1*t;}
     var stain=0.0;
     var displacement=0.0;
     if stem {
@@ -123,9 +126,31 @@ fn sample_ring(id:u32,r:Ring,f:f32)->Point {
         if p.ringed!=0u {colour*=vec3f(0.72,0.56,0.45);}
         if p.s.stilt!=0u {colour*=vec3f(0.5,0.42,0.38);}
     }
+    colour*=mix(axes[id].tint_foot,axes[id].tint_tip,t);
+    if on_shaft(level,t) {
+        // The overlapping sheaths show as faint slanting seams.
+        let u=(t-p.s.shaft.start)/(1.0-p.s.shaft.start);
+        let seam=1.0-0.13*pow(max(0.0,sin(3.0*a+7.0*u)),9.0);
+        colour=vec3f(p.s.shaft.red,p.s.shaft.green,p.s.shaft.blue)*(max(colour.g,0.55)*seam);
+    }
     let slope=0.12*sin(5.0*a+3.0*t)+0.1*cos(13.0*a+5.0*t+phase)+r.flare*0.39*sin(9.0*a+2.0*t);
     let normal=unit(n+r.axis*(-slope*sin(a))+r.other*(slope*cos(a))+r.dir*select(0.05,0.065+r.flare*0.38,stem));
     return Point(pos,normal,colour,uv,1u);
+}
+
+// Whether height `t` along an axis of that level is on a palm's crownshaft.
+fn on_shaft(level:u32,t:f32)->bool {
+    return level==0u && p.s.shaft.start>0.0 && t>p.s.shaft.start;
+}
+
+// Radius of a palm trunk that ends in a crownshaft. The shaft bulges just above the last leaf
+// scar, and narrows to the foot of the fronds.
+fn shaft_radius(t:f32)->f32 {
+    let trunk=0.86+0.3*pow(1.0-t,9.0);
+    if !on_shaft(0u,t) {return trunk;}
+    let u=(t-p.s.shaft.start)/(1.0-p.s.shaft.start);
+    let body=p.s.shaft.swell+(p.s.shaft.top-p.s.shaft.swell)*pow(u,1.5);
+    return mix(trunk,body,smoothstep(0.0,0.2,u));
 }
 
 // Independent trunk profiles from grow.js. Non-circular fluting and
@@ -140,6 +165,8 @@ fn stem_radius(t:f32,end:f32)->f32 {
     if w.date!=0u {r=1.07-0.23*t+0.35*pow(t,10.0)+0.172*pow(u,9.0);}
     if w.desert_date!=0u {r=0.924-0.13*t+0.147*pow(t,8.0)+0.18*pow(u,8.0);}
     if w.tree_fern!=0u {r=0.91+0.36*pow(u,5.0)+select(0.57,0.34,w.silver_fern!=0u)*pow(t,8.0);}
+    if w.fern.grows!=0u {r=bole(t);}
+    if w.shaft.start>0.0 {r=shaft_radius(t);}
     if w.fan!=0u && w.windmill==0u {r=1.04-0.28*t+0.149*pow(t,7.0)+0.18*pow(u,8.0);}
     if w.traveller!=0u {r=0.98-0.16*t+0.35*pow(t,5.0);}
     if w.coconut!=0u {r=0.87-0.22*t+0.36*pow(u,8.0)+0.178*pow(t,9.0);}

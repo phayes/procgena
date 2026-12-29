@@ -139,6 +139,7 @@ fn prepare_leaves() {
         let special=w.habit!=5u;
         if w.palm!=0u {
             count=select(2u*w.pairs,1u,w.fan+w.traveller>0u);
+            if w.fern.dead>0u && axes[id].bells!=0u {count=2u*w.fern.dead_pairs;}
             state+=DRAW*select(count*6u,select(5u,3u,w.pleated!=0u),w.fan+w.traveller>0u);
         } else if headed() {
             count=w.rosette;

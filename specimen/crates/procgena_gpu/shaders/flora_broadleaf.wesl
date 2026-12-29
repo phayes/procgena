@@ -16,6 +16,7 @@ import package::flora_paint_common::{p, Texel, noise, rand, PI};
 
 import package::flora_compound::{leaflet,palmate};
 import package::flora_lobes::BLUNT_LOBES;
+import package::flora_pinnules::pinnules;
 import package::flora_toothed::{lobed_spot, toothed_spot, ToothedSpot, TOOTHED};
 import package::flora_blade::{maple,outline_width,edge_offset,vein_pattern};
 
@@ -156,6 +157,10 @@ fn paint_leaves(pixel: vec2u) -> Texel {
             let result=leaflet(x,v,side,variant);
             cover=Cover(result.inside,result.vein);
         }
+        if p.pinnules.half>0.0 {
+            let result=pinnules(x,f,v,side,variant);
+            cover=Cover(result.inside,result.vein);
+        }
         if (p.traits&TOOTHED)!=0u {
             let spot=toothed_spot(x,v,side,variant,atlas);
             cover=Cover(spot.inside,spot.vein);
@@ -262,6 +267,10 @@ fn paint_leaves(pixel: vec2u) -> Texel {
         colour = mix(colour, mark.tint, mark.amount) * mark.light;
     }
     colour = mix(colour, RUST_COLOUR, freckles * 0.84);
+    let dry = vec3f(p.pinnules.dry_red, p.pinnules.dry_green, p.pinnules.dry_blue);
+    if quadrant == 2u && any(dry > vec3f(0.0)) {
+        colour = dry * (0.8 + 0.4 * blend);
+    }
 
     return Texel(
         vec4f(saturate(value * colour), select(0.0, 1.0, visible)),
