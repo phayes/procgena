@@ -4,7 +4,6 @@
 //
 // This draws random numbers in the order of the original. The limbs are the leaves of the tuft,
 // then the leafy shoots, then the flower stems.
-import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
 import package::flora_plan_data::{word, number, colour_at, rand, vary, ray, around, stems};

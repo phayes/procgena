@@ -2,7 +2,7 @@
 // Their colours come from the mesh and the maps supply relief and grain.
 import package::flora_paint_common::{p, Texel, PI, noise, cells};
 
-// The bit of `p.traits` for plants whose leaves `flora_plants_leaves.wesl` builds.
+// The bit of `p.traits` for plants with the toothed or lobed leaves of `flora_leaf_halves.wesl`.
 const FOLDED_LEAVES: u32 = 134217728u;
 // The bit of `p.traits` for plants whose stems hide under small overlapping leaves.
 const SCALE_STEMS: u32 = 2147483648u;

@@ -4,12 +4,11 @@
 //
 // Each of these notes down one or more pieces, and draws random numbers in the order of the
 // original. `herb_sample` later finds the points of each piece.
-import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
-import package::flora_plan_data::{rand, vary, around, state, word, number, Piece, Sample, STEP};
+import package::flora_plan_data::{rand, vary, around, state, Piece, Sample, STEP};
 import package::flora_plants_plan::{put, limb, STEM, BLADE, FLOWER, TAU, TURN};
-import package::flora_plan_brush::{begin_layout, begin_stem, power};
+import package::flora_plan_brush::{begin_stem, power};
 import package::flora_plan_looks::look_width;
 import package::flora_plan_herb_shapes::{Shape, shape_of, relief, paint, ball_shape, ball_paint};
 

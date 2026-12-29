@@ -6,7 +6,7 @@
 import package::flora_common::p;
 import package::surface::UP;
 import package::flora_plan_data::{word, number, rand, ray};
-import package::flora_plants_plan::{straight as rod, limb, TAU, FLOWER, FLOWER_STALK};
+import package::flora_plants_plan::{straight as rod, TAU, FLOWER, FLOWER_STALK};
 import package::flora_plan_brush::{begin_layout, end_layout, begin_stem, blade_with, Whim, power, dry, leaf_colour,
     petal_colour};
 import package::flora_plan_grass::{head_count, lush};

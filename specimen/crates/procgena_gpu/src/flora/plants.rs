@@ -20,19 +20,13 @@ pub(super) fn family(info: &Value) -> u32 {
         "crop" => 3,
         "fern" => 4,
         "succulent" => 5,
-        "bamboo" => 6,
-        "tropical" => 7,
-        "moss" | "liverwort" => 8,
-        "herb" | "scrub" | "ornamental" => 9,
-        "carnivorous" => 10,
-        "marine" => 11,
-        "aquatic" => 12,
-        "climber" => 13,
-        "epiphyte" => 14,
-        "marsh" => 15,
+        "moss" | "liverwort" => 6,
+        "herb" | "scrub" | "ornamental" | "tropical" => 7,
+        "aquatic" | "marsh" => 8,
         // All of these have plans, so there is no pass for them. `scrub::family` has the codes
         // from 16 to 18.
-        "berry" | "cactus" | "plantation" => 19,
+        "bamboo" | "berry" | "cactus" | "carnivorous" | "climber" | "epiphyte" | "marine"
+        | "plantation" => 19,
         _ => unreachable!("non-botanical family"),
     }
 }
@@ -43,25 +37,18 @@ fn on_cards(p: &Recipe) -> bool {
 }
 
 /// The shader that draws a plant without its plan: its entry point is this name after `grow_`.
-/// Panics for the mesh of a grass, because all grasses have plans.
+/// Panics for the mesh of a plant of a kind whose plants all have plans, such as a grass or crop.
 pub(super) fn entry(p: &Recipe) -> &'static str {
     if on_cards(p) {
         return "cards";
     }
     match family(profile(&p.species).unwrap()) {
         2 => "flowers",
-        3 => "crops",
         4 => "ferns",
         5 => "succulent",
-        6 => "bamboo",
-        7 => "tropical",
-        8 => "moss",
-        9 => "ground",
-        10 => "carnivore",
-        11 | 12 => "water",
-        13 => "climber",
-        14 => "epiphyte",
-        15 => "marsh",
+        6 => "moss",
+        7 => "ground",
+        8 => "water",
         16 => "scrub",
         17 => "vine",
         18 => "rock_daisy",
@@ -139,15 +126,6 @@ pub(super) fn vertices(p: &Recipe, level: GameLevel, axes: u32) -> u32 {
             "daisy" | "fringe" | "rayBand" => 7100,
             _ => 4600,
         },
-        3 => match name {
-            "sunflower" | "watermelon" => 4200,
-            "tomato" => 5600,
-            "strawberry" => 5250,
-            "lentil" | "chickpea" | "potato" | "pea" | "pumpkin" => 3000,
-            "oats" | "sorghum" | "maize" | "millet" | "rice" => 3900,
-            "cabbage" | "lettuce" | "beet" | "radish" | "leek" | "onion" => 270,
-            _ => 1750,
-        },
         4 => match name {
             "bracken" | "lady" | "leather" | "royal" | "painted" | "copper" => 5900,
             "pedatum" => 10736,
@@ -155,14 +133,8 @@ pub(super) fn vertices(p: &Recipe, level: GameLevel, axes: u32) -> u32 {
             _ => 1700,
         },
         5 if axes > 40 => 600,
-        6 => 4000,
-        8 => 1250,
-        9 if axes > 60 => 360,
-        12 if name == "duckweed" => 120,
-        13 if name == "grape" => 6000,
-        13 => 3500,
-        14 if name == "oncidium" => 8500,
-        _ if axes > 48 => 480,
+        6 => 1250,
+        7 if axes > 60 => 360,
         _ => 2600,
     };
     let detail = if p.asset == "nature" && p.detail == "closeup" {
@@ -233,16 +205,16 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
         variant,
         ff(width),
         uf("spread", 1.),
-        uf("size", 0.01),
+        0,
         uf("stipe", 0.2),
-        uf("rise", 0.62),
-        uf("arch", 0.16),
+        0,
+        0,
         0,
         0,
         u("pairs", 0.),
         u("count", 1.),
-        info["head"].as_u64().unwrap() as u32,
-        u("nodes", 8.),
+        0,
+        0,
         ff(colour[0]),
         ff(colour[1]),
         ff(colour[2]),
@@ -250,7 +222,7 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
         uf("length", value(s, "bladeLength", 0.16)),
         uf("girth", 0.0043),
         uf("radius", value(s, "size", 0.05)),
-        u("rays", value(s, "petals", value(s, "count", 5.))),
+        0,
         0,
         0,
         (wild.is_object()) as u32,
@@ -269,7 +241,6 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
         for (i, v) in info["petal"].as_array().unwrap().iter().enumerate() {
             words[8 + i] = ff(v.as_f64().unwrap());
         }
-        words[7] = uf("height", 1.);
         words[11] = ff(info["disc"].as_f64().unwrap());
         words[12] = uf("spike", 0.33);
         words[26] = match wild["leaf"].as_str() {

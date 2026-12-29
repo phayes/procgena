@@ -3,12 +3,9 @@
 import package::flora_fern::grow_card;
 import package::flora_plants_surfaces::{begin, nature, count, transform};
 import package::flora_plants_ferns::ferns;
-import package::flora_plants_crops::crops;
 import package::flora_plants_flowers::flowers;
 import package::flora_plants_arid::succulent;
-import package::flora_plants_canopy::{bamboo,tropical,climber};
-import package::flora_plants_water::{carnivore,water,marsh};
-import package::flora_plants_epiphytes::epiphyte;
+import package::flora_plants_water::water;
 import package::flora_plants_ground::{moss,ground};
 import package::flora_plants_plan::grow_plan;
 import package::flora_plan_surfaces::{draw_piece, measure_piece, fit_plant};
@@ -276,11 +273,6 @@ fn grow_flowers(@builtin(workgroup_id) group:vec3u) {
 }
 
 @compute @workgroup_size(1)
-fn grow_crops(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { crops(group.x); }
-}
-
-@compute @workgroup_size(1)
 fn grow_ferns(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { ferns(group.x); }
 }
@@ -288,16 +280,6 @@ fn grow_ferns(@builtin(workgroup_id) group:vec3u) {
 @compute @workgroup_size(1)
 fn grow_succulent(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { succulent(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_bamboo(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { bamboo(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_tropical(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { tropical(group.x); }
 }
 
 @compute @workgroup_size(1)
@@ -311,28 +293,8 @@ fn grow_ground(@builtin(workgroup_id) group:vec3u) {
 }
 
 @compute @workgroup_size(1)
-fn grow_carnivore(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { carnivore(group.x); }
-}
-
-@compute @workgroup_size(1)
 fn grow_water(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { water(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_climber(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { climber(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_epiphyte(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { epiphyte(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_marsh(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { marsh(group.x); }
 }
 
 @compute @workgroup_size(1)

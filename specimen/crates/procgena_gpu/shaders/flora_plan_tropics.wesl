@@ -1,6 +1,6 @@
 // Places large-leaved plants of the tropics. After ProcThreeTree 2.31.0,
 // nature/{tropics,canopy}.js. See flora/LICENSE-TreeGen.
-import package::surface::{PI, UP, unit};
+import package::surface::{PI, UP};
 import package::flora_plan_data::{number, rand};
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, end_layout, power, count_at};

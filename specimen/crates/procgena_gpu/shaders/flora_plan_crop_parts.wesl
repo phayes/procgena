@@ -4,7 +4,6 @@
 // Each of these notes down one or more pieces, and draws random numbers in the order of the
 // original. `crop_sample` later finds the points of each piece. Lengths are fractions of the
 // plant's height. The tables come from flora/tools/plan-crops.mjs.
-import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
 import package::flora_plan_data::{number, rand, vary, around, Piece, Sample};

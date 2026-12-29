@@ -114,9 +114,6 @@ fn transform(i:u32,live:u32) {
     } else if family()==2u {
         // Flower stems already carry the requested bed spread.
         factor=1.0;
-    } else if family()==3u && variant()==11u {
-        h*=0.69;
-        factor/=0.69;
     }
     let scale=vec3f(factor,1.0,factor)*h;
     if has_joint && draw.bones[i+1u].kind!=0u {
@@ -150,9 +147,9 @@ fn transform(i:u32,live:u32) {
 fn tube(a:vec3f,b:vec3f,r:f32,s:f32,c:vec3f,sides:u32) {
     let axis=unit(b-a);
     let start=reserve(6u*sides);
-    // Flowers and crops use the plain foot of the leaf's picture, and keep one tone: a stem of
-    // many short tubes would look like bamboo otherwise.
-    let plain=family()==2u || family()==3u;
+    // Flowers use the plain foot of the leaf's picture, and keep one tone: a stem of many short
+    // tubes would look like bamboo otherwise.
+    let plain=family()==2u;
     let bottom=select(select(0.91,0.78,nature()),1.0,plain);
     let top=select(select(1.08,1.04,nature()),1.0,plain);
     let high=select(1.0,0.03,plain);
@@ -201,9 +198,6 @@ fn bead(at:vec3f,axis:vec3f,w:f32,h:f32,depth:f32,tint:vec3f,panel:u32,cols:u32,
         }
     }
 }
-fn fruit(at:vec3f,w:f32,h:f32,tint:vec3f) {
-    bead(at,UP,w,h,1.0,tint,3u,select(8u,11u,detail()),select(5u,7u,detail()));
-}
 
 // Folded blades and petals are evaluated along their own midrib. The
 // second half-width term controls flare independently of the tip angle.
@@ -213,42 +207,11 @@ struct Blade {
     power:f32, flare:f32, fold:f32, twist:f32,
     curve:f32, ripple:f32, colour:vec3f, tile:u32,
 }
-// Species-specific margins and pigments from nature/{garden,canopy,
-// epiphytes,brazil,marsh}.js. These vary with the leaf coordinates
-// and stay attached to the surface as the blade bends.
-fn edge_factor(t:f32,x:f32) -> f32 {
-    switch form() {
-        case f::IVY:{return 0.82+0.21*cos(14.0*t+0.38*x);}
-        case f::ERYNGIUM:{return 0.81+0.58*pow(abs(cos(t*PI*5.0)),8.0);}
-        case f::SERRATUM:{return 1.42-t;}
-        case f::CHANTINII,f::COMPLANATA,f::SANGUINEA:{return 1.0+0.115*sin(51.0*t);}
-        case f::MACULATA:{return 1.0+0.45*x;}
-        default:{return 1.0;}
-    }
-}
-fn leaf_pigment(c:vec3f,t:f32,x:f32) -> vec3f {
-    let a=abs(x);
-    let g=form();
-    switch g {
-        case f::VASE:{return c*(1.0+0.25*pow(max(0.0,cos(59.0*t+sin(6.0*x))),3.0));}
-        case f::PRAYER:{return mix(c,accent,0.57*pow(max(0.0,cos(44.0*t-3.0*a)),2.0)*pow(a,0.4));}
-        case f::CALADIUM,f::CROTON:{
-            let margin=0.71*pow(a,4.0)+0.49*pow(max(0.0,cos(46.0*t-5.0*a)),8.0);
-            return mix(c,select(base,accent,g==f::CROTON),saturate(margin));
-        }
-        case f::SERRATUM:{return mix(c,accent,0.44*pow(a,5.0));}
-        case f::CHANTINII:{return c*(1.0+0.438*sin(47.0*t+1.6*x));}
-        case f::ERYNGIUM:{return c*(1.0+0.58*pow(a,6.0));}
-        case f::ESPELETIA,f::PYCNOPHYLLA:{return c*(1.0+0.2*pow(a,5.0)+0.15*pow(abs(cos(x*13.0)),16.0));}
-        default:{return c;}
-    }
-}
 fn blade_point(b:Blade,u:f32,t:f32) -> Sample {
     let x=2.0*u-1.0;
     let bend=4.0*t*(1.0-t);
     let mid=b.root+b.dir*(b.reach*t)+b.axis*(b.rise*t+b.arch*bend)+b.side*(b.curve*t*t);
-    var span=b.width*(select(0.022,0.012,nature())+pow(max(0.0,sin(PI*t)),b.power)*(1.0+b.flare*(t-0.5)));
-    if nature() && b.tile==1u {span*=edge_factor(t,x);}
+    let span=b.width*(select(0.022,0.012,nature())+pow(max(0.0,sin(PI*t)),b.power)*(1.0+b.flare*(t-0.5)));
     let tw=b.twist*select(t*t,t,nature());
     let angle=atan2(b.dir.z,b.dir.x);
     let ripple=b.ripple*select((sin(12.0*t+angle+6.0*x)+0.41*sin(27.0*t+13.0*x))*t,sin(17.0*t+5.0*x)*abs(x),nature());
@@ -260,7 +223,6 @@ fn blade_point(b:Blade,u:f32,t:f32) -> Sample {
     let normal=unit(cross(across,along));
     let shade=(0.59+0.54*sqrt(t))*(1.0-0.095*abs(x)+0.05*cos(7.0*x+6.0*t));
     var tint=b.colour*shade;
-    if nature() && b.tile==1u {tint=leaf_pigment(tint,t,x);}
     if !nature() {
         let light=(0.65+0.48*sqrt(t))*(1.0-0.11*abs(x)+0.045*sin(x*12.0+angle+t*6.0));
         tint=b.colour*light;

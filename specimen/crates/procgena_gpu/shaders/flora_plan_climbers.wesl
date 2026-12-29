@@ -3,7 +3,7 @@
 import package::surface::{PI, UP};
 import package::flora_plan_data::{number, rand};
 import package::flora_plants_plan::{TAU, TURN};
-import package::flora_plan_brush::{begin_layout, end_layout, power, count_at};
+import package::flora_plan_brush::{begin_layout, end_layout, count_at};
 import package::flora_plan_herb::{ink, polar, either_way, varied, new_limb, stem, next_hoop, on_hoop, BARK, PETAL, FRUIT};
 import package::flora_plan_growth::{base, accent, beyond, begin_tube, mark, REACH, begin_net, knot, needle, bulb, pinnate,
     Pinnate, corolla, Corolla, own_leaf};

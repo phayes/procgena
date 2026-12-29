@@ -8,12 +8,12 @@
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
-import package::flora_plan_data::{word, number, colour_at, rand, ray, around};
+import package::flora_plan_data::{word, number, colour_at, rand, ray};
 import package::flora_plants_plan::{FLOWER, FLOWER_STALK};
 import package::flora_plan_brush::{begin_layout, end_layout, begin_stem, wind, tube, bead, blade, blade_twisted,
-    count_at, on, power, leaf_colour, petal_colour, core_colour};
+    count_at, on, power, leaf_colour, petal_colour};
 import package::flora_plan_grass::{strip2, strip3};
-import package::flora_plan_herb_heads::{PHLOX, SMOKE, ONION, SENNA, GLOBE, Top, top_at, grow_top, grow_crown, golden,
+import package::flora_plan_herb_heads::{PHLOX, SENNA, Top, top_at, grow_top, grow_crown, golden,
     tall, twig, green_twig, ball, beside, is};
 import package::flora_plan_shade_herbs::{grow_understory, grow_ginger};
 import package::flora_plan_values::herbs as n;

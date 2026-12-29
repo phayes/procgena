@@ -8,7 +8,7 @@ import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_herb::ink;
 import package::flora_plan_growth::golden;
 import package::flora_plan_crop_parts::{green, yield_colour, begin_crop, stand, tube, bead, stem, stalk, along, heading,
-    produce, Arc, CUCUMBER, ZERO};
+    produce, CUCUMBER};
 import package::flora_plan_values::grains as n;
 
 // Forms, in the order of plan-crops.mjs.
