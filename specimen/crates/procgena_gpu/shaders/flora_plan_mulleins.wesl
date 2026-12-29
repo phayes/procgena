@@ -4,7 +4,7 @@
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, rand, ray, around};
-import package::flora_plan_values::spires as n;
+import package::flora_plan_values::mulleins as n;
 import package::flora_plan_brush::{on, count_at, buds, sparse, wind, leaf_colour, petal_colour, core_colour, shift, power,
     tube, bead, blade, blade_tipped, blade_twisted, blade_with, Whim, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{TAU, TURN};
@@ -173,7 +173,7 @@ fn grow_pair(node:vec3f,angle:f32,t:f32,size:f32,colour:vec3f,branched:bool) {
     }
 }
 
-fn grow_spires() {
+fn grow_mulleins() {
     let count=begin_layout();
     if count==0u {return;}
     let vetch=on(n::VETCH);

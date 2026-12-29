@@ -345,8 +345,8 @@ impl Packer<'_> {
         let state = match recipe.variant.as_str() {
             "ripe" => 8,
             "dry" => 16,
-            "sparse" => 32,
-            "peak" => 64,
+            "sparse" => 64,
+            "peak" => 128,
             _ => 0,
         };
         let drift = match (&plan.layout, &plan.tiers) {

@@ -9,7 +9,7 @@ import { layoutConstants } from './plan-layout.mjs'
 import { mints } from './plan-mints.mjs'
 import { nettles } from './plan-nettles.mjs'
 import { parsleys } from './plan-parsley.mjs'
-import { spires } from './plan-spires.mjs'
+import { mulleins } from './plan-mulleins.mjs'
 import { umbels } from './plan-umbels.mjs'
 import { whorls } from './plan-whorls.mjs'
 import { towers } from './plan-towers.mjs'
@@ -18,7 +18,7 @@ import { rosettes } from './plan-rosettes.mjs'
 import { legumes } from './plan-legumes.mjs'
 import { vines } from './plan-vines.mjs'
 import { mustards } from './plan-mustards.mjs'
-import { meadows } from './plan-meadow.mjs'
+import { chicories } from './plan-chicories.mjs'
 import { greens } from './plan-greens.mjs'
 import { beds } from './plan-beds.mjs'
 import { hedges } from './plan-hedges.mjs'
@@ -82,8 +82,8 @@ const pictured = Object.keys(wildPlans).filter((species) => nativeLeaf({ species
 const plans = planData(wildPlans, outlines, new Set(pictured))
 // Plants that ProcThreeTree draws with code of their own.
 for (const family of [
-    mints, nettles, bellflowers, umbels, parsleys, spires, whorls, towers, composites, rosettes, legumes, vines,
-    mustards, meadows, greens, beds, hedges, mists, sunnies,
+    mints, nettles, bellflowers, umbels, parsleys, mulleins, whorls, towers, composites, rosettes, legumes, vines,
+    mustards, chicories, greens, beds, hedges, mists, sunnies,
     campions, allotments,
 ])
     for (const [name, plan] of Object.entries(family(cover))) {

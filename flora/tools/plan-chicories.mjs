@@ -1,11 +1,11 @@
 // Plans for campions, chicory and poached egg plant, after src/plants/countries/uk-meadow.js
-// of ProcThreeTree. Its mallow has a plan of its own there. `flora_plan_meadow.wesl` draws
-// these.
+// of ProcThreeTree. Its mallow has a plan of its own there. `flora_plan_chicories.wesl`
+// draws these.
 import { all, bead, blade, compass, either, layout, times, tube, when } from './plan-layout.mjs'
 
 const species = ['Ragged-Robin', 'Poached Egg Plant', 'Chicory', 'Red Campion']
 
-function meadow(s) {
+function openFlower(s) {
     const ragged = s.form === 'ragged', foam = s.form === 'meadowfoam', chicory = s.form === 'chicory'
     const silene = ragged || s.form === 'campion'
     const numbers = {
@@ -30,7 +30,7 @@ function meadow(s) {
         times(numbers.stamens, all(tube(4), bead(4, 3))))
     const bloom = all(bead(8, 4), times(numbers.sepals, blade(blades.sepal)), either(open, bead(8, 5)))
     const foliage = foam ? all(tube(4), times(7, blade(blades.leaf))) : blade(blades.leaf)
-    return layout('meadow', s, {
+    return layout('chicories', s, {
         crowd: 1.5, drift: 0.095, fading: { amount: 0.53, leaf: '#b59455', petal: '#e7bc91', core: s.core }, numbers, blades,
         colours: { ruddy: '#88394d', filament: chicory ? '#e1dfff' : s.core, pollen: foam ? '#cb881a' : s.core },
         stem: all(times(10, tube()), times(chicory || ragged ? 5 : 0, chicory ? compass : foliage),
@@ -39,4 +39,4 @@ function meadow(s) {
     })
 }
 
-export const meadows = (cover) => Object.fromEntries(species.map((name) => [name, meadow(cover[name])]))
+export const chicories = (cover) => Object.fromEntries(species.map((name) => [name, openFlower(cover[name])]))

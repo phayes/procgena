@@ -1,10 +1,10 @@
 // Plans for common vetch, ground ivy, white dead-nettle, great mullein and teasel, after
-// src/plants/countries/uk-spires.js of ProcThreeTree. `flora_plan_spires.wesl` draws them.
+// src/plants/countries/uk-spires.js of ProcThreeTree. `flora_plan_mulleins.wesl` draws them.
 import { all, bead, blade, either, layout, times, tube, when } from './plan-layout.mjs'
 
 const species = ['Common Vetch', 'Ground Ivy', 'White Dead-nettle', 'Great Mullein', 'Teasel']
 
-function spire(s) {
+function mullein(s) {
     const vetch = s.form === 'vetch', ivy = s.form === 'groundIvy', mullein = s.form === 'mullein', teasel = s.form === 'teasel'
     const leaf = vetch ? { rows: 5, cols: 2, shape: 0.51, flare: 0.33 }
         : mullein ? { rows: 14, cols: 6, fold: 0.34, ripple: 0.16, shape: 0.56 }
@@ -32,7 +32,7 @@ function spire(s) {
     const leaves = vetch ? all(tube(4), times(10, blade(leaf)), times(14, tube(3)))
         : mullein ? blade(leaf) : times(2, all(when(!teasel, tube(4)), blade(leaf)))
     const branch = all(times(2, tube()), times(2, blade(blades.bractLeaf)), burr)
-    return layout('spires', s, {
+    return layout('mulleins', s, {
         crowd: 1.55, drift: 0.1, fading: { amount: 0.49, leaf: '#af894d', petal: '#d0a56d', core: s.core },
         numbers: { vetch, ivy, mullein, teasel, nodes, girth: ivy ? 0.011 : mullein ? 0.009 : vetch ? 0.004 : 0.006 }, blades,
         stem: all(times(nodes, all(tube(vetch || mullein || teasel ? 6 : 4), leaves)), mullein ? tall : when(!teasel, times(3 * s.count, axil)),
@@ -40,4 +40,4 @@ function spire(s) {
     })
 }
 
-export const spires = (cover) => Object.fromEntries(species.map((name) => [name, spire(cover[name])]))
+export const mulleins = (cover) => Object.fromEntries(species.map((name) => [name, mullein(cover[name])]))

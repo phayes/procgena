@@ -59,8 +59,8 @@ const LEAF_PICTURE=2u;
 const RESTS=4u;
 const RIPE=8u;
 const DRY=16u;
-const SPARSE=32u;
-const PEAK=64u;
+const SPARSE=64u;
+const PEAK=128u;
 
 const TIERS_N=0u;
 const TIERS_SIZE=1u;

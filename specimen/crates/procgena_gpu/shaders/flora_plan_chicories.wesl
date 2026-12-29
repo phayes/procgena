@@ -3,7 +3,7 @@
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, around, ray};
-import package::flora_plan_values::meadow as n;
+import package::flora_plan_values::chicories as n;
 import package::flora_plan_compass::compass_leaf;
 import package::flora_plan_brush::{on, count_at, buds, fade, drift, leaf_colour, petal_colour, core_colour, shift, RIBBED,
     tube, bead, bead_as, blade, blade_twisted, blade_with, Whim, begin_layout, begin_stem, end_layout};
@@ -115,7 +115,7 @@ fn along(s:Stalk,j:f32) -> vec3f {
     return at;
 }
 
-fn grow_campions() {
+fn grow_chicories() {
     let count=begin_layout();
     if count==0u {return;}
     let chicory=on(n::CHICORY);

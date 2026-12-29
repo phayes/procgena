@@ -19,7 +19,7 @@ import package::flora_plan_nettles::grow_nettles;
 import package::flora_plan_bells::grow_bells;
 import package::flora_plan_umbels::grow_umbels;
 import package::flora_plan_parsley::grow_parsley;
-import package::flora_plan_spires::grow_spires;
+import package::flora_plan_mulleins::grow_mulleins;
 import package::flora_plan_whorls::grow_whorls;
 import package::flora_plan_towers::grow_towers;
 import package::flora_plan_composites::grow_composites;
@@ -27,7 +27,7 @@ import package::flora_plan_rosettes::grow_rosettes;
 import package::flora_plan_legumes::grow_legumes;
 import package::flora_plan_vines::grow_vines;
 import package::flora_plan_mustards::grow_mustards;
-import package::flora_plan_meadow::grow_campions;
+import package::flora_plan_chicories::grow_chicories;
 import package::flora_plan_greens::grow_greens;
 import package::flora_plan_beds::grow_beds;
 import package::flora_plan_hedges::grow_hedges;
@@ -76,7 +76,7 @@ fn place_umbels() {draw.instances=1u; grow_umbels();}
 @compute @workgroup_size(1)
 fn place_parsley() {draw.instances=1u; grow_parsley();}
 @compute @workgroup_size(1)
-fn place_spires() {draw.instances=1u; grow_spires();}
+fn place_mulleins() {draw.instances=1u; grow_mulleins();}
 @compute @workgroup_size(1)
 fn place_whorls() {draw.instances=1u; grow_whorls();}
 @compute @workgroup_size(1)
@@ -92,7 +92,7 @@ fn place_vines() {draw.instances=1u; grow_vines();}
 @compute @workgroup_size(1)
 fn place_mustards() {draw.instances=1u; grow_mustards();}
 @compute @workgroup_size(1)
-fn place_meadow() {draw.instances=1u; grow_campions();}
+fn place_chicories() {draw.instances=1u; grow_chicories();}
 @compute @workgroup_size(1)
 fn place_greens() {draw.instances=1u; grow_greens();}
 @compute @workgroup_size(1)
