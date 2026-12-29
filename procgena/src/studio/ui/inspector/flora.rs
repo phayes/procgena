@@ -36,6 +36,9 @@ const fn section(
     }
 }
 
+// For plants that change through the year.
+const SEASON: Section = section(Tab::Shape, "", "Time of year", "day cutback siteDay");
+
 const SECTIONS: &[Section] = &[
     section(
         Tab::Shape,
@@ -43,6 +46,7 @@ const SECTIONS: &[Section] = &[
         "Growth & conditions",
         "habit variant height heightMode radius branching stems stemAngle stemForm stemSpacing bend lean",
     ),
+    SEASON,
     section(
         Tab::Shape,
         "wood",
@@ -133,6 +137,7 @@ const PATCH_SECTIONS: &[Section] = &[
         "Growth & form",
         "variant planes height spread lean density variation",
     ),
+    SEASON,
     section(
         Tab::Shape,
         "foliage",
@@ -449,6 +454,17 @@ pub(super) fn show(
                         {
                             return false;
                         }
+                        // These do nothing without the setting they go by.
+                        let goes_by = match k {
+                            "cutback" => Some("day"),
+                            "siteDay" => Some("cutback"),
+                            _ => None,
+                        };
+                        if get(next, k).is_null()
+                            && goes_by.is_some_and(|other| get(next, other).is_null())
+                        {
+                            return false;
+                        }
                         if changed && get(next, k) == get(saved, k) {
                             return false;
                         }
@@ -619,6 +635,8 @@ fn label(key: &str) -> String {
         "youngBark" => "Young bark".into(),
         "resolution" => "Foliage".into(),
         "barkResolution" => "Bark".into(),
+        "cutback" => "Cut back on".into(),
+        "siteDay" => "Local day".into(),
         _ => {
             let mut text = String::new();
             for (i, c) in key.chars().enumerate() {
@@ -710,6 +728,61 @@ pub(super) fn apply(next: &mut Specimen, key: &str, value: Value) {
     }
 }
 
+// Days of the year that the date settings start on when they are switched on.
+const MIDSUMMER: f64 = 180.;
+const EARLY_SPRING: f64 = 79.;
+
+/// Whether the setting is a day of the year, from 1 to 365.
+fn is_day(key: &str) -> bool {
+    matches!(key, "day" | "cutback" | "siteDay")
+}
+
+const MONTHS: [(&str, u32); 12] = [
+    ("Jan", 31),
+    ("Feb", 28),
+    ("Mar", 31),
+    ("Apr", 30),
+    ("May", 31),
+    ("Jun", 30),
+    ("Jul", 31),
+    ("Aug", 31),
+    ("Sep", 30),
+    ("Oct", 31),
+    ("Nov", 30),
+    ("Dec", 31),
+];
+
+/// A day of the year as a date, such as `15 May` for 135. Days outside the year give its first
+/// or last date.
+fn date(day: u32) -> String {
+    let mut left = day.clamp(1, 365);
+    for (month, days) in MONTHS {
+        if left <= days {
+            return format!("{left} {month}");
+        }
+        left -= days;
+    }
+    unreachable!("the months have 365 days")
+}
+
+/// The day of the year for a date like `15 May`, `may 15` or the number of the day itself.
+fn parse_date(text: &str) -> Option<u32> {
+    let words: Vec<_> = text.split_whitespace().collect();
+    let (day, month) = match words[..] {
+        [day] => return day.parse().ok(),
+        [a, b] if a.starts_with(char::is_numeric) => (a, b),
+        [a, b] => (b, a),
+        _ => return None,
+    };
+    let month = month.to_lowercase();
+    let index = MONTHS
+        .iter()
+        .position(|(name, _)| month.starts_with(&name.to_lowercase()))?;
+    let day: u32 = day.parse().ok()?;
+    let before: u32 = MONTHS[..index].iter().map(|(_, days)| days).sum();
+    (1..=MONTHS[index].1).contains(&day).then_some(before + day)
+}
+
 fn row(
     ui: &mut Ui,
     key: &str,
@@ -774,6 +847,13 @@ fn row(
         }
         "newGrowth" => "How bright and yellow the young leaves are at the ends of wands",
         "shoots" => "Shoots per fork. Set to zero for the species default.",
+        "day" => {
+            "Draw the plant as it looks on this day: in bud, in flower, in fruit, in autumn colour or bare. Without a day, it shows everything at its best."
+        }
+        "cutback" => "Cut last year’s dead stems down to stubble on this day in spring",
+        "siteDay" => {
+            "The day where the plant grows, if the plant is ahead of its neighbours or behind them. It decides whether the dead stems are cut yet."
+        }
         "bark_texture" => "Select a texture recipe or use the species bark settings",
         "leafCard" => "Generated foliage or an authored branch, leaf or twig card",
         "detail" => {
@@ -802,10 +882,19 @@ fn row(
             let mut on = !value.is_null();
             if field
                 .checkbox(&mut on, "")
-                .on_hover_text("Override species value")
+                .on_hover_text(if is_day(key) {
+                    "Choose a day"
+                } else {
+                    "Override species value"
+                })
                 .changed()
             {
-                let n = donor_default(next, info, key, lo, hi);
+                let n = match key {
+                    "day" => MIDSUMMER,
+                    "cutback" => EARLY_SPRING,
+                    "siteDay" => get(next, "day").as_f64().unwrap_or(MIDSUMMER),
+                    _ => donor_default(next, info, key, lo, hi),
+                };
                 value = if !on {
                     Value::Null
                 } else if is_integer(key) {
@@ -837,17 +926,18 @@ fn row(
             };
             field.spacing_mut().interact_size = vec2(53., 22.);
             field.spacing_mut().slider_width = (field.available_width() - 58.).max(18.);
-            if field
-                .add(
-                    Slider::new(&mut n, lo * multiplier..=hi * multiplier)
-                        .clamping(SliderClamping::Edits)
-                        .step_by(step)
-                        .max_decimals(if integer { 0 } else { 3 })
-                        .suffix(suffix)
-                        .update_while_editing(false),
-                )
-                .changed()
-            {
+            let mut slider = Slider::new(&mut n, lo * multiplier..=hi * multiplier)
+                .clamping(SliderClamping::Edits)
+                .step_by(step)
+                .max_decimals(if integer { 0 } else { 3 })
+                .suffix(suffix)
+                .update_while_editing(false);
+            if is_day(key) {
+                slider = slider
+                    .custom_formatter(|day, _| date(day as u32))
+                    .custom_parser(|text| parse_date(text).map(f64::from));
+            }
+            if field.add(slider).changed() {
                 value = if integer {
                     (n.round() as i64).into()
                 } else {
@@ -855,7 +945,12 @@ fn row(
                 };
             }
         } else {
-            field.weak("Species default");
+            field.weak(match key {
+                "day" => "Any, at its best",
+                "cutback" => "Never",
+                "siteDay" => "Same as the plant’s",
+                _ => "Species default",
+            });
         }
     } else if value.as_str().is_some_and(|s| s.starts_with('#')) {
         widgets::colour(&mut field, &mut value, false);
@@ -971,4 +1066,24 @@ fn bark_picker(ui: &mut Ui, textures: &[Entry], value: &mut Value) {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn days_read_back_from_their_dates() {
+        assert_eq!(date(1), "1 Jan");
+        assert_eq!(date(135), "15 May");
+        assert_eq!(date(365), "31 Dec");
+        for day in 1..=365 {
+            assert_eq!(parse_date(&date(day)), Some(day));
+        }
+        assert_eq!(parse_date("may 15"), Some(135));
+        assert_eq!(parse_date("15 September"), Some(258));
+        assert_eq!(parse_date("200"), Some(200));
+        assert_eq!(parse_date("31 Feb"), None);
+        assert_eq!(parse_date("soon"), None);
+    }
 }

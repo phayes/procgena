@@ -25,15 +25,22 @@ const BELLS=9u;
 const PHLOX=10u;
 const VERVAIN=11u;
 const OBEDIENT=12u;
-const RAY=13u;
-const DAISY=14u;
-const SMOKE=15u;
-const FLAT=16u;
-const GLOBE=17u;
-const CYME=18u;
-const CORYMB=19u;
-const FUZZ=20u;
-const FROST=21u;
+const TRUMPET=13u;
+const CLUB=14u;
+const PLUME=15u;
+const BUTTONS=16u;
+const AXILLARY=17u;
+const RAY=18u;
+const DAISY=19u;
+const SMOKE=20u;
+const FLAT=21u;
+const GLOBE=22u;
+const CYME=23u;
+const CORYMB=24u;
+const FUZZ=25u;
+const FROST=26u;
+const COMPOUND=27u;
+const BERGAMOT=28u;
 fn is(form:u32) -> bool {return count_at(n::FORM)==form;}
 
 // What all plants share --------------------------------------------------------------------
@@ -382,8 +389,8 @@ fn grow_bells(s:Top) {
     }
 }
 
-// Long narrow spikes, of which a band is in flower.
-fn grow_wands(s:Top) {
+// Long narrow spikes, of which a band is in flower if `flowering`.
+fn grow_wands(s:Top,flowering:bool) {
     let vervain=is(VERVAIN);
     let tips=petal_colour();
     for(var j=0u;j<select(1u,10u,vervain);j++) {
@@ -403,7 +410,7 @@ fn grow_wands(s:Top) {
             let a=s.a+select(0.5*PI*f32(k),golden(k),vervain);
             let out=unit(ray(a)+UP*0.36);
             bead(at+out*r,out,r,1.3*r,select(leaf_colour(),tips,t>0.7),5u,3u);
-            if t<=select(0.1,0.38,vervain) || t>=0.72 {continue;}
+            if !flowering || t<=select(0.1,0.38,vervain) || t>=0.72 {continue;}
             let lip=at+out*select(0.027,0.009,vervain);
             tube(at,lip,0.48*r,r,tips,6u);
             if vervain {
@@ -427,7 +434,7 @@ fn grow_top(s:Top) -> bool {
         case THIMBLE:{grow_thimble(s);}
         case BEARD,SENNA:{grow_trumpets(s);}
         case BELLS,PHLOX:{grow_bells(s);}
-        case VERVAIN,OBEDIENT:{grow_wands(s);}
+        case VERVAIN,OBEDIENT:{grow_wands(s,true);}
         default:{return false;}
     }
     return true;

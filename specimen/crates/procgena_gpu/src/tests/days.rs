@@ -42,37 +42,6 @@ fn parts(
     mesh.read_parts(d, q)
 }
 
-#[test]
-#[ignore = "temporary"]
-fn dump_days() {
-    let (d, q) = device();
-    let generator = Generator::new(&d);
-    for (species, recipe) in plants() {
-        for day in [20, 100, 150, 175, 200, 320] {
-            let dated = on_day(&recipe, Some(day));
-            let season: Season = dated.flora.on_its_day().recipe.season.unwrap();
-            let (_, sprigs) = parts(&generator, &d, &q, &dated).unwrap();
-            println!(
-                "{species} {day}: leaves {} open {} fruit {} density {}",
-                season.leaves,
-                season.open_flowers(),
-                season.ripe_fruit(),
-                dated.flora.on_its_day().recipe.density
-            );
-            for (i, s) in sprigs.iter().enumerate() {
-                let mut kinds = std::collections::BTreeMap::new();
-                for v in &s.vertices {
-                    let kind = flora_rig::binding(v).kind;
-                    *kinds.entry(flora_rig::class_name(kind)).or_insert(0) += 1;
-                }
-                if !s.placements.is_empty() || !s.vertices.is_empty() {
-                    println!("   model {i}: {} places, {kinds:?}", s.placements.len());
-                }
-            }
-        }
-    }
-}
-
 /// Every plant with a calendar draws something on every tenth day, and fits the buffers made
 /// for it. A mesh or sprig model that doesn't fit is left empty.
 #[test]
@@ -105,6 +74,31 @@ fn every_plant_grows_on_every_tenth_day() {
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The same recipe on the same day is the same plant, every time that it grows.
+#[test]
+#[ignore = "requires a GPU"]
+fn a_day_always_gives_the_same_plant() {
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    let species = ["Red Maple", "Common Juniper", "Big Bluestem", "Wild Lupine"];
+    for (name, recipe) in plants().iter().filter(|(name, _)| species.contains(name)) {
+        for day in [100, 155, 290] {
+            // Passes that run side by side write triangles in any order.
+            let grow = || {
+                let dated = on_day(recipe, Some(day));
+                let (mut vertices, sprigs) = parts(&generator, &d, &q, &dated).unwrap();
+                vertices.extend(sprigs.iter().flat_map(|s| &s.vertices));
+                let mut triangles = vertices.as_chunks::<3>().0.to_vec();
+                triangles.sort_unstable_by(|a, b| {
+                    bytemuck::cast_slice::<_, u8>(a).cmp(bytemuck::cast_slice(b))
+                });
+                triangles
+            };
+            assert!(grow() == grow(), "{name}, day {day}");
+        }
+    }
 }
 
 /// Trees and shrubs keep their wood all year, and show leaves, flowers and fruit on the days

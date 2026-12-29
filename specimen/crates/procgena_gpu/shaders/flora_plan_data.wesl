@@ -69,6 +69,10 @@ const SPARSE=64u;
 const PEAK=128u;
 const MEASURED=256u;
 const STRETCHED=512u;
+// The plant is at its stage because of its day of the year.
+const DATED=1024u;
+// It is also dormant on that day.
+const DORMANT=2048u;
 
 const TIERS_N=0u;
 const TIERS_SIZE=1u;

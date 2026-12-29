@@ -145,6 +145,28 @@ node flora/tools/plants.mjs <ProcThreeTree checkout> /tmp/plants
 PROCGENA_FLORA_PLANTS=/tmp/plants cargo test -p procgena_gpu plants_match_treegen -- --ignored
 ```
 
+## Days of the year
+
+`recipe.day` draws a plant as it looks on a day from 1 to 365. A tree is bare in winter, unfolds
+small pale leaves in spring, flowers and fruits in its weeks, and turns and drops its leaves in
+autumn. A meadow plant starts as a rosette or first leaves, grows its stem, opens its flowers,
+sets seed and stands as dry stems until spring. Without a `day`, a plant shows everything at its
+best, whatever the season.
+
+Only species with a calendar have the setting, and `procgena_flora::has_calendar` tells which.
+Studio shows it under "Time of year". Two more settings apply to plants whose dead stems stand
+through the winter:
+
+- `cutback` is the day in spring on which last year's stems are cut down to stubble.
+- `siteDay` is the day at the place where the plant grows, for a plant that is some days ahead of
+  its neighbours or behind them. It decides whether the stems are cut yet.
+
+The recipe itself doesn't change with the day. `Recipe::on_its_day` returns the recipe that is
+drawn, and `Recipe::season` in it says how far the plant is in its year. The dates come from
+[calendar.json](crates/procgena_flora/data/calendar.json). Some small plants need other parts on
+some days, and [seasonal-plans.json](crates/procgena_flora/data/seasonal-plans.json) has their
+plans for these.
+
 ## Shrubs that spread
 
 `recipe.branches` sets how many stems a shrub has. `recipe.stemSpacing` sets
