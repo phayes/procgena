@@ -391,13 +391,67 @@ fn leaf_on(twig: Twig, i: u32, count: u32, turn: f32, state: ptr<function, u32>)
     return blade;
 }
 
+// The leafy model that stands in for a shoot, and how to turn and scale it.
+struct Fit {
+    kind: u32,
+    scale: f32,
+    rotation: vec4f,
+}
+
+// Chooses the model for leafy shoot `id`. `state` starts as the shoot's `leaf_seed`.
+fn fit_shoot(id: u32, state: ptr<function, u32>) -> Fit {
+    let origin = axes[id].points[0].xyz;
+    let chord = axes[id].points[axes[id].segments].xyz - origin;
+    let span = max(1e-4, length(chord));
+    let range = length_range();
+
+    // Match the shoot's slope and length, then choose the fullness at random. The forks of a
+    // shrub carry fewer leaves than its shoots.
+    let slope = asin(clamp(chord.y / span, -1.0, 1.0));
+    let slope_id = u32(clamp(round((slope - slope_of(0u)) / SLOPE_STEP), 0.0, f32(SLOPES - 1u)));
+    let steps = f32(LENGTHS - 1u) * log(span / range.x) / log(range.y / range.x);
+    let length_id = u32(clamp(round(steps), 0.0, f32(LENGTHS - 1u)));
+    var version = min(VERSIONS - 1u, u32(rng(state) * f32(VERSIONS)));
+    if p.bush != 0u && axes[id].level < 3u {
+        version = 0u;
+    }
+    if p.s.sun_tile > 0.0 {
+        // Leaves that get the most light, high up and at the edge of the crown, differ from
+        // the others.
+        let height = origin.y / p.height;
+        let out = length(origin.xz) / (p.height * p.spread);
+        version = u32(height + 0.7 * out + 0.3 * (rng(state) - 0.5) > p.s.sun_tile);
+    }
+
+    // Align the sprig with the shoot. Limit scaling so unusually short or long shoots still
+    // have leaves close to their usual size.
+    let heading = axis_angle(UP, atan2(-chord.z, chord.x));
+    let pitch = axis_angle(vec3f(0, 0, 1), slope - slope_of(slope_id));
+    return Fit(
+        (slope_id * LENGTHS + length_id) * VERSIONS + version,
+        clamp(span / length_of(length_id), 0.8, 1.25), qmul(heading, pitch),
+    );
+}
+
+// The point at `t` along shoot `id` as it is drawn. The twig of a leafy model differs a little
+// from the branch it stands in for, so flowers and fruit must grow from here, not `axis_at`.
+fn shoot_at(id: u32, t: f32) -> vec3f {
+    if p.sprigs != SHOOT_SPRIGS || axes[id].level != 3u || axes[id].spray <= 0.0 {
+        return axis_at(id, t);
+    }
+    var state = axes[id].leaf_seed;
+    let fit = fit_shoot(id, &state);
+    var seed = shoot_seed(fit.kind);
+    let twig = shoot_twig(fit.kind, &seed);
+    return axes[id].points[0].xyz + fit.scale * rotate(fit.rotation, on_twig(twig, t));
+}
+
 // Assign a sprig to each leafy shoot once the crown, leaf counts and shared
 // sprig models are ready.
 fn place_sprigs() {
     var counts: array<u32, SHOOT_KINDS>;
     // Leaves placed so far, so that each one gets a number of its own.
     var leaves = 0u;
-    let range = length_range();
     for (var id = 0u; id < p.axis_count; id++) {
         if axes[id].spray <= 0.0 || axes[id].segments == 0u {
             continue;
@@ -411,34 +465,9 @@ fn place_sprigs() {
             continue;
         }
         let origin = axes[id].points[0].xyz;
-        let chord = axes[id].points[axes[id].segments].xyz - origin;
-        let span = max(1e-4, length(chord));
         var state = axes[id].leaf_seed;
-
-        // Match the shoot's slope and length, then choose the fullness at random. The
-        // forks of a shrub carry fewer leaves than its shoots.
-        let slope = asin(clamp(chord.y / span, -1.0, 1.0));
-        let slope_id = u32(clamp(round((slope - slope_of(0u)) / SLOPE_STEP), 0.0, f32(SLOPES - 1u)));
-        let steps = f32(LENGTHS - 1u) * log(span / range.x) / log(range.y / range.x);
-        let length_id = u32(clamp(round(steps), 0.0, f32(LENGTHS - 1u)));
-        var version = min(VERSIONS - 1u, u32(rng(&state) * f32(VERSIONS)));
-        if p.bush != 0u && axes[id].level < 3u {
-            version = 0u;
-        }
-        if p.s.sun_tile > 0.0 {
-            // Leaves that get the most light, high up and at the edge of the crown, differ
-            // from the others.
-            let height = origin.y / p.height;
-            let out = length(origin.xz) / (p.height * p.spread);
-            version = u32(height + 0.7 * out + 0.3 * (rng(&state) - 0.5) > p.s.sun_tile);
-        }
-        let kind = (slope_id * LENGTHS + length_id) * VERSIONS + version;
-
-        // Align the sprig with the shoot. Limit scaling so unusually short or long
-        // shoots still have leaves close to their usual size.
-        let heading = axis_angle(UP, atan2(-chord.z, chord.x));
-        let pitch = axis_angle(vec3f(0, 0, 1), slope - slope_of(slope_id));
-        let scale = clamp(span / length_of(length_id), 0.8, 1.25);
+        let fit = fit_shoot(id, &state);
+        let kind = fit.kind;
 
         let light = axes[id].light * (1.0 + signed(&state) * 0.21);
         var tint = light * fresh_tint(id);
@@ -449,11 +478,11 @@ fn place_sprigs() {
         // Any one model can cover all the shoots, so each has room for that many placements.
         let slot = kind * placement_capacity() + counts[kind];
         placements[slot] = Placement(
-            origin, scale, qmul(heading, pitch), tint, 1.0,
+            origin, fit.scale, fit.rotation, tint, 1.0,
             leaves, 1u + wooded(axes[id].parent), id, 0u,
         );
         counts[kind]++;
-        leaves += leaves_in(version);
+        leaves += leaves_in(kind % VERSIONS);
 
         // Record how much light the foliage blocks below this shoot.
         for (var i = 0u; i < axes[id].leaf_count; i++) {

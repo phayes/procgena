@@ -119,12 +119,13 @@ fn paint_bloom(quadrant: u32, uv: vec2f) -> Texel {
     var shade = 0.91 + 0.041 * veins + 0.041 * grain + 0.032 * sin(12.0 * v + 6.0 * u);
     var raised = 0.01 * veins + 0.01 * grain;
     if half {
-        let bump = pow(sin(32.0 * u), 2.0) * pow(cos(82.0 * v), 2.0);
+        let wave = sin(32.0 * u) * cos(82.0 * v);
+        let bump = wave * wave;
         shade = 0.85 + 0.14 * bump + 0.055 * grain;
         raised = 0.076 * bump;
     } else if quadrant == 3u {
         let rib = exp(-33.0 * abs(u));
-        let side = pow(sin((11.0 * v - 3.0 * abs(u)) * 3.14159265), 10.0);
+        let side = pow(abs(sin((11.0 * v - 3.0 * abs(u)) * 3.14159265)), 10.0);
         shade = 0.83 + 0.14 * rib + 0.11 * side + 0.05 * grain + 0.04 * veins;
         raised = 0.13 * rib + 0.038 * side + 0.008 * grain;
     }

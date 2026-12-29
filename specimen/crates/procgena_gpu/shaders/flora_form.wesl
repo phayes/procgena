@@ -89,6 +89,8 @@ struct Wood {
 const LONE_FLOWERS=1u;
 const FLOWERS_ALONG=2u;
 const FLOWERS_INSIDE=4u;
+// `flora_shrub_heads.wesl` places the flowers instead of the leaf passes.
+const WHOLE_HEADS=8u;
 // The bits above these hold the number of heads on each shoot that flowers.
 const HEADS_SHIFT=8u;
 

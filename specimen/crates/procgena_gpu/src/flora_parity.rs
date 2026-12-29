@@ -2,12 +2,13 @@
 //! reference, retaining the original branch and leaf ids across reductions.
 use super::flora_reference::{Reference, Surface};
 use super::{
-    Generator, Specimen, Vertex,
+    Generator, PlacedSprig, Placement, Specimen, Vertex,
     flora_rig::{Bend, binding, read_joints},
 };
 use futures_lite::future::block_on;
 use glam::{Vec2, Vec3};
 use procgena_flora::{GameLevel, import_treegen};
+use std::collections::HashMap;
 
 fn compare(label: &str, gpu: &[Vertex], surface: &Surface) {
     assert_eq!(gpu.len(), surface.idx.len(), "{label} triangle stream");
@@ -582,14 +583,35 @@ fn blooms_match_treegen() {
         };
         queue.submit([encoder.finish()]);
         let (_, sprigs) = mesh.read_parts(&device, &queue).unwrap();
-        let grown = sprigs
+        // Clusters of large fruit have higher numbers.
+        let is_head = |place: &&Placement| (1 << 23..3 << 22).contains(&place.source);
+        let mut heads: Vec<_> = sprigs
             .iter()
             .flat_map(|sprig| &sprig.placements)
-            // Clusters of large fruit have higher numbers.
-            .filter(|place| (1 << 23..3 << 22).contains(&place.source));
+            .filter(is_head)
+            .collect();
+        heads.sort_by_key(|place| place.source);
+
+        // The twig drawn for each leafy shoot, and the branch that it stands in for. Conifers
+        // and trees with separate leaves have fewer models, and draw every branch itself.
+        let branches = mesh.sprigs.as_ref().unwrap().branches.as_ref().unwrap();
+        let branches = read_branches(&device, &queue, branches);
+        let models = sprigs.get(..super::flora::SHOOT_KINDS as usize);
+        let twigs: HashMap<u32, (Vec<Vec3>, &Placement)> = models
+            .unwrap_or_default()
+            .iter()
+            .filter(|sprig| !sprig.placements.is_empty())
+            .flat_map(|sprig| {
+                let middle = middle_of_twig(sprig);
+                let places = sprig.placements.iter();
+                places.map(move |place| (place.shoot, (middle.clone(), place)))
+            })
+            .collect();
+        let shoots: Vec<u32> = heads.iter().map(|head| head.shoot).collect();
         let settings = procgena_flora::growth_settings(&recipe.flora.recipe);
         let unit = (settings.height * settings.leaf_size * 0.1) as f32;
-        let mut grown: Vec<[f32; 8]> = grown
+        let mut grown: Vec<[f32; 8]> = heads
+            .into_iter()
             .map(|place| {
                 let way = glam::Quat::from_array(place.rotation) * Vec3::X;
                 let [x, y, z] = place.position;
@@ -608,15 +630,28 @@ fn blooms_match_treegen() {
         // Both grow their heads in the same order.
         grown.resize(recorded.len().max(grown.len()), [f32::MAX; 8]);
         let tolerance = 0.001 + 1e-4 * recipe.flora.recipe.height as f32;
+        let moved = |i: usize, there: Vec3, here: Vec3| {
+            let shoot = shoots.get(i).copied().unwrap_or_default();
+            let Some((middle, twig)) = twigs.get(&shoot) else {
+                return there.distance(here) > tolerance;
+            };
+            // The reference's head grows from the branch. Ours grows from the drawn twig,
+            // equally far along.
+            let turn = glam::Quat::from_array(twig.rotation).inverse();
+            let on_twig = turn * (here - Vec3::from(twig.position)) / twig.scale;
+            let (gap, drawn) = nearest(middle, on_twig);
+            let (miss, along) = nearest(&branches[shoot as usize], there);
+            miss > tolerance || gap > tolerance || (drawn - along).abs() > 0.03
+        };
         let off: Vec<_> = recorded
             .iter()
             .zip(&grown)
-            .filter(|(a, b)| {
-                let [foot, way] = [0, 3].map(|i| {
-                    Vec3::from_slice(&a[i..i + 3]).distance(Vec3::from_slice(&b[i..i + 3]))
-                });
-                foot > tolerance
-                    || way > 0.02
+            .enumerate()
+            .filter(|(i, (a, b))| {
+                let [foot, way] =
+                    [0, 3].map(|i| [a, b].map(|head| Vec3::from_slice(&head[i..i + 3])));
+                moved(*i, foot[0], foot[1])
+                    || way[0].distance(way[1]) > 0.02
                     || (a[6] - b[6]).abs() > 0.01 * a[6]
                     || (dimmer * a[7] - b[7]).abs() > 0.01 * a[7]
             })
@@ -685,6 +720,65 @@ fn cut_ends_match_treegen() {
         checked += 1;
     }
     assert!(checked > 0 && wrong.is_empty(), "{checked}: {wrong:?}");
+}
+
+// The points along each branch of a tree, from its foot to its tip.
+fn read_branches(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    axes: &wgpu::Buffer,
+) -> Vec<Vec<Vec3>> {
+    // Copy the buffer to where the CPU can read it.
+    let staging = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Branches"),
+        size: axes.size(),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_buffer_to_buffer(axes, 0, &staging, 0, axes.size());
+    queue.submit([encoder.finish()]);
+    staging.map_async(wgpu::MapMode::Read, .., |result| result.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let bytes = staging.get_mapped_range(..).unwrap();
+
+    // `Axis` in flora_common.wesl: 145 points, then its parent, `t`, radius and segments.
+    bytemuck::cast_slice::<u8, [f32; 4]>(&bytes)
+        .as_chunks::<{ super::flora::AXIS_BYTES as usize / 16 }>()
+        .0
+        .iter()
+        .map(|axis| {
+            let segments = axis[145][3].to_bits() as usize;
+            let points = axis[..=segments.min(144)].iter();
+            points.map(|&[x, y, z, _]| Vec3::new(x, y, z)).collect()
+        })
+        .collect()
+}
+
+// The middle of the twig of a leafy shoot, from its foot to its tip.
+fn middle_of_twig(sprig: &PlacedSprig) -> Vec<Vec3> {
+    // `grow_twig` in flora_sprigs.wesl: rings of three sides, each with two triangles.
+    let rings = sprig.vertices[..4 * 3 * 6].as_chunks::<{ 3 * 6 }>().0;
+    let mean = |ring: &[Vertex; 18], corners: &[usize]| {
+        let sides = ring.as_chunks::<6>().0.iter();
+        let corners = sides.flat_map(|side| corners.iter().map(|&i| side[i].position));
+        corners.clone().map(Vec3::from).sum::<Vec3>() / corners.count() as f32
+    };
+    let feet = rings.iter().map(|ring| mean(ring, &[0]));
+    feet.chain(rings.last().map(|ring| mean(ring, &[4, 5])))
+        .collect()
+}
+
+// The distance from `at` to `path`, and how far along the path the nearest point is, from 0
+// to 1.
+fn nearest(path: &[Vec3], at: Vec3) -> (f32, f32) {
+    let steps = path.windows(2).enumerate().map(|(i, ends)| {
+        let [a, b] = [ends[0], ends[1]];
+        let share = ((at - a).dot(b - a) / (b - a).length_squared()).clamp(0., 1.);
+        let along = (i as f32 + share) / (path.len() - 1) as f32;
+        (at.distance(a.lerp(b, share)), along)
+    });
+    steps.min_by(|a, b| a.0.total_cmp(&b.0)).unwrap()
 }
 
 /// Checks the surface of the wood of some trees and shrubs, without leaves, against that of

@@ -709,10 +709,14 @@ fn sprigs_fit_their_buffers_at_the_ends_of_their_settings() {
         assert!(sprigs.iter().any(|s| !s.placements.is_empty()), "{key}");
 
         // Models after the 24 shoots are flowers and fruit. Cards never show whole heads and
-        // clusters, whose places `flora_parity` compares with the reference.
+        // clusters. `flora_parity` compares the places of those on trees with the reference.
         let organs: usize = sprigs.iter().skip(24).map(|s| s.placements.len()).sum();
         let r = &recipe.flora.recipe;
-        let whole = crate::flora_maps::blooms(r) || crate::flora_maps::harvest(r).is_some();
+        let heads = crate::flora_maps::shrub_heads(r).is_some();
+        assert!(!heads || organs > 0, "{key}");
+        let whole = heads
+            || crate::flora_maps::blooms(r)
+            || crate::flora_maps::harvest(r).is_some();
         if organs > 0 && !whole {
             let mut cards = recipe.clone();
             cards.flora = cards.flora.without_sprigs();

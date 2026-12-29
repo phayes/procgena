@@ -1,6 +1,7 @@
 import package::flora_common::{p,axes,rng,signed,UP,PI,radial,unit};
 import package::flora_basal::leader;
 import package::flora_buds::{cane_share,shoot_radius,FLAT_BRANCHES};
+import package::flora_form::WHOLE_HEADS;
 import package::flora_limb::{DRAW,Limb,limb,axis_at,mark_spray,size_spray};
 
 // Random draws that `limb` takes for the short stem between a trunk and an outer cane.
@@ -221,7 +222,7 @@ fn shrub_main(first: u32, i: u32, around: f32, state: ptr<function, u32>) -> u32
             if w.gugal!=0u {mult=0.28;}
             if w.flower==8u {mult=0.6;}
             if w.flower==21u {mult=select(0.64,0.19,m==4u);}
-            if w.flower==22u {mult=select(0.0,0.24,m==0u);}
+            if w.flower==22u {mult=select(0.0,0.24,m==0u && !flowers_first());}
             // The foliage pass drops some of Gugal's sprays instead of thinning them.
             let thin=select(1.0,0.43,p.sparse!=0u && w.gugal==0u);
             mark_spray(next,shoot_origin,light,max(0.00001,mult*thin));
@@ -231,13 +232,19 @@ fn shrub_main(first: u32, i: u32, around: f32, state: ptr<function, u32>) -> u32
             axes[next].flower_angle = angle;
             next++;
             if m == 0u && w.gugal==0u {
-                // The fork carries leaves too, lit like its first shoot.
-                mark_spray(fork_id, fork_origin, light, 0.97);
+                // The fork carries leaves or flowers too, lit like its first shoot.
+                mark_spray(fork_id, fork_origin, light, select(0.97, 0.0, flowers_first()));
             }
         }
         if kerda || w.gugal+w.ber!=0u {next+=2u;}
     }
     return next;
+}
+
+// Whether the shrub is a forsythia in flower, whose leaves only open later. `flowers_first` in
+// `src/flora/woody.rs` makes the same choice.
+fn flowers_first() -> bool {
+    return p.s.flower == 22u && (p.s.flower_flags & WHOLE_HEADS) != 0u;
 }
 
 // Values of `Wood::flower` for two shrubs that grow in a way of their own.
@@ -304,7 +311,10 @@ fn skirt(first: u32, cane: u32, a: f32, radius: f32, state: ptr<function, u32>) 
         way.y = max(h * (0.03 + 0.05 * signed(state)), 0.05 * h - base.y);
         let id = first + k;
         limb(id, state, Limb(cane, t, base, way, radius * 0.24, 5u, 3u, 2u, 0.16, 0.0));
-        let leaves = select(select(1.3, 1.6, arch), 0.6, w.flower == 21u);
+        var leaves = select(select(1.3, 1.6, arch), 0.6, w.flower == 21u);
+        if flowers_first() {
+            leaves = 0.0;
+        }
         mark_spray(id, base, 0.84 * w.lively, leaves * select(1.0, 0.4, p.sparse != 0u));
         size_spray(id, 1.0, 0.2);
     }

@@ -82,6 +82,8 @@ fn path(id:u32,parent:u32,rank:u32,t:f32,origin:vec3f,initial:vec4f,radius:f32,n
     axes[id].level=rank;
     axes[id].sides=vec4u(16,12,7,3)[rank];
     axes[id].phase=2.0*PI*fract(f32(id)*0.618034);
+    axes[id].tint_foot=vec3f(1.0);
+    axes[id].tint_tip=vec3f(1.0);
     axes[id].end=0.0;
     axes[id].reach=1.0;
     axes[id].saw.state=WHOLE;

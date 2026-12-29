@@ -10,6 +10,7 @@
 // one loop draws them.
 
 import package::flora_common::{p, PI, SHOOT_SPRIGS};
+import package::flora_sprig_flowers::vary;
 import package::flora_sprig_mesh::{begin_model, finish_model, triangle, FLOWER_STALK, FRUIT, PETAL};
 import package::flora_sprig_organs::organ_length;
 import package::surface::Point;
@@ -71,7 +72,8 @@ struct Bloom {
     pose: u32, length: f32, light: f32, most_light: f32,
     per: f32, wood: f32, apex: f32, trunk: f32,
     along: vec2f, apex_at: vec2f,
-    outer: f32, crest: f32, padding_b: vec2u,
+    // How many models of different heads there are.
+    outer: f32, crest: f32, versions: u32, padding: u32,
     // Colours in linear light. The fourth number is 0 for a part that there isn't.
     petal: vec4f, stalk: vec4f, eye: vec4f, boss: vec4f,
     anther: vec4f, filament: vec4f, marked: vec4f, tube_colour: vec4f,
@@ -80,11 +82,14 @@ struct Bloom {
 }
 @group(0) @binding(14) var<storage, read> bloom: Bloom;
 
-// The index of the model that holds the head. On trees whose sprigs are whole shoots it
-// follows those, and otherwise it takes the place of the first picture of a flower.
+// The index of the first model of a head. On trees whose sprigs are whole shoots it follows
+// those, and otherwise it takes the place of the first picture of a flower.
 fn bloom_model() -> u32 {
     return select(2u, 24u, p.sprigs == SHOOT_SPRIGS);
 }
+
+// The version of the head being built, from 0.
+var<private> version: u32;
 
 // The angle between one flower and the next: the golden angle.
 const TURN = 2.39996323;
@@ -339,18 +344,36 @@ fn flower_at(i: u32) -> Flower {
             f.axis = normalize(around * (0.5 * q) + up);
             f.size *= 0.94 + 0.1 * cos(5.0 * f32(i));
         }
+        case CONE: {
+            // Flowers crowd around side branches, which get shorter towards the tip.
+            let each = clamp(u32(round(0.6 * sqrt(n))), 2u, 8u);
+            let branch = i / each;
+            let seed = 41u * version + 3u * branch;
+            let rank = min(1.0, (f32(branch) + 0.5) * f32(each) / n);
+            let z = mix(bloom.low, min(1.0, bloom.high), 1.0 - 0.98 * sqrt(1.0 - rank));
+            let envelope = 1.0 - (z - bloom.low) / (1.0 - bloom.low);
+            let turn = f32(branch) * TURN + 1.3 * f32(version) + 0.8 * (vary(seed) - 0.5);
+            let out = vec3f(cos(turn), sin(turn), 0);
+            let way = normalize(out + 0.5 * up);
+
+            // They stand all around the branch, and the last one ends it.
+            let ends = (i + 1u) % each == 0u || i + 1u == bloom.count;
+            let place = (f32(i % each) + 0.6) / f32(each);
+            let q = bloom.spread * envelope * (0.7 + 0.4 * vary(seed + 1u)) * (0.4 + 0.6 * place);
+            let side = cross(up, out) * cos(a) + cross(way, cross(up, out)) * sin(a);
+            let lean = mix(bloom.lean, bloom.lean_tip, rank);
+            let beside = select(0.24 * bloom.spread * (0.4 + 0.6 * envelope), 0.0, ends);
+            f.at = up * z + way * q + side * beside;
+            f.axis = normalize(out * cos(lean) + up * sin(lean) + 0.6 * side);
+            // The stalk of the last flower is the branch itself.
+            f.foot = up * z + way * select(0.92 * q, 0.0, ends);
+            f.stalked = bloom.solid == 0u;
+        }
         default: {
-            // Spikes keep their width, and cones narrow to their tip.
-            let cone = bloom.head == CONE;
-            let z = mix(bloom.low, 1.0, select(t, 1.0 - 0.98 * sqrt(1.0 - t), cone));
-            var near = 1.0 - bloom.taper * t;
-            if cone {
-                near = (1.0 - (z - bloom.low) / (1.0 - bloom.low))
-                    * (0.45 + 0.55 * sqrt(fract(0.618 * f32(i))));
-            } else {
-                f.size *= 1.0 - bloom.shrink * t;
-            }
-            let q = bloom.spread * near;
+            // Spikes keep their width.
+            let z = mix(bloom.low, 1.0, t);
+            f.size *= 1.0 - bloom.shrink * t;
+            let q = bloom.spread * (1.0 - bloom.taper * t);
             let lean = mix(bloom.lean, bloom.lean_tip, t);
             f.at = around * q + up * z;
             f.axis = around * cos(lean) + up * sin(lean);
@@ -781,9 +804,13 @@ fn grow_mop() {
     }
 }
 
-// Builds the model of the head.
-fn grow_bloom() {
-    begin_model(bloom_model());
+// Builds model `id` if it is a head.
+fn grow_bloom(id: u32) {
+    if id < bloom_model() || id >= bloom_model() + bloom.versions {
+        return;
+    }
+    version = id - bloom_model();
+    begin_model(id);
     let mop = bloom.head == MOP;
     if mop {
         grow_mop();
@@ -808,5 +835,5 @@ fn grow_bloom() {
             draw(part, i);
         }
     }
-    finish_model(bloom_model());
+    finish_model(id);
 }

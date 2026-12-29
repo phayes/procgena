@@ -61,6 +61,7 @@ const { rules, plantLimits, options } = await load('rules.js')
 const { integers, barkKeys, bladeDefaults, profileKeys } = await load('designer.js')
 const { shrubs, cover, plantKind } = await load('plants/catalog.js')
 const { shrubStyles } = await load('plants/shrub-styles.js')
+const { cardWidth } = await load('plants/shrub-blooms.js')
 const { woodlandCrowns } = await load('plants/woodlands.js')
 const { australianCrowns } = await load('plants/australian-trees.js')
 const { broadleaves } = await load('plants/broadleaves.js')
@@ -142,8 +143,27 @@ function bloom(name, settings) {
     }
 }
 
-// How large the flowers or fruit of a shrub are in centimetres and how many it bears, or
-// undefined if ProcThreeTree doesn't say. The rest of its styles only applies to its cards.
+// How a shrub's flowers and fruit are built and arranged, or undefined if ProcThreeTree doesn't
+// say. The defaults are those of its `arrange` and `cardWidth`.
+function style(name) {
+    if (!shrubStyles[name]) return
+    const places = {
+        spike: 'axis', tube: 'axis', brush: 'axis', panicle: 'axis', bead: 'beads', puff: 'ball',
+        patch: 'head', berry: 'fruit', capsule: 'fruit',
+    }
+    const complete = (look) => look?.form && {
+        ...look,
+        place: look.place ?? places[look.form] ?? 'open',
+        w: cardWidth(look),
+        // ProcThreeTree draws these two smaller than they are listed.
+        cm: look.cm / ({ 'Bigleaf Hydrangea': 1.85, 'King Protea': 1.42 }[name] ?? 1),
+    }
+    const { fruit, ...flower } = shrubStyles[name]
+    return { flower: complete(flower), fruit: complete(fruit) }
+}
+
+// The same measurements for flowers that Flora arranges itself: how large the flowers or fruit
+// are in centimetres and how many the shrub bears.
 function heads(name) {
     const { fruit, ...flower } = shrubStyles[name] ?? {}
     const style = shrubs[name].bloom === 'berries' ? fruit ?? flower : flower
@@ -203,7 +223,7 @@ for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
         plant = { nature: { form, width, count, collection } }
     } else if (woody) {
         plant = {
-            shrub: shrubs[name] && { ...shrubs[name], heads: heads(name) },
+            shrub: shrubs[name] && { ...shrubs[name], heads: heads(name), style: style(name) },
             crown: woodlandCrowns[name],
             broadleaf: broadleaves[name]?.crown,
             scaffold: australianCrowns[name],

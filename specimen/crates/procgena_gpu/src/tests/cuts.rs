@@ -286,6 +286,77 @@ fn cuts_are_repeatable_and_change_no_whole_plant() {
     }
 }
 
+/// Flowers and fruit go with the wood that a cut takes away, and new shoots bear none.
+#[test]
+#[ignore = "requires a GPU"]
+fn cuts_take_the_flowers_and_fruit_of_the_removed_wood() {
+    /// The farthest that any part of a flower or fruit is from the nearest wood, in metres: the
+    /// tip of a lilac's panicle.
+    const REACH: f32 = 0.55;
+
+    let nursery = Nursery::new();
+    // Whole heads on shrubs and on trees, flowers of trees, and large fruit.
+    for key in [
+        "tg_bigleaf_hydrangea",
+        "tg_common_lilac",
+        "tg_new_jersey_tea",
+        "tg_european_rowan",
+        "tg_southern_magnolia",
+        "tg_apple_tree",
+    ] {
+        let organs = |change: Change| {
+            let vertices = nursery.grow(key, false, |r| {
+                r.regrowth_years = 4.;
+                change(r);
+            });
+            let is_organ = |v: &&Vertex| {
+                let kind = flora_rig::class_name(flora_rig::binding(v).kind);
+                ["Flower", "Flower stalk", "Fruit", "Cone"].contains(&kind)
+            };
+            let (organs, others): (Vec<&Vertex>, Vec<&Vertex>) =
+                vertices.iter().partition(is_organ);
+            let leaves = others.iter().filter(|v| v.material == 2).count();
+
+            // Cells of space with wood in them or beside them. All flowers and fruit are in one.
+            let cell = |v: &Vertex| (place(v) / REACH).floor().as_ivec3();
+            let wooded: HashSet<_> = others
+                .iter()
+                .filter(|v| v.material == 1)
+                .map(|v| cell(v))
+                .collect();
+            let near: HashSet<_> = wooded
+                .into_iter()
+                .flat_map(|at| {
+                    (0..27)
+                        .map(move |i| at + glam::ivec3(i % 3, i / 3 % 3, i / 9) - glam::IVec3::ONE)
+                })
+                .collect();
+            let adrift = organs.iter().filter(|v| !near.contains(&cell(v))).count();
+            assert_eq!(adrift, 0, "{key}: flowers or fruit without a branch");
+            (organs.len(), leaves)
+        };
+        let (whole, _) = organs(|_| ());
+        assert!(whole > 0, "{key}: nothing to cut");
+
+        // Leaves grow back on the bare stump, but no flowers.
+        let (stump, leaves) = organs(|r| {
+            r.cut_height = 0.4;
+            r.cut_branches = "clear".into();
+        });
+        assert_eq!(stump, 0, "{key}: flowers or fruit on a stump");
+        assert!(leaves > 0, "{key}");
+
+        // A higher cut takes a share of them. A rowan has a set number of clusters of fruit, which
+        // spread over the crown that is left.
+        let (some, _) = organs(|r| r.cut_height = 0.6 * r.height);
+        if key == "tg_european_rowan" {
+            assert_eq!(some, whole, "{key}");
+        } else {
+            assert!(some < whole, "{key}: {some} of {whole} left");
+        }
+    }
+}
+
 /// Leaves grow only between the two limits of their band.
 #[test]
 #[ignore = "requires a GPU"]

@@ -19,11 +19,13 @@ mod tree_ferns;
 mod twiglets;
 mod woody;
 
+#[cfg(test)]
+pub(crate) use sprigs::SHOOT_KINDS;
 pub(crate) use sprigs::joins_leaflets;
 
 pub(crate) const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
 pub(crate) const BOTANICAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_plants.wgsl"));
-const AXIS_BYTES: u64 = 145 * 16 + 13 * 16;
+pub(crate) const AXIS_BYTES: u64 = 145 * 16 + 13 * 16;
 
 // The table covers grid sizes 0 through 144. One extra entry keeps
 // the next setting on a 16-byte boundary.
@@ -821,7 +823,7 @@ impl Flora {
             contents: bytemuck::cast_slice(&r.words()),
             usage: U::STORAGE,
         });
-        let axes = buffer(axis_bytes, U::STORAGE);
+        let axes = buffer(axis_bytes, U::STORAGE | U::COPY_SRC);
         let density = buffer(48 * 48 * 48 * 4, U::STORAGE);
         let vertices = buffer(bytes, U::STORAGE | U::VERTEX | U::COPY_SRC);
         let bounds = Bounds::default().buffer(d);
@@ -947,6 +949,12 @@ impl Flora {
                 run(&mut pass, finish, count.div_ceil(64));
             }
         }
+        #[cfg(test)]
+        let sprigs = sprigs.map(|(mut sprigs, scratch)| {
+            sprigs.branches = Some(axes);
+            (sprigs, scratch)
+        });
+
         let key = serde_json::to_string(&o).map_err(|e| e.to_string())?;
         // Cards and sprigs have different pictures.
         let leaf_key = if r.sprigs.is_some() {

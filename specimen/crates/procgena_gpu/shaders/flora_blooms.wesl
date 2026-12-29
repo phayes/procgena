@@ -11,7 +11,7 @@ import package::flora_limb::{axis_at, wooded, DRAW};
 import package::flora_sprig_blooms::{bloom, bloom_model, MOP};
 import package::flora_sprig_mesh::sprig_draws;
 import package::flora_sprig_organs::organ_length;
-import package::flora_sprigs::{placement_capacity, placements, Placement};
+import package::flora_sprigs::{placement_capacity, placements, shoot_at, Placement};
 import package::flora_trim::{is_added, stays};
 import package::streams::{axis_angle, qmul};
 
@@ -60,7 +60,9 @@ fn place(foot: vec3f, way: vec3f, size: f32, light: f32, id: u32) {
         axis_angle(UP, atan2(-way.z, way.x)), axis_angle(vec3f(0, 0, 1), asin(clamp(way.y, -1.0, 1.0))),
     );
     let rotation = qmul(heading, axis_angle(vec3f(1, 0, 0), turn));
-    placements[bloom_model() * placement_capacity() + slot] = Placement(
+    // Versions of the head take turns.
+    let model = bloom_model() + slot % bloom.versions;
+    placements[model * placement_capacity() + slot / bloom.versions] = Placement(
         foot, size / organ_length(), rotation, vec3f(light), 1.0, FIRST_HEAD + slot, 1u + wooded(id), id, 0u,
     );
     deposit_leaf(foot);
@@ -77,8 +79,12 @@ fn heads(id: u32, count: f32, range: vec2f, cluster: vec3f, bark: f32) {
         let t = min(1.0, range.x + (range.y - range.x) * (1.0 - (f32(i) + 0.7 * draw()) / f32(n)));
         let around = radial(2.0 * PI * draw());
         var foot = axis_at(id, t);
+        // How far the drawn twig passes from the branch that it stands in for.
+        var drawn = vec3f(0);
         if hard {
             foot += around * girth(bark, t, trunk);
+        } else {
+            drawn = shoot_at(id, t) - foot;
         }
         var outward = (foot - cluster) * vec3f(1, 0, 1);
         if dot(outward, outward) < 1e-8 {
@@ -117,7 +123,7 @@ fn heads(id: u32, count: f32, range: vec2f, cluster: vec3f, bark: f32) {
         draw();
         draw();
         let light = min(1.5 * bloom.light, bloom.most_light);
-        place(foot, unit(way), size, light * (0.94 + 0.12 * draw()), id);
+        place(foot + drawn, unit(way), size, light * (0.94 + 0.12 * draw()), id);
     }
 }
 
@@ -284,7 +290,7 @@ fn place_blooms() {
                 racemes(id);
             }
         }
-        sprig_draws[bloom_model()].instances = min(placed, placement_capacity());
+        count_placed();
         return;
     }
 
@@ -310,5 +316,13 @@ fn place_blooms() {
     if bloom.trunk > 0.0 {
         heads(0u, bloom.trunk, vec2f(0.03, 0.62), axes[0].points[0].xyz, 0.94 * p.radius);
     }
-    sprig_draws[bloom_model()].instances = min(placed, placement_capacity());
+    count_placed();
+}
+
+// Records how many heads there are of each version.
+fn count_placed() {
+    let total = min(placed, placement_capacity());
+    for (var i = 0u; i < bloom.versions; i++) {
+        sprig_draws[bloom_model() + i].instances = (total + bloom.versions - 1u - i) / bloom.versions;
+    }
 }
