@@ -82,12 +82,17 @@ fn roses(at:vec3f,d:f32,count:u32) {
     }
 }
 
-// Separate round berries with a pale bloom, fewer towards the tip.
-fn grapes(top:vec3f,long:f32) {
+// Separate round berries with a pale bloom, fewer towards the tip. Each hangs from the main stalk,
+// which goes straight down from `top`, on a short one of its own.
+fn grapes(top:vec3f,long:f32,stalk:vec3f) {
     for(var k=0u;k<38u;k++) {
         let s=(f32(k)+0.5)/38.0;
         let r=0.0098*(0.9+0.2*rand());
-        let at=beyond(top,f32(k)*TURN,0.031*(1.0-0.82*s)+0.004,-long*(0.12+0.88*s));
+        let reach=0.031*(1.0-0.82*s)+0.004;
+        let low=long*(0.12+0.88*s);
+        let at=beyond(top,f32(k)*TURN,reach,-low);
+        let node=top-UP*max(0.0,low-0.6*reach);
+        stem(node,mix(at,node,0.8*r/distance(at,node)),0.0011,0.0009,stalk,3u);
         bulb(at,UP,r,r,varied(mix(accent(),ink(0x7f7faeu),0.12+0.2*rand()),0.5),5u,6u,FRUIT,FROSTED,ink(0x9a9bc4u));
     }
 }
@@ -203,8 +208,9 @@ fn grow_climbers() {
             if f==WISTERIA {long=0.3+0.1*rand();}
             let top=beyond(at,d,0.03,0.0)+vec3f(0.0,0.0,select(0.05,0.075,f==GRAPE));
             stem(at,top,0.0022,0.002,base(),4u);
-            stem(top,top-UP*long,0.0021,0.001,mix(base(),ink(0xa9b36au),0.4),4u);
-            if f==GRAPE {grapes(top,long);} else {wisteria_flowers(top,long);}
+            let stalk=mix(base(),ink(0xa9b36au),0.4);
+            stem(top,top-UP*long,0.0021,0.001,stalk,4u);
+            if f==GRAPE {grapes(top,long,stalk);} else {wisteria_flowers(top,long);}
         }
         if liana && i<3u {pod(vine_at(o,0.74-0.08*f32(i)),a+1.2,wood);}
     }
