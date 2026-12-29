@@ -1,23 +1,21 @@
 // Botanical draw entry points. Cover uses its projected atlas for reduced
 // levels. Nature always remains geometry at every level.
 import package::flora_fern::grow_card;
-import package::flora_plants_surfaces::{begin, nature, detail, family, count, transform};
+import package::flora_plants_surfaces::{begin, nature, count, transform};
 import package::flora_plants_ferns::ferns;
-import package::flora_plants_crops::crops;
 import package::flora_plants_flowers::flowers;
-import package::flora_plants_arid::{cactus, succulent};
-import package::flora_plants_canopy::{bamboo,tropical,plantation,climber};
-import package::flora_plants_water::{carnivore,water,marsh};
-import package::flora_plants_edible::berries;
-import package::flora_plants_epiphytes::epiphyte;
+import package::flora_plants_arid::succulent;
+import package::flora_plants_water::water;
 import package::flora_plants_ground::{moss,ground};
-import package::flora_plants_meadow::meadow;
 import package::flora_plants_plan::grow_plan;
 import package::flora_plan_surfaces::{draw_piece, measure_piece, fit_plant};
 import package::flora_plan_tiers::grow_tiers;
 import package::flora_plan_nettles::grow_nettles;
 import package::flora_plan_pasture::grow_pasture;
 import package::flora_plan_meadow::grow_meadow_grass;
+import package::flora_plan_sward::grow_sward;
+import package::flora_plan_herbs::grow_herbs;
+import package::flora_plan_paramo::grow_paramo;
 import package::flora_plan_wetland::grow_wetland;
 import package::flora_plan_tussock::grow_tussock;
 import package::flora_plan_spires::grow_spires;
@@ -32,6 +30,32 @@ import package::flora_plan_lilies::grow_lilies;
 import package::flora_plan_alpines::grow_alpines;
 import package::flora_plan_fronds::grow_fronds;
 import package::flora_plan_flax::grow_flax;
+import package::flora_plan_berries::grow_berry_plants;
+import package::flora_plan_kitchen::grow_kitchen_herbs;
+import package::flora_plan_wayside::grow_wayside;
+import package::flora_plan_garden::grow_garden;
+import package::flora_plan_plantation::grow_plantation_crops;
+import package::flora_plan_moss::grow_mosses;
+import package::flora_plan_understory::grow_understory;
+import package::flora_plan_thicket::grow_thicket;
+import package::flora_plan_succulents::grow_succulents;
+import package::flora_plan_jungle::grow_jungle;
+import package::flora_plan_warm_orchids::grow_warm_orchids;
+import package::flora_plan_epiphytes::grow_epiphytes;
+import package::flora_plan_tropics::grow_tropics;
+import package::flora_plan_waters::grow_waters;
+import package::flora_plan_traps::grow_traps;
+import package::flora_plan_wilds::grow_wilds;
+import package::flora_plan_outcrops::grow_outcrops;
+import package::flora_plan_tree_ferns::grow_tree_ferns;
+import package::flora_plan_climbers::grow_climbers;
+import package::flora_plan_bamboos::grow_bamboos;
+import package::flora_plan_grains::grow_grains;
+import package::flora_plan_vegetables::grow_vegetables;
+import package::flora_plan_garden_crops::grow_garden_crops;
+import package::flora_plan_bush_crops::grow_bush_crops;
+import package::flora_plan_strawberry::grow_strawberry;
+import package::flora_plan_cacti::grow_cacti;
 import package::flora_plan_bells::grow_bells;
 import package::flora_plan_umbels::grow_umbels;
 import package::flora_plan_parsley::grow_parsley;
@@ -62,9 +86,15 @@ import package::flora_common::{draw, vertices};
 // species family on demand. A uniform switch still inlines all families.
 fn start(id:u32) -> bool {
     if id==0u { draw.instances=1u; }
-    if !nature() && !detail() { grow_card(id); return false; }
     begin(id);
-    return !nature() || family()==5u || id<count();
+    return !nature() || id<count();
+}
+
+// Draws the crossed cards of a cover plant that is not a mesh.
+@compute @workgroup_size(1)
+fn grow_cards(@builtin(workgroup_id) group:vec3u) {
+    if group.x==0u { draw.instances=1u; }
+    grow_card(group.x);
 }
 
 @compute @workgroup_size(64)
@@ -93,7 +123,13 @@ fn place_pasture() {draw.instances=1u; grow_pasture();}
 @compute @workgroup_size(1)
 fn place_meadow() {draw.instances=1u; grow_meadow_grass();}
 @compute @workgroup_size(1)
-fn place_wetland() {draw.instances=1u; grow_wetland();}
+fn place_sward() {draw.instances=1u; grow_sward();}
+@compute @workgroup_size(1)
+fn place_herbs() {draw.instances=1u; grow_herbs();}
+@compute @workgroup_size(1)
+fn place_paramo() {draw.instances=1u; grow_paramo();}
+@compute @workgroup_size(1)
+fn place_wetland(){draw.instances=1u; grow_wetland();}
 @compute @workgroup_size(1)
 fn place_tussock() {draw.instances=1u; grow_tussock();}
 @compute @workgroup_size(1)
@@ -158,6 +194,58 @@ fn place_sunny() {draw.instances=1u; grow_sunny();}
 fn place_campions() {draw.instances=1u; grow_bellflowers();}
 @compute @workgroup_size(1)
 fn place_allotment() {draw.instances=1u; grow_allotment();}
+@compute @workgroup_size(1)
+fn place_berries() {draw.instances=1u; grow_berry_plants();}
+@compute @workgroup_size(1)
+fn place_strawberry() {draw.instances=1u; grow_strawberry();}
+@compute @workgroup_size(1)
+fn place_kitchen() {draw.instances=1u; grow_kitchen_herbs();}
+@compute @workgroup_size(1)
+fn place_wayside() {draw.instances=1u; grow_wayside();}
+@compute @workgroup_size(1)
+fn place_garden() {draw.instances=1u; grow_garden();}
+@compute @workgroup_size(1)
+fn place_plantation() {draw.instances=1u; grow_plantation_crops();}
+@compute @workgroup_size(1)
+fn place_moss() {draw.instances=1u; grow_mosses();}
+@compute @workgroup_size(1)
+fn place_understory() {draw.instances=1u; grow_understory();}
+@compute @workgroup_size(1)
+fn place_thicket() {draw.instances=1u; grow_thicket();}
+@compute @workgroup_size(1)
+fn place_succulents() {draw.instances=1u; grow_succulents();}
+@compute @workgroup_size(1)
+fn place_jungle() {draw.instances=1u; grow_jungle();}
+@compute @workgroup_size(1)
+fn place_warm_orchids() {draw.instances=1u; grow_warm_orchids();}
+@compute @workgroup_size(1)
+fn place_epiphytes() {draw.instances=1u; grow_epiphytes();}
+@compute @workgroup_size(1)
+fn place_tropics() {draw.instances=1u; grow_tropics();}
+@compute @workgroup_size(1)
+fn place_waters() {draw.instances=1u; grow_waters();}
+@compute @workgroup_size(1)
+fn place_traps() {draw.instances=1u; grow_traps();}
+@compute @workgroup_size(1)
+fn place_wilds() {draw.instances=1u; grow_wilds();}
+@compute @workgroup_size(1)
+fn place_outcrops() {draw.instances=1u; grow_outcrops();}
+@compute @workgroup_size(1)
+fn place_tree_ferns() {draw.instances=1u; grow_tree_ferns();}
+@compute @workgroup_size(1)
+fn place_climbers() {draw.instances=1u; grow_climbers();}
+@compute @workgroup_size(1)
+fn place_bamboos() {draw.instances=1u; grow_bamboos();}
+@compute @workgroup_size(1)
+fn place_grains() {draw.instances=1u; grow_grains();}
+@compute @workgroup_size(1)
+fn place_vegetables() {draw.instances=1u; grow_vegetables();}
+@compute @workgroup_size(1)
+fn place_garden_crops() {draw.instances=1u; grow_garden_crops();}
+@compute @workgroup_size(1)
+fn place_bush_crops() {draw.instances=1u; grow_bush_crops();}
+@compute @workgroup_size(1)
+fn place_cacti() {draw.instances=1u; grow_cacti();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {
@@ -180,18 +268,8 @@ fn finish_plan() {
 }
 
 @compute @workgroup_size(1)
-fn grow_meadow(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { meadow(group.x); }
-}
-
-@compute @workgroup_size(1)
 fn grow_flowers(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { flowers(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_crops(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { crops(group.x); }
 }
 
 @compute @workgroup_size(1)
@@ -200,23 +278,8 @@ fn grow_ferns(@builtin(workgroup_id) group:vec3u) {
 }
 
 @compute @workgroup_size(1)
-fn grow_cactus(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { cactus(group.x); }
-}
-
-@compute @workgroup_size(1)
 fn grow_succulent(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { succulent(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_bamboo(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { bamboo(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_tropical(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { tropical(group.x); }
 }
 
 @compute @workgroup_size(1)
@@ -230,38 +293,8 @@ fn grow_ground(@builtin(workgroup_id) group:vec3u) {
 }
 
 @compute @workgroup_size(1)
-fn grow_plantation(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { plantation(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_carnivore(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { carnivore(group.x); }
-}
-
-@compute @workgroup_size(1)
 fn grow_water(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { water(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_climber(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { climber(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_berries(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { berries(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_epiphyte(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { epiphyte(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_marsh(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { marsh(group.x); }
 }
 
 @compute @workgroup_size(1)

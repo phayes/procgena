@@ -1,4 +1,4 @@
-// TreeGen 2.17.2 plants/fern-geometry.js. See flora/LICENSE-TreeGen.
+// After ProcThreeTree 2.31.0, plants/fern-geometry.js. See flora/LICENSE-TreeGen.
 // Frond and crozier paths are shared with Western Sword Fern.
 import package::flora_common::{p, UP, PI, unit, reserve};
 import package::flora_fern::{Frond, Crozier, frond_point, frond_tangent, crozier_point, blade_tile, STRAW};
@@ -37,6 +37,8 @@ struct Segment {
     root:vec3f, axis:vec3f, normal:vec3f, across:vec3f,
     len:f32, span:f32, tint:vec3f, style:u32, roll:f32, tile:u32,
 }
+// Whether a segment of this length is one of the broad lobes of Sensitive Fern.
+fn winged(style:u32,len:f32) -> bool {return form()==f::SENSITIVE && style==ROUND && len>0.03;}
 fn segment_point(s:Segment,j:u32,rows:u32,u:f32) -> Sample {
     let fan=s.style==FAN;
     let round_tip=s.style==ROUND;
@@ -52,7 +54,11 @@ fn segment_point(s:Segment,j:u32,rows:u32,u:f32) -> Sample {
         span=0.05+0.88*sin(1.77*t);
         notch=0.31*x*x*t+0.108*pow(0.5+0.5*cos(x*4.0*PI),3.0)*pow(t,4.0);
     }
-    if form()==f::SENSITIVE && round_tip {span*=1.0+0.14*sin(5.0*PI*t);}
+    if winged(s.style,s.len) {
+        // The lobe keeps its full width down to its foot, and has a wavy edge.
+        span=sqrt(max(0.0004,1.0-pow(t,2.6)))*(0.78+0.5*pow(1.0-t,7.0)+0.16*sin(PI*t));
+        span*=1.0+0.1*sin(9.0*PI*t+1.0)*abs(x);
+    }
     if s.style==SMALL {span*=1.0+0.12*sin(f32(j)*PI*0.92+x*1.74+s.roll*4.0);}
     if christmas() && j>0u && j<rows {span=sqrt(span)*select(1.0,1.85,x>0.0 && j==2u);}
     let edge=s.span*x*span*(1.0+0.078*twist*sin(9.0*t+x));
@@ -69,8 +75,12 @@ fn segment_point(s:Segment,j:u32,rows:u32,u:f32) -> Sample {
     return sample_at(q,normal,c,s.tile,u,t*(0.93+0.07*cos(angle)));
 }
 fn segment(root:vec3f,axis:vec3f,normal:vec3f,len:f32,w:f32,c:vec3f,style:u32,roll:f32) {
-    let rows=select(select(5u,6u,style==ROUND),10u,style==SAW);
-    let cols=select(2u,12u,style==FAN);
+    var rows=select(select(5u,6u,style==ROUND),10u,style==SAW);
+    var cols=select(2u,12u,style==FAN);
+    if winged(style,len) {
+        rows=12u;
+        cols=4u;
+    }
     let s=Segment(root,axis,normal,unit(cross(axis,normal)),len,w,c,style,roll,blade_tile(panel_id));
     panel_id++;
     part(13u);
@@ -250,7 +260,7 @@ fn pinnae(fr:Frond,az:f32,old:f32,col:vec3f,scale:f32,open:f32,fertile:bool) {
         } else {
             var w=0.015;
             switch g {
-                case f::SENSITIVE:{w=0.044;}
+                case f::SENSITIVE:{w=0.034;}
                 case f::SWORD:{w=select(0.013,0.023,christmas());}
                 case f::DEER:{w=0.018;}
                 case f::BOSTON:{w=0.016;}

@@ -35,7 +35,7 @@ The strict `import_treegen` reader rejects the graph.
 ```yaml
 name: English Oak
 flora:
-  profile: treegen_2_17_2
+  profile: treegen_2_31_0
   default_seed: 334
   game_level: full
   recipe:
@@ -69,8 +69,6 @@ Set `detail: balanced` to draw a tree or shrub with leaf cards. A recipe that
 leaves out `detail` gets cards when sprigs can't show it, and one that asks for
 `sprigs` is refused. That applies to:
 
-- Royal poinciana, guanacaste and African locust bean, whose tiny leaflets
-  need too much memory, and bearberry.
 - Leaves borrowed from another species (`leafSource`, `shape`), and a
   `leafCard` of another shape.
 - `habit: uprooted`, where the ground flattens the crown.
@@ -156,6 +154,10 @@ bounds and scale it to the recipe's height. Its plan holds little more than the 
 leaves, because the shapes and colours are in the shader. Such a plant has no cards: it is the
 same mesh at every `detail`. See `herb` in [plan-layout.mjs](tools/plan-layout.mjs).
 
+Raspberries, blackberries, currants, gooseberries, cloudberries, strawberries and the garden
+rose grow as in ProcThreeTree, with leaves of Procgena's own: folded, with teeth cut into
+their edges. Some of the berries differ in more, which `flora_plan_berries.wesl` lists.
+
 | What | Where |
 |---|---|
 | Every field of a plan, and its unit | `procgena_flora::plan`, in [plan.rs](crates/procgena_flora/src/plan.rs) |
@@ -163,6 +165,8 @@ same mesh at every `detail`. See `herb` in [plan-layout.mjs](tools/plan-layout.m
 | Flowers, heads and markings that ProcThreeTree draws with code | [plan-parts.mjs](tools/plan-parts.mjs), where they are written as data by hand |
 | Plants that ProcThreeTree draws with a function of their own | A file for each such function, such as [plan-nettles.mjs](tools/plan-nettles.mjs) with the shader [flora_plan_nettles.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_nettles.wesl) |
 | What the shader of a layout draws with | [flora_plan_brush.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_brush.wesl), and [flora_plan_own.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_own.wesl) for surfaces with code of their own. Layouts share the lobed leaf of [flora_plan_compass.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_compass.wesl) |
+| What the shader of a `measured` layout draws with | [flora_plan_herb.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_herb.wesl) for blades, stalks and flowers, and [flora_plan_growth.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_growth.wesl) for thick stems and shoots |
+| The skin of cacti, painted along their ribs | [flora_cactus_skin.wesl](../specimen/crates/procgena_gpu/shaders/flora_cactus_skin.wesl) |
 | The passes | `procgena_gpu`: `src/flora/plans.rs`, and `shaders/flora_plants_plan.wesl` with the `flora_plan_*.wesl` files |
 
 The recipe's settings change a planned plant as they change any other. `variant` picks its
@@ -176,6 +180,14 @@ To compare the plans with ProcThreeTree, record its plants and run the test on t
 ```sh
 node flora/tools/plants.mjs <ProcThreeTree checkout> /tmp/plants
 PROCGENA_FLORA_PLANTS=/tmp/plants cargo test -p procgena_gpu plants_match_treegen -- --ignored
+```
+
+To compare the textures of their leaves, name the species to record:
+
+```sh
+mkdir /tmp/maps
+node flora/tools/maps.mjs <ProcThreeTree checkout> /tmp/maps '{}' "Saguaro" "Golden Barrel Cactus"
+PROCGENA_FLORA_MAPS=/tmp/maps cargo test -p procgena_gpu maps_match_treegen -- --ignored
 ```
 
 ## Shrubs that spread
@@ -257,7 +269,7 @@ PROCGENA_FLORA_BARK=<folder> cargo test -p procgena_gpu --lib bark_matches -- --
 
 ## Upstream data
 
-This port uses [ProcThreeTree 2.17.2](https://github.com/SamG-Coder/ProcThreeTree/tree/255c8568de9326f328588ce5be78ea827061c4a4)
+This port uses [ProcThreeTree 2.31.0](https://github.com/SamG-Coder/ProcThreeTree/tree/514ea2f9926d839d377fef7f5620336e8c9c1f63)
 under its [MIT licence](LICENSE-TreeGen). The tools read the pinned
 generator's species defaults and limits and record small conformance
 fixtures. The woodland oak fixture keeps the project intact so the tests

@@ -1,0 +1,20 @@
+name: Lime Fruit
+description: A small green lime with fine-grained peel.
+group: Fruit
+tags:
+- fruit
+- asia
+- garden
+- farmland
+- edible
+- green
+- citrus
+aliases:
+- Citrus × aurantiifolia
+produce:
+  default_seed: 47202
+  form: lime
+  height: 0.048
+  color: 0x5a8330
+  accent: 0xb0ab48
+  roughness: 0.38

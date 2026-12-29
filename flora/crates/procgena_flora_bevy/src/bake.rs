@@ -15,6 +15,8 @@ pub struct Surface<'a> {
     /// has one.
     pub normal: Option<(&'a TextureView, TextureFormat)>,
     pub shading: Shading,
+    /// Whether the maps repeat along U and along V.
+    pub repeat: [bool; 2],
 }
 
 impl Surface<'_> {
@@ -200,16 +202,17 @@ pub fn encode(
         ..Default::default()
     });
     pass.set_pipeline(pipeline);
-    for (i, (part, surface)) in parts.iter().zip(surfaces).enumerate() {
-        // Only bark repeats.
-        let mode = if i == 0 {
-            AddressMode::Repeat
-        } else {
-            AddressMode::ClampToEdge
-        };
+    for (part, surface) in parts.iter().zip(surfaces) {
+        let [address_mode_u, address_mode_v] = surface.repeat.map(|repeat| {
+            if repeat {
+                AddressMode::Repeat
+            } else {
+                AddressMode::ClampToEdge
+            }
+        });
         let sampler = d.create_sampler(&SamplerDescriptor {
-            address_mode_u: mode,
-            address_mode_v: mode,
+            address_mode_u,
+            address_mode_v,
             mag_filter: FilterMode::Linear,
             min_filter: FilterMode::Linear,
             mipmap_filter: MipmapFilterMode::Linear,

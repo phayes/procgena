@@ -240,7 +240,7 @@ impl Pipelines {
                 .atlas
                 .each_ref()
                 .map(|h| &*images.get(h).unwrap().texture);
-            let surface = |(maps, &shading): (&Vec<Handle<Image>>, _)| {
+            let surface = |(i, (maps, &shading)): (usize, (&Vec<Handle<Image>>, _))| {
                 let image = |h| images.get(h).unwrap();
                 super::bake::Surface {
                     albedo: &image(&maps[0]).texture_view,
@@ -249,9 +249,11 @@ impl Pipelines {
                         (&*normal.texture_view, normal.texture_descriptor.format)
                     }),
                     shading,
+                    repeat: super::surface::repeat(&r.options, i),
                 }
             };
-            let surfaces: Vec<_> = r.maps.iter().zip(&r.shading).map(surface).collect();
+            let maps = r.maps.iter().zip(&r.shading);
+            let surfaces: Vec<_> = maps.enumerate().map(surface).collect();
             self.filter.encode(d, e, targets, |e, targets| {
                 super::bake::encode(d, e, &self.bake, &sphere, &levels[0], targets, &surfaces)
             });

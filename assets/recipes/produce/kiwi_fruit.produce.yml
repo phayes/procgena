@@ -1,0 +1,21 @@
+name: Kiwi Fruit
+description: A brown, downy kiwi fruit.
+group: Fruit
+tags:
+- fruit
+- asia
+- china
+- garden
+- farmland
+- edible
+- brown
+- fuzzy
+aliases:
+- Actinidia deliciosa
+produce:
+  default_seed: 78127
+  form: kiwi
+  height: 0.05
+  color: 0x7a5b35
+  accent: 0xb39a63
+  roughness: 0.92

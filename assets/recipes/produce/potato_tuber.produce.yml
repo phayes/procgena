@@ -1,0 +1,21 @@
+name: Potato Tuber
+description: An uneven brown potato with eyes and a little soil.
+group: Roots, bulbs and heads
+tags:
+- vegetable
+- south-america
+- peru
+- bolivia
+- garden
+- farmland
+- edible
+- brown
+aliases:
+- Solanum tuberosum
+produce:
+  default_seed: 68231
+  form: potato
+  height: 0.067
+  color: 0xbf9860
+  accent: 0x7a5633
+  roughness: 0.8

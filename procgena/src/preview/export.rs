@@ -1,7 +1,7 @@
 //! Export the generated triangles in metres with their linear vertex colours.
 use super::maps::PlantSurface;
 use procgena_core::library::Library;
-use procgena_gpu::{Materials, Vertex, flora_rig};
+use procgena_gpu::{Materials, Vertex, flora_rig, produce_map_options};
 use procgena_texture::TextureOptions;
 use serde_json::json;
 use std::{
@@ -78,7 +78,9 @@ fn glb(
     let mut joints = vec![];
     // Both materials may be authored overrides. The tangent-space flag
     // also identifies the rig when neither map has a generated flora key.
-    let flora = maps.projection[0] < 0.;
+    // Fruit and vegetables share the flag, but have no rig.
+    let piece = maps.leaf.as_deref().and_then(produce_map_options);
+    let flora = maps.projection[0] < 0. && piece.is_none();
     if flora && let (Some((d, q)), Some(draw)) = (gpu, draw) {
         joints = flora_rig::read_joints(d, q, draw).map_err(io::Error::other)?;
     }
@@ -199,7 +201,9 @@ fn glb(
                 } else {
                     let (d, q) = gpu
                         .ok_or_else(|| io::Error::other("Texture export needs a compute device"))?;
-                    let generated = if !path.starts_with("flora/") {
+                    let generated = if let Some(piece) = &piece {
+                        procgena_gpu::ProducePainter::default().readback(d, q, piece)
+                    } else if !path.starts_with("flora/") {
                         let options = TextureOptions::find(
                             library,
                             path.strip_prefix("texture/").unwrap_or(path),
@@ -225,7 +229,12 @@ fn glb(
                         image::RgbaImage::from_raw(generated.size, generated.size, bytes)
                             .ok_or_else(|| io::Error::other("Invalid generated map dimensions"))
                     };
-                    let normal = embed(image(generated.normal)?)?;
+                    let mut normal = image(generated.normal)?;
+                    // The painted green channel points down the picture, and glTF's up.
+                    for texel in normal.pixels_mut() {
+                        texel[1] = 255 - texel[1];
+                    }
+                    let normal = embed(normal)?;
                     let orm = embed(image(generated.orm)?)?;
                     m["normalTexture"] = json!({"index":normal});
                     m["occlusionTexture"] = json!({"index":orm});
@@ -292,6 +301,8 @@ fn glb(
     });
     if flora {
         doc["asset"]["copyright"] = json!(procgena_flora::NOTICE);
+    } else if piece.is_some() {
+        doc["asset"]["copyright"] = json!(procgena_gpu::PRODUCE_NOTICE);
     }
     if !skins.is_empty() {
         doc["skins"] = json!(skins);

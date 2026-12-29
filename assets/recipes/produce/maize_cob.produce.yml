@@ -1,0 +1,21 @@
+name: Maize Cob
+description: An ear of yellow maize with its husk stripped back.
+group: Fruiting vegetables
+tags:
+- vegetable
+- north-america
+- mexico
+- garden
+- farmland
+- edible
+- yellow
+- golden
+aliases:
+- Zea mays
+produce:
+  default_seed: 66994
+  form: maize
+  height: 0.07
+  color: 0xe3b22c
+  accent: 0xa9b86a
+  roughness: 0.36

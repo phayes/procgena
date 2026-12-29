@@ -738,7 +738,8 @@ fn bake_quad(
         &sphere,
         &parts,
         views.each_ref(),
-        &[(); 2].map(|()| bake::Surface {
+        &[true, false].map(|bark| bake::Surface {
+            repeat: [bark; 2],
             albedo: &albedo,
             normal: normal.as_ref().map(|(view, format)| (view, *format)),
             shading,

@@ -1,0 +1,20 @@
+name: Dragon Fruit
+description: A pink dragon fruit with green-tipped scales.
+group: Fruit
+tags:
+- fruit
+- central-america
+- mexico
+- garden
+- farmland
+- edible
+- pink
+aliases:
+- Selenicereus undatus
+produce:
+  default_seed: 79364
+  form: dragon_fruit
+  height: 0.088
+  color: 0xc81e5b
+  accent: 0x7fa83c
+  roughness: 0.5

@@ -95,6 +95,8 @@ pub struct Plan {
     pub layout: Option<Layout>,
     /// How many times as many stems a plant in full flower has. 1.5 if left out.
     pub crowd: Option<f64>,
+    /// How many times as many stems a sparse plant has. 0.5 if left out.
+    pub thin: Option<f64>,
     /// Colours of a plant that has faded, if they aren't the usual ones.
     pub fading: Option<Fading>,
     /// The colour called `core`, which the calyx and the middle of flowers often have.
@@ -113,6 +115,9 @@ pub struct Fading {
     /// The same for the variants `ripe` and `dry` of a crop. 0.8 if left out.
     pub ripe: Option<f64>,
     pub dry: Option<f64>,
+    /// How far petals are on that way, as a fraction of what it is for the leaves. 1 if left
+    /// out.
+    pub petal_share: Option<f64>,
     pub leaf: String,
     pub petal: String,
     pub core: String,
@@ -131,6 +136,8 @@ pub struct Layout {
     pub blades: BTreeMap<String, Ribbon>,
     /// Colours besides those of the recipe, as codes such as `#ffcc4a`.
     pub colours: BTreeMap<String, String>,
+    /// Lists of numbers that belong together, such as those that describe a leaf.
+    pub tables: BTreeMap<String, Vec<f64>>,
     /// How far a windswept plant leans at its tips, as a fraction of its spread.
     pub drift: f64,
     pub space: LayoutSpace,
@@ -138,6 +145,20 @@ pub struct Layout {
     /// the recipe. [`Plan::stems`] is the number of leaves and stalks that bend on their own,
     /// whatever the density.
     pub measured: bool,
+    /// The shader draws the plant with the spread of its species, and it is then widened to the
+    /// spread of the recipe and leaned. [`drift`](Self::drift) is a slope for these plants,
+    /// whatever their spread.
+    pub stretched: bool,
+    /// Height of the `young` variant of a [`stretched`](Self::stretched) plant, as a fraction of
+    /// the height of the others. 1 if left out.
+    pub young: Option<f64>,
+    /// Lengths are in metres on a plant with the height of its species, instead of fractions of
+    /// the height.
+    pub metres: bool,
+    /// The plant is a cactus. Its texture holds the skin of its stems, which repeats along them,
+    /// and its table `coat` says how many ribs and spines that skin has. Only for a `measured`
+    /// layout.
+    pub cactus: bool,
     /// Makes the plant a tufted grass.
     pub tuft: Option<Tuft>,
 }
@@ -158,6 +179,19 @@ pub struct Tuft {
     /// Height of the `short` variant, as a fraction of the height of the others.
     pub short: f64,
     /// The most surfaces and vertices for each flower head with its stem.
+    pub pieces: u64,
+    pub vertices: u64,
+    pub shoots: LeafyShoots,
+}
+
+/// Upright stems with leaves, which some grasses have instead of a tuft, or besides it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LeafyShoots {
+    pub count: f64,
+    /// How many times as many the `lush` variant has.
+    pub lush: f64,
+    /// The most surfaces and vertices for each.
     pub pieces: u64,
     pub vertices: u64,
 }

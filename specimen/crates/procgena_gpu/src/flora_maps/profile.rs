@@ -2,6 +2,43 @@
 use procgena_flora::{Recipe, leaf_donor, profile, srgb};
 use serde_json::Value;
 
+/// The crops whose leaves and skins `flora_crop_surface.wesl` paints. It has the same order, from 1,
+/// and depends on it: straight nerves up to the onion, then the gourds.
+const CROP_FORMS: [&str; 32] = [
+    "wheat",
+    "rice",
+    "maize",
+    "barley",
+    "millet",
+    "oats",
+    "rye",
+    "sorghum",
+    "leek",
+    "onion",
+    "pumpkin",
+    "watermelon",
+    "cucumber",
+    "courgette",
+    "cabbage",
+    "lettuce",
+    "beet",
+    "carrot",
+    "radish",
+    "eggplant",
+    "pepper",
+    "tomato",
+    "sunflower",
+    "strawberry",
+    "canola",
+    "soy",
+    "bean",
+    "pea",
+    "peanut",
+    "potato",
+    "lentil",
+    "chickpea",
+];
+
 fn select(key: &str, list: &[&str]) -> u32 {
     list.iter()
         .position(|&v| v == key)
@@ -97,6 +134,33 @@ pub(super) fn bark_colour(r: &Recipe) -> &str {
     }
 }
 
+/// What the leaves, petals and stems of a small plant are like: the bits of `tissue` in
+/// `flora_nature.wesl`. `host` is the plant's profile.
+fn tissue(host: &Value) -> u32 {
+    let kind = host["plantKind"].as_str().unwrap_or("");
+    let form = host["nature"]["form"].as_str().unwrap_or("");
+    [
+        matches!(
+            kind,
+            "succulent" | "epiphyte" | "tropical" | "ornamental" | "climber"
+        ),
+        matches!(
+            kind,
+            "aquatic" | "berry" | "marsh" | "herb" | "moss" | "plantation" | "carnivorous"
+        ) || matches!(form, "rose" | "peony" | "dahlia" | "marigold" | "globose"),
+        matches!(kind, "tropical" | "plantation") || form == "waterLettuce",
+        matches!(form, "monstera" | "split"),
+        kind == "tropical" || matches!(form, "pothos" | "napuka"),
+        form == "lithops",
+        form == "lettuce",
+        host["nature"]["collection"] == "epiphytes",
+        form == "alpineEximia",
+    ]
+    .iter()
+    .enumerate()
+    .fold(0, |mask, (i, &x)| mask | (u32::from(x) << i))
+}
+
 /// Appends the species' profile to `words`, which already hold the recipe's own settings.
 ///
 /// `joined` joins the small leaflets along each side stalk of a leaf that is divided twice.
@@ -144,6 +208,18 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
                 | "tulip"
                 | "cattail"
                 | "espeletia"
+                // The texture of a round leaf goes around its stalk, so these veins run outwards.
+                | "lily"
+                | "lotus"
+                | "nouchali"
+                | "whiteLotus"
+                | "hydrocleys"
+                | "victoria"
+                | "cotton"
+                | "redcurrant"
+                | "blackcurrant"
+                | "gooseberry"
+                | "cloudberry"
                 | "alpineLyallii"
                 | "alpineHortensia"
                 | "alpineCirratum"
@@ -310,7 +386,7 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
         profile_flags,
         u32::from(terminal),
         u32::from(parallel),
-        u32::from(kind == "epiphyte"),
+        tissue(host),
         select(kind, &["tree", "shrub", "grass", "flower", "crop", "fern"]),
     ]);
     words.extend(
@@ -394,31 +470,9 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
         "fruit" | "flower" | "cone"
     )));
     let cover = host["cover"]["form"].as_str().unwrap_or("");
-    let straight = kind == "grass"
-        || matches!(
-            cover,
-            "iris"
-                | "bract"
-                | "torch"
-                | "bells"
-                | "leek"
-                | "onion"
-                | "wheat"
-                | "rice"
-                | "maize"
-                | "barley"
-                | "millet"
-                | "oats"
-                | "rye"
-                | "sorghum"
-        );
-    let crop_flags = u32::from(matches!(cover, "cabbage" | "canola" | "leek"))
-        | (u32::from(matches!(
-            cover,
-            "eggplant" | "pepper" | "strawberry" | "tomato"
-        )) << 1)
-        | (u32::from(matches!(cover, "cucumber" | "courgette" | "watermelon")) << 2)
-        | (u32::from(cover == "courgette") << 3);
+    let straight = kind == "grass" || matches!(cover, "iris" | "bract" | "torch" | "bells");
+    // Some wild grasses have the form of a cereal, but the texture of a grass.
+    let crop_form = select(if kind == "crop" { cover } else { "" }, &CROP_FORMS);
     words.extend([
         if r.species == "Common Poppy" {
             8
@@ -431,7 +485,7 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
             )
         },
         u32::from(straight),
-        crop_flags,
+        crop_form,
         select(
             &r.species,
             &[
@@ -594,6 +648,10 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
     words.extend(super::native_teeth(r).map_or([0; 9], |teeth| teeth.words()));
     words.extend(super::sprays::words(r));
     words.extend(super::pinnules::words(r));
+    // The skin of a cactus.
+    let coat = procgena_flora::plan::plan(&r.species)
+        .and_then(|plan| plan.layout.as_ref()?.tables.get("coat"));
+    words.extend((0..18).map(|i| bits(coat.map_or(0., |coat| coat[i]))));
     if !layout.is_empty() {
         words[20] = bits(r.leaf_bend.unwrap_or_else(|| n("bend", 0.)));
         words[82] = bits(r.leaf_pairs.unwrap_or_else(|| n("pairs", 10.)));

@@ -55,11 +55,11 @@ pub struct FruitFinished {
     pub result: Result<[(usize, usize); 2], OptionsError>,
 }
 
-/// The fade bands of a cluster's game-level and lower meshes, for a
-/// cluster `size` metres across seen through a [`ViewScale::DEFAULT`]
+/// The fade bands of the game-level and lower meshes of a cluster or a
+/// single piece `size` metres across, seen through a [`ViewScale::DEFAULT`]
 /// camera at `quality`: the shared [`DistanceChain`]'s, with the lower mesh
-/// drawn until the cull, as a cluster on its own has no impostor.
-fn mesh_ranges(size: f32, quality: Quality) -> [LodRange; 2] {
+/// drawn until the cull, as neither has an impostor on its own.
+pub(crate) fn mesh_ranges(size: f32, quality: Quality) -> [LodRange; 2] {
     let factor = DistanceChain::factor(size, ViewScale::DEFAULT);
     let [game, lower, impostor] = DistanceChain::DEFAULT.ranges(factor, quality);
     let lower = LodRange {
@@ -162,6 +162,7 @@ mod tests {
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<bevy::shader::Shader>()
             .init_asset::<Mesh>()
+            .init_asset::<Image>()
             .init_asset::<StandardMaterial>()
             .add_plugins(crate::FruitPlugin);
         app

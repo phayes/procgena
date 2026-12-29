@@ -10,7 +10,13 @@ import package::flora_plan_glades::{LOBED_FAN, GLADE_PETAL, SPUR, PASQUE_TEPAL, 
 import package::flora_plan_woodland::{VIOLET_LEAF, PARIS_LEAF, VINCA_PETAL, woodland_sample};
 import package::flora_plan_fields::{RIBBED_LEAF, SCABIOUS_LIP, field_sample};
 import package::flora_plan_ponds::{LILY_PAD, lily_pad};
+import package::flora_plan_thicket::{SCRUB_LEAF, scrub_leaf_sample};
+import package::flora_plan_cacti::{PLEATED, PAD, COMB, cactus_sample};
+import package::flora_plan_succulents::{ROSETTE_LEAF, STONE, rosette_leaf, stone_leaf};
 import package::flora_plan_herb::{FIRST_HERB, LAST_HERB, herb_sample};
+import package::flora_plan_growth::{FIRST_GROWTH, LAST_GROWTH, growth_sample};
+import package::flora_plan_flesh::{LAMINA, PULP_LEAF, flesh_sample};
+import package::flora_plan_crop_parts::{FIRST_CROP, LAST_CROP, crop_sample};
 import package::flora_plan_lilies::{DISH, KEELED, SPINE, STARLET, lily_sample};
 import package::flora_plan_alpines::{WOOL_LOBE, MAT, FELT_BRACT, TUBER, alpine_sample};
 import package::flora_plan_fronds::{LEAFLET, RIB, CROZIER, STUMP, KIDNEY_BLADE, frond_sample};
@@ -45,6 +51,9 @@ const RHUBARB_LEAF=15u;
 fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
     let surface=q.data>>24u;
     if surface>=FIRST_HERB && surface<=LAST_HERB {return herb_sample(q,row,column);}
+    if surface>=FIRST_GROWTH && surface<=LAST_GROWTH {return growth_sample(q,row,column);}
+    if surface>=FIRST_CROP && surface<=LAST_CROP {return crop_sample(q,row,column);}
+    if surface==LAMINA || surface==PULP_LEAF {return flesh_sample(q,row,column);}
     switch surface {
         case DISH,KEELED,SPINE,STARLET:{return lily_sample(q,row,column);}
         case WOOL_LOBE,MAT,FELT_BRACT,TUBER:{return alpine_sample(q,row,column);}
@@ -63,6 +72,7 @@ fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
         case VIOLET_LEAF,PARIS_LEAF,VINCA_PETAL:{return woodland_sample(q,row,column);}
         case RIBBED_LEAF,SCABIOUS_LIP:{return field_sample(q,row,column);}
         case LILY_PAD:{return lily_pad(q,row,column);}
+        case PLEATED,PAD,COMB:{return cactus_sample(q,row,column);}
         case FAN_LEAF:{return fan_leaf(q,row,column);}
         case PAINTED_RAY:{return painted_ray(q,row,column);}
         case LOBED_LEAF:{return lobed_leaf(q,row,column);}
@@ -75,6 +85,9 @@ fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
         case NETTLE_BLADE:{return nettle_blade(q,row,column);}
         case BELL:{return bell(q,row,column);}
         case RHUBARB_LEAF:{return rhubarb_leaf(q,row,column);}
+        case ROSETTE_LEAF:{return rosette_leaf(q,row,column);}
+        case STONE:{return stone_leaf(q,row,column);}
+        case SCRUB_LEAF:{return scrub_leaf_sample(q,row,column);}
         default:{return Sample(q.a.xyz,vec2f(0.0),q.colour);}
     }
 }

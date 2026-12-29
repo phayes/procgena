@@ -480,6 +480,21 @@ available colour maps and the leaf alpha mask. OBJ carries part groups,
 colours, normals and UVs. Preview lighting, procedural shading and wind
 are outside both formats.
 
+## Fruit and vegetables
+
+The **Produce** library holds single fruits and vegetables that rest on the
+ground, such as an apple, a carrot or a pumpkin. Start with one of them:
+
+```bash
+cargo run --locked -p procgena -- --kind produce --recipe apple_fruit
+```
+
+In the Inspector, **Cut** halves a piece or takes a wedge or a slice from it,
+with its flesh and seeds on the cut faces. Other settings change its
+proportions, its colours, its age and the soil on it. A GLB export embeds the
+colour, normal, roughness and occlusion maps. The fruit clusters that hang on
+trees are in the separate **Fruit** library.
+
 ## Navigation
 
 | Action | Input |

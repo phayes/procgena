@@ -1,0 +1,22 @@
+name: Coconut Fruit
+description: A brown coconut wrapped in loose fibres, with three pores.
+group: Fruit
+tags:
+- fruit
+- oceania
+- asia
+- pacific
+- garden
+- farmland
+- edible
+- brown
+- fibre
+aliases:
+- Cocos nucifera
+produce:
+  default_seed: 53387
+  form: coconut
+  height: 0.104
+  color: 0x6d4a2e
+  accent: 0xb08a5b
+  roughness: 0.93

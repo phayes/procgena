@@ -8,7 +8,6 @@ import nibe_gpu::bits::float::ordered::{encode_ordered_vec3f, decode_ordered_vec
 const TURN = 2.39996322972865;
 const TAU = 6.283185307179586;
 const STEP = 0x6d2b79f5u;
-const STRAW = vec3f(0.515,0.352,0.12);
 
 var<private> state:u32;
 var<private> axis_id:u32;
@@ -33,7 +32,7 @@ fn begin(i:u32) {
     phase=TAU*rand();
     axis_id=i;
     // Split the original stream into stable per-axis subsequences. The
-    // meadow and fern routines use exact draw offsets when available.
+    // fern routines use exact draw offsets when available.
     state+=i*STEP*2048u;
     label=0u;
     base=p.leaf_colour;
@@ -54,17 +53,23 @@ fn part(kind:u32) {
 struct Sample {
     pos:vec3f, normal:vec3f, uv:vec2f, colour:vec3f,
 }
+// The colour of a thin petal that lets light through. Without this, the shaded sides of pale
+// petals look beige.
+fn translucent(c:vec3f) -> vec3f {
+    let bright=max(c.x,max(c.y,c.z));
+    let pale=saturate((min(c.x,min(c.y,c.z))/max(bright,1e-4)-0.45)/0.35);
+    let lift=1.0+0.34*pale*min(1.0,2.0*bright);
+    return c*lift*(1.0+pale*vec3f(0.0,0.08,0.25));
+}
 fn sample_at(q:vec3f,n:vec3f,c:vec3f,panel:u32,u:f32,t:f32) -> Sample {
     let tile=vec2f(f32(panel%2u),f32(panel/2u));
-    var uv=vec2f(u,t);
-    // Milkweed and Wild Geranium reserve a narrow opaque band for
-    // stems underneath the folded leaves in the herb cutout panel.
-    if family()==2u && panel==0u && (p.plant[7].y==5u || p.plant[7].y==6u) {uv.y*=0.025;}
+    let uv=vec2f(u,t);
     if nature() {
         return Sample(q,n,0.5*(tile+0.024+0.952*uv),c);
     }
     let inset=select(0.055,0.05,family()==4u);
-    return Sample(q,n,0.5+0.25*(tile+inset+(1.0-2.0*inset)*uv),c);
+    let petal=family()==2u && panel==1u;
+    return Sample(q,n,0.5+0.25*(tile+inset+(1.0-2.0*inset)*uv),select(c,translucent(c),petal));
 }
 fn store_vertex(i:u32,v:Sample) {
     if i>=arrayLength(&vertices) {return;}
@@ -98,7 +103,7 @@ fn transform(i:u32,live:u32) {
     var h=p.height;
     var centre=vec3f(0);
     var factor=p.spread/spread();
-    var lean=p.lean;
+    let lean=p.lean;
     if nature() {
         let minp=-decode_ordered_vec3f(vec3u(atomicLoad(&density[0]),atomicLoad(&density[1]),atomicLoad(&density[2])));
         let maxp=decode_ordered_vec3f(vec3u(atomicLoad(&density[3]),atomicLoad(&density[4]),atomicLoad(&density[5])));
@@ -106,15 +111,9 @@ fn transform(i:u32,live:u32) {
         centre=(maxp+minp)*0.5;
         centre.y=minp.y;
         factor=p.spread*select(select(1.0,1.42,variant()==14u),0.67,variant()==13u);
-    } else if family()==1u {
-        h*=select(1.0,0.58,variant()==5u);
-        lean+=select(0.0,0.3,variant()==7u);
     } else if family()==2u {
         // Flower stems already carry the requested bed spread.
         factor=1.0;
-    } else if family()==3u && variant()==11u {
-        h*=0.69;
-        factor/=0.69;
     }
     let scale=vec3f(factor,1.0,factor)*h;
     if has_joint && draw.bones[i+1u].kind!=0u {
@@ -148,18 +147,22 @@ fn transform(i:u32,live:u32) {
 fn tube(a:vec3f,b:vec3f,r:f32,s:f32,c:vec3f,sides:u32) {
     let axis=unit(b-a);
     let start=reserve(6u*sides);
-    let bottom=select(0.91,0.78,nature());
-    let top=select(1.08,1.04,nature());
+    // Flowers use the plain foot of the leaf's picture, and keep one tone: a stem of many short
+    // tubes would look like bamboo otherwise.
+    let plain=family()==2u;
+    let bottom=select(select(0.91,0.78,nature()),1.0,plain);
+    let top=select(select(1.08,1.04,nature()),1.0,plain);
+    let high=select(1.0,0.03,plain);
     let panel=select(0u,2u,family()==4u);
     part(3u);
     var edge=ring(axis,0.0);
     var v=sample_at(a+edge*r,edge,c*bottom,panel,0.0,0.0);
-    var w=sample_at(b+edge*s,edge,c*top,panel,0.0,1.0);
+    var w=sample_at(b+edge*s,edge,c*top,panel,0.0,high);
     for(var j=1u;j<=sides;j++) {
         let u=f32(j)/f32(sides);
         edge=ring(axis,TAU*u);
         let next_v=sample_at(a+edge*r,edge,c*bottom,panel,u,0.0);
-        let next_w=sample_at(b+edge*s,edge,c*top,panel,u,1.0);
+        let next_w=sample_at(b+edge*s,edge,c*top,panel,u,high);
         quad(start+(j-1u)*6u,v,next_v,next_w,w);
         v=next_v;
         w=next_w;
@@ -178,7 +181,7 @@ fn bead_point(at:vec3f,axis:vec3f,w:f32,h:f32,depth:f32,tint:vec3f,panel:u32,u:f
 }
 fn bead(at:vec3f,axis:vec3f,w:f32,h:f32,depth:f32,tint:vec3f,panel:u32,cols:u32,rows:u32) {
     var first=reserve(rows*cols*6u);
-    part(select(9u,16u,family()==16u && panel==3u));
+    part(9u);
     for(var j=0u;j<rows;j++) {
         let a=f32(j)/f32(rows);
         let b=f32(j+1u)/f32(rows);
@@ -195,9 +198,6 @@ fn bead(at:vec3f,axis:vec3f,w:f32,h:f32,depth:f32,tint:vec3f,panel:u32,cols:u32,
         }
     }
 }
-fn fruit(at:vec3f,w:f32,h:f32,tint:vec3f) {
-    bead(at,UP,w,h,1.0,tint,3u,select(8u,11u,detail()),select(5u,7u,detail()));
-}
 
 // Folded blades and petals are evaluated along their own midrib. The
 // second half-width term controls flare independently of the tip angle.
@@ -207,53 +207,11 @@ struct Blade {
     power:f32, flare:f32, fold:f32, twist:f32,
     curve:f32, ripple:f32, colour:vec3f, tile:u32,
 }
-// Species-specific margins and pigments from nature/{garden,canopy,
-// edible,epiphytes,brazil,marsh}.js. These vary with the leaf coordinates
-// and stay attached to the surface as the blade bends.
-fn serration(t:f32,n:f32) -> f32 {
-    let v=0.5+0.5*sin(n*TAU*t);
-    return 1.0-0.14*v*v;
-}
-fn edge_factor(t:f32,x:f32) -> f32 {
-    let g=form();
-    switch g {
-        case f::IVY:{return 0.82+0.21*cos(14.0*t+0.38*x);}
-        case f::MINT:{return serration(t,8.0);}
-        case f::THISTLE,f::MARIGOLD,f::NETTLE,f::DANDELION:{
-            return 0.83+select(0.32,0.12,g==f::NETTLE)*cos(select(29.0,46.0,g==f::NETTLE)*t+x);
-        }
-        case f::ERYNGIUM:{return 0.81+0.58*pow(abs(cos(t*PI*5.0)),8.0);}
-        case f::COTTON:{return 0.83+0.17*sin(15.0*t);}
-        case f::SERRATUM:{return 1.42-t;}
-        case f::CHANTINII,f::COMPLANATA,f::SANGUINEA:{return 1.0+0.115*sin(51.0*t);}
-        case f::MACULATA:{return 1.0+0.45*x;}
-        default:{return 1.0;}
-    }
-}
-fn leaf_pigment(c:vec3f,t:f32,x:f32) -> vec3f {
-    let a=abs(x);
-    let g=form();
-    switch g {
-        case f::VASE:{return c*(1.0+0.25*pow(max(0.0,cos(59.0*t+sin(6.0*x))),3.0));}
-        case f::PRAYER:{return mix(c,accent,0.57*pow(max(0.0,cos(44.0*t-3.0*a)),2.0)*pow(a,0.4));}
-        case f::CALADIUM,f::CROTON:{
-            let margin=0.71*pow(a,4.0)+0.49*pow(max(0.0,cos(46.0*t-5.0*a)),8.0);
-            return mix(c,select(base,accent,g==f::CROTON),saturate(margin));
-        }
-        case f::MINT,f::SAGE,f::BASIL:{return mix(c,base*1.63,saturate(0.21-0.54*a));}
-        case f::SERRATUM:{return mix(c,accent,0.44*pow(a,5.0));}
-        case f::CHANTINII:{return c*(1.0+0.438*sin(47.0*t+1.6*x));}
-        case f::ERYNGIUM:{return c*(1.0+0.58*pow(a,6.0));}
-        case f::ESPELETIA,f::PYCNOPHYLLA:{return c*(1.0+0.2*pow(a,5.0)+0.15*pow(abs(cos(x*13.0)),16.0));}
-        default:{return c;}
-    }
-}
 fn blade_point(b:Blade,u:f32,t:f32) -> Sample {
     let x=2.0*u-1.0;
     let bend=4.0*t*(1.0-t);
     let mid=b.root+b.dir*(b.reach*t)+b.axis*(b.rise*t+b.arch*bend)+b.side*(b.curve*t*t);
-    var span=b.width*(select(0.022,0.012,nature())+pow(max(0.0,sin(PI*t)),b.power)*(1.0+b.flare*(t-0.5)));
-    if nature() && b.tile==1u {span*=edge_factor(t,x);}
+    let span=b.width*(select(0.022,0.012,nature())+pow(max(0.0,sin(PI*t)),b.power)*(1.0+b.flare*(t-0.5)));
     let tw=b.twist*select(t*t,t,nature());
     let angle=atan2(b.dir.z,b.dir.x);
     let ripple=b.ripple*select((sin(12.0*t+angle+6.0*x)+0.41*sin(27.0*t+13.0*x))*t,sin(17.0*t+5.0*x)*abs(x),nature());
@@ -265,23 +223,19 @@ fn blade_point(b:Blade,u:f32,t:f32) -> Sample {
     let normal=unit(cross(across,along));
     let shade=(0.59+0.54*sqrt(t))*(1.0-0.095*abs(x)+0.05*cos(7.0*x+6.0*t));
     var tint=b.colour*shade;
-    if nature() && b.tile==1u {tint=leaf_pigment(tint,t,x);}
     if !nature() {
         let light=(0.65+0.48*sqrt(t))*(1.0-0.11*abs(x)+0.045*sin(x*12.0+angle+t*6.0));
         tint=b.colour*light;
-        if family()==1u && p.plant[7].y==7u {tint=mix(tint,accent,min(1.0,pow(t,1.4)*1.3));}
         if family()==2u && b.tile==1u {
             let species=p.plant[7].y;
             if species==2u && t<0.68+0.045*sin(6.0*x) {tint=light*vec3f(0.63,0.026,0.008);}
             if species==3u && t>0.71+0.043*cos(5.0*x) {tint=light*vec3f(1.0,1.0,0.94);}
-            if species==4u && u32(round(16.0*u))%2u==1u {pos-=b.dir*b.reach*0.112*pow(t,6.0);}
             if species==7u && t>0.864 {tint*=vec3f(0.429,0.503,0.184);}
             if species==8u {tint=mix(tint,vec3f(0.6514,0.6724,1),0.83*pow(1.0-t,3.0));}
             if p.plant[6].z!=0u && (form()==f::DAISY || form()==f::CONE) {
                 pos-=b.dir*b.reach*0.081*pow(t,6.0)*(1.0-x*x);
                 if t>0.86 && abs(x)<0.45 {tint*=0.46;}
             }
-            if species==4u && t>0.19 && t<0.39+0.038*cos(12.0*x) {tint*=0.32;}
         }
     }
     return sample_at(pos,normal,tint,b.tile,u,t);

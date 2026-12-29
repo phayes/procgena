@@ -1,0 +1,21 @@
+name: Chilli Fruit
+description: A thin, curved red chilli with a green stalk.
+group: Fruiting vegetables
+tags:
+- vegetable
+- north-america
+- mexico
+- garden
+- farmland
+- edible
+- red
+- glossy
+aliases:
+- Capsicum annuum
+produce:
+  default_seed: 85549
+  form: chilli
+  height: 0.018
+  color: 0xb8150f
+  accent: 0x4f7f2c
+  roughness: 0.22

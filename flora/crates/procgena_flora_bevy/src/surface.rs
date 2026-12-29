@@ -162,8 +162,7 @@ impl Request {
             } else {
                 (0..3)
                     .map(|channel| {
-                        // Only bark repeats.
-                        let mut map = target(size, channel == 0, i != 0, false);
+                        let mut map = target(size, channel == 0, repeat(&options, i), false);
                         if channel == 0
                             && let ImageSampler::Descriptor(sampler) = &mut map.sampler
                         {
@@ -216,7 +215,7 @@ impl Request {
             let material = materials.reserve_handle();
             Bake {
                 atlas: [true, false]
-                    .map(|colour| images.add(target(FRAMES * TILE, colour, true, true))),
+                    .map(|colour| images.add(target(FRAMES * TILE, colour, [false; 2], true))),
                 part: InstancedPart {
                     step: Step::Impostor,
                     mesh: PartMesh::Mesh(quad.0.clone()),
@@ -289,7 +288,16 @@ impl Request {
     }
 }
 
-fn target(size: u32, color: bool, clamp: bool, atlas: bool) -> Image {
+/// Whether the maps of a plant's surface repeat along U and along V. `surface` is its place in
+/// [`Request::maps`]. Bark goes on in both directions, and the skin of a cactus along its stems.
+pub(super) fn repeat(options: &FloraOptions, surface: usize) -> [bool; 2] {
+    let bark = surface == 0;
+    let skin = surface == 1 && procgena_gpu::flora_maps::repeats(&options.recipe);
+    [bark || skin, bark]
+}
+
+/// An empty map or impostor atlas. `repeat` says whether it repeats along U and along V.
+fn target(size: u32, color: bool, repeat: [bool; 2], atlas: bool) -> Image {
     let mut image = Image::new_uninit(
         Extent3d {
             width: size,
@@ -311,14 +319,16 @@ fn target(size: u32, color: bool, clamp: bool, atlas: bool) -> Image {
     } else if color {
         image.texture_descriptor.mip_level_count = size.ilog2() + 1;
     }
-    let mode = if clamp {
-        ImageAddressMode::ClampToEdge
-    } else {
-        ImageAddressMode::Repeat
-    };
+    let [address_mode_u, address_mode_v] = repeat.map(|repeat| {
+        if repeat {
+            ImageAddressMode::Repeat
+        } else {
+            ImageAddressMode::ClampToEdge
+        }
+    });
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: mode,
-        address_mode_v: mode,
+        address_mode_u,
+        address_mode_v,
         mag_filter: ImageFilterMode::Linear,
         min_filter: ImageFilterMode::Linear,
         mipmap_filter: ImageFilterMode::Linear,

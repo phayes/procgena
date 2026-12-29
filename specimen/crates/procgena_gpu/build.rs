@@ -28,6 +28,16 @@ fn main() {
         "flora_fern_maps",
         "flora_cut_maps",
         "flora_mips",
+        "produce_rings",
+        "produce_mesh",
+        "produce_settle",
+        "produce_emit",
+        "produce_skins",
+        "produce_skins_garden",
+        "produce_marks",
+        "produce_coat",
+        "produce_flesh",
+        "produce_finish",
     ] {
         let wgsl = compiler
             .compile_module(&format!("package::{module}").parse().unwrap())

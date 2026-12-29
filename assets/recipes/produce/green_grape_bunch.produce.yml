@@ -1,0 +1,22 @@
+name: Green Grape Bunch
+description: A bunch of green grapes on its side.
+group: Fruit
+tags:
+- fruit
+- asia
+- europe
+- mediterranean
+- garden
+- farmland
+- edible
+- green
+- cluster
+aliases:
+- Vitis vinifera
+produce:
+  default_seed: 83075
+  form: grapes
+  height: 0.082
+  color: 0xa9b955
+  accent: 0x7a6a3a
+  roughness: 0.36

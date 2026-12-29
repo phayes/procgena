@@ -1,0 +1,20 @@
+name: Onion Bulb
+description: A brown onion in dry scales, with a tuft of roots.
+group: Roots, bulbs and heads
+tags:
+- vegetable
+- asia
+- garden
+- farmland
+- edible
+- brown
+- bulb
+aliases:
+- Allium cepa
+produce:
+  default_seed: 71942
+  form: onion
+  height: 0.107
+  color: 0xab6c33
+  accent: 0x74431d
+  roughness: 0.38

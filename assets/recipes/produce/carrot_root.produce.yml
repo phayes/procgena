@@ -1,0 +1,20 @@
+name: Carrot Root
+description: A washed carrot with level grooves, fine roots and a stub of leaves.
+group: Roots, bulbs and heads
+tags:
+- vegetable
+- asia
+- europe
+- garden
+- farmland
+- edible
+- orange
+aliases:
+- Daucus carota
+produce:
+  default_seed: 69468
+  form: carrot
+  height: 0.039
+  color: 0xd0681f
+  accent: 0x6b8a3a
+  roughness: 0.6

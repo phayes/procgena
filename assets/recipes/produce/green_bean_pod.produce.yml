@@ -1,0 +1,21 @@
+name: Green Bean Pod
+description: A long green bean, swollen where the seeds are.
+group: Fruiting vegetables
+tags:
+- vegetable
+- north-america
+- mexico
+- south-america
+- garden
+- farmland
+- edible
+- green
+aliases:
+- Phaseolus vulgaris
+produce:
+  default_seed: 86786
+  form: bean_pod
+  height: 0.011
+  color: 0x55842f
+  accent: 0xa9b96a
+  roughness: 0.5

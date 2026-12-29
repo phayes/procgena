@@ -1,0 +1,20 @@
+name: Fig Fruit
+description: A dark purple fig with green ribs at its neck.
+group: Fruit
+tags:
+- fruit
+- asia
+- mediterranean
+- garden
+- farmland
+- edible
+- purple
+aliases:
+- Ficus carica
+produce:
+  default_seed: 81838
+  form: fig
+  height: 0.05
+  color: 0x3a2038
+  accent: 0x8d9a45
+  roughness: 0.62

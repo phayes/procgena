@@ -1,0 +1,21 @@
+name: Orange Fruit
+description: An orange with dimpled peel and the green button where it hung.
+group: Fruit
+tags:
+- fruit
+- asia
+- china
+- garden
+- farmland
+- edible
+- orange
+- citrus
+aliases:
+- Citrus × sinensis
+produce:
+  default_seed: 44728
+  form: orange
+  height: 0.073
+  color: 0xdf7a14
+  accent: 0x75803a
+  roughness: 0.45

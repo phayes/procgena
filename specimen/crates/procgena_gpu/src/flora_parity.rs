@@ -409,7 +409,7 @@ fn mismatch(
         let wrong = [
             missing,
             !missing && errors[0] > 0.05,
-            !missing && errors[1] > 0.05,
+            !missing && errors[1] > 0.01,
         ];
         for i in (0..3).filter(|&i| wrong[i]) {
             off[i] += 1;
@@ -523,6 +523,81 @@ fn plants_match_treegen() {
         wrong.is_empty(),
         "{} of {checked} plants differ:\n{}",
         wrong.len(),
+        wrong.join("\n")
+    );
+}
+
+/// Checks the foliage textures of some plants against those of ProcThreeTree.
+///
+/// Record them first with `flora/tools/maps.mjs`, and set `PROCGENA_FLORA_MAPS` to the folder,
+/// or the test does nothing. At most 0.5% of the pixels of each picture may differ by more
+/// than 4 of 255 steps.
+#[test]
+#[ignore = "requires a GPU and recorded textures"]
+fn maps_match_treegen() {
+    let Some(folder) = std::env::var_os("PROCGENA_FLORA_MAPS") else {
+        return;
+    };
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let painter = crate::flora_maps::Painter::default();
+
+    let folder = std::path::PathBuf::from(folder);
+    let mut files: Vec<_> = std::fs::read_dir(&folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    files.retain(|file| file.extension().is_some_and(|kind| kind == "rgba"));
+    files.sort();
+    let settings: serde_json::Map<_, _> =
+        serde_json::from_slice(&std::fs::read(folder.join("settings.json")).unwrap()).unwrap();
+    let mut wrong = vec![];
+    for file in &files {
+        let species = file.file_stem().unwrap().to_str().unwrap();
+        let mut input = settings.clone();
+        input.insert("species".into(), species.into());
+        input.insert("detail".into(), "closeup".into());
+        let input = serde_json::Value::from(input);
+        let options = import_treegen(&input.to_string()).unwrap().options;
+        let maps = painter
+            .readback(&device, &queue, &options, None, true)
+            .unwrap();
+
+        let recorded = std::fs::read(file).unwrap();
+        let theirs = recorded.chunks_exact(recorded.len() / 3);
+        let ours = [&maps.albedo, &maps.normal, &maps.orm];
+        let mut report = format!("{species}, {} pixels wide:", maps.size);
+        let mut differs = false;
+        for ((name, ours), theirs) in ["colour", "normal", "surface"]
+            .into_iter()
+            .zip(ours)
+            .zip(theirs)
+        {
+            assert_eq!(ours.len(), theirs.len(), "{species} has another size");
+            let pixels = ours
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(theirs.as_chunks::<4>().0);
+            let off = pixels
+                .map(|(a, b)| (0..4).map(|i| a[i].abs_diff(b[i])).max().unwrap())
+                .collect::<Vec<_>>();
+            let share = off.iter().filter(|&&off| off > 4).count() as f32 / off.len() as f32;
+            let worst = off.iter().enumerate().max_by_key(|(_, off)| **off).unwrap();
+            report += &format!(" {name} {:.2}% off, most {worst:?};", 100. * share);
+            differs |= share > 0.005;
+        }
+        eprintln!("{report}");
+        if differs {
+            wrong.push(report);
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {} textures differ:\n{}",
+        wrong.len(),
+        files.len(),
         wrong.join("\n")
     );
 }

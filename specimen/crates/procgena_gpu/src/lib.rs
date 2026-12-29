@@ -12,6 +12,10 @@ mod mulberry;
 mod mushroom;
 mod plan;
 mod plant;
+mod produce;
+pub use procgena_flora::Maps;
+pub use procgena_fruit::PRODUCE_NOTICE;
+pub use produce::{Painter as ProducePainter, map_options as produce_map_options};
 mod stone;
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
@@ -281,6 +285,7 @@ pub struct Generator(
     std::sync::OnceLock<wgpu::ComputePipeline>,
     std::sync::OnceLock<wgpu::ComputePipeline>,
     std::sync::OnceLock<procgena_deadwood::gpu::Planner>,
+    produce::Produce,
 );
 
 /// Fails when the flora specimen `spec` names a bark texture, which only
@@ -317,6 +322,7 @@ impl Generator {
     pub fn new(device: &wgpu::Device) -> Self {
         Self(
             pipeline(device, "generate"),
+            Default::default(),
             Default::default(),
             Default::default(),
             Default::default(),
@@ -364,6 +370,7 @@ impl Generator {
                     false,
                 );
             }
+            "produce" => return self.7.encode(device, encoder, spec, false),
             "fruit" | "flower" => fruit::plan(spec, &mut plan, false)?,
             _ => return Err(format!("Unknown kind {}", spec.kind)),
         }
@@ -427,6 +434,7 @@ impl Generator {
             }
             "plant" => plant::plan(spec, &mut plan, true)?,
             "mushroom" => mushroom::plan(spec, &mut plan, true)?,
+            "produce" => return self.7.encode(device, encoder, spec, true).map(Some),
             "fruit" | "flower" => fruit::plan(spec, &mut plan, true)?,
             "flora" => {
                 without_bark_texture(spec)?;
