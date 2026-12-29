@@ -23,3 +23,4 @@ const SEPAL=61u;
 const FILAMENT=62u;
 const POLLEN=65u;
 const RUDDY=68u;
+const SEED_COAT=71u;

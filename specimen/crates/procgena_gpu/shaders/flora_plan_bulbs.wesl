@@ -7,7 +7,7 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, radial, shift, power, tube, bead, bead_as, blade,
-    blade_tipped, blade_twisted, blade_with, own_in, Own, Whim, ALMOND, RIBBED, count_at, buds, drift, leaf_colour,
+    blade_tipped, blade_twisted, blade_with, own_in, Own, Whim, ALMOND, RIBBED, count_at, buds, dry, drift, leaf_colour,
     petal_colour, core_colour};
 import package::flora_plan_values::bulbs as n;
 
@@ -52,10 +52,15 @@ fn hook(base:vec3f,dir:vec3f,reach:f32,rise:f32,arch:f32,w:f32) -> vec3f {
     return last;
 }
 
-// Draws a bud if the flower is closed. Returns whether it is.
+// Draws a bud if the flower is closed, or a capsule if it is over. Returns whether it is
+// either.
 fn resting(base:vec3f,axis:vec3f,closed:bool) -> bool {
-    if !closed && !buds() {return false;}
     let r=number(n::SIZE);
+    if dry() {
+        bead_as(base+axis*(0.24*r),axis,0.18*r,0.29*r,colour_at(n::STRAW),8u,4u,RIBBED);
+        return true;
+    }
+    if !closed && !buds() {return false;}
     bead_as(base+axis*(0.42*r),axis,0.196*r,0.46*r,mix(leaf_colour(),petal_colour(),select(0.73,0.32,buds())),
         8u,5u,ALMOND);
     return true;
@@ -175,8 +180,9 @@ fn martagon(s:Stalk) {
         let dir=radial(a+f32(i)*TURN);
         let joint=stem_at(s,0.65+f32(i)*0.058);
         blade(joint,UP,dir,0.034,0.006,0.039,0.01,leaf_colour(),word(n::SMALL_BRACT));
-        let base=hook(joint,dir,(0.094-f32(i)*0.008)*some(),0.017,0.027,0.002);
-        let axis=unit(dir-UP*2.4);
+        // The capsules stand upright.
+        let base=hook(joint,dir,(0.094-f32(i)*0.008)*some(),0.017,select(0.027,0.002,dry()),0.002);
+        let axis=unit(dir+UP*select(-2.4,4.0,dry()));
         if resting(base,axis,i>4u) {continue;}
         for(var k=0u;k<count_at(n::COUNT);k++) {
             let side=around(axis,a+f32(k)*PI/3.0);
@@ -196,7 +202,7 @@ fn snowflake(s:Stalk) {
     let axis=unit(dir-UP*3.2);
     let base=end+axis*(0.37*r);
     bead(end+axis*(0.174*r),axis,0.217*r,0.272*r,stalk_colour(),10u,5u);
-    if resting(base,axis,false) {return;}
+    if dry() || resting(base,axis,false) {return;}
     for(var i=0u;i<count_at(n::COUNT);i++) {
         let side=around(axis,f32(i)*PI/3.0);
         sheet(SNOW_TEPAL,12u,8u,1u,vec4f(base,r),vec4f(axis,0.0),vec4f(side,0.0),petal_colour());
@@ -246,9 +252,10 @@ fn gagea(s:Stalk) {
 fn bell(base:vec3f,axis:vec3f,closed:bool) {
     let r=number(n::SIZE);
     let seal=is(SEAL);
-    if closed || buds() {
+    if closed || buds() || dry() {
         let size=select(0.41,0.24,seal)*r;
-        bead(base+axis*size,axis,size,size*1.26,mix(petal_colour(),stalk_colour(),0.38),8u,5u);
+        let colour=select(mix(petal_colour(),stalk_colour(),0.38),colour_at(n::BERRY),dry());
+        bead(base+axis*size,axis,size,size*select(1.26,1.0,dry()),colour,8u,5u);
         return;
     }
     sheet(BULB_BELL,7u,18u,1u,vec4f(base,r),vec4f(axis,0.0),vec4f(0.0),petal_colour());
@@ -291,7 +298,7 @@ fn may_lily(s:Stalk) {
             let axis=unit(dir+UP*(0.42+f32(j)*0.17));
             let base=joint+axis*(0.04*some());
             twig(joint,base,0.0027);
-            star(base,axis,a,j>4u);
+            if dry() {bead(base,axis,0.019,0.021,colour_at(n::BERRY),7u,4u);} else {star(base,axis,a,j>4u);}
         }
     }
 }
@@ -371,8 +378,9 @@ fn drumstick(s:Stalk) {
         let y=2.0*t-1.0;
         let axis=radial(a+TURN*f32(i))*sqrt(1.0-y*y)+UP*y;
         let point=middle+axis*(0.923*r*(0.983+0.045*sin(a+f32(i))))+UP*(r*(0.34*y-0.083*y*y));
-        bead(point,axis,0.262*r,0.337*r,mix(stalk,petal_colour(),min(1.0,t*4.9))*(0.93+0.23*sin(f32(i))),5u,3u);
-        if t>0.29 {
+        let living=mix(stalk,petal_colour(),min(1.0,t*4.9))*(0.93+0.23*sin(f32(i)));
+        bead(point,axis,0.262*r,0.337*r,select(living,colour_at(n::STRAW),dry()),5u,3u);
+        if !dry() && t>0.29 {
             let tip=point+axis*(0.46*r);
             tube(point,tip,0.042*r,0.025*r,core,3u);
             bead(tip,axis,0.054*r,0.07*r,core,3u,2u);

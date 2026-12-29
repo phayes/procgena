@@ -6,13 +6,27 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plan_values::composites as n;
 import package::flora_plan_own::PAINTED_RAY;
-import package::flora_plan_brush::{on, count_at, buds, fade, drift, leaf_colour, petal_colour, core_colour, radial, shift,
+import package::flora_plan_brush::{on, count_at, buds, dry, fade, drift, leaf_colour, petal_colour, core_colour, radial, shift,
     beside, power, BALL, CONE, RIBBED, tube, bead, bead_as, blade, blade_tipped, blade_with, Whim, own, Own, begin_layout,
     begin_stem, end_layout};
 import package::flora_plants_plan::{TAU, TURN};
 
 fn stalk_colour() -> vec3f {return mix(leaf_colour(),colour_at(n::STALK),0.24);}
 fn gold_colour() -> vec3f {return mix(colour_at(n::GOLD),colour_at(n::STRAW),fade());}
+
+// The outer seeds of a marigold, which curl in towards the middle.
+fn curled_seeds(centre:vec3f,axis:vec3f,phase:f32,r:f32) {
+    for(var j=0.0;j<12.0;j+=1.0) {
+        let dir=around(axis,phase+PI*j/6.0);
+        var last=centre+dir*(0.24*r);
+        for(var k=1.0;k<=5.0;k+=1.0) {
+            let arc=0.72*k;
+            let next=centre+dir*(r*(0.24+0.111*sin(arc)))+axis*(0.134*r*(1.0-cos(arc)));
+            tube(last,next,0.05*r,(0.055-0.008*k)*r,stalk_colour(),5u);
+            last=next;
+        }
+    }
+}
 
 // A flower head on a stem, or on a side branch with `lateral`.
 fn head(base:vec3f,angle:f32,size:f32,lateral:bool) {
@@ -23,9 +37,11 @@ fn head(base:vec3f,angle:f32,size:f32,lateral:bool) {
     let phase=TAU*rand();
     let axis=unit(UP+radial(angle)*((0.32+0.76*rand())*select(1.0,0.61,on(n::CHAMOMILE))));
     let r=size*vary(0.24);
-    let closed=buds() || (lateral && phase<0.97);
+    let closed=buds() || (!dry() && lateral && phase<0.97);
     let disc=number(n::DISC);
-    let dome=number(n::RELIEF);
+    // A dry fleabane has a tuft of hairs instead of the disc.
+    let tuft=dry() && on(n::FLEABANE);
+    let dome=select(number(n::RELIEF),0.44,tuft);
     let centre=base+axis*(0.23*r);
 
     // The green cup below.
@@ -40,14 +56,24 @@ fn head(base:vec3f,angle:f32,size:f32,lateral:bool) {
     }
 
     // A spiral of florets on the disc, with a ring of pollen.
-    bead_as(centre,axis,disc*r,dome*r,core,14u,6u,select(BALL,CONE,on(n::CHAMOMILE)));
+    let down=colour_at(n::DOWN);
+    bead_as(centre,axis,disc*r,dome*r,select(core,down,tuft),14u,6u,select(BALL,CONE,on(n::CHAMOMILE)));
     let florets=number(n::FLORETS);
     let small=r*disc/sqrt(florets);
     for(var j=0.0;j<florets;j+=1.0) {
         let t=sqrt((j+0.5)/florets);
-        let point=centre+around(axis,phase+TURN*j)*(disc*r*t)+axis*(r*dome*sqrt(1.0-t*t));
-        let ring=t>0.71 && t<0.91;
+        let dir=around(axis,phase+TURN*j);
+        let point=centre+dir*(disc*r*t)+axis*(r*dome*sqrt(1.0-t*t));
+        if tuft {
+            blade(point,axis,dir,0.23*r,0.48*small,r*(0.66-0.42*t),0.08*r,down,word(n::HAIR));
+            continue;
+        }
+        let ring=!dry() && t>0.71 && t<0.91;
         bead(point,axis,0.97*small,small*select(0.89,1.44,ring),select(core*(0.75+0.46*t),gold,ring),5u,3u);
+    }
+    if dry() {
+        if on(n::CALENDULA) {curled_seeds(centre,axis,phase,r);}
+        return;
     }
 
     let mum=on(n::MUM);
