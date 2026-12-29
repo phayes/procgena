@@ -121,7 +121,6 @@ enum Target {
     Trunk,
 }
 
-// `o` is the recipe as it was saved. The paint is for the plant on its day.
 fn paint_buffer(
     d: &Device,
     o: &FloraOptions,
@@ -130,6 +129,21 @@ fn paint_buffer(
     height: bool,
     host: &procgena_flora::Recipe,
 ) -> Buffer {
+    d.create_buffer_init(&util::BufferInitDescriptor {
+        label: Some("Flora painter settings"),
+        contents: bytemuck::cast_slice(&paint_words(o, target, surface, height, host)),
+        usage: BufferUsages::STORAGE,
+    })
+}
+
+// `o` is the recipe as it was saved. The paint is for the plant on its day.
+fn paint_words(
+    o: &FloraOptions,
+    target: Target,
+    surface: Option<&TextureOptions>,
+    height: bool,
+    host: &procgena_flora::Recipe,
+) -> Vec<u32> {
     let foliage = target == Target::Foliage;
     let [r, host] = &[o.recipe.on_its_day(), host.on_its_day()];
     let species = |s: &str| match s {
@@ -254,10 +268,48 @@ fn paint_buffer(
         words[12..14].copy_from_slice(&bark.groove.map(f32::to_bits));
     }
     words.extend(bark.words());
-    d.create_buffer_init(&util::BufferInitDescriptor {
-        label: Some("Flora painter settings"),
-        contents: bytemuck::cast_slice(&words),
-        usage: BufferUsages::STORAGE,
+    words
+}
+
+/// Everything that a plant's bark or foliage maps depend on. Two plants with equal keys have
+/// identical maps, even if their other settings differ.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PaintKey {
+    foliage: bool,
+    species: String,
+    // These choose the shader that paints.
+    asset: String,
+    shape: String,
+    tunnels: Option<u32>,
+    last_mip: u32,
+    settings: Vec<u32>,
+}
+
+/// The key of the maps that [`Painter::encode`] paints for `o`'s foliage or bark, to tell
+/// whether a change of settings needs new ones.
+///
+/// Returns `None` for maps that may depend on any setting: the foliage of ferns and field
+/// plants, which is a picture of the whole plant, and bark that comes from a separate texture.
+#[must_use]
+pub fn paint_key(o: &FloraOptions, foliage: bool) -> Option<PaintKey> {
+    let r = o.recipe.on_its_day();
+    let pictured = foliage && r.asset != "nature" && !r.planes.is_empty();
+    if pictured || !foliage && !o.bark_texture.is_empty() {
+        return None;
+    }
+    let target = if foliage {
+        Target::Foliage
+    } else {
+        Target::Bark
+    };
+    Some(PaintKey {
+        foliage,
+        tunnels: barks::tunnels(&r, o.default_seed).filter(|_| !foliage),
+        last_mip: last_albedo_mip(o, None, foliage),
+        settings: paint_words(o, target, None, false, &o.recipe),
+        species: r.species.clone(),
+        asset: r.asset.clone(),
+        shape: r.shape.clone(),
     })
 }
 

@@ -259,14 +259,14 @@ fn place_bush_crops() {draw.instances=1u; grow_bush_crops();}
 @compute @workgroup_size(1)
 fn place_cacti() {draw.instances=1u; grow_cacti();}
 
-@compute @workgroup_size(8)
+@compute @workgroup_size(64)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {
     draw_piece(id.x);
 }
 
 // A measured plant takes these two passes before it is drawn. The first finds its bounds, and
 // the second works out the scale for it.
-@compute @workgroup_size(8)
+@compute @workgroup_size(64)
 fn measure_plan(@builtin(global_invocation_id) id:vec3u) {
     measure_piece(id.x);
 }

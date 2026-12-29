@@ -2,6 +2,7 @@
 use image::RgbaImage;
 use procgena_core::library::{Card, Library, LibraryRecipe};
 use procgena_core::recipe::Recipe;
+use procgena_gpu::flora_maps::{PaintKey, paint_key};
 use procgena_texture::{TextureOptions, TextureRecipe};
 use std::collections::HashMap;
 use wgpu::{util::DeviceExt, *};
@@ -16,6 +17,10 @@ pub struct Maps {
     vines: procgena_gpu::VinePainter,
     paint_error: Option<String>,
     textures: HashMap<String, Painted>,
+    /// Maps that plants with different settings can share.
+    shared: HashMap<PaintKey, Painted>,
+    /// The key in `shared` of each material that has one.
+    names: HashMap<String, PaintKey>,
     pending: Vec<(String, std::thread::JoinHandle<Result<RgbaImage, String>>)>,
 }
 
@@ -39,6 +44,8 @@ impl Default for Maps {
             vines: Default::default(),
             paint_error: None,
             textures: HashMap::new(),
+            shared: HashMap::new(),
+            names: HashMap::new(),
             pending: Vec::new(),
         }
     }
@@ -162,9 +169,43 @@ impl Maps {
         self.paint_error.take().map_or(Ok(()), Err)
     }
 
+    /// Whether the material `key` can be drawn without painting it first.
+    pub fn is_painted(&mut self, key: &str) -> bool {
+        self.learn(key);
+        self.painted(key).is_some()
+    }
+
+    /// Finds out which maps the plant material `name` can share.
+    fn learn(&mut self, name: &str) {
+        if !name.starts_with("flora/") || self.names.contains_key(name) {
+            return;
+        }
+        let shared = match generated(name) {
+            Ok((o, PlantSurface::Bark)) => paint_key(&o, false),
+            Ok((o, PlantSurface::Leaf)) => paint_key(&o, true),
+            Ok((_, PlantSurface::CutWood)) | Err(_) => None,
+        };
+        if let Some(shared) = shared {
+            // Every step of a slider adds a name.
+            if self.names.len() >= 1024 {
+                self.names.clear();
+            }
+            self.names.insert(name.into(), shared);
+        }
+    }
+
+    /// The maps of the material `name`, if they are painted.
+    fn painted(&self, name: &str) -> Option<&Painted> {
+        match self.names.get(name) {
+            Some(shared) => self.shared.get(shared),
+            None => self.textures.get(name),
+        }
+    }
+
     pub fn get(&mut self, d: &Device, q: &Queue, key: Option<&str>) -> TextureView {
         let name = key.unwrap_or("");
-        if let Some(map) = self.textures.get(name) {
+        self.learn(name);
+        if let Some(map) = self.painted(name) {
             return map.colour.clone();
         }
         if is_card(name) {
@@ -258,8 +299,9 @@ impl Maps {
         view: TextureView,
         relief: Option<[TextureView; 2]>,
     ) -> TextureView {
-        if self.textures.len() >= 64 {
+        if self.textures.len() + self.shared.len() >= 64 {
             self.textures.clear();
+            self.shared.clear();
         }
         let (detail, normal) = relief.map(|[detail, normal]| (detail, normal)).unzip();
         let painted = Painted {
@@ -267,12 +309,15 @@ impl Maps {
             detail,
             normal,
         };
-        self.textures.insert(name.into(), painted);
+        match self.names.get(name) {
+            Some(shared) => self.shared.insert(shared.clone(), painted),
+            None => self.textures.insert(name.into(), painted),
+        };
         view
     }
 
     pub fn detail(&self, key: Option<&str>, fallback: &TextureView) -> TextureView {
-        key.and_then(|key| self.textures.get(key))
+        key.and_then(|key| self.painted(key))
             .and_then(|painted| painted.detail.as_ref())
             .unwrap_or(fallback)
             .clone()
@@ -282,7 +327,7 @@ impl Maps {
     /// V axis. `None` for an authored card, and before [`get`](Self::get) has
     /// painted the material.
     pub fn normal(&self, key: &str) -> Option<TextureView> {
-        self.textures.get(key)?.normal.clone()
+        self.painted(key)?.normal.clone()
     }
 }
 

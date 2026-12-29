@@ -63,7 +63,8 @@ const FULL_LEAF: u32 = 0;
 // Leaves and stem triangles of a forked twig in `flora_sprig_twigs.wesl`: a main stem
 // of four sections and six side twigs of two, each with four pairs of leaves and one
 // at the tip.
-const SPRAY_LEAVES: u32 = 7 * (2 * 4 + 1);
+const SPRAY_TWIGS: u32 = 7;
+const SPRAY_LEAVES: u32 = SPRAY_TWIGS * (2 * 4 + 1);
 const SPRAY_STEMS: u32 = (4 + 6 * 2) * 3 * 2;
 // Each twig has four sections with three sides and two triangles per side.
 const TWIG: u32 = 4 * 3 * 2;
@@ -206,6 +207,9 @@ fn needles(p: &Settings) -> bool {
 pub(super) enum Pass {
     /// Lays out the stems and needles of a conifer's branch models.
     Strokes,
+    /// Finds out how much room each twig and leaf needs in the models that `Model` builds.
+    /// Run it before `Model` if those have more than one piece.
+    Count,
     /// Builds the shared meshes of leafy shoots, forked twigs and single leaves.
     Model,
     /// Adds the small leafy twigs that take the place of some leaves. Run it right after
@@ -243,9 +247,10 @@ pub(super) enum Pass {
 }
 
 // The entry point of each pass and the buffer binding numbers that it uses.
-const STEPS: [(&str, &[u32]); 15] = [
+const STEPS: [(&str, &[u32]); 16] = [
     ("grow_shoot", &[0, 1, 2, 6]),
-    ("model_sprigs", &[0, 6, 8, 10]),
+    ("count_sprigs", &[0, 6, 8, 10, 15]),
+    ("model_sprigs", &[0, 6, 8, 10, 15]),
     ("model_twiglets", &[0, 6, 8, 10]),
     ("model_organs", &[0, 6, 8, 10]),
     ("model_petals", &[0, 6, 8, 10]),
@@ -282,6 +287,9 @@ pub(super) struct Scratch {
     kind: Kind,
     // Whether twiglets take the place of some leaves.
     twiglets: bool,
+    // The most twigs and leaves in one model, and the size of each of them in every model.
+    pieces: u32,
+    piece_sizes: Buffer,
     /// One entry for every leaf card, flower and fruit. Bind it in place of the
     /// plant's vertices when running `unfold`. `None` if the plant has nothing that
     /// needs it.
@@ -351,6 +359,7 @@ impl Kernels {
             (Pass::Fruit | Pass::Hang, 14) => scratch.harvest.as_ref().expect("clusters of fruit"),
             (Pass::Heads | Pass::Bear, 14) => scratch.heads.as_ref().expect("heads of a shrub"),
             (_, 14) => scratch.bloom.as_ref().expect("heads of flowers or fruit"),
+            (_, 15) => &scratch.piece_sizes,
             _ => unreachable!("no such binding"),
         };
         let entries: Vec<_> = bindings
@@ -370,6 +379,7 @@ impl Kernels {
         let groups = match step {
             Pass::Strokes
             | Pass::Needles
+            | Pass::Count
             | Pass::Model
             | Pass::Twiglets
             | Pass::Organs
@@ -381,9 +391,14 @@ impl Kernels {
             Pass::Arrange | Pass::Scatter | Pass::Hang | Pass::Bear => 1,
             Pass::Settle => slots.div_ceil(32) as u32,
         };
+        // Each invocation builds one twig or leaf.
+        let rows = match step {
+            Pass::Count | Pass::Model => scratch.pieces.div_ceil(32),
+            _ => 1,
+        };
         pass.set_pipeline(kernel);
         pass.set_bind_group(0, &group, &[]);
-        pass.dispatch_workgroups(groups, 1, 1);
+        pass.dispatch_workgroups(groups, rows, 1);
     }
 }
 
@@ -710,6 +725,33 @@ pub(super) fn leafy_shoots(p: &Settings, extra: u32) -> u64 {
         + u64::from(super::woody::leader_shoots(p))
 }
 
+// How many times more leaves a leafy shoot has than `Request::density`.
+fn shoot_spray(p: &Settings) -> f64 {
+    if p.bush {
+        1.26
+    } else if super::woody::drawn(p) == Some(Drawn::Kanuka) {
+        super::woody::spray(p)
+    } else {
+        super::woody::spray(p).max(1.3)
+    }
+}
+
+// The most leaves on the model of a leafy shoot. Allows for the fuller one, which has 12.5% more
+// leaves before rounding.
+fn most_leaves(r: &Request) -> u32 {
+    (1.125 * r.density() * shoot_spray(&r.p)).ceil() as u32 + 1
+}
+
+// The most twigs and leaves in one of the models that `Pass::Model` builds.
+fn pieces(r: &Request, kind: Kind) -> u32 {
+    match kind {
+        Kind::Shoots => 1 + most_leaves(r),
+        // Every twig of the spray has a stem.
+        Kind::Cards => SPRAY_LEAVES + SPRAY_TWIGS,
+        Kind::Leaves => 1,
+    }
+}
+
 // Triangles in each branch of a conifer that has `cards` of them.
 fn needle_triangles(cards: u64, pruned: bool) -> u64 {
     let [least, most] = BRANCH_TRIANGLES;
@@ -762,13 +804,7 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
     };
     let (kinds, triangles, copies, total, organs) = match kind {
         Kind::Shoots => {
-            let spray = if p.bush {
-                1.26
-            } else if super::woody::drawn(p) == Some(Drawn::Kanuka) {
-                super::woody::spray(p)
-            } else {
-                super::woody::spray(p).max(1.3)
-            };
+            let spray = shoot_spray(p);
             let shoots = leafy_shoots(p, r.extra);
             let organs = if p.bush {
                 forks * super::woody::flowers_per_fork(p)
@@ -784,8 +820,7 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
             };
             let shoots = old + u64::from(r.regrowth.leafy_twigs() + r.back_buds);
 
-            // Allow for the fuller sprig, which has 12.5% more leaves before rounding.
-            let leaves = u64::from((1.125 * r.density() * spray).ceil() as u32 + 1);
+            let leaves = u64::from(most_leaves(r));
             // Across the whole plant, shoots of both kinds average out.
             let usual = (r.density() * spray + 0.5).min(leaves as f64);
             let twig = u64::from(TWIG);
@@ -965,8 +1000,12 @@ pub(super) fn buffers(d: &Device, r: &Request, kind: Kind) -> Result<(Sprigs, Sc
     let whole = bloom.is_some() || heads.is_some();
     let listed = kind != Kind::Shoots || (own > SHOOT_KINDS && !whole);
     let list = r.cards().max(1) * size_of::<Vertex>() as u64;
+    let pieces = pieces(r, kind);
+    let sizes = u64::from(kinds) * u64::from(pieces) * 4;
     let scratch = Scratch {
         kind,
+        pieces,
+        piece_sizes: buffer("Sprig pieces", sizes, U::empty()),
         twiglets: kind != Kind::Cards && Twiglet::of(p).is_some(),
         cards: listed.then(|| buffer("Sprig cards", list, U::empty())),
         strokes: (kind == Kind::Cards && needles(p)).then(|| {
@@ -985,6 +1024,8 @@ impl Scratch {
     pub fn models(&self) -> Vec<Pass> {
         let mut passes = if self.strokes.is_some() {
             vec![Pass::Strokes, Pass::Needles]
+        } else if self.pieces > 1 {
+            vec![Pass::Count, Pass::Model]
         } else {
             vec![Pass::Model]
         };

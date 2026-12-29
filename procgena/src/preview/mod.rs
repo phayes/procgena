@@ -11,6 +11,8 @@ pub use hosts::SampleHost;
 mod lodlets;
 mod maps;
 mod render;
+mod repaint;
+use repaint::Repaint;
 mod saved;
 use saved::save_when_drawn;
 pub use saved::{PICTURE, Previews, SavedPicture};
@@ -39,6 +41,7 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex},
+    time::Instant,
 };
 
 pub struct PreviewPlugin;
@@ -649,6 +652,10 @@ struct Renderer {
     target: Option<Target>,
     tile: Target,
     mesh: Option<(Subject, GpuMesh)>,
+    /// When `mesh` was last grown.
+    grown: Option<Instant>,
+    /// The textures of `mesh` that wait for its settings to rest.
+    repaint: Option<Repaint>,
     drawn: Option<(View, Subject, bevy::render::render_resource::TextureId)>,
     thumbnails: HashMap<AssetId<Image>, Specimen>,
 }
@@ -656,24 +663,7 @@ struct Renderer {
 fn init(mut commands: Commands, device: Res<RenderDevice>, queue: Res<RenderQueue>) {
     let device = device.wgpu_device();
     procgena_biome::set_placement_device(&procgena_biome::Compute::new(device, &queue));
-    let generator = Arc::new(Generator::new(device));
-    commands.insert_resource(Renderer {
-        terrain: None,
-        refined: None,
-        overview: None,
-        job: None,
-        population: None,
-        viewer: Viewer::new(device, &queue, generator.clone()),
-        listed: None,
-        failed: vec![],
-        generator,
-        stage: Stage::new(device),
-        target: None,
-        tile: Target::new(device, [PICTURE, PICTURE]),
-        mesh: None,
-        drawn: None,
-        thumbnails: default(),
-    });
+    commands.insert_resource(Renderer::new(device, &queue));
 }
 
 fn draw(
@@ -709,6 +699,16 @@ fn viewed(spec: &Specimen) -> Specimen {
         Arc::make_mut(&mut spec.value)["game_level"] = "full".into();
     }
     spec
+}
+
+/// Whether `a` and `b` are plants of one species, whose textures have the
+/// same parts in the same places.
+fn same_species(a: &Specimen, b: &Specimen) -> bool {
+    let part = |spec: &Specimen, name: &str| spec.value["recipe"][name].clone();
+    a.kind == "flora"
+        && b.kind == "flora"
+        && ["species", "asset", "detail"].map(|name| part(a, name))
+            == ["species", "asset", "detail"].map(|name| part(b, name))
 }
 
 /// Switches sprigs to leaf cards so Ecotope and Biome previews can bake and draw
@@ -947,6 +947,29 @@ fn flora_is_viewed_at_full_resolution_without_changing_the_recipe() {
 }
 
 impl Renderer {
+    fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
+        let generator = Arc::new(Generator::new(device));
+        Self {
+            terrain: None,
+            refined: None,
+            overview: None,
+            job: None,
+            population: None,
+            viewer: Viewer::new(device, queue, generator.clone()),
+            listed: None,
+            failed: vec![],
+            generator,
+            stage: Stage::new(device),
+            target: None,
+            tile: Target::new(device, [PICTURE, PICTURE]),
+            mesh: None,
+            grown: None,
+            repaint: None,
+            drawn: None,
+            thumbnails: default(),
+        }
+    }
+
     fn export(
         &self,
         device: &wgpu::Device,
@@ -1107,7 +1130,12 @@ impl Renderer {
                 let mut feedback = preview.feedback.lock().unwrap();
                 (feedback.baking, feedback.smoothing) = (0, false);
             }
+            // Paint a changed plant's textures only once its settings rest.
+            let now = Instant::now();
+            let unpainted = matches!(&self.mesh, Some((shown, _)) if *shown == subject)
+                && self.repaint.as_ref().is_some_and(|r| r.is_due(now));
             let redraw = self.drawn.as_ref() != Some(&stamp)
+                || unpainted
                 || modelled && (progressed || !self.viewer.settled())
                 || request.is_some()
                 || finished.is_some()
@@ -1422,7 +1450,24 @@ impl Renderer {
                                 Err(e) => feedback.note = Some(e),
                             }
                         });
-                        self.mesh = Some((subject.clone(), grown.shown));
+                        let mut mesh = grown.shown;
+                        self.repaint = self
+                            .mesh
+                            .as_ref()
+                            .filter(|(old, _)| same_species(&old.spec, spec))
+                            .and_then(|(_, old)| {
+                                let maps = &mut self.stage.maps;
+                                let ready = |key: &str| maps.is_painted(key);
+                                Repaint::put_off(&mut mesh.materials, &old.materials, ready, now)
+                            });
+                        self.mesh = Some((subject.clone(), mesh));
+                        self.grown = Some(now);
+                    } else if unpainted
+                        && let Some((_, mesh)) = &mut self.mesh
+                        && let Some(repaint) = &mut self.repaint
+                        && repaint.paint_next(&mut mesh.materials)
+                    {
+                        self.repaint = None;
                     }
                     self.stage.draw(
                         queue,
@@ -1469,7 +1514,12 @@ impl Renderer {
         // Spread the gallery's initial work across frames and keep just
         // the resolved thumbnails, never a library's worth of geometry.
         self.thumbnails.retain(|id, _| images.get(*id).is_some());
-        let seeds = preview.seeds.iter().filter(|_| preview.seeds_visible);
+        // The variations follow each change of the settings, so wait until they rest.
+        let resting = self.grown.is_none_or(|at| at.elapsed() >= repaint::QUIET);
+        let seeds = preview
+            .seeds
+            .iter()
+            .filter(|_| preview.seeds_visible && resting);
         let shown = preview
             .visible
             .iter()

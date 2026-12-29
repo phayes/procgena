@@ -6,7 +6,7 @@
 import package::flora_common::{p, PI, UP, unit, rng, signed};
 import package::flora_spray::{Blade, card_length, roll_about};
 import package::flora_sprig_leaves::unfold_leaf;
-import package::flora_sprig_mesh::{triangle, SHOOT};
+import package::flora_sprig_mesh::{piece, triangle, SHOOT};
 import package::surface::Point;
 
 // Side twigs, in opposite pairs, and pairs of leaves on every twig. Each twig ends in
@@ -16,6 +16,8 @@ const LEAF_PAIRS = 4u;
 const LEAVES_PER_TWIG = 2u * LEAF_PAIRS + 1u;
 // Leaves on the whole spray, numbered from zero.
 const SPRAY_LEAVES = (1u + SIDE_TWIGS) * LEAVES_PER_TWIG;
+// Pieces of each twig: its stem, then its leaves.
+const PIECES_PER_TWIG = 1u + LEAVES_PER_TWIG;
 // Sections of the main stem and of the other twigs.
 const STEM_ROWS = 4u;
 const TWIG_ROWS = 2u;
@@ -61,8 +63,9 @@ fn grow_stem(s: Stem, rows: u32) {
     }
 }
 
-// Pairs of leaves on both sides of the stem from height `start` up, and one at its tip.
-fn grow_leaves(s: Stem, start: f32, first: u32, state: ptr<function, u32>) {
+// Lays out pairs of leaves on both sides of the stem from height `start` up, and one at its tip.
+// `number` counts the twigs of the spray. Sets `found` if the current piece is one of the leaves.
+fn place_leaves(s: Stem, start: f32, number: u32, state: ptr<function, u32>, found: ptr<function, Blade>) {
     let dir = unit(s.b - s.a);
     let flank = unit(cross(dir, UP));
     for (var i = 0u; i <= 2u * LEAF_PAIRS; i++) {
@@ -83,22 +86,27 @@ fn grow_leaves(s: Stem, start: f32, first: u32, state: ptr<function, u32>) {
         let size = LEAF_LENGTH * card_length() * (1.0 + 0.28 * signed(state)) * select(1.0, 1.15, last);
         let curl = 0.12 * signed(state) + 0.085;
         let normal = unit(UP * 0.8 + aim * 0.3);
-        let leaf = first + i;
-        unfold_leaf(
-            Blade(on_stem(s, t), aim, side, size, p.leaf_width, normal, curl, leaf % 4u, vec3f(shade), false, false),
-            leaf,
-        );
+        let leaf = number * LEAVES_PER_TWIG + i;
+        if piece == number * PIECES_PER_TWIG + 1u + i {
+            *found = Blade(
+                on_stem(s, t), aim, side, size, p.leaf_width, normal, curl, leaf % 4u, vec3f(shade), false, false,
+            );
+        }
     }
 }
 
-// Adds version `id` of the spray.
+// Adds the current piece of version `id` of the spray. Every piece draws the same random
+// numbers in the same order.
 fn grow_spray(id: u32) {
     var state = 0x2f6e2b1u * (id + 1u);
     let length = card_length();
     let main = Stem(vec3f(0), length * vec3f(0.72, 0, 0.07 * signed(&state)), 0.02 * length, 0.008 * length);
-    grow_stem(main, STEM_ROWS);
+    // The stem or leaf that this piece is.
+    let own = piece / PIECES_PER_TWIG;
+    var stem = main;
+    var blade: Blade;
 
-    grow_leaves(main, 0.42, 0u, &state);
+    place_leaves(main, 0.42, 0u, &state, &blade);
     for (var i = 0u; i < SIDE_TWIGS; i++) {
         // The lowest twigs are the longest, which makes the spray widest below its middle.
         let pair = f32(i / 2u);
@@ -109,7 +117,21 @@ fn grow_spray(id: u32) {
         let way = unit(vec3f(cos(angle), 0.16 * signed(&state), hand * sin(angle)));
         let base = on_stem(main, t);
         let twig = Stem(base, base + reach * way, 0.03 * reach,0.0045 * length);
-        grow_stem(twig, TWIG_ROWS);
-        grow_leaves(twig, 0.28, (i + 1u) * LEAVES_PER_TWIG,&state);
+        if own == i + 1u {
+            stem = twig;
+        }
+        place_leaves(twig, 0.28, i + 1u, &state, &blade);
+    }
+
+    // Build it after the loops, not in them. The invocations of a workgroup run in step, so
+    // they would build their pieces one after another in there.
+    if own > SIDE_TWIGS {
+        return;
+    }
+    let part = piece % PIECES_PER_TWIG;
+    if part == 0u {
+        grow_stem(stem, select(TWIG_ROWS, STEM_ROWS, own == 0u));
+    } else {
+        unfold_leaf(blade, own * LEAVES_PER_TWIG + part - 1u);
     }
 }

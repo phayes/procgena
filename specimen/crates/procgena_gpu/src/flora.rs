@@ -685,7 +685,7 @@ const ENTRIES: [&str; 16] = [
 // `finish_plan`. A measured plant also runs `measure_plan` and `scale_plan` after `place_plan`.
 const PLACE_PLAN: usize = 11;
 // Pieces that one workgroup of `draw_plan` draws.
-const PIECES_PER_GROUP: u64 = 8;
+const PIECES_PER_GROUP: u64 = 64;
 // Index of `finish_plants` in `ENTRIES`, the last pass for a field plant without a plan. This
 // entry and those after it belong to the shader module for field plants.
 const FINISH_PLANTS: usize = 10;

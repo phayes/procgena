@@ -246,14 +246,21 @@ impl Filters {
 }
 
 /// A choice list of tags with a filter box, showing how many recipes each
-/// would show. Picking one adds it to `tags`.
-fn tag_picker(ui: &mut Ui, tags: &mut Vec<String>, counts: &BTreeMap<String, usize>, width: f32) {
+/// would show. Picking one adds it to `tags`. Calls `counts` only while the
+/// list is open.
+fn tag_picker(
+    ui: &mut Ui,
+    tags: &mut Vec<String>,
+    counts: impl FnOnce() -> BTreeMap<String, usize>,
+    width: f32,
+) {
     ComboBox::from_id_salt("library-tag")
         .width(width)
         .selected_text("Add tag…")
         .truncate()
         .show_ui(ui, |ui| {
             let query = search_picker(ui, "Filter tags");
+            let counts = counts();
             let mut by_count: Vec<(&String, &usize)> = counts
                 .iter()
                 .filter(|(tag, _)| !tags.contains(tag))
@@ -271,8 +278,14 @@ fn tag_picker(ui: &mut Ui, tags: &mut Vec<String>, counts: &BTreeMap<String, usi
         });
 }
 
-/// A choice list of the groups, with how many recipes each would show.
-fn group_picker(ui: &mut Ui, group: &mut String, counts: &BTreeMap<String, usize>, width: f32) {
+/// A choice list of the groups, with how many recipes each would show. Calls
+/// `counts` only while the list is open.
+fn group_picker(
+    ui: &mut Ui,
+    group: &mut String,
+    counts: impl FnOnce() -> BTreeMap<String, usize>,
+    width: f32,
+) {
     let title = match group.as_str() {
         "" => "All groups",
         STUDIO_GROUP => "Studio collection",
@@ -283,13 +296,14 @@ fn group_picker(ui: &mut Ui, group: &mut String, counts: &BTreeMap<String, usize
         .selected_text(title)
         .truncate()
         .show_ui(ui, |ui| {
+            let counts = counts();
             let query = if counts.len() > 12 {
                 search_picker(ui, "Filter groups")
             } else {
                 String::new()
             };
             ui.selectable_value(group, String::new(), "All groups");
-            for (name, count) in counts {
+            for (name, count) in &counts {
                 if !query.is_empty() && !name.to_lowercase().contains(&query) {
                     continue;
                 }
@@ -384,13 +398,14 @@ impl Editor {
 
         // The library's group and tag filters, with how many recipes each
         // choice would show.
-        let counts = self.library.core().counts(&self.query(&filters));
+        let query = self.query(&filters);
+        let counts = || self.library.core().counts(&query);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 5.;
             ui.spacing_mut().combo_width = 62.;
             let w = (ui.available_width() - 5.) * 0.5;
-            group_picker(ui, &mut filters.group, &counts.groups, w);
-            tag_picker(ui, &mut filters.labels, &counts.tags, w);
+            group_picker(ui, &mut filters.group, || counts().groups, w);
+            tag_picker(ui, &mut filters.labels, || counts().tags, w);
         });
         if !filters.labels.is_empty() {
             ui.horizontal_wrapped(|ui| {

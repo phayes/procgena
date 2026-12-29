@@ -26,9 +26,18 @@ struct SprigDraw {
 @group(0) @binding(8) var<storage, read_write> sprig_vertices: array<Vertex>;
 @group(0) @binding(10) var<storage, read_write> sprig_draws: array<SprigDraw>;
 
+// The number of vertices in each piece of each leafy model. A piece is one twig or one leaf,
+// and each is built by an invocation of its own.
+@group(0) @binding(15) var<storage, read_write> piece_sizes: array<u32>;
+
 // Starting vertex index and number of vertices generated for the current model.
 var<private> first: u32;
 var<private> emitted: u32;
+
+// The piece that this invocation builds.
+var<private> piece: u32;
+// Whether to count the vertices without storing them.
+var<private> counting: bool;
 
 // Number of sprig models that this plant uses.
 fn kinds() -> u32 {
@@ -58,6 +67,44 @@ fn finish_model(kind: u32) {
     sprig_draws[kind] = SprigDraw(select(0u, emitted, fits), 0u, first, 0u);
 }
 
+// The most pieces that a leafy model has.
+fn piece_capacity() -> u32 {
+    return arrayLength(&piece_sizes) / kinds();
+}
+
+// Call this before adding the triangles of piece `number` of model `kind`, and `end_count`
+// after. Nothing is stored but how many there are.
+fn begin_count(kind: u32, number: u32) {
+    piece = number;
+    counting = true;
+    emitted = 0u;
+}
+fn end_count(kind: u32) {
+    piece_sizes[kind * piece_capacity() + piece] = emitted;
+}
+
+// Call this before adding the triangles of piece `number` of model `kind`, once all pieces are
+// counted, and `end_piece` after. The pieces follow each other in the order of their numbers.
+fn begin_piece(kind: u32, number: u32) {
+    begin_model(kind);
+    piece = number;
+    let sizes = kind * piece_capacity();
+    for (var i = 0u; i < number; i++) {
+        emitted += piece_sizes[sizes + i];
+    }
+}
+fn end_piece(kind: u32) {
+    if piece > 0u {
+        return;
+    }
+    // The first piece finishes the model for all of them.
+    let sizes = kind * piece_capacity();
+    for (var i = 1u; i < piece_capacity(); i++) {
+        emitted += piece_sizes[sizes + i];
+    }
+    finish_model(kind);
+}
+
 // Adds a triangle to the current model. `kind` is one of the part classes above,
 // and `leaf` numbers the leaf, flower or fruit within the model.
 // Its front face is the one that agrees with the surface normals.
@@ -78,6 +125,10 @@ fn add_triangle(a: Point, b: Point, c: Point, clockwise: bool, kind: u32, leaf: 
     var corners = array<Point, 3>(a, b, c);
     if clockwise {
         corners = array<Point, 3>(a, c, b);
+    }
+    if counting {
+        emitted += 3u;
+        return;
     }
     let part = select(2u, 1u, kind == SHOOT);
     for (var i = 0u; i < 3u; i++) {

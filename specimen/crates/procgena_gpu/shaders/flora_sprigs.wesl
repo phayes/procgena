@@ -17,7 +17,7 @@ import package::flora_buds::{cane_share, flat_angle, group_size, shoot_radius, F
 import package::flora_limb::{axis_at, wooded};
 import package::flora_spray::{Blade, fresh_tint, model_length, organ_tile, roll_about, autumn_tint};
 import package::flora_sprig_leaves::unfold_leaf;
-import package::flora_sprig_mesh::{begin_model, finish_model, kinds, resume_model, sprig_draws, sprig_vertices, triangle, SHOOT};
+import package::flora_sprig_mesh::{begin_count, begin_model, begin_piece, end_count, end_piece, finish_model, kinds, piece, piece_capacity, resume_model, sprig_draws, sprig_vertices, triangle, SHOOT};
 import package::flora_organ::{BLOOMS, PETALS};
 import package::flora_sprig_organs::{grow_organ, organ_length};
 import package::flora_sprig_petals::{grow_truss, grow_trussless, trussless};
@@ -192,12 +192,29 @@ fn grow_petal_model(id: u32) {
     finish_model(id);
 }
 
-// Builds model `id` of a broadleaf plant, unless it is a flower or fruit.
-fn grow_sprig(id: u32) {
-    if id >= kinds() || is_organ(id) {
+// Builds piece `number` of model `id` of a broadleaf plant, unless it is a flower or fruit.
+// Run `count_sprig` for every piece first, unless models have a single piece.
+fn grow_sprig(id: u32, number: u32) {
+    if id >= kinds() || is_organ(id) || number >= piece_capacity() {
         return;
     }
-    begin_model(id);
+    begin_piece(id, number);
+    grow_piece(id);
+    end_piece(id);
+}
+
+// Finds out how much room piece `number` of model `id` needs.
+fn count_sprig(id: u32, number: u32) {
+    if id >= kinds() || is_organ(id) || number >= piece_capacity() {
+        return;
+    }
+    begin_count(id, number);
+    grow_piece(id);
+    end_count(id);
+}
+
+// Adds the current piece of model `id`.
+fn grow_piece(id: u32) {
     if is_shoot(id) {
         grow_leafy_shoot(id);
     } else if p.sprigs == LEAF_SPRIGS {
@@ -205,7 +222,6 @@ fn grow_sprig(id: u32) {
     } else {
         grow_spray(id);
     }
-    finish_model(id);
 }
 
 // One leaf, level and pointing along +X.
@@ -304,24 +320,37 @@ fn shoot_twig(id: u32, state: ptr<function, u32>) -> Twig {
     );
 }
 
-// Adds the twig and leaves of leafy shoot `id`. `grow_petal_model` adds the flowers and
-// `grow_twiglets` the twiglets that take the place of some leaves.
+// Adds the current piece of leafy shoot `id`: its twig, or the leaf after that many others.
+// `grow_petal_model` adds the flowers and `grow_twiglets` the twiglets that take the place of
+// some leaves.
 fn grow_leafy_shoot(id: u32) {
     var state = shoot_seed(id);
     let twig = shoot_twig(id, &state);
-    grow_twig(twig);
+    if piece == 0u {
+        grow_twig(twig);
+        return;
+    }
 
     let count = leaves_in(id % VERSIONS);
     let turn = signed(&state) * PI;
-    for (var i = 0u; i < count; i++) {
-        var blade = leaf_on(twig, i, count, turn, &state);
-        if p.s.sun_tile > 0.0 {
-            // `place_sprigs` puts each version where its picture belongs.
-            blade.tile = id % VERSIONS;
-        }
-        if !blade.twig && (blade.tile < 2u || !opens()) && !is_shed(i, turn) && !is_thinned(i, count, turn) {
-            unfold_leaf(blade, i);
-        }
+    if piece > count {
+        return;
+    }
+    // The leaves before this one only use up their random numbers.
+    var blade: Blade;
+    for (var i = 0u; i < piece; i++) {
+        blade = leaf_on(twig, i, count, turn, &state);
+    }
+
+    // Build the leaf after the loop, not in it. The invocations of a workgroup run in step, so
+    // they would build their leaves one after another in there.
+    let leaf = piece - 1u;
+    if p.s.sun_tile > 0.0 {
+        // `place_sprigs` puts each version where its picture belongs.
+        blade.tile = id % VERSIONS;
+    }
+    if !blade.twig && (blade.tile < 2u || !opens()) && !is_shed(leaf, turn) && !is_thinned(leaf, count, turn) {
+        unfold_leaf(blade, leaf);
     }
 }
 
