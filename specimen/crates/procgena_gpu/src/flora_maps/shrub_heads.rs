@@ -2,8 +2,8 @@
 //! where it grows. `profiles.json` describes them for each species. ProcThreeTree 2.31.0
 //! src/plants/shrub-blooms.js.
 use super::blooms::lathe;
-use super::flowers::flower;
-use procgena_flora::{Recipe, profile, srgb};
+use super::flowers::{Flower, flower};
+use procgena_flora::{Recipe, Season, profile, seasonal_organs, srgb};
 use serde_json::Value;
 
 /// Models that a shrub has of each kind of head. They face up more or less steeply, and differ
@@ -85,12 +85,15 @@ enum Outline {
 }
 
 /// The flowers or the fruit of a shrub.
-struct Organ {
+struct Organ<'a> {
     style: &'static Value,
     fruit: bool,
     // Whether the shrub bears both flowers and fruit.
     both: bool,
-    colour: &'static str,
+    // The colour of the petals or the fruit, unless they have the recipe's.
+    colour: Option<&'a str>,
+    // How much of it the shrub shows, from 0 to 1.
+    share: f64,
     // Whether the species' woolly spike consists of flowers that show their shape.
     woolly: bool,
 }
@@ -99,7 +102,9 @@ struct Organ {
 pub(crate) struct ShrubHeads<'a> {
     recipe: &'a Recipe,
     shrub: &'static Value,
-    organs: Vec<Organ>,
+    organs: Vec<Organ<'a>>,
+    // Its density in full leaf.
+    density: f64,
 }
 
 /// The parts of one head.
@@ -119,52 +124,91 @@ struct Plan {
 /// species has flowers with a layout of their own.
 ///
 /// Shrubs drawn with leaf cards never have any. Nor do those whose recipe asks for no flowers,
-/// or for other flowers or fruit than the species' own.
+/// or for other flowers or fruit than the species' own. A shrub with a season has flowers and
+/// fruit in the weeks that its calendar gives, whichever of them it shows without a day.
 pub(crate) fn shrub_heads(r: &Recipe) -> Option<ShrubHeads<'_>> {
     let shrub = &profile(&r.species)?["shrub"];
-    let style = &shrub["style"];
     let own_layout = matches!(r.species.as_str(), "Salal" | "Salmonberry");
-    if !style.is_object()
+    let season = r.season.as_ref();
+    let density = season.map_or(r.density, |season| season.full_density);
+    if !shrub.is_object()
         || own_layout
         || !r.uses_sprigs()
         || r.shape != "bloom"
         || r.organ != "native"
-        || r.density <= 0.
+        || density <= 0.
     {
         return None;
     }
 
-    // Shrubs grown for their fruit show it instead of their flowers, or beside them.
-    let [flower, fruit] = [&style["flower"], &style["fruit"]];
-    let ripe = fruit.is_object() && (fruit["show"] == true || shrub["berries"].is_number());
-    let open = flower.is_object() && (!ripe || fruit["both"] == true);
-    let organ = |style: &'static Value, fruit| Organ {
-        style,
-        fruit,
-        both: ripe && open,
-        colour: style["colour"].as_str().unwrap_or(""),
-        woolly: matches!(r.species.as_str(), "Leadplant" | "Mexican Bush Sage"),
+    let organs = if let Some(season) = season {
+        dated(season, shrub, &r.species)
+    } else {
+        undated(shrub, &r.species)
     };
-    let organs: Vec<_> = [
-        open.then(|| organ(flower, false)),
-        ripe.then(|| organ(fruit, true)),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
     (!organs.is_empty()).then_some(ShrubHeads {
         recipe: r,
         shrub,
         organs,
+        density,
     })
 }
 
+fn is_woolly(species: &str) -> bool {
+    matches!(species, "Leadplant" | "Mexican Bush Sage")
+}
+
+/// What a shrub without a day shows. Those grown for their fruit have it instead of their
+/// flowers, or beside them.
+fn undated(shrub: &'static Value, species: &str) -> Vec<Organ<'static>> {
+    let [flower, fruit] = ["flower", "fruit"].map(|key| &shrub["style"][key]);
+    let ripe = fruit.is_object() && (fruit["show"] == true || shrub["berries"].is_number());
+    let open = flower.is_object() && (!ripe || fruit["both"] == true);
+    let both = ripe && open;
+    let organ = |style: &'static Value, fruit| Organ {
+        style,
+        fruit,
+        both,
+        colour: style["colour"].as_str().filter(|_| both || fruit),
+        share: 1.,
+        woolly: is_woolly(species),
+    };
+    let organs = [
+        open.then(|| organ(flower, false)),
+        ripe.then(|| organ(fruit, true)),
+    ];
+    organs.into_iter().flatten().collect()
+}
+
+/// What a shrub shows in its `season`.
+fn dated<'a>(season: &'a Season, shrub: &'static Value, species: &str) -> Vec<Organ<'a>> {
+    let seasonal = seasonal_organs(species).and_then(|organs| organs.shrub.as_ref());
+    let organ = |key: &str, share: f64, colour: Option<&'a str>| {
+        let seasonal = seasonal.map(|style| &style[key]).filter(|s| s.is_object());
+        let style = seasonal.unwrap_or(&shrub["style"][key]);
+        (share > 0. && style.is_object()).then(|| Organ {
+            style,
+            fruit: key == "fruit",
+            both: false,
+            colour: colour.filter(|colour| !colour.is_empty()),
+            share,
+            woolly: is_woolly(species),
+        })
+    };
+    let organs = [
+        organ("flower", season.open_flowers(), Some(&season.flower_colour)),
+        organ("fruit", season.ripe_fruit(), season.fruit_colour.as_deref()),
+    ];
+    organs.into_iter().flatten().collect()
+}
+
 /// The colour of a shrub's petals where it differs from the recipe's `tips`, as `#rrggbb`, or
-/// `None`. Open petals may be brighter, and next to fruit they have a colour of their own.
+/// `None`. Open petals may be brighter, and they have a colour of their own next to fruit and
+/// on a day of the year.
 pub(super) fn petal_colour(r: &Recipe) -> Option<String> {
     let heads = shrub_heads(r)?;
     let flower = heads.organs.iter().find(|organ| !organ.fruit)?;
-    let own = (flower.both && !flower.colour.is_empty()).then_some(flower.colour);
+    let own = flower.colour;
     let fresh = flower.style["fresh"].as_str();
     if own.is_none() && fresh.is_none() {
         return None;
@@ -207,7 +251,7 @@ fn petal(hex: &str) -> [f64; 3] {
     }
 }
 
-impl Organ {
+impl Organ<'_> {
     fn n(&self, key: &str, default: f64) -> f64 {
         number(&self.style[key], default)
     }
@@ -448,7 +492,9 @@ impl ShrubHeads<'_> {
     fn grown(&self) -> f64 {
         let r = self.recipe;
         let own = |key: &str| number(&self.shrub[key], 1.);
-        (r.height / own("height")) * (r.leaf_size / own("leafSize"))
+        // Young leaves are small, but the flowers beside them aren't.
+        let leaf_size = r.leaf_size / r.season.as_ref().map_or(1., |season| season.leaf_scale);
+        (r.height / own("height")) * (leaf_size / own("leafSize"))
     }
 
     // Whether these heads also grow along the forks, because no leaves do.
@@ -462,7 +508,8 @@ impl ShrubHeads<'_> {
         let places = shoots * organ.shoots() * f64::from(organ.sites()) * OUTER_SHARE;
         let sparse = self.recipe.variant == "sparse";
         organ.n("count", 60.) / places
-            * (self.recipe.density / 1.15)
+            * (self.density / 1.15)
+            * organ.share
             * if sparse { 0.46 } else { 1. }
             * if organ.both { 0.6 } else { 1. }
     }
@@ -673,8 +720,7 @@ impl ShrubHeads<'_> {
 
         // The colours, each with 1 if the head has it.
         let tips = petal(&r.tips);
-        let own = !organ.colour.is_empty() && (organ.both || organ.fruit);
-        let base = if own { petal(organ.colour) } else { tips };
+        let base = organ.colour.map_or(tips, petal);
         let named = |key: &str| s[key].as_str().map(petal);
         let base = named("fresh").map_or(base, |fresh| mixed(base, fresh, FRESH));
         let dark = |c: [f64; 3], share: f64| c.map(|v| v * share);
@@ -709,6 +755,13 @@ impl ShrubHeads<'_> {
             words.extend([r, g, b, f32::from(colour.is_some())].map(f32::to_bits));
         }
         debug_assert_eq!(words.len(), first + WORDS);
+    }
+
+    /// The flower of a shrub on its day, if its species has none of its own.
+    pub fn dated_flower(&self) -> Option<Flower> {
+        self.recipe.season.as_ref()?;
+        let organ = self.organs.iter().find(|organ| !organ.fruit)?;
+        Some(Flower::usual(organ.text("form") == "tube"))
     }
 
     /// Whether the shrub bears flowers, with or without fruit.

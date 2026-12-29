@@ -1405,6 +1405,7 @@ fn flora_preview_bake_and_export() {
 mod exports;
 mod flora_models;
 mod flora_views;
+mod flora_year;
 mod produce;
 
 /// A palm, a conifer and a fruit tree export with every modelled leaf and fruit.

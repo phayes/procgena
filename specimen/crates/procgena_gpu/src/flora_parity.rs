@@ -268,8 +268,16 @@ fn plants_match_treegen() {
 
         let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
         let mut input = settings.clone();
+        let (variant, day) = variant
+            .split_once('@')
+            .map_or((variant, None), |(variant, day)| (variant, Some(day)));
         input.insert("species".into(), species.into());
         input.insert("variant".into(), variant.into());
+        if let Some(day) = day {
+            let day: u32 = day.parse().unwrap();
+            let dates = input.entry("phenology").or_insert(serde_json::json!({}));
+            dates["day"] = day.into();
+        }
         input.insert("detail".into(), "closeup".into());
         let input = serde_json::Value::from(input);
         recipe.flora = import_treegen(&input.to_string()).unwrap().options;

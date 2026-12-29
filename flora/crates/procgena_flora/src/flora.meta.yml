@@ -15,6 +15,9 @@ settings:
   default_seed: {label: Seed, description: The TreeGen specimen seed., hidden: true}
   game_level: {label: Game level, description: Highest detail to draw., choices: [{label: Full, value: full}, {label: Game, value: game}, {label: Mobile, value: mobile}]}
   recipe.height: {label: Height, description: Mature height in metres., range: [0.002, 100], step: 0.001}
+  recipe.day: {label: Day, description: "Day of the year to draw the plant on. Without one, it shows everything at its best.", range: [1, 365], step: 1}
+  recipe.cutback: {label: Cut back on, description: Day in spring on which last year's dead stems are cut down., range: [1, 365], step: 1}
+  recipe.siteDay: {label: Local day, description: "Day where the plant grows, if the plant is ahead of its neighbours or behind them. Only cutback goes by it.", range: [1, 365], step: 1}
   recipe.lean: {label: Lean, description: Horizontal lean as a fraction of height., range: [-1, 1], step: 0.01}
   recipe.spread: {label: Spread, description: Width of the crown., range: [0.05, 2.5], step: 0.01}
   recipe.stems: {label: Stems, description: Main stems at the base., range: [1, 16], step: 1}

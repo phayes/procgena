@@ -9,6 +9,7 @@
 //! Lengths are in metres on a plant of the height in the species catalogue, and angles in
 //! radians. Everything scales with the height of the recipe. A field that a plan leaves out
 //! is `None`, and the shader's packing code in `procgena_gpu` fills in the usual value.
+use crate::Recipe;
 use serde::Deserialize;
 use std::{collections::BTreeMap, sync::LazyLock};
 
@@ -16,9 +17,41 @@ static PLANS: LazyLock<BTreeMap<String, Plan>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/plans.json")).expect("embedded plans")
 });
 
+/// Plans that only apply on a day of the year.
+static SEASONAL: LazyLock<BTreeMap<String, Plan>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../data/seasonal-plans.json"))
+        .expect("embedded seasonal plans")
+});
+
 /// The plan of a species, or `None` for a species that is drawn another way.
+///
+/// This is the plan of a plant without a day of the year. [`Recipe::plan`] also knows the
+/// others.
 pub fn plan(species: &str) -> Option<&'static Plan> {
     PLANS.get(species)
+}
+
+impl Recipe {
+    /// The plan that draws this plant, or `None` if it is drawn another way.
+    ///
+    /// On a recipe from [`Recipe::on_its_day`], this can be another plan than the usual one of
+    /// the species: one with [`Plan::day`], which can also draw what is left of the plant in
+    /// winter, its first leaves, and its seed heads.
+    #[must_use]
+    pub fn plan(&self) -> Option<&'static Plan> {
+        let usual = plan(&self.species);
+        let dated = (self.season.as_ref())
+            .filter(|season| season.variant.is_none())
+            .and_then(|season| Some((season, SEASONAL.get(&self.species)?)));
+        match dated {
+            // Plans of leaves and flowers alone can draw the days on which there is no more.
+            Some((season, _)) if usual.is_some_and(|p| p.layout.is_none()) && season.fresh() => {
+                usual
+            }
+            Some((_, dated)) => Some(dated),
+            None => usual,
+        }
+    }
 }
 
 /// How much wider than its spread a picture of the whole plant must be to show all of it.
@@ -104,6 +137,48 @@ pub struct Plan {
     /// The colour of the stems, if it follows from the plant's other colours. Takes the
     /// place of `stem_colour`.
     pub stem: Option<Tint>,
+    /// Makes this a plan for the days of the year, and says which colours the plant then has.
+    pub day: Option<DayColours>,
+}
+
+/// The colours of the flowers of a plant on a day of the year.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DayColours {
+    /// While flowers are in bud. Petals have the colour of the leaves if this names none.
+    pub bud: FlowerColours,
+    /// While any flowers are open. Without a colour, those of the recipe and of
+    /// [`Plan::core`] apply.
+    pub open: FlowerColours,
+    /// Once the flowers are over, while the plant still grows. What it leaves out has the
+    /// colour of dead stems.
+    pub seed: FlowerColours,
+    /// The same on a plant that has died back.
+    pub winter: FlowerColours,
+    /// The colour of the middle of open flowers before any seed ripens. It turns into the one
+    /// for open flowers with the seed.
+    pub unripe: Option<String>,
+    /// The colour that flower stems of a grass take on as they fall over.
+    pub lodged: Option<String>,
+}
+
+/// The colour of petals, and the one of the middle of flowers.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FlowerColours {
+    pub petal: Option<Dye>,
+    pub core: Option<Dye>,
+}
+
+/// A colour, as a code such as `#ffcc4a`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum Dye {
+    /// This colour.
+    Full(String),
+    /// The usual colour of the living plant, mixed with this one. The number is the share of
+    /// this one, from 0 to 1.
+    Mixed(String, f64),
 }
 
 /// How the colours of a plant change as its flowers fade.

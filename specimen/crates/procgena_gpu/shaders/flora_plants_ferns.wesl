@@ -15,6 +15,12 @@ const FAN=3u;
 var<private> panel_id:u32;
 fn christmas() -> bool {return p.plant[7].y==1u;}
 fn cinnamon() -> bool {return p.plant[7].y==2u;}
+// Whether the fern looks as on a day of the year.
+fn dated() -> bool {return (p.plant[7].w&1u)!=0u;}
+// Whether it then grows all its fronds anew each year.
+fn renewed() -> bool {return (p.plant[7].w&2u)!=0u;}
+// Whether it then has spores.
+fn has_spores() -> bool {return (p.plant[7].w&4u)!=0u;}
 fn maiden() -> bool {return form()==f::DELTA || form()==f::PEDATUM;}
 fn strap() -> bool {return form()==f::NEST || form()==f::TONGUE;}
 fn lobed() -> bool {return form()==f::BLUE || form()==f::PAW;}
@@ -27,7 +33,7 @@ fn fine() -> bool {
 fn stipe() -> f32 {return bitcast<f32>(p.plant[1].w);}
 fn age(i:u32,n:u32) -> f32 {return (f32(i)+0.28)/f32(n);}
 fn opening(i:u32,n:u32) -> f32 {
-    let juvenile=!cinnamon() && n>5u && i==n/4u && variant()!=3u;
+    let juvenile=!cinnamon() && !renewed() && n>5u && i==n/4u && variant()!=3u;
     return saturate(p.unfurl*select(select(1.0,0.35+0.59*age(i,n),variant()==4u),0.25,juvenile));
 }
 fn pairs(open:f32) -> u32 {return max(3u,u32(floor(0.5+f32(p.plant[3].x)*(0.69+0.31*open))));}
@@ -239,9 +245,13 @@ fn pinnae(fr:Frond,az:f32,old:f32,col:vec3f,scale:f32,open:f32,fertile:bool) {
         if g==f::BRACKEN || g==f::LEATHER || (g==f::SENSITIVE && !fertile) {shape=1.32-1.19*v;}
         if g==f::DEER {shape=pow(sin_v,0.43);}
         let contracted=christmas() && v>0.69 && old<0.48;
-        let len=max(0.006,select(1.0,0.53,contracted)*width()*scale*shape*vary(0.14));
+        var len=max(0.006,select(1.0,0.53,contracted)*width()*scale*shape*vary(0.14));
+        // The tips are only short while they have spores.
+        let spores=contracted && has_spores();
+        if contracted && dated() && !spores {len/=0.53;}
         var c=col*((0.83+0.25*v)*(1.0+0.076*sin(k*TURN+flank)));
         if g==f::PAINTED {c=mix(c,base,0.28*sin_v*sin_v);}
+        if spores {c=mix(c,BRONZE,0.48);}
         if fertile && (g!=f::ROYAL || v>0.58) {
             if g==f::SENSITIVE {
                 for(var b=0u;b<5u;b++){
@@ -293,7 +303,9 @@ fn ferns(i:u32) {
     state=p.seed+STEP*(1u+draws);
     if variant()==3u {base=mix(base,STRAW,0.81); accent=mix(accent,STRAW,0.91);}
     var fertile=(g==f::DEER || g==f::ROYAL || g==f::OSTRICH) && i<u32(f32(n)*select(0.19,0.24,cinnamon()));
-    if g==f::SENSITIVE {
+    if renewed() {
+        fertile=has_spores() && i<select(u32(f32(n)*0.24),2u,g==f::SENSITIVE);
+    } else if g==f::SENSITIVE {
         let sensitive_seed=rand();
         fertile=i==0u && sensitive_seed<0.45;
     }

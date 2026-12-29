@@ -157,6 +157,48 @@ node flora/tools/maps.mjs <ProcThreeTree checkout> /tmp/maps '{}' "Saguaro" "Gol
 PROCGENA_FLORA_MAPS=/tmp/maps cargo test -p procgena_gpu maps_match_treegen -- --ignored
 ```
 
+`plants.mjs` also takes a list of variants, and a variant can have a day of the year after it.
+Add `natural@bloom` to record each plant on the day with most flowers, or `natural@215` for
+day 215.
+
+## Days of the year
+
+`recipe.day` draws a plant as it looks on a day from 1 to 365. A tree is bare in winter, unfolds
+small pale leaves in spring, flowers and fruits in its weeks, and turns and drops its leaves in
+autumn. A meadow plant starts as a rosette or first leaves, grows its stem, opens its flowers,
+sets seed and stands as dry stems until spring. Without a `day`, a plant shows everything at its
+best, whatever the season.
+
+Only species with a calendar have the setting, and `procgena_flora::has_calendar` tells which.
+Studio shows it under "Time of year". Two more settings apply to plants whose dead stems stand
+through the winter:
+
+- `cutback` is the day in spring on which last year's stems are cut down to stubble.
+- `siteDay` is the day at the place where the plant grows, for a plant that is some days ahead of
+  its neighbours or behind them. It decides whether the stems are cut yet.
+
+The recipe itself doesn't change with the day. `Recipe::on_its_day` returns the recipe that is
+drawn, and `Recipe::season` in it says how far the plant is in its year. The dates come from
+[calendar.json](crates/procgena_flora/data/calendar.json). Some small plants need other parts on
+some days, and [seasonal-plans.json](crates/procgena_flora/data/seasonal-plans.json) has their
+plans for these.
+
+**The dry stage is missing for about 170 field plants.** After flowering, ProcThreeTree gives them
+faded or fallen petals, dry colours and bent stems. Flora still draws them in the shape of their
+earlier stage. This applies to:
+
+- The plants with a calendar whose `layout.kind` in
+  [plans.json](crates/procgena_flora/data/plans.json) is `beds`, `bells`, `bulbs`, `campions`,
+  `chicories`, `composites`, `fields`, `glades`, `hedges`, `legumes`, `margins`, `mist`,
+  `mulleins`, `mustards`, `nettles`, `orchids`, `parsley`, `ponds`, `rosettes`, `spires`, `sunny`,
+  `towers`, `vines`, `whorls` or `woodland`.
+- Cardoon and Globe Artichoke.
+- Anise Hyssop, Betony, Bugle, Common Skullcap, Lemon Balm, Selfheal, Wild Basil and Wood Sage.
+- Orlaya grandiflora and Upright Hedge-Parsley.
+
+In spring, most grasses and sedges (the layouts `meadow`, `pasture` and `wetland`), the plants of
+the layout `allotment` and some of the plants above also differ from ProcThreeTree.
+
 ## Shrubs that spread
 
 `recipe.branches` sets how many stems a shrub has. `recipe.stemSpacing` sets

@@ -1,7 +1,7 @@
 //! Upload original controls for TreeGen crop, flower, fern and nature
 //! recipes. Growth, attachment, variation and final dimensions stay on the GPU.
 use super::scrub;
-use procgena_flora::{GameLevel, Recipe, plan::plan, profile, srgb};
+use procgena_flora::{GameLevel, Recipe, Winter, profile, srgb};
 use serde_json::Value;
 
 pub(super) fn supports(p: &Recipe) -> bool {
@@ -165,7 +165,7 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
         _ => 0,
     };
     // A plan holds everything else about its plant.
-    if plan(&p.species).is_some() {
+    if p.plan().is_some() {
         return std::array::from_fn(|i| match i {
             0 => family(info),
             3 => variant,
@@ -236,6 +236,15 @@ pub(super) fn words(p: &Recipe) -> [u32; 32] {
         0,
         0,
     ];
+    if family(info) == 4 {
+        // One bit each: has a day, grows new fronds each year, has spores. Dead fronds with
+        // spores stay up over the winter.
+        words[31] = p.season.as_ref().map_or(0, |season| {
+            let dead_spores = season.resting && season.winter == Winter::Standing;
+            let spores = season.ripe_fruit() > 0. || dead_spores;
+            1 | u32::from(season.fern) << 1 | u32::from(spores) << 2
+        });
+    }
     if family(info) == 2 {
         // Meadow flowers use these slots for the original petal profile.
         for (i, v) in info["petal"].as_array().unwrap().iter().enumerate() {

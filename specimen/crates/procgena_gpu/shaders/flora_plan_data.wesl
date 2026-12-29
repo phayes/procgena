@@ -71,6 +71,10 @@ const MEASURED=256u;
 // The skin of a cactus takes most of its texture, and the four materials a strip above it.
 const CACTUS=512u;
 const STRETCHED=1024u;
+// The plant is at its stage because of its day of the year.
+const DATED=2048u;
+// It is also dormant on that day.
+const DORMANT=4096u;
 
 const TIERS_N=0u;
 const TIERS_SIZE=1u;
@@ -377,6 +381,9 @@ struct Piece {
 // Set in the `data` of a `TUBE`, `BEAD` or `OWN` piece whose first and last column are one edge, so
 // that its shading has no seam there.
 const CLOSED=0x800000u;
+// The material of a surface that shows the whole picture of a leaf, on plants with one. Only
+// `FOLDED_LEAF` of `flora_plan_own` has it.
+const PICTURE=4u;
 // The number of rows of an `OWN` piece, which can have up to 8191. `rows_word` gives the bits of
 // `data` for it. The high ones are above the material, which has two bits.
 fn rows_word(rows:u32) -> u32 {return (rows&255u)|((rows>>8u)<<18u);}

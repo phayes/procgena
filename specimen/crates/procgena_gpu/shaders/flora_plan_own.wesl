@@ -31,6 +31,8 @@ import package::flora_plan_mist::heart_leaf;
 import package::flora_plan_sunny::round_leaf;
 import package::flora_plan_campions::{nettle_blade, bell};
 import package::flora_plan_allotment::rhubarb_leaf;
+import package::flora_plan_dated_woods::blood_leaf;
+import package::flora_plan_dated_herbs::folded_leaf;
 
 const NETTLE_LEAF=1u;
 const NETTLE_CALYX=2u;
@@ -47,6 +49,8 @@ const ROUND_LEAF=12u;
 const NETTLE_BLADE=13u;
 const BELL=14u;
 const RHUBARB_LEAF=15u;
+const BLOOD_LEAF=240u;
+const FOLDED_LEAF=241u;
 
 fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
     let surface=q.data>>24u;
@@ -88,6 +92,8 @@ fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
         case ROSETTE_LEAF:{return rosette_leaf(q,row,column);}
         case STONE:{return stone_leaf(q,row,column);}
         case SCRUB_LEAF:{return scrub_leaf_sample(q,row,column);}
+        case BLOOD_LEAF:{return blood_leaf(q,row,column);}
+        case FOLDED_LEAF:{return folded_leaf(q,row,column);}
         default:{return Sample(q.a.xyz,vec2f(0.0),q.colour);}
     }
 }

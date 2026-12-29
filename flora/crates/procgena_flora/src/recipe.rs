@@ -1,3 +1,4 @@
+use crate::Season;
 use serde::{Deserialize, Serialize};
 
 /// TreeGen v1 settings, with defaults resolved for the selected species.
@@ -125,4 +126,17 @@ pub struct Recipe {
     pub frond_arch: f64,
     pub unfurl: f64,
     pub planes: String,
+
+    /// Day of the year, from 1 to 365, that the plant is drawn on. Without one, the plant
+    /// looks its best, with everything it can show. Only species with a calendar have a day.
+    pub day: Option<u32>,
+    /// Day in spring on which last year's dead stems are cut, or `None` to leave them.
+    pub cutback: Option<u32>,
+    /// Day at the place where the plant grows, if the plant itself is some days ahead of its
+    /// neighbours or behind them. Only `cutback` goes by it. `None` stands for `day`.
+    pub site_day: Option<u32>,
+    /// How far the plant is in its year. Only [`on_its_day`](Self::on_its_day) sets it, and
+    /// it isn't saved.
+    #[serde(skip)]
+    pub season: Option<Season>,
 }

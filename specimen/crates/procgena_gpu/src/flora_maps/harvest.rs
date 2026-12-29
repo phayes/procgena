@@ -2,7 +2,7 @@
 //! and rowan berries. `profiles.json` says which species have it, and [`FORMS`] how each form
 //! is built.
 use super::blooms::linear;
-use procgena_flora::{Recipe, profile};
+use procgena_flora::{Recipe, profile, seasonal_organs};
 use serde_json::Value;
 
 /// Models of a cluster that each tree has. They differ in their number of fruits, their sizes
@@ -129,20 +129,41 @@ pub(crate) struct Harvest {
     grown: f64,
     // Space in metres that the leaves at the end of a shoot take up.
     tuft: f64,
+    // How far the fruit has grown on the tree's day, from 0 to 1.
+    ripe: f64,
+    // The colour of clusters whose description has none.
+    season_colour: Option<String>,
 }
 
 /// The clusters of fruit of the recipe's tree, or `None` if it bears none.
 ///
 /// Trees drawn with leaf cards never do. Nor do young, bare and pollarded trees, or those
-/// whose recipe asks for other flowers or fruit than the species' own.
+/// whose recipe asks for other flowers or fruit than the species' own. A tree with a season
+/// bears fruit in the weeks that it has any, and some bear small flowers in clusters too.
 pub(crate) fn harvest(r: &Recipe) -> Option<Harvest> {
     let profile = profile(&r.species)?;
-    let spec = &profile["fruit"];
-    let bare = matches!(
-        r.habit.as_str(),
-        "sapling" | "winter" | "dead" | "charred" | "pollarded" | "uprooted"
-    );
-    if !spec.is_object() || !r.uses_sprigs() || r.organ != "native" || bare || r.density <= 0.05 {
+    let mut spec = &profile["fruit"];
+    let mut density = r.density;
+    let mut ripe = 1.;
+    let mut season_colour = None;
+    if let Some(season) = &r.season {
+        let organs = seasonal_organs(&r.species);
+        let clusters = organs.and_then(|organs| organs.clusters.as_ref());
+        density = season.full_density;
+        if let Some(clusters) = clusters.filter(|_| season.open_flowers() > 0.) {
+            spec = clusters;
+            ripe = season.open_flowers();
+            season_colour = Some(season.flower_colour.clone());
+        } else if season.ripe_fruit() > 0. {
+            spec = organs.and_then(|o| o.fruit.as_ref()).unwrap_or(spec);
+            ripe = season.ripe_fruit();
+            season_colour = Some(season.fruit_colour.as_ref().unwrap_or(&r.tips).clone());
+        } else {
+            return None;
+        }
+    }
+    let bare = r.is_barren() || matches!(r.habit.as_str(), "sapling" | "pollarded");
+    if !spec.is_object() || !r.uses_sprigs() || r.organ != "native" || bare || density <= 0.05 {
         return None;
     }
 
@@ -158,6 +179,8 @@ pub(crate) fn harvest(r: &Recipe) -> Option<Harvest> {
         number: number as u32,
         grown: (r.height / own).clamp(0.3, 1.),
         tuft: 0.1 * r.height * r.leaf_size,
+        ripe,
+        season_colour,
     })
 }
 
@@ -233,7 +256,7 @@ impl Harvest {
         ];
         words.extend(
             [
-                (raw * larger * self.grown) as f32,
+                (raw * larger * self.grown * (0.55 + 0.45 * self.ripe)) as f32,
                 tuft as f32,
                 form.cord,
                 form.spread,
@@ -252,8 +275,15 @@ impl Harvest {
             ]
             .map(f32::to_bits),
         );
-        for key in ["colour", "second"] {
-            let [r, g, b] = linear(self.spec[key].as_str().unwrap_or("#888888"));
+        // Without a second colour, the skin is darker in places.
+        let own = self.spec["colour"].as_str();
+        let colour = own
+            .or(self.season_colour.as_deref())
+            .map_or([0.25; 3], linear);
+        let second = self.spec["second"]
+            .as_str()
+            .map_or(colour.map(|v| 0.6 * v), linear);
+        for [r, g, b] in [colour, second] {
             words.extend([r, g, b, 1.].map(f32::to_bits));
         }
         words

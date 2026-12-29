@@ -72,8 +72,12 @@ struct Bloom {
     pose: u32, length: f32, light: f32, most_light: f32,
     per: f32, wood: f32, apex: f32, trunk: f32,
     along: vec2f, apex_at: vec2f,
+    outer: f32, crest: f32,
     // How many models of different heads there are.
-    outer: f32, crest: f32, versions: u32, padding: u32,
+    versions: u32,
+    // On a tree with a season, the length of its heads as a share of their full length. 0 on
+    // other trees.
+    grown: f32,
     // Colours in linear light. The fourth number is 0 for a part that there isn't.
     petal: vec4f, stalk: vec4f, eye: vec4f, boss: vec4f,
     anther: vec4f, filament: vec4f, marked: vec4f, tube_colour: vec4f,

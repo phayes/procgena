@@ -4,11 +4,13 @@
 //! The records follow the constants in `flora_plan_data.wesl`, word for word.
 use glam::DVec3;
 use procgena_flora::plan::{
-    Amount, Basal, Branches, Flower, Head, HeadType, Layout, Leaf, Part, PartKind, Plan, Ribbon,
-    Shade, Sheet, Shoots, Spread, StemLeaves, TierLeaf, Tiers, Tint, Tuft, Vary, plan,
+    Amount, Basal, Branches, DayColours, Dye, Flower, FlowerColours, Head, HeadType, Layout, Leaf,
+    Part, PartKind, Plan, Ribbon, Shade, Sheet, Shoots, Spread, StemLeaves, TierLeaf, Tiers, Tint,
+    Tuft, Vary,
 };
-use procgena_flora::{Recipe, profile, srgb};
+use procgena_flora::{Habit, Recipe, Season, Stage as DayStage, Winter, profile, srgb};
 use std::collections::HashMap;
+use std::f64::consts::TAU;
 use std::ops::{Add, AddAssign, Mul};
 
 /// The most mesh columns that a surface can have: a constant of `flora_plan_surfaces.wesl`,
@@ -87,9 +89,32 @@ struct Stage {
     seed: bool,
     fade: f64,
 }
+
+/// The name of the plant's stage: the one of its day, or else the recipe's variant.
+fn stage_name(recipe: &Recipe) -> &str {
+    let season = recipe.season.as_ref();
+    season
+        .and_then(|season| season.variant.as_deref())
+        .unwrap_or(&recipe.variant)
+}
+
+/// The season of a plant that goes by it instead of by the name of a stage.
+fn own_season(recipe: &Recipe) -> Option<&Season> {
+    let season = recipe.season.as_ref();
+    season.filter(|season| season.variant.is_none())
+}
+
 impl Stage {
     fn of(recipe: &Recipe) -> Self {
-        let variant = recipe.variant.as_str();
+        // Such a plant has its seed heads and its colours from elsewhere.
+        if let Some(season) = own_season(recipe) {
+            return Self {
+                in_bud: season.stage == DayStage::Bud,
+                seed: false,
+                fade: 0.,
+            };
+        }
+        let variant = stage_name(recipe);
         let seed = matches!(variant, "dry" | "ripe");
         Self {
             in_bud: matches!(variant, "buds" | "young"),
@@ -194,14 +219,82 @@ fn js_round(value: f64) -> f64 {
     (value + 0.5).floor()
 }
 
+/// The colours of the petals and of the middle of flowers on a day. `usual` holds those of the
+/// living plant.
+fn flowers_on(day: &DayColours, season: &Season, leaf: DVec3, usual: [DVec3; 2]) -> [DVec3; 2] {
+    let dry = linear(&season.dry_colour);
+    let (colours, otherwise) = if season.stage == DayStage::Bud {
+        (&day.bud, [leaf, usual[1]])
+    } else if season.open_flowers() > 0. {
+        (&day.open, usual)
+    } else if !season.spent() {
+        // There are no flowers, but some grasses have stems of last year.
+        (&NO_COLOURS, usual)
+    } else if season.resting {
+        (&day.winter, [dry; 2])
+    } else {
+        (&day.seed, [dry; 2])
+    };
+
+    let dyed = |dye: &Option<Dye>, i: usize| match dye {
+        Some(Dye::Full(colour)) => linear(colour),
+        Some(Dye::Mixed(colour, share)) => usual[i].lerp(linear(colour), *share),
+        None => otherwise[i],
+    };
+    let mut petal = dyed(&colours.petal, 0);
+    if let Some(lodged) = &day.lodged {
+        petal = petal.lerp(linear(lodged), season.lodging);
+    }
+    let mut core = dyed(&colours.core, 1);
+    if let Some(unripe) = day.unripe.as_ref().filter(|_| season.open_flowers() > 0.) {
+        core = linear(unripe).lerp(core, season.ripe_fruit().min(1.));
+    }
+    [petal, core]
+}
+/// No colours of its own.
+const NO_COLOURS: FlowerColours = FlowerColours {
+    petal: None,
+    core: None,
+};
+
+/// What a plan for the days of the year asks to know about the day, by the names of its
+/// numbers.
+fn day_numbers(season: &Season, seed: u32) -> [(&'static str, f64); 19] {
+    let yes = |on: bool| f64::from(u8::from(on));
+    [
+        ("day", season.day.into()),
+        ("opened", season.open_flowers()),
+        ("seeded", season.ripe_fruit()),
+        ("resting", yes(season.resting)),
+        ("rosetted", yes(season.rosette)),
+        ("runners", yes(season.runners_only)),
+        ("budding", yes(season.stage == DayStage::Bud)),
+        ("fades", yes(season.stage == DayStage::Fading)),
+        ("evergreen", yes(season.winter.green())),
+        ("collapses", yes(season.winter == Winter::Collapses)),
+        ("woodland", yes(season.woodland)),
+        ("openGround", yes(season.habit.is_some())),
+        ("capsules", yes(season.habit == Some(Habit::Capsule))),
+        ("spentStems", yes(season.spent_stems)),
+        ("stubble", season.stubble),
+        ("thatch", season.thatch),
+        ("lodging", season.lodging),
+        (
+            "panicleStep",
+            season.panicle_step.map_or(0., |step| step.into()),
+        ),
+        ("start", f64::from(seed) % TAU),
+    ]
+}
+
 /// The recipe as a mesh, or `None` for a species without a plan.
 pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
-    let plan = plan(&recipe.species)?;
+    let plan = recipe.plan()?;
     let mut stage = Stage::of(recipe);
     let mut straw = [LEAF_STRAW, PETAL_STRAW, STEM_STRAW];
     if let Some(fading) = &plan.fading {
         straw = [&fading.leaf, &fading.petal, &fading.core];
-        stage.fade = match recipe.variant.as_str() {
+        stage.fade = match stage_name(recipe) {
             "faded" => fading.amount,
             "ripe" => fading.ripe.unwrap_or(stage.fade),
             "dry" => fading.dry.unwrap_or(stage.fade),
@@ -210,16 +303,25 @@ pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
     }
     let fading = plan.fading.as_ref();
     let petal_fade = stage.fade * fading.and_then(|f| f.petal_share).unwrap_or(1.);
-    let faded = |colour: &str, straw: &str| linear(colour).lerp(linear(straw), stage.fade);
+    let fade = stage.fade;
+    let faded = |colour: DVec3, straw: &str| colour.lerp(linear(straw), fade);
+    let [mut petal, mut core] = [
+        linear(&recipe.tips),
+        plan.core.as_deref().map_or(DVec3::ZERO, linear),
+    ];
+    if let (Some(day), Some(season)) = (&plan.day, own_season(recipe)) {
+        [petal, core] = flowers_on(day, season, linear(&recipe.leaf), [petal, core]);
+    }
     let mut packer = Packer {
         recipe,
         plan,
-        leaf: faded(&recipe.leaf, straw[0]),
-        petal: linear(&recipe.tips).lerp(linear(straw[1]), petal_fade),
-        core: plan
-            .core
-            .as_ref()
-            .map_or(DVec3::ZERO, |core| faded(core, straw[2])),
+        leaf: faded(linear(&recipe.leaf), straw[0]),
+        petal: petal.lerp(linear(straw[1]), petal_fade),
+        core: if plan.core.is_some() {
+            faded(core, straw[2])
+        } else {
+            core
+        },
         stem: DVec3::ZERO,
         stage,
         words: vec![0; HEADER],
@@ -253,6 +355,8 @@ struct Links {
     head: u32,
     arm_head: u32,
     tiers: u32,
+    /// Whether the stems carry nothing, so that they are left out.
+    bare: bool,
 }
 
 impl Packer<'_> {
@@ -304,7 +408,12 @@ impl Packer<'_> {
                 "seeded" => tuft.seeded,
                 _ => 1.,
             };
-            let count = tuft.heads * self.density() * more;
+            // The seasons of other tufts only change how these look.
+            let season = self.recipe.season.as_ref();
+            let showing = season
+                .filter(|_| self.plan.layout.as_ref().is_some_and(|l| l.kind == "sward"))
+                .map_or(1., |season| season.open_flowers().max(season.ripe_fruit()));
+            let count = tuft.heads * self.density() * more * showing;
             if tuft.rounded {
                 js_round(count) as u32
             } else {
@@ -361,14 +470,26 @@ impl Packer<'_> {
         };
         let [steps, sides] = self.stem_grid();
         let mut stem = Space::grid(steps, sides);
+        // Until its first buds, the topmost leaf ends a stem.
+        let flowering =
+            own_season(recipe).is_none_or(|season| self.stage.in_bud || season.open_flowers() > 0.);
+        let topmost = (plan.leaves.iter())
+            .map(|rank| rank.at.unwrap_or(rank.to))
+            .fold(0., f64::max);
+        let climb = if flowering || topmost == 0. {
+            1.
+        } else {
+            topmost.recip()
+        };
         let mut ranks = Record::default();
         for rank in &plan.leaves {
-            let (record, size) = self.rank(rank);
+            let (record, size) = self.rank(rank, climb);
             stem += size;
             ranks = ranks.int_all(record);
         }
         links.leaves = self.append(ranks);
-        if let Some(top) = &plan.head {
+        links.bare = !flowering && topmost == 0.;
+        if let Some(top) = plan.head.as_ref().filter(|_| flowering) {
             let size;
             (links.head, size) = self.head(top, 1.);
             stem += size;
@@ -398,9 +519,12 @@ impl Packer<'_> {
         let bud = u32::from(self.stage.in_bud);
         let picture = 2 * u32::from(plan.leaf_picture);
         let rests = 4 * u32::from(plan.tiers.is_none() && plan.layout.is_none());
-        let state = match recipe.variant.as_str() {
+        let ripeness = match stage_name(recipe) {
             "ripe" => 8,
             "dry" => 16,
+            _ => 0,
+        };
+        let crowd = match recipe.variant.as_str() {
             "lush" => 32,
             "sparse" => 64,
             "peak" => 128,
@@ -408,6 +532,8 @@ impl Packer<'_> {
         };
         let measured = 256 * u32::from(self.measured());
         let cactus = 512 * u32::from(plan.layout.as_ref().is_some_and(|l| l.cactus));
+        let resting = recipe.season.as_ref().is_some_and(|season| season.resting);
+        let dated = 2048 * u32::from(recipe.season.is_some()) + 4096 * u32::from(resting);
         let stretched_layout = plan.layout.as_ref().filter(|l| l.stretched);
         let stretched = 1024 * u32::from(stretched_layout.is_some());
         let stature = match stretched_layout {
@@ -434,10 +560,14 @@ impl Packer<'_> {
                 cover["spread"].as_f64().unwrap()
             })
             .int(stems)
-            .int(bud | picture | rests | state | measured | cactus | stretched)
+            .int(bud | picture | rests | ripeness | crowd | measured | cactus | stretched | dated)
             .real(stature)
             .real(plan.uneven.unwrap_or(0.32))
-            .real(plan.girth.unwrap_or(0.002))
+            .real(if links.bare {
+                0.
+            } else {
+                plan.girth.unwrap_or(0.002)
+            })
             .real(plan.fine.unwrap_or(0.5))
             .real(plan.root.unwrap_or(0.12))
             .real(plan.splay.unwrap_or(0.5))
@@ -472,7 +602,22 @@ impl Packer<'_> {
         self.words[..HEADER].copy_from_slice(&header.0);
         let stems = stems.max(self.leafy_shoots());
         Packed {
-            layout: plan.layout.as_ref().map(|layout| layout.kind.as_str()),
+            layout: plan.layout.as_ref().map(|layout| {
+                if plan.day.is_some() {
+                    assert_eq!(layout.kind, "herbs", "a shader for the days of the year");
+                    // In the order of the habits in plan-herbs.mjs.
+                    match layout.numbers["habit"] as u32 {
+                        0 => "dated_herbs",
+                        1 => "dated_tufts",
+                        2 => "dated_understories",
+                        3 => "dated_milkweeds",
+                        4..=6 => "dated_groves",
+                        habit => panic!("no shader for the habit {habit}"),
+                    }
+                } else {
+                    layout.kind.as_str()
+                }
+            }),
             measured: self.measured(),
             words: self.words,
             stems,
@@ -486,12 +631,20 @@ impl Packer<'_> {
     /// Puts the numbers, blades, colours and tables of a layout right after the plant's own
     /// record, each group in the order of the names. `flora_plan_values` has their places.
     fn layout(mut self, layout: &Layout) -> Packed {
-        let values = layout.numbers.values();
-        let first = Record::default().reals(values.copied());
-        self.append(first);
+        let mut numbers = layout.numbers.clone();
+        let mut colours = layout.colours.clone();
+        if self.plan.day.is_some()
+            && let Some(season) = own_season(self.recipe)
+        {
+            for (name, value) in day_numbers(season, self.recipe.seed) {
+                *numbers.get_mut(name).expect("a number for the day") = value;
+            }
+            colours.insert("dry".into(), season.dry_colour.clone());
+        }
+        self.append(Record::default().reals(numbers.into_values()));
         let links = self.words.len();
         self.words.resize(links + layout.blades.len(), 0);
-        for colour in layout.colours.values() {
+        for colour in colours.values() {
             self.append(Record::default().colour(linear(colour)));
         }
         for table in layout.tables.values() {
@@ -858,16 +1011,24 @@ impl Packer<'_> {
         (self.append(record), space)
     }
 
-    fn rank(&mut self, rank: &StemLeaves) -> (Vec<u32>, Space) {
+    /// Packs leaves along a stem. Their places are multiplied by `climb`, but not their size.
+    fn rank(&mut self, rank: &StemLeaves, climb: f64) -> (Vec<u32>, Space) {
         let (leaf, size) = self.leaf(&rank.leaf, ON_STEM, false);
         let [n, whorl] = [rank.n, rank.whorl.unwrap_or(1.)].map(whole);
         let [from, to] = rank.at.map_or([rank.from, rank.to], |at| [at; 2]);
+        // The shader works out the size from the place.
+        let above = |from: f64| (1. - from).max(0.01);
+        let mut taper = rank.taper.unwrap_or(0.45);
+        if climb != 1. {
+            taper *= above(from * climb) / (climb * above(from));
+        }
+        let [from, to] = [from * climb, to * climb];
         let record = Record::default()
             .int(n)
             .int(whorl)
             .real(from)
             .real(to)
-            .real(rank.taper.unwrap_or(0.45))
+            .real(taper)
             .real(rank.twist.unwrap_or(0.))
             .real(rank.ranked.unwrap_or(0.))
             .real(rank.jitter.unwrap_or(0.))

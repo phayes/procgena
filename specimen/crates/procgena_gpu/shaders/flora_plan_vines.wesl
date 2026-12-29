@@ -3,12 +3,12 @@
 // plants/countries/uk-vines.js. See flora/LICENSE-TreeGen.
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
-import package::flora_plan_data::{word, number, colour_at, state, rand, vary, around, Piece, Sample};
+import package::flora_plan_data::{DATED, DORMANT, word, number, colour_at, state, rand, vary, around, Piece, Sample};
 import package::flora_plan_values::vines as n;
 import package::flora_plan_own::VINE_LEAF;
-import package::flora_plan_brush::{on, count_at, buds, fade, drift, leaf_colour, petal_colour, core_colour, radial, shift,
-    beside, turned, flattened, power, CONE, tube, bead, bead_as, blade, blade_twisted, blade_tipped, blade_with, Whim, own,
-    Own, begin_layout, begin_stem, end_layout};
+import package::flora_plan_brush::{on, count_at, flag, buds, fade, drift, leaf_colour, petal_colour, core_colour, radial, shift,
+    dry, ripe, beside, turned, flattened, power, CONE, tube, bead, bead_as, blade, blade_twisted, blade_tipped, blade_with,
+    Whim, own, Own, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{TAU, TURN};
 
 // Woody climbers have random numbers of their own for their stems, which stay the same whatever
@@ -223,6 +223,7 @@ fn spinach_spray(joint:vec3f,ray:vec3f,t:f32,r:f32,mature:bool) {
 
 // A group of flowers, or of fruit with `mature`.
 fn cluster(base:vec3f,angle:f32,mature:bool) {
+    if dormant() {return;}
     let vetch=on(n::VETCH);
     let legume=on(n::LEGUME);
     let honey=on(n::HONEY);
@@ -279,8 +280,12 @@ fn along(s:Stalk,t:f32) -> vec3f {
     return at;
 }
 
+// Whether only the woody stems are left for the winter.
+fn dormant() -> bool {return flag(DORMANT) && on(n::WOODY);}
+
 // Leaves on both sides of a node, or on one.
 fn leaves(node:vec3f,angle:f32,other:f32,scale:f32) {
+    if dormant() {return;}
     foliage(node,angle,scale);
     if on(n::OPPOSITE) {foliage(node,other,scale);}
 }
@@ -339,10 +344,13 @@ fn grow_vines() {
             if woody && t<0.16 {continue;}
             leaves(node,a,a+PI,(1.0-0.31*power(t,5.0))*vary(0.56));
 
-            // Lower flowers set seed while the tips still flower.
-            let spent=!buds() && ((fade()>0.0 && t<0.8) || (clematis && t<0.4) || (on(n::KIWI) && t<0.6));
+            // Lower flowers set seed while the tips still flower. On a day of the year, those of
+            // clematis and kiwi wait until the flowers fade, and in the end all are in seed.
+            let early=!flag(DATED) && ((clematis && t<0.4) || (on(n::KIWI) && t<0.6));
+            let late=flag(DATED) && (dry() || ripe());
+            let spent=!buds() && ((fade()>0.0 && t<0.8) || early || late);
             if j<nodes && (t<0.3 || j%count_at(n::EVERY)!=0u) {
-                if t>0.3 && (bryony || clematis) && j%2u==1u {
+                if t>0.3 && !dormant() && (bryony || clematis) && j%2u==1u {
                     let spray=beside(node,a+0.4,p.spread*select(0.3,0.16,bryony)*vary(0.56),0.02);
                     branch(node,spray,0.0007);
                     cluster(spray,a+0.4,spent);

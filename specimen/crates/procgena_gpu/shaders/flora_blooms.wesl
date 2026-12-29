@@ -260,7 +260,27 @@ fn racemes(id: u32) {
     if signed(&leaves) >= 0.71 {
         return;
     }
-    let size = 0.029 * p.height * (1.0 + 0.13 * signed(&leaves));
+    hang_racemes(id, 0.029 * p.height * (1.0 + 0.13 * signed(&leaves)));
+}
+
+// Places the heads that cane `id` has on the day of a tree with a season.
+fn racemes_of_the_day(id: u32) {
+    // The canes with heads must not change with the number of leaves.
+    var chances = p.seed + 7717u + DRAW * 31u * id;
+    let chance = signed(&chances);
+    let uneven = 1.0 + 0.13 * signed(&chances);
+    if bloom.pose == UPRIGHT {
+        // One head at the end of the cane. Three out of four canes have it.
+        if chance < 0.5 {
+            place(axis_at(id, 1.0), unit(axis_at(id, 1.0) - axis_at(id, 0.7) + 0.5 * UP), bloom.length * uneven,
+                1.0, id);
+        }
+    } else if chance < 0.71 {
+        hang_racemes(id, bloom.grown * 0.029 * p.height * uneven);
+    }
+}
+
+fn hang_racemes(id: u32, size: f32) {
     for (var k = 0u; k < 5u; k++) {
         let back = f32(k);
         let way = unit(radial(axes[id].flower_angle + 2.39996 * back) + (0.45 - 0.3 * back) * UP);
@@ -276,13 +296,14 @@ fn racemes(id: u32) {
 fn place_blooms() {
     stream = p.seed + 7717u;
     placed = 0u;
-    if p.density <= 0.0 {
-        return;
-    }
     if p.s.cane != 0u {
         for (var id = p.s.first; id < p.axis_count; id++) {
             if axes[id].spray > 0.0 && p.organ_native != 0u {
-                racemes(id);
+                if bloom.grown > 0.0 {
+                    racemes_of_the_day(id);
+                } else {
+                    racemes(id);
+                }
             }
         }
         count_placed();

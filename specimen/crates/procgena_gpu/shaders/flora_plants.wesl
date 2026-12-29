@@ -15,6 +15,8 @@ import package::flora_plan_pasture::grow_pasture;
 import package::flora_plan_meadow::grow_meadow_grass;
 import package::flora_plan_sward::grow_sward;
 import package::flora_plan_herbs::grow_herbs;
+import package::flora_plan_dated_herbs::{grow_dated_herbs, grow_dated_milkweeds, grow_dated_tufts,
+    grow_dated_understories, grow_dated_groves};
 import package::flora_plan_paramo::grow_paramo;
 import package::flora_plan_wetland::grow_wetland;
 import package::flora_plan_tussock::grow_tussock;
@@ -126,6 +128,16 @@ fn place_meadow() {draw.instances=1u; grow_meadow_grass();}
 fn place_sward() {draw.instances=1u; grow_sward();}
 @compute @workgroup_size(1)
 fn place_herbs() {draw.instances=1u; grow_herbs();}
+@compute @workgroup_size(1)
+fn place_dated_herbs() {draw.instances=1u; grow_dated_herbs();}
+@compute @workgroup_size(1)
+fn place_dated_milkweeds() {draw.instances=1u; grow_dated_milkweeds();}
+@compute @workgroup_size(1)
+fn place_dated_tufts() {draw.instances=1u; grow_dated_tufts();}
+@compute @workgroup_size(1)
+fn place_dated_understories() {draw.instances=1u; grow_dated_understories();}
+@compute @workgroup_size(1)
+fn place_dated_groves() {draw.instances=1u; grow_dated_groves();}
 @compute @workgroup_size(1)
 fn place_paramo() {draw.instances=1u; grow_paramo();}
 @compute @workgroup_size(1)

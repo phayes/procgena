@@ -1,20 +1,27 @@
 // Plans for the meadow, prairie and woodland herbs of src/plants/herb.js of ProcThreeTree, and
 // for the tufts it has. `flora_plan_herbs.wesl`, `flora_plan_herb_heads.wesl` and
 // `flora_plan_shade_herbs.wesl` draw them. Lengths are in metres.
-import { all, bead, blade, layout, nothing, strip, times, tube, when } from './plan-layout.mjs'
+//
+// Species with a calendar have a second plan for the days of the year, `seasonalHerbs`. It has
+// the measurements that ProcThreeTree uses then, and room for old stems, rosettes and fruit.
+import { all, bead, blade, compass, either, grid, layout, nothing, strip, times, tube, when } from './plan-layout.mjs'
 
 // The orders are those of the constants in the shaders.
-const habits = ['shoots', 'tuft', 'understory', 'milkweed', 'ginger']
+const habits = ['shoots', 'tuft', 'understory', 'milkweed', 'ginger', 'grove', 'marsh']
 const forms = {
     // What a stem ends in. Those before `ray` take the place of the side branches.
     shoots: ['brush', 'pea', 'lip', 'button', 'spire', 'onion', 'thimble', 'beard', 'senna', 'bells', 'phlox', 'vervain',
-        'obedient', 'ray', 'daisy', 'smoke', 'flat', 'globe', 'cyme', 'corymb', 'fuzz', 'frost', 'compound'],
+        'obedient', 'trumpet', 'club', 'plume', 'buttons', 'axillary', 'ray', 'daisy', 'smoke', 'flat', 'globe', 'cyme',
+        'corymb', 'fuzz', 'frost', 'compound', 'bergamot'],
     tuft: ['mound', 'fountain', 'low', 'panicle', 'june'],
-    understory: ['seal', 'bell', 'breeches', 'zig', 'blue', 'heart'],
+    understory: ['seal', 'bell', 'breeches', 'zig', 'blue', 'heart', 'plume', 'trout', 'hepatic', 'beauty', 'foam', 'gold',
+        'big', 'ladder', 'water'],
     milkweed: ['milkweed'],
     ginger: ['ginger'],
+    grove: ['mayapple', 'jack', 'bloodroot', 'anemone', 'strawberry'],
+    marsh: ['pad', 'iris', 'arrow', 'turtle', 'lily'],
 }
-const leaves = ['plain', 'strap', 'pinnate', 'ferny', 'divided', 'leaflets', 'arched']
+const leaves = ['plain', 'strap', 'pinnate', 'ferny', 'divided', 'leaflets', 'arched', 'lobed', 'compass', 'cup']
 
 const plain = {}
 const unused = '#000000'
@@ -29,6 +36,16 @@ function foliage(name, s) {
     const dock = name === 'Prairie Dock'
     const strap = { rows: 14, cols: 4, shape: dock ? 0.43 : 0.79, flare: dock ? -0.94 : -0.62, ripple: 0.13, serration: dock ? 0.09 : 0 }
     if (dock || s.head === 'onion') return { kind: 'strap', leaf: strap, space: all(when(dock, twig), blade(strap)) }
+    if (name === 'Cup Plant') {
+        // The bases of two leaves form a cup around the stem.
+        const leaf = { shape: 0.51, flare: -0.34, serration: 0.16, rows: 14, cols: 4 }
+        return { kind: 'cup', leaf, spare: { fold: 0.63, shape: 0.42 }, space: all(tube(10), blade(leaf)) }
+    }
+    if (name === 'Compass Plant') return { kind: 'compass', leaf: plain, space: compass }
+    if (s.shape === 'lobed') {
+        const leaf = { shape: 0.37, flare: 0.49, serration: 0.41, rows: 10, cols: 2 }
+        return { kind: 'lobed', leaf, pairs: s.leaflets, space: all(twig, times(s.leaflets, blade(leaf))) }
+    }
     if (s.head === 'thimble' || s.head === 'senna') {
         const leaf = { rows: 5, cols: 2, shape: 0.4 }
         const pairs = s.head === 'senna' ? 8 : 3
@@ -114,16 +131,45 @@ function flowerHead(name, s, florets) {
     }
     heads.frost = heads.fuzz
     heads.senna = heads.beard
+    // Only plants with a day of the year have the rest.
+    heads.trumpet = () => {
+        const lip = petal({ notch: 0.22, rows: 4 })
+        return [lip, times(12, all(twig, times(2, all(tube(10), times(2, blade(lip))))))]
+    }
+    heads.club = () => [plain, times(240, all(twig, bead(5, 3)))]
+    heads.plume = heads.club
+    heads.buttons = () => [plain, times(4, all(twig, ball))]
+    heads.axillary = () => [plain, nothing]
+    heads.bergamot = () => [plain, all(ball, times(44, all(tube(5), blade(plain))))]
     return heads[s.head]()
+}
+
+/** The space for a head on days when its flowers are closed or over, or when it has more parts. */
+function seasonalHead(s, florets) {
+    const pods = either(all(bead(12, 9), times(48, bead(5, 3))), times(2, times(18, blade(plain))))
+    return either(
+        times(17, all(twig, either(blade(plain), ball))),
+        when(['axillary', 'cyme', 'milkweed'].includes(s.head), pods),
+        when(s.head === 'smoke', times(56, blade(plain))),
+        when(s.head === 'onion', all(times(8, twig), times(34, all(twig, tube(7), ball, times(6, blade(simple)))))),
+        when(s.head === 'spire', times(3, all(twig, times(80, all(bead(4, 2), twig))))),
+        when(s.head === 'cyme', times(florets, all(times(2, twig), bead(5, 2),
+            times(5, all(bead(5, 3), tube(3), blade(petal({ rows: 3, cols: 1 })), bead(4, 2)))))),
+        times(florets, all(times(2, twig), bead(5, 3))),
+    )
 }
 
 const spiked = forms.shoots.slice(0, forms.shoots.indexOf('ray'))
 
-function shoots(name, s) {
+function shoots(name, s, seasonal) {
     const { habit } = s
     const leafy = foliage(name, s)
-    const [flower, head] = flowerHead(name, s, s.florets ?? 0)
-    const [, crown] = s.satellite ? flowerHead(name, s, 48) : [0, nothing]
+    const headed = (n) => {
+        const [shape, open] = flowerHead(name, s, n)
+        return [shape, seasonal ? either(open, seasonalHead(s, n)) : open]
+    }
+    const [flower, head] = headed(s.florets ?? 0)
+    const [, crown] = s.satellite ? headed(48) : [0, nothing]
     const each = s.arrangement === 'opposite' ? 2 : s.whorl ?? 1
     const basalOnly = s.arrangement === 'basal'
     const branches = spiked.includes(s.head) ? 0 : s.branches ?? 0
@@ -132,10 +178,16 @@ function shoots(name, s) {
     const top = all(head, when(s.jointed, all(times(5, twig), head, times(4, ball))),
         when(s.satellite, times(3, all(twig, crown))), times(cluster, all(twig, head)))
     const side = { nodes: basalOnly ? 0 : habit?.sideNodes ?? 8, scale: habit?.sideScale ?? 0.82 }
+    // The rosette of a young stem, the pods in the leaf axils, and the buds at the tips.
+    const rosette = times(18, leafy.space)
+    const axils = when(s.head === 'axillary', times(9, all(twig, head)))
+    const more = when(seasonal, all(rosette, axils, when(s.shape === 'lobed', times(2, leafy.space)),
+        when(name === 'Cup Plant', times(2 * s.nodes, blade(plain))), times(1 + branches, ball)))
+    const taper = { club: 0.75, axillary: 0 }[s.head] ?? habit?.taper ?? 0.18
     return {
         numbers: {
             root: habit?.root ?? 0.13, splay: habit?.splay ?? (s.spots ? 0.34 : 0.22), uneven: habit?.variation ?? 0.16,
-            low: habit?.low ?? 0.09, high: habit?.high ?? 0.95, taper: habit?.taper ?? 0.18,
+            low: habit?.low ?? 0.09, high: habit?.high ?? 0.95, taper,
             nodes: s.nodes, each, basalOnly, sideNodes: side.nodes, sideScale: side.scale,
             foot, footScale: s.basalScale ?? 1.7,
             girth: s.girth ?? 0.003, tinted: Boolean(s.stemColor || s.spots), sideGirth: name === 'Gray-headed Coneflower' ? 0.79 : 0.52, spotted: s.spots,
@@ -152,9 +204,47 @@ function shoots(name, s) {
         },
         blades: { leaf: leafy.leaf, spare: s.head === 'lip' ? { serration: 0.12 } : leafy.spare ?? plain, flower },
         colours: { stalk: s.stemColor ?? (s.spots ? '#806051' : unused) },
-        stem: all(twig, when(s.spots, times(90, bead(4, 2))), times(s.nodes * (basalOnly ? 1 : each) + foot, leafy.space),
+        stem: all(more, twig, when(s.spots, times(90, bead(4, 2))), times(s.nodes * (basalOnly ? 1 : each) + foot, leafy.space),
             when(s.head === 'phlox', all(twig, times(5 * each, leafy.space))), top,
             times(branches, all(twig, times(side.nodes * each, leafy.space), top))),
+    }
+}
+
+/** Woodland plants with one or two leaves on each shoot, or a few in a ring. */
+function grove(name, s) {
+    const lobed = { serration: 0.12, shape: 0.48, ripple: 0.09, rows: 14 }
+    const type = s.head
+    const leaf = { jack: plain, strawberry: { serration: 0.32, flare: 0.72, rows: 16 } }[type] ?? lobed
+    const lobes = (n) => all(twig, times(n, blade(leaf)))
+    const stem = {
+        mayapple: all(times(3, twig), times(2, lobes(8)), ball),
+        jack: all(times(3, twig), times(2, lobes(3)), times(52, ball)),
+        bloodroot: all(times(2, twig), times(2, grid(8, 56)), ball),
+        anemone: all(twig, times(3, lobes(5)), lobes(6), ball),
+        strawberry: all(times(3, twig), times(2, lobes(3)), times(5, blade(simple)), ball),
+    }[type]
+    const carpet = { strawberry: 1.39, anemone: 0.79 }[type]
+    return { numbers: { root: carpet ?? 0.13, splay: 0.22, uneven: 0.16 }, blades: { leaf, flower: simple }, stem }
+}
+
+/** Plants of ponds and wet ground. Each is a single plant, whatever its number of stems. */
+function marsh(name, s) {
+    const type = s.wetland
+    const leaf = {
+        pad: { shape: 0.08, flare: 1.95, rows: 5, cols: 2 }, iris: { shape: 0.29, flare: -0.45 }, arrow: { shape: 0.54, flare: -1.65 },
+    }[type] ?? plain
+    const spare = type === 'arrow' ? { flare: -1.2 } : plain
+    const heads = (n) => times(n, all(twig, ball))
+    const plant = {
+        pad: all(times(9 * 32, blade(leaf)), ball),
+        iris: all(times(12, blade(leaf)), times(2, all(twig, either(times(9, blade(plain)), times(3, bead(8, 8)))))),
+        arrow: all(times(6, all(twig, times(3, blade(leaf)))), times(2, all(twig, heads(12)))),
+        turtle: times(3, all(twig, times(20, blade(leaf)), heads(10))),
+        lily: all(twig, times(60, blade(leaf)), heads(5)),
+    }[type]
+    return {
+        numbers: { southern: name === 'Southern Blue Flag' },
+        blades: { leaf, spare, flower: type === 'iris' ? { flare: 0.91 } : plain }, plant, stem: nothing,
     }
 }
 
@@ -175,8 +265,17 @@ const tufts = {
     }),
     june: () => ({ leaf: { rows: 13, cols: 2, flare: -0.7 }, head: all(twig, times(130, strip(3))), nth: 9 }),
 }
-function tuft(name, s) {
-    const { leaf, spare = plain, foot = nothing, head, nth } = tufts[s.tuft](s)
+// The same on a day of the year. A fountain has the number of its heads from the day, and
+// this is the most.
+const seasonalTufts = {
+    ...tufts,
+    fountain: () => ({ ...tufts.fountain(), nth: 18 }),
+    low: () => ({ ...tufts.low(), head: all(twig, ball), nth: 22 }),
+    panicle: () => ({ ...tufts.panicle(), nth: 8 }),
+    june: () => ({ ...tufts.june(), leaf: { rows: 12, cols: 2 }, nth: 10 }),
+}
+function tuft(name, s, seasonal) {
+    const { leaf, spare = plain, foot = nothing, head, nth } = (seasonal ? seasonalTufts : tufts)[s.tuft](s)
     const share = { pieces: Math.ceil(head.pieces / nth), vertices: Math.ceil(head.vertices / nth) }
     return {
         numbers: {
@@ -216,12 +315,58 @@ function understory(name, s) {
     }
 }
 
-function milkweed(name, s) {
+/** The same plants on a day of the year, and others that have a plan of another kind without one. */
+function seasonalUnderstory(name, s) {
+    const type = s.understory
+    const undated = ['seal', 'bell', 'breeches', 'zig', 'blue', 'heart'].includes(type) && understory(name, s)
+    const broad = { rows: 12, cols: 6, flare: -0.38, shape: 0.65 }
+    const heart = { rows: 22, cols: 4, serration: 0.12, flare: -1.25, shape: 0.58 }
+    const rib = { rows: 16, cols: 2 }
+    const blades = undated ? undated.blades : {
+        leaf: { plume: { rows: 16, cols: 8, flare: -0.57, shape: 0.54 }, big: heart, ladder: plain }[type] ?? broad,
+        spare: { big: { serration: 0.1, shape: 0.42 }, gold: { shape: 0.46, rows: 8, cols: 4 } }[type] ?? plain,
+        flower: simple, rib,
+    }
+    const leaf = blade(blades.leaf)
+    const spots = (n) => times(n, bead(5, 2))
+    const lamina = {
+        big: all(twig, times(2, blade(blades.spare)), leaf), gold: all(times(2, blade(blades.spare)), leaf),
+        trout: all(leaf, spots(17)), hepatic: times(3, all(leaf, spots(5))), foam: times(5, leaf), water: times(5, all(leaf, spots(5))),
+        plume: all(leaf, times(3, blade(rib))),
+    }[type] ?? leaf
+    const divided = all(twig, times(12, leaf))
+    const berries = (n) => times(n, all(twig, ball))
+    // Leaves at the foot of the plant, and those of shoots without flowers beside it.
+    const foot = {
+        trout: all(times(5, lamina), times(2, all(twig, lamina))), foam: all(times(2, all(twig, lamina)), times(6, all(twig, lamina))),
+        big: times(8, all(twig, lamina)), hepatic: times(6, all(twig, lamina)), gold: times(6, all(twig, lamina)),
+        ladder: times(6, all(twig, divided)),
+    }[type] ?? nothing
+    const nodes = type === 'plume' ? 17 : s.nodes
+    const node = {
+        plume: lamina, big: lamina, water: lamina, ladder: divided, hepatic: times(9, twig), foam: berries(3),
+    }[type] ?? nothing
+    const top = {
+        plume: times(9, all(twig, times(3, all(twig, berries(8), bead(5, 3))))), beauty: all(times(2, lamina), berries(4)),
+        gold: berries(15), big: berries(15), ladder: berries(5), water: berries(17),
+    }[type] ?? all(twig, ball)
+    const numbers = undated?.numbers ?? {
+        nodes, reach: type === 'plume' ? 0.62 : 0.81, arched: type === 'plume', basalOnly: s.arrangement === 'basal',
+    }
+    return {
+        ...undated, numbers, blades,
+        plant: undated ? undated.plant : foot, stem: undated ? undated.stem : all(times(nodes, all(twig, node)), top),
+    }
+}
+
+function milkweed(name, s, seasonal) {
     const leaf = { rows: 6, cols: 2 }
+    const flowers = times(s.florets, all(twig, bead(5, 3)))
+    const head = seasonal ? either(flowers, seasonalHead(s, s.florets)) : flowers
     return {
         numbers: { nodes: s.nodes, each: s.whorl, girth: s.girth, radius: s.radius, florets: s.florets },
         blades: { leaf },
-        stem: all(twig, times(s.nodes * s.whorl, blade(leaf)), times(3, all(twig, times(s.florets, all(twig, bead(5, 3)))))),
+        stem: all(twig, times(s.nodes * s.whorl, blade(leaf)), times(3, all(twig, head))),
     }
 }
 
@@ -233,26 +378,40 @@ function ginger() {
     }
 }
 
-const kinds = { shoots, tuft, understory, milkweed, ginger }
+const kinds = { shoots, tuft, understory, milkweed, ginger, grove, marsh }
+
+// What the shader has to know about a day of the year. `src/flora/plans.rs` in `procgena_gpu`
+// fills these in; they are 0 in the plans.
+const season = ['day', 'opened', 'seeded', 'resting', 'rosetted', 'runners', 'budding', 'fades', 'evergreen', 'collapses',
+    'woodland', 'openGround', 'capsules', 'spentStems', 'stubble', 'thatch', 'lodging', 'panicleStep', 'start']
+// What sets a species apart on some of its days.
+const habitsOfDays = ['capped', 'wand', 'hooded', 'slim', 'southern', 'ringed', 'reddens', 'bulb', 'earlyFoot', 'sag', 'sagMore', 'podded',
+    'pictured']
 // What every plan has, whatever its habit.
 const usual = {
     numbers: Object.fromEntries(['root', 'splay', 'uneven', 'low', 'high', 'taper', 'nodes', 'each', 'basalOnly', 'sideNodes',
         'sideScale', 'foot', 'footScale', 'girth', 'sideGirth', 'spotted', 'leafKind', 'pairs', 'clasp', 'perfoliate', 'trilobe',
         'forked', 'arch', 'arched', 'jointed', 'ribbed', 'stalkedFoot', 'tallLeaf', 'branches', 'bushy', 'reach', 'radius', 'spike', 'rays',
         'drop', 'coned', 'rayCount', 'rayWidth', 'disc', 'raised', 'cluster', 'clustered', 'petals', 'florets', 'satellite',
-        'floretRadius', 'dome', 'nth', 'tinted'].map((name) => [name, 0])),
-    blades: { leaf: plain, spare: plain, flower: plain, rib: { cols: 1 } },
-    colours: { stalk: unused, straw: '#88643c', blossom: '#a56b79', berry: '#73447d', pale: '#faf2fa', young: '#ed86aa',
+        'floretRadius', 'dome', 'nth', 'tinted', ...season, ...habitsOfDays].map((name) => [name, 0])),
+    // The last ones are what is left of last year's plant, and leaves and pods of single species.
+    blades: {
+        leaf: plain, spare: plain, flower: plain, rib: { cols: 1 },
+        basic: plain, stub: { rows: 5, cols: 1 }, scale: { rows: 4, cols: 2 }, husk: { fold: 0.8 }, basal: plain,
+    },
+    colours: { stalk: unused, dry: unused, straw: '#88643c', blossom: '#a56b79', berry: '#73447d', pale: '#faf2fa', young: '#ed86aa',
         spot: '#622447', peduncle: '#754557', involucre: '#abbba1', green: '#d8e4b2', rust: '#b34737', yellow: '#ffc12e' },
 }
 
-function herb(name, s) {
-    const habit = s.understory ? 'understory' : s.tuft ? 'tuft' : ['milkweed', 'ginger'].includes(s.head) ? s.head : 'shoots'
-    const { numbers, blades, colours, plant = nothing, stem } = kinds[habit](name, s)
-    const form = s.understory ?? s.tuft ?? s.head
+function herb(name, s, seasonal) {
+    const habit = s.understory ? 'understory' : s.wetland ? 'marsh' : s.tuft ? 'tuft'
+        : ['milkweed', 'ginger'].includes(s.head) ? s.head : forms.grove.includes(s.head) ? 'grove' : 'shoots'
+    const grow = seasonal && habit === 'understory' ? seasonalUnderstory : kinds[habit]
+    const { numbers, blades, colours, plant = nothing, stem } = grow(name, s, seasonal)
+    const form = s.understory ?? s.wetland ?? s.tuft ?? s.head
     const known = Object.fromEntries(Object.entries(numbers).map(([key, value]) => [key, value ?? 0]))
     return layout('herbs', {}, {
-        stems: s.stems ?? s.count, core: s.core ?? s.tips, metres: true, thin: 0.55, crowd: 1.3, drift: 0.18,
+        stems: s.wetland ? 1 : s.stems ?? s.count, core: s.core ?? s.tips, metres: true, thin: 0.55, crowd: 1.3, drift: 0.18,
         fading: { amount: 0.75, dry: 0.75, petalShare: 0.8, leaf: '#b99452', petal: '#dec194', core: s.core ?? s.tips },
         numbers: {
             ...usual.numbers, habit: habits.indexOf(habit), form: forms[habit].indexOf(form),
@@ -274,3 +433,114 @@ const species = [
     'Heart-leaved Aster',
 ]
 export const prairieHerbs = (cover) => Object.fromEntries(species.map((name) => [name, herb(name, cover[name])]))
+
+// Plants on a day of the year -------------------------------------------------------------
+
+// Plants that look like this only on a day of the year. They have another plan without one.
+const others = [
+    'Common Milkweed', 'Wild Geranium', 'Showy Goldenrod', 'Canada Goldenrod', 'Foxglove Beardtongue', 'Compass Plant',
+    'Bloodroot', 'Mayapple', 'Jack-in-the-pulpit', 'Canada Anemone', 'Cup Plant', 'Cylindrical Blazing Star', 'Prairie Phlox',
+    "False Solomon's Seal", 'Trout Lily', 'Sharp-lobed Hepatica', 'Spring Beauty', 'Foamflower', 'Golden Ragwort',
+    'Big-leaved Aster', "Jacob's Ladder", 'Virginia Waterleaf', 'White Turtlehead', 'Southern Blue Flag', 'Michigan Lily',
+    'Broad-leaved Arrowhead', 'Fragrant White Water Lily', 'Wild Bergamot', 'Blue Flag Iris', 'Virginia Wild Strawberry',
+]
+const wands = ['Marsh Blazing Star', 'Rough Blazing Star', 'Cylindrical Blazing Star']
+const pictured = ['Common Milkweed', 'Wild Geranium']
+
+/** The recipe `s` with the measurements that ProcThreeTree has for a day of the year. */
+function measured(name, s) {
+    const habit = (more) => ({ ...s.habit, ...more })
+    const changes = {
+        'Cup Plant': () => ({ stems: 2, nodes: 7, radius: 0.064, habit: habit({ taper: 0.08, splay: 0.39 }) }),
+        'Common Milkweed': () => ({ width: 0.18, length: 0.27, nodes: 9, radius: 0.078 }),
+        'Tall Coreopsis': () => ({ width: 0.022, radius: 0.032, nodes: 15 }),
+        'Prairie Dock': () => ({ stems: 2, branches: 3, radius: 0.041, girth: 0.006, reach: 0.34 }),
+        'Spotted Joe Pye Weed': () => ({ stems: 5, radius: s.radius * 1.58 }),
+        'Virginia Mountain Mint': () => ({ stems: 10, girth: 0.0026, width: 0.011, radius: 0.019, branches: 5 }),
+        'Butterfly Milkweed': () => ({
+            stems: 6, branches: 2, reach: 0.137, nodes: 27, radius: 0.029, florets: 20, width: 0.019, length: 0.104,
+            habit: habit({ variation: 0.23, root: 0.16, splay: 0.68 }),
+        }),
+        "Culver's Root": () => ({ stems: 3, radius: 0.008, length: 0.14, width: 0.031, spike: 0.24 }),
+        'Nodding Wild Onion': () => ({ length: s.length * 0.72 }),
+        'Gray-headed Coneflower': () => ({ length: 0.185, width: 0.115, divided: 3 }),
+        'Wild Bergamot': () => ({
+            arrangement: 'opposite', nodes: 10, length: 0.115, width: 0.036, shape: 'lance', head: 'bergamot', radius: 0.036, girth: 0.003,
+        }),
+        'Blue Flag Iris': () => ({ wetland: 'iris' }),
+    }
+    if (wands.includes(name))
+        return { ...s, stems: Math.min(3, s.stems), radius: 0.009, floretRadius: s.floretRadius * 0.64, nodes: 44, length: 0.164, width: 0.006, shape: 'linear' }
+    return { ...s, ...changes[name]?.() }
+}
+
+/** What sets the species apart, as numbers for the shader. */
+function traits(name, s) {
+    const [sag, sagMore] = name === 'Butterfly Milkweed' ? [0.012, 0.045] : s.perfoliate ? [0.012, 0.025]
+        : name === 'Compass Plant' ? [0.32, 0.05] : [0.04, 0.19]
+    return {
+        capped: name === 'Virginia Mountain Mint', wand: wands.includes(name), hooded: name === 'Butterfly Milkweed',
+        slim: name === "Culver's Root", ringed: name === 'Lanceleaf Coreopsis', reddens: name === 'Foxglove Beardtongue',
+        // Upstream draws nothing at all of the onion in winter.
+        bulb: ["Dutchman's Breeches", 'Spring Beauty', 'Trout Lily', 'Nodding Wild Onion'].includes(name),
+        earlyFoot: name === 'Rattlesnake Master' ? 2.55 : 0, sag, sagMore,
+        // Their leaves show the picture of a leaf in the plant's texture.
+        pictured: pictured.includes(name),
+        podded: { 'Butterfly Milkweed': 1, 'Swamp Milkweed': 1, 'Whorled Milkweed': 1, 'Common Milkweed': 2 }[name] ?? 0,
+    }
+}
+
+const composites = ['Lanceleaf Coreopsis', 'Smooth Aster', 'Compass Plant', 'Sweet Black-eyed Susan', 'Cup Plant', 'Oxeye Sunflower',
+    'Tall Coreopsis', 'Sky-blue Aster']
+const sprays = ['Stiff Goldenrod', 'Showy Goldenrod', 'Canada Goldenrod', 'Missouri Ironweed', 'Boneset', 'Ohio Goldenrod']
+
+/**
+ * The colours of petals and of the middle of flowers that differ from the usual ones, see
+ * `DayColours` in `procgena_flora::plan`. The usual ones are those of the recipe for open
+ * flowers, that of the leaves for buds, and that of dead stems for seed.
+ */
+function dayColours(name, s) {
+    const composite = composites.includes(name)
+    const plume = { panicle: '#cf913e', fountain: '#dbbc83' }[s.tuft]
+    const own = {
+        'Spotted Joe Pye Weed': '#c27da8', 'Foxglove Beardtongue': '#ffffff', 'Common Milkweed': '#ff80b3', 'Prairie Dock': '#ffce16',
+        'Butterfly Milkweed': [s.core, 0.34], 'Nodding Wild Onion': ['#fff4ea', 0.68],
+        'Rattlesnake Master': '#f5f1dc',
+    }[name]
+    const seed = name === 'Prairie Dock' ? '#45372b' : s.head === 'brush' ? '#d8be94' : plume
+    return {
+        bud: { petal: plume ?? (name === 'Prairie Dock' ? '#ffce16' : undefined) },
+        open: {
+            petal: own ?? plume,
+            core: name === 'Prairie Dock' ? s.tips : undefined,
+        },
+        unripe: name === 'Gray-headed Coneflower' ? '#979c7c' : undefined,
+        // Pods of irises keep the colour of the recipe.
+        seed: {
+            petal: s.wetland === 'iris' ? [unused, 0] : sprays.includes(name) ? '#d6be98' : composite && s.head === 'ray' ? '#eadcbe' : seed,
+            core: composite ? '#563d29' : undefined,
+        },
+        winter: { petal: s.wetland === 'iris' ? [unused, 0] : seed, core: composite ? '#563d29' : undefined },
+        lodged: s.tuft && '#ddcba8',
+    }
+}
+
+function dated(name, s) {
+    const recipe = measured(name, s)
+    const plan = herb(name, recipe, true)
+    const { numbers, blades, space } = plan.layout
+    for (const [key, value] of Object.entries(traits(name, recipe))) numbers[key] = +value
+    if (name === 'Prairie Dock') blades.basal = { rows: 24, cols: 8, shape: 0.58, flare: -1.28, ripple: 0.073, serration: 0.06 }
+    if (name === 'Lanceleaf Coreopsis') blades.basal = { shape: 0.58 }
+
+    // Old stems with the scales of new buds, and the leaves of some plants around their foot.
+    const old = all(s.tuft ? times(176, blade(blades.stub)) : times(14, twig), times(17, blade(blades.scale)))
+    const crown = all(old, times(18, blade(plain)), when(name === 'Prairie Dock', times(11, all(tube(5), blade(blades.basal)))))
+    space.pieces[0] += crown.pieces
+    space.vertices[0] += crown.vertices
+    return { ...plan, leafPicture: pictured.includes(name) || undefined, day: dayColours(name, recipe) }
+}
+
+/** Plans for the days of the year, by species. */
+export const seasonalHerbs = (cover) =>
+    Object.fromEntries([...species, ...others].map((name) => [name, dated(name, cover[name])]))

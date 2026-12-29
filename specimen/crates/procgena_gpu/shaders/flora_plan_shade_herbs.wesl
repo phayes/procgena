@@ -169,8 +169,8 @@ fn grow_understory(count:u32,start:f32) {
     }
 }
 
-// Two round leaves on bent stalks, with a flower between them on the ground.
-fn grow_ginger(i:u32,base:vec3f,end:vec3f,a:f32) {
+// Two round leaves on bent stalks and, if `flowering`, a flower between them on the ground.
+fn grow_ginger(i:u32,base:vec3f,end:vec3f,a:f32,flowering:bool) {
     let leaf=leaf_colour();
     let tips=petal_colour();
     if i>0u {green_twig(vec3f(0.0),base,0.0013);}
@@ -187,6 +187,7 @@ fn grow_ginger(i:u32,base:vec3f,end:vec3f,a:f32) {
         own(FAN_LEAF,8u,64u,false,Own(vec4f(last,0.0),vec4f(out,0.0),vec4f(0.0),vec4f(0.0),leaf*(0.82+0.26*rand()),
             vec3f(0.0),0.0));
     }
+    if !flowering {return;}
 
     let axis=unit(ray(a)*0.36+UP);
     let at=mix(base,end,0.07);

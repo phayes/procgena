@@ -1084,6 +1084,10 @@ to omit an unsupported v1 shader graph.
   their own, some of them simpler than TreeGen's. The settings that TreeGen
   has and Flora doesn't are listed in
   [pending.json](flora/tools/pending.json).
+- Finish the days of the year. The 402 species with a calendar can be drawn
+  on [any day](flora/README.md#days-of-the-year). Still missing are the dry
+  stage of about 170 field plants, the spring look of most grasses, snow and
+  frost, and cards and impostors for a day.
 - Replace leaf cards with modelled leaves. The 573 field plants use modelled
   leaves by default. Trees and shrubs grow *sprigs* (`detail: sprigs`) by
   default: modelled twigs, small branches, single leaves, flowers, fruit and

@@ -59,12 +59,13 @@ pub fn size(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> u
 /// `bark` is as for [`size`].
 pub fn last_albedo_mip(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> u32 {
     let last = size(o, bark, foliage).max(1).ilog2();
-    let blossom = profile::blossom(&o.recipe);
+    let recipe = o.recipe.on_its_day();
+    let blossom = profile::blossom(&recipe);
     if foliage && matches!(blossom, Some(Blossom::Blooms | Blossom::Petals)) {
         // These pictures of petals fill their quadrants to the edge, beside those of stalks, so
         // more of them mixes with the greens around them.
         last.saturating_sub(4)
-    } else if foliage && (blossom.is_some() || profile::organ(&o.recipe) != 0) {
+    } else if foliage && (blossom.is_some() || profile::organ(&recipe) != 0) {
         last.saturating_sub(2)
     } else {
         last
@@ -112,6 +113,7 @@ enum Target {
     Trunk,
 }
 
+// `o` is the recipe as it was saved. The paint is for the plant on its day.
 fn paint_buffer(
     d: &Device,
     o: &FloraOptions,
@@ -121,7 +123,7 @@ fn paint_buffer(
     host: &procgena_flora::Recipe,
 ) -> Buffer {
     let foliage = target == Target::Foliage;
-    let r = &o.recipe;
+    let [r, host] = &[o.recipe.on_its_day(), host.on_its_day()];
     let species = |s: &str| match s {
         "Douglas Fir" => 1,
         "Salal" => 2,
@@ -193,7 +195,12 @@ fn paint_buffer(
         words.extend(srgb(c).map(|v| (v as f32).to_bits()));
         words.push(0);
     }
-    words[43] = (host.autumn as f32).to_bits();
+    let autumn = if host.turns_in_autumn() {
+        host.autumn
+    } else {
+        0.
+    };
+    words[43] = (autumn as f32).to_bits();
     words.extend(srgb(&host.autumn_colour).map(|v| (v as f32).to_bits()));
     words.push(u32::from(r.shape == "bloom" && r.organ == "native"));
     // The original TreeGen settings end at word 48. Keep vec3 fields
@@ -579,7 +586,8 @@ fn encode(
     };
     let params = paint_buffer(d, o, target, surface, height, &o.recipe);
     let controls = buf(6, &params);
-    let tunnels = barks::tunnels(&o.recipe, o.default_seed)
+    let r = &o.recipe.on_its_day();
+    let tunnels = barks::tunnels(r, o.default_seed)
         .filter(|_| !foliage && surface.is_none())
         .map(|seed| {
             d.create_buffer_init(&util::BufferInitDescriptor {
@@ -613,7 +621,6 @@ fn encode(
     );
     let base = colour.create_view(&Default::default());
     let fields = field.create_view(&Default::default());
-    let r = &o.recipe;
     let shader = painter.material.get_or_init(|| module(d, MATERIAL));
     let pipeline = if !foliage {
         use Pattern::*;

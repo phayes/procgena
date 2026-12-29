@@ -94,15 +94,16 @@ fn ferny_point(s:Leaf,lift:f32,u:f32) -> vec3f {
     return beside(s.at,s.a,s.length*u*(0.98-0.34*lift),s.length*u*(lift+0.36-0.47*u));
 }
 
-// Leaflets in pairs along a rising stalk.
-fn divided_leaf(s:Leaf) {
+// Leaflets in pairs along a rising stalk. `breadth` is their width compared with the space that
+// each has on the stalk.
+fn divided_leaf(s:Leaf,breadth:f32) {
     let tip=beside(s.at,s.a,0.79*s.length,s.length*(0.33+0.45*rand()));
     green_twig(s.at,tip,0.014*s.length);
     let pairs=count_at(n::PAIRS);
     for(var k=1u;k<=pairs;k++) {
         let u=f32(k)/f32(pairs+1u);
         for(var side=-1.0;side<=1.0;side+=2.0) {
-            plain(mix(s.at,tip,u),s.a+1.1*side,s.width*sin(2.9*u),0.7*s.length/f32(pairs),0.2*s.width,0.14*s.width,
+            plain(mix(s.at,tip,u),s.a+1.1*side,s.width*sin(2.9*u),breadth*s.length/f32(pairs),0.2*s.width,0.14*s.width,
                 s.colour,word(n::LEAF));
         }
     }
@@ -153,7 +154,7 @@ fn grow_leaf(s:Leaf,basal:bool,first:bool) {
         case STRAP:{strap_leaf(s);}
         case PINNATE:{pinnate_leaf(s);}
         case FERNY:{ferny_leaf(s);}
-        case DIVIDED:{divided_leaf(s);}
+        case DIVIDED:{divided_leaf(s,0.7);}
         default:{
             let spare=word(n::SPARE);
             if on(n::FORKED) {
@@ -282,16 +283,16 @@ fn grow_glume(at:vec3f,dir:vec3f,length:f32,half:f32,colour:vec3f) {
     strip3(at,at+dir*(0.42*length),at+dir*length,0.3*half,half,0.12*half,across,colour,FLOWER);
 }
 
-// Shining scales on short branches, in loose lobes that narrow to the tip.
-fn grow_june_head(base:vec3f,end:vec3f) {
-    let first=0.77;
+// Shining scales on short branches, in loose lobes that narrow to the tip. They cover the stem
+// from the fraction `first` of its length on.
+fn grow_june_head(base:vec3f,end:vec3f,first:f32,tips:vec3f) {
     for(var j=0u;j<130u;j++) {
         let t=f32(j)/130.0;
         let out=ray(golden(j));
         let lobe=(0.0026+0.0062*power(sin(PI*(0.1+0.84*t)),0.8))*(0.82+0.3*sin(38.0*t+golden(j)));
         let at=mix(base,end,first+(0.99-first)*t)+out*(lobe*(0.2+0.6*rand()));
         // The shade is chosen before the turn of the scale.
-        let colour=petal_colour()*(1.0+0.5*rand());
+        let colour=tips*(1.0+0.5*rand());
         grow_glume(at,unit(UP+out*0.62),0.0088,0.0017,colour);
     }
 }
@@ -317,9 +318,9 @@ fn grow_panicle(base:vec3f,end:vec3f,a:f32) {
     }
 }
 
-// An open panicle on a stem that bends over.
-fn grow_fountain(base:vec3f,a:f32,spread:f32) {
-    let rise=tall()*(0.66+0.34*rand());
+// An open panicle on a stem that bends over. `height` is the one of the tallest stems.
+fn grow_fountain(base:vec3f,a:f32,spread:f32,height:f32) {
+    let rise=height*(0.66+0.34*rand());
     let reach=spread*(0.24+0.36*rand());
     var last=base;
     for(var k=1u;k<=9u;k++) {
@@ -341,15 +342,14 @@ fn culm(base:vec3f,a:f32,rise:f32,reach:f32,t:f32) -> vec3f {
     return beside(base,a,reach*t*t,rise*t*(1.28-0.28*t));
 }
 
-// The leaf `i` of a tuft, and on some also a flower stem. `f` is 0 in the middle and grows
+// The leaf `i` of a tuft, and also a flower stem if `flowers`. `f` is 0 in the middle and grows
 // outwards.
-fn grow_tuft(i:u32,base:vec3f,end:vec3f,a:f32,f:f32,spread:f32) {
+fn grow_tuft(i:u32,base:vec3f,end:vec3f,a:f32,f:f32,spread:f32,flowers:bool) {
     let leaf=leaf_colour();
     let tips=petal_colour();
     let shape=word(n::LEAF);
     let half=number(n::LEAF_SPAN);
     let height=tall();
-    let flowers=i%count_at(n::NTH)==0u;
     switch count_at(n::FORM) {
         case JUNE:{
             let reach=spread*(0.21+0.29*rand());
@@ -357,7 +357,7 @@ fn grow_tuft(i:u32,base:vec3f,end:vec3f,a:f32,f:f32,spread:f32) {
             plain(base,a,reach,0.64*half,rise,0.08*height,leaf*(0.7+0.68*rand()),shape);
             if flowers {
                 green_twig(base,end,0.001);
-                grow_june_head(base,end);
+                grow_june_head(base,end,0.77,tips);
             }
         }
         case PANICLE:{
@@ -379,7 +379,7 @@ fn grow_tuft(i:u32,base:vec3f,end:vec3f,a:f32,f:f32,spread:f32) {
             let rise=long*(0.5-0.45*f*f+0.09*rand());
             let colour=select(tips,leaf,i%12u!=0u)*(0.65+0.72*rand());
             blade_twisted(base,UP,ray(a),0.47*spread,0.5*half,rise,long*(0.22+0.21*f),colour,shape,2.0*rand());
-            if flowers {grow_fountain(base,a,spread);}
+            if flowers {grow_fountain(base,a,spread,height);}
         }
     }
 }
@@ -451,8 +451,8 @@ fn grow_herbs() {
         begin_stem(i,base,end);
 
         switch habit {
-            case TUFT:{grow_tuft(i,base,end,a,f,spread);}
-            case GINGER:{grow_ginger(i,base,end,a);}
+            case TUFT:{grow_tuft(i,base,end,a,f,spread,i%count_at(n::NTH)==0u);}
+            case GINGER:{grow_ginger(i,base,end,a,true);}
             default:{
                 if is(PHLOX) {
                     // A runner without flowers.

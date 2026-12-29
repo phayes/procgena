@@ -13,7 +13,7 @@ import { meadowGrasses } from './plan-cz-grasses.mjs'
 import { wetlands } from './plan-cz-wetlands.mjs'
 import { tussocks as hillGrasses } from './plan-nz-tussocks.mjs'
 import { swards } from './plan-swards.mjs'
-import { prairieHerbs } from './plan-herbs.mjs'
+import { prairieHerbs, seasonalHerbs } from './plan-herbs.mjs'
 import { paramoGrasses } from './plan-paramo.mjs'
 import { spires } from './plan-cz-spires.mjs'
 import { bulbs } from './plan-cz-bulbs.mjs'
@@ -345,8 +345,13 @@ const rows = Object.entries(profiles).map(([name, value]) =>
 writeFileSync(out, JSON.stringify(header, null, 2).slice(0, -2)
     + ',\n"profiles": {\n' + rows.join(',\n') + '\n}\n}\n')
 
-for (const [kind, text] of Object.entries(layoutConstants(plans)))
+// Plans for a day of the year share the shader constants of the others.
+const seasonal = seasonalHerbs(cover)
+const dated = Object.fromEntries(Object.entries(seasonal).map(([name, plan]) => [name + ' on a day', plan]))
+for (const [kind, text] of Object.entries(layoutConstants({ ...plans, ...dated })))
     writeFileSync(new URL(`../../specimen/crates/procgena_gpu/shaders/flora_plan_values/${kind}.wesl`, import.meta.url), text)
-for (const name of Object.keys(plans)) if (!profiles[name]) throw Error('A plan for a missing plant: ' + name)
-writeFileSync(new URL('../crates/procgena_flora/data/plans.json', import.meta.url),
-    '{\n' + Object.entries(plans).map(([name, plan]) => JSON.stringify(name) + ': ' + JSON.stringify(plan)).join(',\n') + '\n}\n')
+for (const [file, set] of [['plans', plans], ['seasonal-plans', seasonal]]) {
+    for (const name of Object.keys(set)) if (!profiles[name]) throw Error('A plan for a missing plant: ' + name)
+    writeFileSync(new URL(`../crates/procgena_flora/data/${file}.json`, import.meta.url),
+        '{\n' + Object.entries(set).map(([name, plan]) => JSON.stringify(name) + ': ' + JSON.stringify(plan)).join(',\n') + '\n}\n')
+}
