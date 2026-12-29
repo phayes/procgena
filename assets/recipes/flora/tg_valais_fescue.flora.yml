@@ -1,0 +1,27 @@
+name: Valais Fescue
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- dry
+- steppe
+- rocky
+- slopes
+- grassland
+- perennial
+- tufted
+- fine
+- blue
+- green
+- bohemia
+- cutout
+aliases:
+- Festuca valesiaca
+flora:
+  default_seed: 762189
+  recipe:
+    species: Valais Fescue

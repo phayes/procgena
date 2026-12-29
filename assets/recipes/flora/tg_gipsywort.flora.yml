@@ -1,0 +1,31 @@
+name: Gipsywort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- wetland
+- pond
+- edge
+- marsh
+- stream
+- bank
+- perennial
+- white
+- toothed
+- lobed
+- whorls
+- wildlife
+- farm
+- cutout
+aliases:
+- Lycopus europaeus
+flora:
+  default_seed: 734204
+  recipe:
+    species: Gipsywort

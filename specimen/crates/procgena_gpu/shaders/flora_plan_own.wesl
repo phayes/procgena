@@ -1,0 +1,19 @@
+// The surfaces that single layouts have for themselves, by number. The layout of each has the
+// code that shapes it.
+import package::flora_plan_data::{Piece, Sample};
+import package::flora_plan_grass::{STRIP, strip_sample};
+import package::flora_plan_nettles::{nettle_leaf, nettle_calyx, nettle_lip};
+
+const NETTLE_LEAF=1u;
+const NETTLE_CALYX=2u;
+const NETTLE_LIP=3u;
+
+fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
+    switch q.data>>24u {
+        case NETTLE_LEAF:{return nettle_leaf(q,row,column);}
+        case NETTLE_CALYX:{return nettle_calyx(q,row,column);}
+        case NETTLE_LIP:{return nettle_lip(q,row,column);}
+        case STRIP:{return strip_sample(q,row,column);}
+        default:{return Sample(q.a.xyz,vec2f(0.0),q.colour);}
+    }
+}

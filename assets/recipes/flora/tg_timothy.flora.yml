@@ -1,0 +1,24 @@
+name: Timothy
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- uk
+- meadow
+- pasture
+- grassland
+- verge
+- perennial
+- upright
+- cylindrical
+- green
+- bohemia
+- cutout
+aliases:
+- Phleum pratense
+flora:
+  default_seed: 761224
+  recipe:
+    species: Timothy

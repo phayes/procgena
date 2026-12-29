@@ -1,0 +1,27 @@
+name: Yellow Archangel (Native Form)
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- hedge
+- shade
+- damp
+- ground
+- perennial
+- yellow
+- creeping
+- toothed
+- hooded
+- wildlife
+- farm
+- cutout
+aliases:
+- Lamium galeobdolon
+flora:
+  default_seed: 736520
+  recipe:
+    species: Yellow Archangel (Native Form)

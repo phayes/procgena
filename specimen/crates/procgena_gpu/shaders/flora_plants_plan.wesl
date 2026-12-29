@@ -31,10 +31,10 @@ fn put(piece:Piece) {
     next++;
 }
 fn sheet(at:vec3f,dir:vec3f,axis:vec3f,length:f32,width:f32,pitch:f32,droop:f32,roll:f32,colour:vec3f,record:u32,class_of:u32) {
-    put(Piece(vec4f(at,length),vec4f(dir,width),vec4f(axis,pitch),vec4f(droop,roll,0.0,0.0),colour,record,d::SHEET,limb,class_of,0u));
+    put(Piece(vec4f(at,length),vec4f(dir,width),vec4f(axis,pitch),vec4f(droop,roll,0.0,0.0),colour,record,d::SHEET,limb,class_of,0u,vec3f(0.0),0.0));
 }
 fn tube4(a:vec3f,b:vec3f,c:vec3f,e:vec3f,points:u32,r0:f32,r1:f32,colour:vec3f,sides:u32,steps:u32,class_of:u32) {
-    put(Piece(vec4f(a,r0),vec4f(b,r1),vec4f(c,0.0),vec4f(e,0.0),colour,points|(sides<<8u)|(steps<<16u),d::TUBE,limb,class_of,0u));
+    put(Piece(vec4f(a,r0),vec4f(b,r1),vec4f(c,0.0),vec4f(e,0.0),colour,points|(sides<<8u)|(steps<<16u),d::TUBE,limb,class_of,0u,vec3f(0.0),0.0));
 }
 fn tube3(a:vec3f,b:vec3f,c:vec3f,r0:f32,r1:f32,colour:vec3f,sides:u32,steps:u32,class_of:u32) {
     tube4(a,b,c,c,3u,r0,r1,colour,sides,steps,class_of);
@@ -46,14 +46,14 @@ fn twig(a:vec3f,b:vec3f,r0:f32,r1:f32,colour:vec3f) {
     straight(a,b,r0,r1,colour,3u,FLOWER_STALK);
 }
 fn ribbon(at:vec3f,dir:vec3f,axis:vec3f,length:f32,width:f32,rise:f32,arch:f32,twist:f32,phase:f32,colour:vec3f,record:u32,class_of:u32) {
-    put(Piece(vec4f(at,length),vec4f(dir,width),vec4f(axis,rise),vec4f(arch,twist,phase,0.0),colour,record,d::RIBBON,limb,class_of,0u));
+    put(Piece(vec4f(at,length),vec4f(dir,width),vec4f(axis,rise),vec4f(arch,twist,phase,0.0),colour,record,d::RIBBON,limb,class_of,0u,vec3f(0.0),0.0));
 }
 // Leaves a flower with its random numbers, and passes over them. `own` is the number that its
 // parts may use, see `procgena_flora::plan::Spread::Own`.
 fn bloom(at:vec3f,axis:vec3f,spin:f32,size:f32,record:u32,open:bool) {bloom_with(at,axis,spin,size,record,open,0.0);}
 fn bloom_with(at:vec3f,axis:vec3f,spin:f32,size:f32,record:u32,open:bool,own:f32) {
     let r=size*number(record+d::FLOWER_R);
-    put(Piece(vec4f(at,spin),vec4f(axis,r),vec4f(0.0),vec4f(f32(open),own,0.0,0.0),vec3f(0.0),record,d::FLOWER,limb,FLOWER,state));
+    put(Piece(vec4f(at,spin),vec4f(axis,r),vec4f(0.0),vec4f(f32(open),own,0.0,0.0),vec3f(0.0),record,d::FLOWER,limb,FLOWER,state,vec3f(0.0),0.0));
     state+=STEP*word(record+select(d::FLOWER_CLOSED,d::FLOWER_OPEN,open)+2u);
 }
 
@@ -250,7 +250,7 @@ fn umbel(node:vec3f,axis:vec3f,a:f32,size:f32,closed:f32) {
     n=js_round(n);
     let hub=h(d::HEAD_HUB)*size;
     if hub>0.0 {
-        put(Piece(vec4f(node,hub),vec4f(axis,0.0),vec4f(0.0),vec4f(0.0),stalk_colour(),0u,d::KNOB,limb,FLOWER_STALK,0u));
+        put(Piece(vec4f(node,hub),vec4f(axis,0.0),vec4f(0.0),vec4f(0.0),stalk_colour(),0u,d::KNOB,limb,FLOWER_STALK,0u,vec3f(0.0),0.0));
     }
     let bracts=count(d::HEAD_BRACTS);
     if bracts!=0u {bloom(node,axis,a,size,bracts,true);}
@@ -517,7 +517,7 @@ fn pulpit(a:f32,size:f32) {
     let front=ray(0.3*sin(a)+0.6);
     let colour=colour_at(d::PLANT_PETAL_COLOUR);
     for(var kind=d::SPATHE;kind<=d::HOOD;kind++) {
-        put(Piece(vec4f(base,size),vec4f(front,0.0),vec4f(0.0),vec4f(0.0),colour,0u,kind,limb,FLOWER,0u));
+        put(Piece(vec4f(base,size),vec4f(front,0.0),vec4f(0.0),vec4f(0.0),colour,0u,kind,limb,FLOWER,0u,vec3f(0.0),0.0));
     }
     bloom(base,UP,0.0,size,flower(),true);
 }
@@ -656,7 +656,7 @@ fn grow_plan() {
         stems.list[i]=stem;
         let girth=number(d::PLANT_GIRTH);
         put(Piece(vec4f(girth,girth*number(d::PLANT_FINE),0.0,0.0),vec4f(0.0),vec4f(0.0),vec4f(0.0),
-            colour_at(d::PLANT_STEM_COLOUR),i,d::STEM,limb,STEM,0u));
+            colour_at(d::PLANT_STEM_COLOUR),i,d::STEM,limb,STEM,0u,vec3f(0.0),0.0));
         attach(stem_point(stem,0.0),stem_point(stem,1.0));
         grow_leaves(stem,a);
 

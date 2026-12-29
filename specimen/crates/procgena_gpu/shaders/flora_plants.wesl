@@ -15,7 +15,9 @@ import package::flora_plants_meadow::meadow;
 import package::flora_plants_plan::grow_plan;
 import package::flora_plan_surfaces::draw_piece;
 import package::flora_plan_tiers::grow_tiers;
+import package::flora_plan_nettles::grow_nettles;
 import package::flora_plan_pasture::grow_pasture;
+import package::flora_plan_meadow::grow_meadow_grass;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -47,9 +49,13 @@ fn place_plan() {
     if word(PLANT_TIERS)!=0u {grow_tiers();} else {grow_plan();}
 }
 
-// These take the place of the first pass for plants with a layout of their own.
+// The first pass for plans with a layout, by its kind.
+@compute @workgroup_size(1)
+fn place_nettles() {draw.instances=1u; grow_nettles();}
 @compute @workgroup_size(1)
 fn place_pasture() {draw.instances=1u; grow_pasture();}
+@compute @workgroup_size(1)
+fn place_meadow() {draw.instances=1u; grow_meadow_grass();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

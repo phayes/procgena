@@ -4,8 +4,8 @@
 //! The records follow the constants in `flora_plan_data.wesl`, word for word.
 use glam::DVec3;
 use procgena_flora::plan::{
-    Amount, Basal, Branches, Count, Flower, Head, HeadType, Layout, Leaf, Model, Part, PartKind,
-    Plan, Ribbon, Shade, Sheet, Shoots, Spread, StemLeaves, TierLeaf, Tiers, Tint, Vary, plan,
+    Amount, Basal, Branches, Flower, Head, HeadType, Layout, Leaf, Part, PartKind, Plan, Ribbon,
+    Shade, Sheet, Shoots, Spread, StemLeaves, TierLeaf, Tiers, Tint, Tuft, Vary, plan,
 };
 use procgena_flora::{Recipe, profile, srgb};
 use std::collections::HashMap;
@@ -17,14 +17,14 @@ const MOST_COLUMNS: u32 = 71;
 /// The most points that a stem or tube can have: another constant of that file.
 const MOST_KNOTS: u32 = 24;
 /// Size of `Piece` and `Stem` in `flora_plan_data.wesl`.
-pub(super) const PIECE_BYTES: u64 = 96;
+pub(super) const PIECE_BYTES: u64 = 112;
 pub(super) const STEM_BYTES: u64 = 64;
 
 /// A plan for one recipe, ready for the GPU.
 pub(super) struct Packed {
-    /// The shader that places the plant, if it has one of its own.
-    pub layout: Option<Layout>,
     pub words: Vec<u32>,
+    /// The kind of a plan with a [`Layout`].
+    pub layout: Option<&'static str>,
     pub stems: u32,
     /// Stems and leaves at the base, each of which bends as one.
     pub limbs: u32,
@@ -172,7 +172,7 @@ impl Record {
 
 struct Packer<'a> {
     recipe: &'a Recipe,
-    plan: &'a Plan,
+    plan: &'static Plan,
     stage: Stage,
     leaf: DVec3,
     petal: DVec3,
@@ -198,9 +198,12 @@ pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
     let mut straw = [LEAF_STRAW, PETAL_STRAW, STEM_STRAW];
     if let Some(fading) = &plan.fading {
         straw = [&fading.leaf, &fading.petal, &fading.core];
-        if recipe.variant == "faded" {
-            stage.fade = fading.amount;
-        }
+        stage.fade = match recipe.variant.as_str() {
+            "faded" => fading.amount,
+            "ripe" => fading.ripe.unwrap_or(stage.fade),
+            "dry" => fading.dry.unwrap_or(stage.fade),
+            _ => 0.,
+        };
     }
     let faded = |colour: &str, straw: &str| linear(colour).lerp(linear(straw), stage.fade);
     let mut packer = Packer {
@@ -224,8 +227,8 @@ pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
         stem.unwrap_or(packer.pale_stalk())
             .lerp(linear(STEM_STRAW), packer.stage.fade)
     };
-    Some(match (&plan.model, &plan.tiers) {
-        (Some(model), _) => packer.model(model),
+    Some(match (&plan.layout, &plan.tiers) {
+        (Some(layout), _) => packer.layout(layout),
         (_, Some(tiers)) => packer.tiers(tiers),
         _ => packer.plant(),
     })
@@ -245,7 +248,6 @@ struct Links {
     head: u32,
     arm_head: u32,
     tiers: u32,
-    model: u32,
 }
 
 impl Packer<'_> {
@@ -258,13 +260,36 @@ impl Packer<'_> {
         };
         self.recipe.density * crowding
     }
+    fn tuft(&self) -> Option<&'static Tuft> {
+        self.plan.layout.as_ref()?.tuft.as_ref()
+    }
+    /// Number of stems or, for a tuft, of leaves.
     fn stems(&self) -> u32 {
         let density = self.density();
-        if density > 0. {
+        if let Some(tuft) = self.tuft() {
+            let more = if self.recipe.variant == "lush" {
+                tuft.lush[0]
+            } else {
+                1.
+            };
+            (self.plan.stems.unwrap_or(0.) * density * more).ceil() as u32
+        } else if density > 0. {
             js_round(self.plan.stems.unwrap_or(5.) * density).max(1.) as u32
         } else {
             0
         }
+    }
+
+    /// Number of flower heads of a tuft.
+    fn tuft_heads(&self) -> u32 {
+        self.tuft().map_or(0, |tuft| {
+            let more = match self.recipe.variant.as_str() {
+                "lush" => tuft.lush[1],
+                "seeded" => tuft.seeded,
+                _ => 1.,
+            };
+            (tuft.heads * self.density() * more).ceil() as u32
+        })
     }
 
     fn plant(mut self) -> Packed {
@@ -321,7 +346,7 @@ impl Packer<'_> {
             }
         }
         space += stem * u64::from(stems);
-        self.finish(height, stems, stems + basal, links, space)
+        self.finish(height, stems + basal, links, space)
     }
 
     /// Pieces along a stem and around it.
@@ -332,26 +357,30 @@ impl Packer<'_> {
     }
 
     /// Writes the plant's own record. Lengths in the plan are for a plant of this `height`.
-    fn finish(
-        mut self,
-        height: f64,
-        stems: u32,
-        limbs: u32,
-        links: Links,
-        space: Space,
-    ) -> Packed {
+    fn finish(mut self, height: f64, limbs: u32, links: Links, space: Space) -> Packed {
         let (recipe, plan) = (self.recipe, self.plan);
         let cover = &profile(&recipe.species).unwrap()["cover"];
+        let stems = self.stems();
         let [steps, sides] = self.stem_grid();
         let bud = u32::from(self.stage.in_bud);
         let picture = 2 * u32::from(plan.leaf_picture);
-        let rests = 4 * u32::from(plan.tiers.is_none() && plan.model.is_none());
-        let drift = if plan.tiers.is_some() { 0.19 } else { 0.2 };
+        let rests = 4 * u32::from(plan.tiers.is_none() && plan.layout.is_none());
+        let crop = match recipe.variant.as_str() {
+            "ripe" => 8,
+            "dry" => 16,
+            "lush" => 32,
+            _ => 0,
+        };
+        let drift = match (&plan.layout, &plan.tiers) {
+            (Some(layout), _) => layout.drift,
+            (_, Some(_)) => 0.19,
+            _ => 0.2,
+        };
         let header = Record::default()
             .real(height)
             .real(cover["spread"].as_f64().unwrap())
             .int(stems)
-            .int(bud | picture | rests)
+            .int(bud | picture | rests | crop)
             .real(plan.stature.unwrap_or(0.9))
             .real(plan.uneven.unwrap_or(0.32))
             .real(plan.girth.unwrap_or(0.002))
@@ -384,10 +413,10 @@ impl Packer<'_> {
             .int(links.tiers)
             .colour(self.core)
             .real(self.stage.fade)
-            .int(links.model);
+            .int(self.tuft_heads());
         self.words[..HEADER].copy_from_slice(&header.0);
         Packed {
-            layout: None,
+            layout: plan.layout.as_ref().map(|layout| layout.kind.as_str()),
             words: self.words,
             stems,
             limbs: if stems > 0 { limbs } else { 0 },
@@ -395,60 +424,42 @@ impl Packer<'_> {
         }
     }
 
-    // Models -----------------------------------------------------------------------------
+    // Layouts ----------------------------------------------------------------------------
 
-    /// The number of stems or heads of a model for this recipe.
-    fn count(&self, count: &Count) -> u32 {
-        let times = count.times.get(&self.recipe.variant).copied();
-        let n = count.n * (self.recipe.density * times.unwrap_or(1.));
-        match () {
-            _ if n <= 0. => 0,
-            _ if count.up => n.ceil() as u32,
-            _ => js_round(n).max(1.) as u32,
+    /// Puts the numbers, blades and colours of a layout right after the plant's own record,
+    /// each group in the order of the names. `flora_plan_layouts.wesl` has their places.
+    fn layout(mut self, layout: &Layout) -> Packed {
+        let values = layout.numbers.values();
+        let first = Record::default().reals(values.copied());
+        self.append(first);
+        let links = self.words.len();
+        self.words.resize(links + layout.blades.len(), 0);
+        for colour in layout.colours.values() {
+            self.append(Record::default().colour(linear(colour)));
         }
-    }
+        for (i, blade) in layout.blades.values().enumerate() {
+            self.words[links + i] = self.ribbon(blade).0;
+        }
 
-    fn model(mut self, model: &Model) -> Packed {
-        let recipe = self.recipe;
-        self.stage.fade = model.fade.get(&recipe.variant).copied().unwrap_or(0.);
-        let stems = self.count(&model.stems);
-        let heads = model.heads.as_ref().map_or(0, |heads| self.count(heads));
-
-        // The most the plant can need.
-        let needs = |[pieces, vertices]: [u64; 2]| Space { pieces, vertices };
-        let room = &model.room;
-        let space = needs(room.plant)
-            + needs(room.stem) * u64::from(stems)
-            + needs(room.head) * u64::from(heads);
-
-        // Lists of everything the shader looks up by its place.
-        let numbers = self.append(Record::default().reals(model.numbers.iter().copied()));
-        let colours = model.colours.iter().map(|colour| linear(colour));
-        let colours = self.append(colours.fold(Record::default(), Record::colour));
-        let ribbons = model.ribbons.iter().map(|ribbon| self.ribbon(ribbon).0);
-        let ribbons = Record(ribbons.collect());
-        let ribbons = self.append(ribbons);
-
-        let record = Record::default()
-            .int(model.form)
-            .int(super::plants::variant(&recipe.variant))
-            .int(stems)
-            .int(heads)
-            .colour(linear(&recipe.leaf))
-            .colour(linear(&recipe.tips))
-            .int(numbers)
-            .int(colours)
-            .int(ribbons);
-        assert_eq!(record.0.len(), 13);
-        let links = Links {
-            model: self.append(record),
-            ..Default::default()
+        let stems = self.stems();
+        let most = |[plant, stem]: [u64; 2]| plant + stem * u64::from(stems);
+        let mut space = Space {
+            pieces: most(layout.space.pieces),
+            vertices: most(layout.space.vertices),
         };
-        let short = recipe.variant == "short";
-        let height = 1. / model.short.filter(|_| short).unwrap_or(1.);
-        let mut packed = self.finish(height, stems, stems + heads, links, space);
-        packed.layout = Some(model.layout);
-        packed
+        let heads = self.tuft_heads();
+        let mut height = 1.;
+        if let Some(tuft) = &layout.tuft {
+            let head = Space {
+                pieces: tuft.pieces,
+                vertices: tuft.vertices,
+            };
+            space += head * u64::from(heads);
+            if self.recipe.variant == "short" {
+                height /= tuft.short;
+            }
+        }
+        self.finish(height, stems + heads, Links::default(), space)
     }
 
     // Tiers ------------------------------------------------------------------------------
@@ -520,8 +531,8 @@ impl Packer<'_> {
             tiers: self.append(record),
             ..Default::default()
         };
-        let stems = self.stems();
-        self.finish(1., stems, stems, links, space)
+        let limbs = self.stems();
+        self.finish(1., limbs, links, space)
     }
 
     fn tier_leaf(&mut self, leaf: &TierLeaf) -> (u32, Space) {
@@ -549,7 +560,10 @@ impl Packer<'_> {
             .int(cols)
             .int(whole(or(ribbon.panel, 0.)))
             .int(tip.is_some())
-            .colour(tip.map_or(DVec3::ZERO, |tip| self.mixed(tip)));
+            .colour(tip.map_or(DVec3::ZERO, |tip| self.mixed(tip)))
+            .real(or(ribbon.teeth, 0.))
+            .int(ribbon.margin.is_some())
+            .colour((ribbon.margin.as_ref()).map_or(DVec3::ZERO, |margin| self.mixed(margin)));
         (self.append(record), space)
     }
 

@@ -51,26 +51,16 @@ const PLANT_DRIFT=34u;
 const PLANT_TIERS=35u;
 const PLANT_CORE_COLOUR=36u;
 const PLANT_FADE=39u;
-const PLANT_MODEL=40u;
+const PLANT_HEADS=40u;
 // Bits of `PLANT_FLAGS`: all flowers are closed, leaves have a picture of their own, and
-// drooping leaves come to rest on the ground.
+// drooping leaves come to rest on the ground. The next two are for crops: ripe, and dried up.
+// The last is for grasses with more leaves and fewer flowers than usual.
 const IN_BUD=1u;
 const LEAF_PICTURE=2u;
 const RESTS=4u;
-
-const MODEL_FORM=0u;
-// A number of `flora::plants::variant`.
-const MODEL_VARIANT=1u;
-const MODEL_STEMS=2u;
-const MODEL_HEADS=3u;
-// The recipe's own colours, before they fade.
-const MODEL_LEAF=4u;
-const MODEL_TIPS=7u;
-// Pointers to lists, which the shader of each layout has names for. That of the ribbons holds
-// pointers to their records.
-const MODEL_NUMBERS=10u;
-const MODEL_COLOURS=11u;
-const MODEL_RIBBONS=12u;
+const RIPE=8u;
+const DRY=16u;
+const LUSH=32u;
 
 const TIERS_N=0u;
 const TIERS_SIZE=1u;
@@ -115,6 +105,9 @@ const RIBBON_COLS=7u;
 const RIBBON_PANEL=8u;
 const RIBBON_HAS_TIP=9u;
 const RIBBON_TIP=10u;
+const RIBBON_TEETH=13u;
+const RIBBON_HAS_MARGIN=14u;
+const RIBBON_MARGIN=15u;
 
 const BASAL_N=0u;
 const BASAL_CROWNS=1u;
@@ -349,15 +342,12 @@ const RANDOM_AGAIN=64u;
 // SPATHE and HOOD: the two halves of a pulpit. a: its foot, and its size. b: the way it faces.
 // RIBBON: a leaf of the ribbon record `data`. a: where it starts, and its length. b: the way
 //   it grows, and its width. c: its upper side, and how far its tip rises. d: how high its
-//   middle arches, how far it is twisted, where its ripples start, and how much brighter
-//   the colour at its tip is than that of the record.
-// BEAD: a ball that stops just short of its poles. a: its middle, and its radius. b: its axis,
-//   and half its length. The sides, the rows and the shape (a value of `BEAD_`) are the bytes
-//   of `data`.
-// STRIP: a flat ribbon through the first two or three points of a, b and c, each with half
-//   the width there. d: the direction across it. `data` is the number of points.
-// SHAPE: a surface of `flora_plan_shapes`. The bytes of `data` are which one, its rows, its
-//   columns and its panel. a, b, c and d depend on the shape.
+//   middle arches, how far it is twisted, and where its ripples start. d.w: 1 if it has the
+//   colour `tip` at its tip.
+// BEAD: a: its middle, and its radius. b: its axis, and half its length. The sides, the rows
+//   and the shape, one of those of `flora_plan_brush`, are the bytes of `data`.
+// OWN: a surface that one layout has for itself. The rows, the columns, the material and the
+//   number of the surface in `flora_plan_own` are the bytes of `data`.
 struct Piece {
     a:vec4f, b:vec4f, c:vec4f, d:vec4f,
     colour:vec3f, data:u32,
@@ -367,6 +357,7 @@ struct Piece {
     // What the piece is, as a class of `flora_rig`.
     class_of:u32,
     state:u32,
+    tip:vec3f, extra:f32,
 }
 const STEM=1u;
 const TUBE=2u;
@@ -377,13 +368,10 @@ const SPATHE=6u;
 const HOOD=7u;
 const RIBBON=8u;
 const BEAD=9u;
-const STRIP=10u;
-const SHAPE=11u;
-// Shapes of a bead. A cone is knobbly, and narrower on top.
-const BEAD_PLAIN=0u;
-const BEAD_CONE=1u;
-const BEAD_RIBBED=2u;
-const BEAD_ALMOND=3u;
+const OWN=10u;
+
+// One point of a surface, with its place in the picture of its material.
+struct Sample {pos:vec3f, uv:vec2f, colour:vec3f}
 
 struct Stem {
     root:vec3f, reach:f32,

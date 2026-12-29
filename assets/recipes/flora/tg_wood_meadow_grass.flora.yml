@@ -1,0 +1,30 @@
+name: Wood Meadow-Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- north-america
+- usa
+- canada
+- asia
+- japan
+- china
+- uk
+- woodland
+- shade
+- forest
+- edge
+- perennial
+- fine
+- airy
+- green
+- bohemia
+- cutout
+aliases:
+- Poa nemoralis
+flora:
+  default_seed: 761031
+  recipe:
+    species: Wood Meadow-Grass

@@ -183,9 +183,15 @@ pub(super) fn vertices(p: &Recipe, level: GameLevel, axes: u32) -> u32 {
     (per_axis * axes + 2800) * 6 * detail
 }
 
-/// The number by which the shaders know a variant.
-pub(super) fn variant(name: &str) -> u32 {
-    match name {
+pub(super) fn words(p: &Recipe) -> [u32; 32] {
+    let info = profile(&p.species).unwrap();
+    // A plan holds everything else about its plant.
+    if plan(&p.species).is_some() {
+        return std::array::from_fn(|i| if i == 0 { family(info) } else { 0 });
+    }
+    let s = form(info);
+    let wild = &info["wild"];
+    let variant = match p.variant.as_str() {
         "sparse" => 1,
         "lush" => 2,
         "dry" => 3,
@@ -201,18 +207,7 @@ pub(super) fn variant(name: &str) -> u32 {
         "compact" => 13,
         "spreading" => 14,
         _ => 0,
-    }
-}
-
-pub(super) fn words(p: &Recipe) -> [u32; 32] {
-    let info = profile(&p.species).unwrap();
-    // A plan holds everything else about its plant.
-    if plan(&p.species).is_some() {
-        return std::array::from_fn(|i| if i == 0 { family(info) } else { 0 });
-    }
-    let s = form(info);
-    let wild = &info["wild"];
-    let variant = variant(&p.variant);
+    };
     let colour = srgb(s["core"].as_str().unwrap_or("#e9af32")).map(|x| {
         if x < 0.04045 {
             x / 12.92

@@ -89,6 +89,10 @@ pub struct Plan {
     /// Builds the plant in tiers. Then `basal`, `leaves`, `branches` and `head` aren't used,
     /// and lengths are fractions of the plant's height instead of metres.
     pub tiers: Option<Tiers>,
+    /// Builds the plant with a layout that only its relatives share. Then the fields above
+    /// aren't used, except `girdle` and `stems`, and lengths are fractions of the plant's
+    /// height instead of metres.
+    pub layout: Option<Layout>,
     /// How many times as many stems a plant in full flower has. 1.5 if left out.
     pub crowd: Option<f64>,
     /// Colours of a plant that has faded, if they aren't the usual ones.
@@ -98,71 +102,6 @@ pub struct Plan {
     /// The colour of the stems, if it follows from the plant's other colours. Takes the
     /// place of `stem_colour`.
     pub stem: Option<Tint>,
-
-    /// Builds the plant with a shader of its own. Then only `leaf_picture` of the other fields
-    /// is used.
-    pub model: Option<Model>,
-}
-
-/// A plant that is too different from others for the fields of a [`Plan`]. A shader of its own
-/// arranges its stems, leaves and flowers, and this holds the measurements for it. Lengths are
-/// fractions of the plant's height.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Model {
-    pub layout: Layout,
-    /// Which of the plants that share the layout this is. The layout's shader names them.
-    pub form: u32,
-    /// Number of stems, or of leaves in the tuft of a grass.
-    pub stems: Count,
-    /// Number of flower heads, for a grass.
-    pub heads: Option<Count>,
-    /// How far the leaves and flowers have turned to straw, from 0 to 1, in the variants of
-    /// these names.
-    pub fade: BTreeMap<String, f64>,
-    /// Height of the `short` variant compared with the others. 1 if left out.
-    pub short: Option<f64>,
-    /// Measurements and colours, in the order that the layout's shader names them.
-    pub numbers: Vec<f64>,
-    pub colours: Vec<String>,
-    /// The shapes of the leaves and petals, in the same way.
-    pub ribbons: Vec<Ribbon>,
-    pub room: Room,
-}
-
-/// The shader that arranges a [`Model`]. Each draws similar plants, and is called `place_` with
-/// the name of the layout.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-#[repr(u32)]
-pub enum Layout {
-    /// Grasses of pastures and streams.
-    Pasture,
-}
-
-/// How many stems or flower heads a [`Model`] has, before the recipe's `density`.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Count {
-    pub n: f64,
-    /// Rounds up. Otherwise the number is rounded to the nearest one, and is at least 1.
-    #[serde(default)]
-    pub up: bool,
-    /// How many times as many there are in the variants of these names.
-    #[serde(default)]
-    pub times: BTreeMap<String, f64>,
-}
-
-/// The most that a [`Model`] can need, each as `[pieces, vertices]`. A piece is one leaf, petal
-/// or straight bit of stem. A plant that needs more than this isn't drawn at all.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
-#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
-pub struct Room {
-    /// What the plant needs once, however many stems and heads it has.
-    pub plant: [u64; 2],
-    /// What each stem and each head needs.
-    pub stem: [u64; 2],
-    pub head: [u64; 2],
 }
 
 /// How the colours of a plant change as its flowers fade.
@@ -171,9 +110,59 @@ pub struct Room {
 pub struct Fading {
     /// How far the `faded` variant is on the way to these colours, from 0 to 1.
     pub amount: f64,
+    /// The same for the variants `ripe` and `dry` of a crop. 0.8 if left out.
+    pub ripe: Option<f64>,
+    pub dry: Option<f64>,
     pub leaf: String,
     pub petal: String,
     pub core: String,
+}
+
+/// A way to build a plant that only a few species share, with a shader of its own in
+/// `procgena_gpu`: `flora_plan_<kind>.wesl`. That shader says what the numbers, the colours and
+/// the blades are for. All plans of one kind have the same names.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct Layout {
+    pub kind: String,
+    /// Amounts, and 0 or 1 for things that a species has or lacks.
+    pub numbers: BTreeMap<String, f64>,
+    /// Shapes of leaves and petals.
+    pub blades: BTreeMap<String, Ribbon>,
+    /// Colours besides those of the recipe, as codes such as `#ffcc4a`.
+    pub colours: BTreeMap<String, String>,
+    /// How far a windswept plant leans at its tips, as a fraction of its spread.
+    pub drift: f64,
+    pub space: LayoutSpace,
+    /// Makes the plant a tufted grass.
+    pub tuft: Option<Tuft>,
+}
+
+/// A grass whose leaves grow from the ground, apart from the stems with its flower heads.
+/// [`Plan::stems`] is then the number of leaves, and [`LayoutSpace`] has the space for each.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Tuft {
+    /// Number of flower heads.
+    pub heads: f64,
+    /// How many times as many leaves, and flower heads, the `lush` variant has.
+    pub lush: [f64; 2],
+    /// How many times as many flower heads the `seeded` variant has.
+    pub seeded: f64,
+    /// Height of the `short` variant, as a fraction of the height of the others.
+    pub short: f64,
+    /// The most surfaces and vertices for each flower head with its stem.
+    pub pieces: u64,
+    pub vertices: u64,
+}
+
+/// The most that a plant can consist of: surfaces, and vertices to draw them. Each pair is
+/// first for the whole plant, whatever its number of stems, and then for each of its stems.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LayoutSpace {
+    pub pieces: [u64; 2],
+    pub vertices: [u64; 2],
 }
 
 /// Upright square stems with leaves in opposite pairs, and tiers of flowers above them, as in
@@ -283,6 +272,8 @@ pub struct Ribbon {
     pub ripple: Option<f64>,
     /// How deep the teeth are, one for every two `rows`.
     pub serration: Option<f64>,
+    /// The number of teeth of a saw-like edge. Takes the place of `serration`.
+    pub teeth: Option<f64>,
     /// How far the middle of the tip is cut back, as a fraction of the length.
     pub notch: Option<f64>,
     /// Pieces along and across. 8 and 4 if left out.
@@ -292,6 +283,8 @@ pub struct Ribbon {
     pub panel: Option<f64>,
     /// The colour at the tip.
     pub tip: Option<Tint>,
+    /// The colour of a narrow rim.
+    pub margin: Option<Tint>,
 }
 
 /// A rosette of leaves at the foot of the plant.

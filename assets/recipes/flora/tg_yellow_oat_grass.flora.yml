@@ -1,0 +1,24 @@
+name: Yellow Oat-Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- uk
+- meadow
+- pasture
+- grassland
+- slopes
+- perennial
+- golden
+- airy
+- awned
+- bohemia
+- cutout
+aliases:
+- Trisetum flavescens
+flora:
+  default_seed: 762575
+  recipe:
+    species: Yellow Oat-Grass

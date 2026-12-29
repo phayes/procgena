@@ -1,6 +1,6 @@
-// Plans for the grasses of pastures and streams, which ProcThreeTree draws with code of its own
-// in src/plants/countries/uk-pasture.js. `flora_plan_pasture.wesl` places them.
-import { all, grass, leaf, rod, times } from './plan-models.mjs'
+// Plans for the grasses of pastures and streams, after src/plants/countries/uk-pasture.js of
+// ProcThreeTree. `flora_plan_pasture.wesl` draws them.
+import { all, blade, grass, strip, times, tube, when } from './plan-layout.mjs'
 
 // The order is that of the constants in the shader.
 const forms = ['floating', 'reed', 'creeping', 'cocksfoot', 'foxtail', 'fog', 'bent', 'fescue', 'brome']
@@ -21,40 +21,38 @@ const scales = { floating: 10, brome: 7, fescue: 5 }
 
 function pasture(s) {
     const { form } = s
-    const blade = {
+    const leaf = {
         rows: 10, cols: 2, fold: form === 'cocksfoot' ? 0.82 : 0.31, shape: form === 'reed' ? 0.23 : 0.42,
         flare: -0.6, ripple: form === 'fog' ? 0.13 : 0.071,
     }
     const runners = form === 'creeping' || form === 'floating'
     const leaves = form === 'reed' ? 5 : 3
+    const [tiers, rays, width, lift, grains, grain] = panicles[form] ?? [0, 0, 0, 0, 0, 0]
 
     let top
-    if (form === 'foxtail') top = all(times(6, rod(7)), times(170, [2, 18]), times(19, [1, 6]))
-    else if (form === 'cocksfoot') top = all(rod(5), times(6, all(rod(5), times(26, rod(3)))))
+    if (form === 'foxtail') top = all(times(6, tube(7)), times(170, all(strip(3), strip(2))), times(19, strip(2)))
+    else if (form === 'cocksfoot') top = all(tube(5), times(6, all(tube(5), times(26, tube(3)))))
     else {
-        const [tiers, rays, , , grains] = panicles[form]
-        const spikelet = times(scales[form] ?? 2, all(rod(scales[form] ? 4 : 3), form === 'brome' ? rod(3) : [0, 0]))
-        top = all(rod(5), times(tiers * rays, all(rod(3), times(grains, all(rod(3), spikelet)))))
+        const spikelet = times(scales[form] ?? 2, all(tube(scales[form] ? 4 : 3), when(form === 'brome', tube(3))))
+        top = all(tube(5), times(tiers * rays, all(tube(3), times(grains, all(tube(3), spikelet)))))
     }
-    return grass(s, forms.indexOf(form), {
-        layout: 'pasture',
-        stems: { n: s.count, up: true, times: { lush: 1.27 } },
-        heads: { n: s.heads, up: true, times: { lush: 0.38, seeded: 1.5 } },
-        fade: { dry: 0.91 },
-        numbers: [...(panicles[form] ?? [0, 0, 0, 0, 0, 0]), scales[form] ?? 0],
-        colours: ['#bc9755', '#c3bc71', '#e2c18b', '#b9bfa6', '#fffdf2', '#cfd3a0', '#f4dec6', '#884665'],
-        ribbons: [blade],
-        room: {
-            // Runners along the ground, five for every two heads.
-            plant: times(runners ? 3 : 0, rod(5)),
-            stem: leaf(blade),
-            head: all(times(2, rod(5)), times(leaves, all(rod(5), leaf(blade))), top,
-                times(form === 'fog' ? 5 : 0, rod(3)), times(runners ? 3 : 0, rod(5))),
+    return grass('pasture', s, {
+        drift: 0.39, fading: { amount: 0, dry: 0.91, leaf: '#bc9755', petal: '#e2c18b', core: '#bc9755' },
+        lush: [1.27, 0.38], seeded: 1.5,
+        numbers: { form: forms.indexOf(form), tiers, rays, width, lift, grains, grain, scales: scales[form] ?? 0 },
+        blades: { leaf },
+        colours: {
+            straw: '#bc9755', paleStalk: '#c3bc71', dullGreen: '#b9bfa6', silk: '#fffdf2', paleGreen: '#cfd3a0',
+            cream: '#f4dec6', purple: '#884665',
         },
+        // Runners along the ground, five for every two heads.
+        plant: times(runners ? 5 : 0, tube(5)),
+        stem: blade(leaf),
+        head: all(times(2, tube(5)), times(leaves, all(tube(5), blade(leaf))), top,
+            times(form === 'fog' ? 5 : 0, tube(3)), times(runners ? 2.5 : 0, tube(5))),
     })
 }
 
-/** Plans for the plants of this file. `cover` holds their recipes. */
-export const pastures = (cover) => Object.fromEntries(['Floating Sweet-Grass', 'Reed Sweet-Grass', 'Creeping Bent',
-    "Cock's-Foot", 'Meadow Foxtail', 'Yorkshire Fog', 'Common Bent', 'Meadow Fescue', 'Upright Brome']
-    .map((name) => [name, pasture(cover[name])]))
+const species = ['Floating Sweet-Grass', 'Reed Sweet-Grass', 'Creeping Bent', "Cock's-Foot", 'Meadow Foxtail',
+    'Yorkshire Fog', 'Common Bent', 'Meadow Fescue', 'Upright Brome']
+export const pastures = (cover) => Object.fromEntries(species.map((name) => [name, pasture(cover[name])]))

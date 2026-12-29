@@ -4,8 +4,11 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { layoutConstants } from './plan-layout.mjs'
 import { mints } from './plan-mints.mjs'
+import { nettles } from './plan-nettles.mjs'
 import { pastures } from './plan-pasture.mjs'
+import { meadowGrasses } from './plan-cz-grasses.mjs'
 import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
@@ -60,8 +63,8 @@ const centres = numbers('centres')
 // Field plants described as data. Their profile holds no measurements for other generators.
 const pictured = Object.keys(wildPlans).filter((species) => nativeLeaf({ species, detail: 'closeup' })?.herb)
 const plans = {
-    ...planData(wildPlans, outlines, new Set(pictured)), ...mints(cover),
-    ...pastures(cover),
+    ...planData(wildPlans, outlines, new Set(pictured)), ...mints(cover), ...nettles(cover),
+    ...pastures(cover), ...meadowGrasses(cover),
 }
 
 // Include only real botanical records. Missing recipes must fail here since
@@ -186,6 +189,8 @@ const rows = Object.entries(profiles).map(([name, value]) =>
 writeFileSync(out, JSON.stringify(header, null, 2).slice(0, -2)
     + ',\n"profiles": {\n' + rows.join(',\n') + '\n}\n}\n')
 
+for (const [kind, text] of Object.entries(layoutConstants(plans)))
+    writeFileSync(new URL(`../../specimen/crates/procgena_gpu/shaders/flora_plan_values/${kind}.wesl`, import.meta.url), text)
 for (const name of Object.keys(plans)) if (!profiles[name]) throw Error('A plan for a missing plant: ' + name)
 writeFileSync(new URL('../crates/procgena_flora/data/plans.json', import.meta.url),
     '{\n' + Object.entries(plans).map(([name, plan]) => JSON.stringify(name) + ': ' + JSON.stringify(plan)).join(',\n') + '\n}\n')

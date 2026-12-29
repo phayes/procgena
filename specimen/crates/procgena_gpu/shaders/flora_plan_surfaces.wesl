@@ -6,7 +6,9 @@ import package::surface::{PI, UP, unit};
 import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
 import package::flora_plan_data as d;
 import package::flora_plan_data::{word, number, numbers, colour_at, plan_scale, state, rand, vary, around, plane,
-    on_plane, stem_point, Plane, Piece, pieces, stems, STEP};
+    on_plane, stem_point, Plane, Piece, Sample, pieces, stems, STEP};
+import package::flora_plan_brush::{CONE, RIBBED, PEAR, LEMON, ALMOND};
+import package::flora_plan_own::own_sample;
 
 const TAU=6.28318530717959;
 
@@ -20,8 +22,7 @@ const SPATHE=6u;
 const HOOD=7u;
 const RIBBON=8u;
 const BEAD=9u;
-const STRIP=10u;
-const SHAPE=11u;
+const OWN=10u;
 struct Surface {
     kind:u32, rows:u32, cols:u32, panel:u32,
     // Middle, axis and direction at angle 0 of a round surface. Flat ones use `sheet_plane`.
@@ -41,7 +42,6 @@ const MOST_KNOTS=24u;
 var<private> knots:array<vec3f,MOST_KNOTS>;
 var<private> knot_count:u32;
 
-struct Sample {pos:vec3f, uv:vec2f, colour:vec3f}
 // Three rows of samples, which is enough to find the normals of the middle one, and the
 // normals of two rows.
 const WIDEST=72u;
@@ -253,12 +253,17 @@ fn outline_sample(row:u32,column:u32) -> Sample {
 fn ribbon_sample(row:u32,column:u32) -> Sample {
     let t=f32(row)/f32(surface.rows);
     let u=f32(column)/f32(surface.cols);
-    let x=2.0*u-1.0;
+    var x=2.0*u-1.0;
+    // A pale margin is a narrow rim, whatever the number of columns.
+    let margin=word(surface.data+d::RIBBON_HAS_MARGIN)!=0u;
+    if margin && abs(x)==0.5 {x*=1.36;}
     let b=sheet_plane;
     let phase=surface.size;
 
-    // Half the width here, which teeth take from every second row.
-    let tooth=select(1.0,1.0-number(surface.data+d::RIBBON_SERRATION),row%2u==1u);
+    // Half the width here, which teeth take from every second row, or in the shape of a saw.
+    var tooth=select(1.0,1.0-number(surface.data+d::RIBBON_SERRATION),row%2u==1u);
+    let teeth=number(surface.data+d::RIBBON_TEETH);
+    if teeth>0.0 {tooth=1.0-0.16*(1.0-fract(teeth*f32(row)/f32(surface.rows)));}
     let blunt=pow(max(0.0,sin(PI*t)),number(surface.data+d::RIBBON_SHAPE));
     let half=surface.width*(0.022+blunt*(1.0+number(surface.data+d::RIBBON_FLARE)*(t-0.5)))*tooth;
 
@@ -272,8 +277,12 @@ fn ribbon_sample(row:u32,column:u32) -> Sample {
 
     let light=(0.65+0.48*sqrt(t))*(1.0-0.11*abs(x)+0.045*sin(12.0*x+phase+6.0*t));
     var c=surface.colour*light;
-    if word(surface.data+d::RIBBON_HAS_TIP)!=0u {
-        c=mix(c,colour_at(surface.data+d::RIBBON_TIP)*(1.0+piece.d.w),min(1.0,1.3*pow(t,1.4)));
+    if margin && abs(x)>0.9 {c=mix(c,colour_at(surface.data+d::RIBBON_MARGIN),0.92);}
+    let tipped=piece.kind==d::RIBBON && piece.d.w>0.0;
+    if tipped || word(surface.data+d::RIBBON_HAS_TIP)!=0u {
+        var tip=piece.tip;
+        if !tipped {tip=colour_at(surface.data+d::RIBBON_TIP);}
+        c=mix(c,tip,min(1.0,1.3*pow(t,1.4)));
     }
     if surface.panel==1u && notch>0.0 && t>0.86 && abs(x)<0.45 {c*=0.46;}
     return Sample(pos,vec2f(u,t),c);
@@ -306,25 +315,19 @@ fn round_sample(row:u32,column:u32) -> Sample {
     return Sample(surface.base+surface.axis*rise+around(surface.axis,TAU*u)*r,vec2f(u,0.1+0.8*t),c);
 }
 
-// A flat ribbon through two or three points.
-fn strip_sample(row:u32,column:u32) -> Sample {
-    let t=f32(row)/f32(surface.rows);
-    var points=array<vec4f,3>(piece.a,piece.b,piece.c);
-    let at=points[row];
-    let side=2.0*f32(column)-1.0;
-    return Sample(at.xyz+piece.d.xyz*(side*at.w),vec2f(f32(column),t),surface.colour*(0.94+0.12*t));
-}
-
-// A ball that stops just short of its poles, with one of the shapes `BEAD_` of `Piece`.
+// A ball that stops just short of its poles.
 fn bead_sample(row:u32,column:u32) -> Sample {
     let u=f32(column)/f32(surface.cols);
     let a=PI*((f32(row)+0.016)/(f32(surface.rows)+0.032)-0.5);
     let z=sin(a);
     var r=surface.r0*cos(a);
     switch surface.data {
-        case d::BEAD_CONE:{r*=1.0-0.29*z+0.061*cos(6.0*TAU*u+14.0*a);}
-        case d::BEAD_RIBBED:{r*=1.0+0.14*cos(8.0*TAU*u)-0.11*z*z;}
-        case d::BEAD_ALMOND:{r*=0.87+0.1*cos(2.0*TAU*u)-0.16*z*z;}
+        // A cone, which is knobbly, and narrower on top.
+        case CONE:{r*=1.0-0.29*z+0.061*cos(6.0*TAU*u+14.0*a);}
+        case RIBBED:{r*=1.0+0.14*cos(8.0*TAU*u)-0.11*z*z;}
+        case PEAR:{r*=(1.0+0.36*z-0.109*cos(4.0*z))*(1.0+0.19*z);}
+        case LEMON:{r*=1.0-0.115*z*z+0.032*cos(9.0*TAU*u);}
+        case ALMOND:{r*=0.87+0.1*cos(2.0*TAU*u)-0.16*z*z;}
         default:{}
     }
     let t=f32(row)/f32(surface.rows);
@@ -389,7 +392,7 @@ fn fill_row(row:u32) {
             case HOOD:{v=hood_sample(row,i);}
             case RIBBON:{v=ribbon_sample(row,i);}
             case BEAD:{v=bead_sample(row,i);}
-            case STRIP:{v=strip_sample(row,i);}
+            case OWN:{v=own_sample(piece,row,i);}
             default:{v=round_sample(row,i);}
         }
         // Drooping leaves come to rest on the ground instead of growing through it.
@@ -756,12 +759,13 @@ fn draw_piece(id:u32) {
                 piece.d.y,piece.d.z,piece.colour);
         }
         case d::BEAD:{
-            surface=Surface(BEAD,(piece.data>>8u)&255u,piece.data&255u,3u,piece.a.xyz,1.0,piece.b.xyz,0.0,piece.colour,
-                piece.a.w,piece.colour,piece.b.w,piece.data>>16u,0u,0u);
+            surface=Surface(BEAD,(piece.data>>8u)&255u,piece.data&255u,3u,piece.a.xyz,1.0,piece.b.xyz,0.0,
+                piece.colour,piece.a.w,piece.colour,piece.b.w,piece.data>>16u,0u,0u);
             draw_surface();
         }
-        case d::STRIP:{
-            surface=Surface(STRIP,piece.data-1u,1u,3u,vec3f(0.0),1.0,UP,0.0,piece.colour,0.0,piece.colour,0.0,0u,0u,0u);
+        case d::OWN:{
+            surface=Surface(OWN,piece.data&255u,(piece.data>>8u)&255u,(piece.data>>16u)&255u,piece.a.xyz,1.0,UP,0.0,
+                piece.colour,0.0,piece.colour,0.0,0u,0u,0u);
             draw_surface();
         }
         case d::FLOWER:{draw_flower();}
