@@ -114,7 +114,7 @@ const { timberFor } = await load('cut-wood.js')
 // import ignores these.
 const ignored = ['branchCards', 'cardLeaves', 'cardFan', 'cardSplits', 'cardThickness', 'cardRelief',
     'cardAlignment', 'cardVariation', 'cardDistribution', 'cardDroop']
-// What Flora can't draw yet: settings, and plants whose form has no drawing code.
+// What Flora doesn't draw: settings it ignores, and plants whose form has no drawing code.
 const pending = JSON.parse(readFileSync(new URL('pending.json', import.meta.url)))
 const undrawn = new Set(pending.species)
 

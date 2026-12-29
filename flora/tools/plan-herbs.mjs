@@ -481,7 +481,8 @@ function traits(name, s) {
     return {
         capped: name === 'Virginia Mountain Mint', wand: wands.includes(name), hooded: name === 'Butterfly Milkweed',
         slim: name === "Culver's Root", ringed: name === 'Lanceleaf Coreopsis', reddens: name === 'Foxglove Beardtongue',
-        // Upstream draws nothing at all of the onion in winter.
+        // Plants that die back to a bulb or rhizome below the ground, and leave no litter. In
+        // winter, ProcThreeTree doesn't draw even the bulb of the onion.
         bulb: ["Dutchman's Breeches", 'Spring Beauty', 'Trout Lily', 'Nodding Wild Onion'].includes(name),
         earlyFoot: name === 'Rattlesnake Master' ? 2.55 : 0, sag, sagMore,
         // Their leaves show the picture of a leaf in the plant's texture.
