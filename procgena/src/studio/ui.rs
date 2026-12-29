@@ -576,7 +576,16 @@ impl Editor {
                     } else if let Some(([width, height, depth], triangles)) =
                         preview.dimensions(displayed)
                     {
-                        ui.weak(format!("{triangles} triangles"));
+                        // With LODlets, count what this view draws.
+                        let drawn = preview.plant_triangles();
+                        let drawn = drawn.filter(|_| self.shows_lodlet(preview));
+                        let label = format!("{} triangles", drawn.unwrap_or(triangles.into()));
+                        let label = ui.weak(label);
+                        if drawn.is_some() {
+                            label.on_hover_text(format!(
+                                "Drawn with LODlets in this view. The whole mesh has {triangles}."
+                            ));
+                        }
                         ui.separator();
                         let label = if width.max(height).max(depth) < 1.0 {
                             format!(

@@ -525,6 +525,7 @@ fn studio_draws_a_plant_with_lodlets_while_the_menu_is_open() {
     studio.editor().lodlets.distance = None;
     studio.wait("the finer picture", drawn);
     studio.shoot(folder, "drawn");
+    let near = studio.preview().plant_triangles().unwrap();
 
     // Other settings don't bake again.
     studio.editor().lodlets.quality = ViewQuality::LOW;
@@ -535,6 +536,8 @@ fn studio_draws_a_plant_with_lodlets_while_the_menu_is_open() {
     }
     studio.wait("the far view", drawn);
     studio.shoot(folder, "far");
+    let far = studio.preview().plant_triangles().unwrap();
+    assert!(far < near, "{far} triangles from afar, {near} up close");
 
     // An edit does.
     let seed = studio.editor().library.current().current.seed();
@@ -551,6 +554,7 @@ fn studio_draws_a_plant_with_lodlets_while_the_menu_is_open() {
     studio.app.update();
     studio.editor().lodlets.open = false;
     studio.wait("the usual view", |own| own.plant_status().is_none());
+    assert_eq!(studio.preview().plant_triangles(), None);
     assert!(studio.editor().lodlets.offered);
 
     // A plant with cards closes it.

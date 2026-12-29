@@ -271,12 +271,10 @@ impl Viewer {
         }
     }
 
-    /// How many triangles and voxels a recent frame drew. `None` before the GPU
-    /// has reported any.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "only tests report how much a scene draws")
-    )]
+    /// How many triangles and boxes of voxels a recent frame drew. Triangles
+    /// include those in shadows if that frame drew them again, which it doesn't
+    /// once the view is [settled](Self::settled). `None` before the GPU has
+    /// reported any.
     pub fn drawn(&self) -> Option<Totals> {
         self.drawn
     }
