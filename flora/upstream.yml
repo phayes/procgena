@@ -145,7 +145,7 @@ ours:
   tg_european_larch: shape of the shoots
   tg_japanese_larch: shape of the shoots
   tg_tamarack: shape of the shoots
-  tg_garden_rose: leaves and flowers
+  tg_garden_rose: leaves
   tg_grapevine: leaves and flowers
   tg_western_sword_fern: modelled fronds
   tg_ant_tree: flowers
@@ -167,6 +167,14 @@ ours:
   tg_silk_floss_tree: flowers
   tg_tree_wisteria: flowers
   tg_ulmo: flowers
+  tg_red_raspberry: leaves and fruit
+  tg_blackberry_bramble: leaves and fruit
+  tg_cloudberry: leaves, and one flower or fruit on top of each leafy shoot
+  tg_redcurrant: leaves and berry stalks
+  tg_blackcurrant: leaves and berry stalks
+  tg_gooseberry: leaves
+  tg_wild_strawberry: leaves
+  tg_virginia_wild_strawberry: leaves
 plants:
   tg_golden_rain_tree:
     version: 2.31.0
@@ -995,7 +1003,7 @@ plants:
   tg_garden_rose:
     version: 2.31.0
     revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
-    commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
   tg_grapevine:
     version: 2.31.0
     revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
@@ -1116,3 +1124,35 @@ plants:
     version: 2.31.0
     revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
     commit: 8f617e74fb909c9d60d66a613c8f1c250fe4596e
+  tg_red_raspberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_blackberry_bramble:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_cloudberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_redcurrant:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_blackcurrant:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_gooseberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_wild_strawberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
+  tg_virginia_wild_strawberry:
+    version: 2.31.0
+    revision: 514ea2f9926d839d377fef7f5620336e8c9c1f63
+    commit: f3fc97366bbe5847600264698ddbab4790bd9cad
