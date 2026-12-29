@@ -13,6 +13,7 @@ import { meadowGrasses } from './plan-cz-grasses.mjs'
 import { wetlands } from './plan-cz-wetlands.mjs'
 import { tussocks as hillGrasses } from './plan-nz-tussocks.mjs'
 import { swards } from './plan-swards.mjs'
+import { prairieHerbs } from './plan-herbs.mjs'
 import { spires } from './plan-cz-spires.mjs'
 import { bulbs } from './plan-cz-bulbs.mjs'
 import { orchids } from './plan-uk-blades.mjs'
@@ -105,6 +106,7 @@ for (const [recipes, families] of [
         mustards, chicories, greens, beds, hedges, mists, sunnies,
         campions, allotments,
         pastures, meadowGrasses, wetlands, hillGrasses, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
+        prairieHerbs,
     ]],
     [nature, [lilies, alpines, groundFerns, flaxes]],
 ])

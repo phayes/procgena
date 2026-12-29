@@ -19,6 +19,7 @@ import package::flora_plan_nettles::grow_nettles;
 import package::flora_plan_pasture::grow_pasture;
 import package::flora_plan_meadow::grow_meadow_grass;
 import package::flora_plan_sward::grow_sward;
+import package::flora_plan_herbs::grow_herbs;
 import package::flora_plan_wetland::grow_wetland;
 import package::flora_plan_tussock::grow_tussock;
 import package::flora_plan_spires::grow_spires;
@@ -92,6 +93,8 @@ fn place_pasture() {draw.instances=1u; grow_pasture();}
 fn place_meadow() {draw.instances=1u; grow_meadow_grass();}
 @compute @workgroup_size(1)
 fn place_sward() {draw.instances=1u; grow_sward();}
+@compute @workgroup_size(1)
+fn place_herbs() {draw.instances=1u; grow_herbs();}
 @compute @workgroup_size(1)
 fn place_wetland(){draw.instances=1u; grow_wetland();}
 @compute @workgroup_size(1)

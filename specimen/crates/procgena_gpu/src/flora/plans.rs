@@ -208,12 +208,14 @@ pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
             _ => 0.,
         };
     }
+    let fading = plan.fading.as_ref();
+    let petal_fade = stage.fade * fading.and_then(|f| f.petal_share).unwrap_or(1.);
     let faded = |colour: &str, straw: &str| linear(colour).lerp(linear(straw), stage.fade);
     let mut packer = Packer {
         recipe,
         plan,
         leaf: faded(&recipe.leaf, straw[0]),
-        petal: faded(&recipe.tips, straw[1]),
+        petal: linear(&recipe.tips).lerp(linear(straw[1]), petal_fade),
         core: plan
             .core
             .as_ref()
@@ -257,7 +259,7 @@ impl Packer<'_> {
     /// How crowded the plant is.
     fn density(&self) -> f64 {
         let crowding = match self.recipe.variant.as_str() {
-            "sparse" => 0.5,
+            "sparse" => self.plan.thin.unwrap_or(0.5),
             "peak" => self.plan.crowd.unwrap_or(1.5),
             _ => 1.,
         };
@@ -496,7 +498,12 @@ impl Packer<'_> {
             vertices: most(layout.space.vertices),
         };
         let heads = self.tuft_heads();
-        let mut height = 1.;
+        let mut height = if layout.metres {
+            let cover = &profile(&self.recipe.species).unwrap()["cover"];
+            cover["height"].as_f64().unwrap()
+        } else {
+            1.
+        };
         if let Some(tuft) = &layout.tuft {
             let head = Space {
                 pieces: tuft.pieces,

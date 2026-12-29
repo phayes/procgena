@@ -95,6 +95,8 @@ pub struct Plan {
     pub layout: Option<Layout>,
     /// How many times as many stems a plant in full flower has. 1.5 if left out.
     pub crowd: Option<f64>,
+    /// The same for a sparse plant. 0.5 if left out.
+    pub thin: Option<f64>,
     /// Colours of a plant that has faded, if they aren't the usual ones.
     pub fading: Option<Fading>,
     /// The colour called `core`, which the calyx and the middle of flowers often have.
@@ -113,6 +115,9 @@ pub struct Fading {
     /// The same for the variants `ripe` and `dry` of a crop. 0.8 if left out.
     pub ripe: Option<f64>,
     pub dry: Option<f64>,
+    /// How far petals are on that way, as a fraction of what it is for the leaves. 1 if left
+    /// out.
+    pub petal_share: Option<f64>,
     pub leaf: String,
     pub petal: String,
     pub core: String,
@@ -142,6 +147,9 @@ pub struct Layout {
     /// spread of the recipe and leaned. [`drift`](Self::drift) is a slope for these plants,
     /// whatever their spread.
     pub stretched: bool,
+    /// Lengths are in metres on a plant with the height of its species, instead of fractions of
+    /// the height.
+    pub metres: bool,
     /// Makes the plant a tufted grass.
     pub tuft: Option<Tuft>,
 }
