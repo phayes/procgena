@@ -53,9 +53,9 @@ function bulb(s) {
         anthericum: () => times(5 + 4 + 3 + 2 + 4, all(times(2, twig), star)),
     }[form]()
     return layout('bulbs', s, {
-        crowd: 1.4, drift: 0.158, fading: { amount: 0.47, leaf: '#bd9d62', petal: '#d3ab86', core: '#bd9d62' },
+        crowd: 1.4, drift: 0.158, fading: { amount: 0.47, dry: 0.9, leaf: '#bd9d62', petal: '#d3ab86', core: '#bd9d62' },
         numbers, blades,
-        colours: { straw: '#bd9d62', stalkTint: '#c2cf76', ivory: '#fff5d8', anther: '#edb41f' },
+        colours: { straw: '#bd9d62', stalkTint: '#c2cf76', ivory: '#fff5d8', anther: '#edb41f', berry: may ? '#cf4325' : seal ? '#252749' : '#d43a19' },
         stem: all(times(numbers.segments, tube(6)), times(fan, blade(blades.fanLeaf)), shoot),
     })
 }

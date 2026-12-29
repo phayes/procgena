@@ -7,8 +7,8 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around};
 import package::flora_plants_plan::{limb, attach, straight as rod, TAU, TURN, STEM, BLADE, FLOWER, FLOWER_STALK};
 import package::flora_plan_brush::{begin_layout, end_layout, radial, bead, blade_with, Whim, count_at, drift, fade,
-    leaf_colour, petal_colour};
-import package::flora_plan_grass::{head_count, lush};
+    buds, leaf_colour, petal_colour};
+import package::flora_plan_grass::{head_count, lush, in_flower};
 import package::flora_plan_values::meadow as n;
 
 // Forms, in the order of plan-cz-grasses.mjs.
@@ -55,13 +55,13 @@ fn scales(root:vec3f,axis:vec3f,side:vec3f,long:f32,count:u32,colour:vec3f) {
     for(var j=0u;j<count;j++) {
         let start=root+axis*(f32(j)*step);
         let sign=select(-1.0,1.0,j%2u==1u);
-        let end=start+axis*(3.0*step)+side*(1.24*sign*width);
+        let end=start+axis*(3.0*step)+side*(select(1.24,0.63,buds())*sign*width);
         let shade=colour*(0.74+0.46*f32(j)/f32(count)+0.14*sign);
         rod(start,end,width,0.19*width,shade,4u,FLOWER);
         if !is(RYE) {
             rod(end,end+axis*step+side*(0.41*sign*width),0.19*width,0.00008,shade,3u,FLOWER);
         }
-        if (is(RYE) || is(TOR)) && fade()==0.0 && j%4u==1u {
+        if (is(RYE) || is(TOR)) && in_flower() && j%4u==1u {
             rod(end,end+side*(0.76*width)-UP*(0.0026/height),0.00032,0.00085,ivory,3u,FLOWER);
         }
     }
@@ -73,7 +73,12 @@ fn spike(base:vec3f,axis:vec3f,side:vec3f,long:f32,colour:vec3f) {
     let tor=is(TOR);
     let rye=is(RYE);
     let count=select(select(17u,16u,mat),9u,tor);
-    let size=select(select(0.014,0.009,mat),0.035,tor)/number(n::TALL);
+    var size=select(select(0.014,0.009,mat),0.035,tor)/number(n::TALL);
+    var spread=select(select(0.39,1.39,tor),0.64,mat);
+    if buds() {
+        size*=0.54;
+        spread=0.09;
+    }
     var last=base;
     for(var i=0u;i<count;i++) {
         let t=f32(i)/f32(count-1u);
@@ -81,7 +86,7 @@ fn spike(base:vec3f,axis:vec3f,side:vec3f,long:f32,colour:vec3f) {
         var node=base+axis*(t*(long-size));
         if rye {node+=side*(0.0019*sign);}
         if i>0u {stalk(last,node,select(0.0018,0.003,mat),stem,4u,FLOWER_STALK);}
-        let angle=select(select(0.39,1.39,tor),0.64,mat)*(1.0-0.86*t*t*t)*vary(0.75);
+        let angle=spread*(1.0-0.86*t*t*t)*vary(0.75);
         let dir=unit(axis+side*(sign*angle));
         let shade=colour*vary(0.75);
         let reach=size*vary(0.75);
@@ -98,7 +103,7 @@ fn spike(base:vec3f,axis:vec3f,side:vec3f,long:f32,colour:vec3f) {
 
 // A tightly packed cylinder. Each spikelet ends in two short points.
 fn cylinder(base:vec3f,axis:vec3f,long:f32,colour:vec3f) {
-    let radius=0.0046;
+    let radius=select(0.0046,0.0032,buds());
     let end=base+axis*long;
     rod(base,end,radius,0.92*radius,0.78*colour,7u,FLOWER);
     rod(end,end+axis*0.004,0.92*radius,0.0003,colour,7u,FLOWER);
@@ -112,17 +117,18 @@ fn cylinder(base:vec3f,axis:vec3f,long:f32,colour:vec3f) {
         for(var sign=-1.0;sign<=1.0;sign+=2.0) {
             rod(edge,edge+axis*0.0027+around(axis,turned+0.62*sign)*0.0022,0.00085,0.00009,pale,3u,FLOWER);
         }
-        if fade()==0.0 && i%4u==1u {
+        if in_flower() && i%4u==1u {
             rod(edge,edge+side*0.0036-axis*0.002,0.00043,0.00096,ivory,3u,FLOWER);
         }
     }
 }
 
-// A row of spikelets that hang from an arching tip.
+// A row of spikelets that hang from an arching tip. In bud they still point upwards.
 fn nodding(base:vec3f,axis:vec3f,side:vec3f,long:f32,colour:vec3f) {
-    let open=vary(1.24);
+    let open=select(1.0,0.21,buds())*vary(1.24);
     let count=7u+u32(4.0*rand());
-    let pale=mix(ivory,stem,0.36);
+    var pale=mix(ivory,stem,0.36);
+    if buds() {pale=stem;}
     let across=cross(side,axis);
     var last=base;
     for(var j=1u;j<=count;j++) {
@@ -131,7 +137,9 @@ fn nodding(base:vec3f,axis:vec3f,side:vec3f,long:f32,colour:vec3f) {
         stalk(last,node,0.0016,stem,4u,FLOWER_STALK);
         let hook=node+side*(0.014*vary(0.75))-axis*(0.009*open);
         stalk(node,hook,0.00095,stem,3u,FLOWER_STALK);
-        let dir=unit(side-axis*(0.72+0.59*t)+across*select(-0.36,0.36,j%2u==1u));
+        var droop=0.72+0.59*t;
+        if buds() {droop=-2.0;}
+        let dir=unit(side-axis*droop+across*select(-0.36,0.36,j%2u==1u));
         let radius=0.0054*vary(0.75);
         let middle=hook+dir*0.011;
         bead(middle,dir,radius,0.012,colour*vary(0.75),6u,4u);
@@ -142,7 +150,7 @@ fn nodding(base:vec3f,axis:vec3f,side:vec3f,long:f32,colour:vec3f) {
     }
 }
 
-// Long feathery awns that bend at the knee.
+// Long feathery awns that bend at the knee. In bud they are short and have no hairs yet.
 fn awns(base:vec3f,axis:vec3f,side:vec3f,long:f32,colour:vec3f) {
     stalk(base,base+axis*(0.8*long),0.0021,stem,4u,FLOWER_STALK);
     for(var i=0u;i<5u;i++) {
@@ -150,15 +158,15 @@ fn awns(base:vec3f,axis:vec3f,side:vec3f,long:f32,colour:vec3f) {
         let node=base+axis*(long*f32(i)/5.0);
         let knee=node+axis*0.091+ray*0.018;
         rod(node,knee,0.0032,0.0007,stem,4u,FLOWER_STALK);
-        let reach=0.252*vary(0.75);
-        let lift=0.193*vary(1.12);
+        let reach=select(0.252,0.044,buds())*vary(0.75);
+        let lift=select(0.193,0.063,buds())*vary(1.12);
         var last=knee;
         for(var j=1u;j<=14u;j++) {
             let t=f32(j)/14.0;
             let end=knee+axis*(lift*t*(2.32-1.39*t))+side*(reach*t)+ray*(0.041*t*t+0.009*sin(6.0*t));
             let width=0.00174*(1.0-0.72*t);
             rod(last,end,width,0.87*width,colour,3u,FLOWER);
-            for(var sign=-1.0;sign<=1.0;sign+=2.0) {
+            for(var sign=-1.0;sign<=1.0 && !buds();sign+=2.0) {
                 rod(last,end+ray*(0.008*sign*sin(PI*t)),0.00091,0.00006,ivory,3u,FLOWER);
             }
             last=end;
@@ -171,7 +179,8 @@ fn panicle(base:vec3f,axis:vec3f,long:f32,colour:vec3f) {
     let tiers=number(n::TIERS);
     let branches=count_at(n::BRANCHES);
     let grains=count_at(n::GRAINS);
-    let open=select(1.0,0.41,is(SILK) && fade()>0.0);
+    var open=select(1.0,0.41,is(SILK) && fade()>0.0);
+    if buds() {open=0.13;}
     stalk(base,base+axis*(0.93*long*(tiers-1.0)/tiers),0.00119,stem,4u,FLOWER_STALK);
     for(var j=0u;j<u32(tiers);j++) {
         let t=f32(j)/tiers;
@@ -242,10 +251,14 @@ fn grow_heads() {
         let a=phase+f32(i)*TURN+0.59*(rand()-0.5);
         let side=radial(a);
         let foot=side*(number(n::ROOT)*extent*rand());
-        let long=number(n::PANICLE)*(0.83+0.21*rand());
+        var long=number(n::PANICLE)*(0.83+0.21*rand());
         var top=0.986;
         if i>0u {top=0.71+0.26*rand();}
         if is(FEATHER) {top*=0.69;}
+        if buds() {
+            long*=0.58;
+            top*=0.81;
+        }
 
         // The stem bends near its foot.
         let lean=extent*number(n::SPLAY)*sqrt(f32(i)/f32(count))*vary(0.75);
@@ -277,7 +290,7 @@ fn grow_heads() {
         axis.x+=wind;
         axis=unit(axis);
         attach(foot,neck+axis*long);
-        let colour=petal_colour()*vary(0.75);
+        let colour=select(petal_colour(),stem,buds())*vary(0.75);
         switch count_at(n::FORM) {
             case COMB,TOR,RYE:{spike(neck,axis,side,long,colour);}
             case BRUSH:{cylinder(neck,axis,long,colour);}

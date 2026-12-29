@@ -37,13 +37,14 @@ function sunny(s) {
     const open = all(times(s.count + (heart ? 1 : 0), all(blade(blades.petal), when(marsh, blade(petal)), when(wort, times(3, bead(4, 2))))),
         bead(8, 4), when(marsh || heart, times(22, bead(5, 3))),
         times(numbers.stamens, all(tube(3), wort || sax ? bead(4, 2) : bead(5, 3))))
-    const bloom = all(bead(6, 3), times(numbers.sepals, blade(blades.sepal)), either(open, bead(7, 4)))
+    const bloom = all(bead(6, 3), times(numbers.sepals, blade(blades.sepal)), either(open, times(heart || marsh ? 11 : 1, bead(7, 4))))
     const spray = all(tube(5), tube(4), times(wort ? 2 : 1, small), bloom, times(3, all(tube(4), bloom)))
     const leaves = runner ? 2 * nodes : heart ? 4 : marsh ? 6 : (nodes - 1) * numbers.whorl
     // Leafy side shoots in the middle of a stem of St John's wort.
     const shoots = when(wort, times(14, all(tube(4), times(4, small))))
     return layout('sunny', s, {
-        crowd: 1.45, drift: 0.14, fading: { amount: 0.49, leaf: '#b5924d', petal: '#e4c596', core: '#77432a' }, numbers, blades,
+        crowd: 1.45, drift: 0.14, fading: { amount: 0.49, dry: 0.94, leaf: '#b5924d', petal: '#e4c596', core: '#77432a' },
+        numbers, blades,
         colours: { stalk: marsh ? '#9b4442' : '#bfd96f', gland: '#532511', pollen: marsh ? '#d48372' : '#ffce29' },
         stem: all(times(nodes, tube(numbers.stemSides)), times(leaves, foliage), shoots,
             runner || marsh ? times(3, all(tube(5), bloom)) : when(sax, times(5, all(tube(4), foliage, bloom))),

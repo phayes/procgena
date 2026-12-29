@@ -58,7 +58,7 @@ function field(s) {
         if (!thistle && !scabious) leaves++
     }
     return layout('fields', s, {
-        crowd: 1.4, drift: 0.14, fading: { amount: 0.5, leaf: '#b89a59', petal: '#cdad7c', core: '#906538' },
+        crowd: 1.4, drift: 0.14, fading: { amount: 0.5, dry: 0.92, leaf: '#b89a59', petal: '#cdad7c', core: '#906538' },
         numbers, blades,
         colours: { stemTint: eryngo ? '#e3e2b8' : '#c7d281', red: '#8e3a38', pollen: '#fff2cf', oldPollen: '#d9bd90' },
         stem: all(when(plantain, times(3, grid(10, 12))), times(leaves, leaf), times(nodes, tube(6)),

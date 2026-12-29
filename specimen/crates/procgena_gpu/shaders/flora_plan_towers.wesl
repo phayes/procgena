@@ -6,7 +6,7 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plan_values::towers as n;
 import package::flora_plan_own::FAN_LEAF;
-import package::flora_plan_brush::{on, count_at, buds, sparse, peak, fade, drift, leaf_colour, petal_colour, core_colour,
+import package::flora_plan_brush::{on, count_at, buds, dry, sparse, peak, fade, drift, leaf_colour, petal_colour, core_colour,
     radial, shift, beside, power, CONE, tube, bead, bead_as, blade, blade_tipped, blade_with, Whim, own, Own, begin_layout,
     begin_stem, end_layout};
 import package::flora_plants_plan::{js_round, TAU, TURN};
@@ -83,7 +83,7 @@ fn spike(base:vec3f,a:f32,scale:f32) {
         let size=0.35*r*vary(0.52);
         let shade=colour*vary(1.34);
         bead(point,face,size,1.24*size,shade,5u,3u);
-        if buds() {continue;}
+        if buds() || dry() {continue;}
         let end=point+face*size;
         if salad {
             // Female flowers at the top, and male ones with hanging stamens at the bottom.
@@ -205,10 +205,11 @@ fn grow_tiers(s:Stalk) {
                 if loose {tube(joint,base,0.002,0.003,stalk_colour(),5u);}
                 else {tube(joint,base,0.0014,0.0011,stalk_colour(),4u);}
                 if sorrel {
-                    if closed {bead(base,face,0.52*r,0.72*r,leaf,6u,4u);}
-                    else {sorrel_flower(base,face,side,r,t-0.28*u<0.48+fade(),colour);}
-                } else if closed {
-                    bead_as(base,face,0.43*r,0.78*r,mix(leaf,tips,select(0.3,0.68,loose)),7u,4u,CONE);
+                    if closed && !dry() {bead(base,face,0.52*r,0.72*r,leaf,6u,4u);}
+                    else {sorrel_flower(base,face,side,r,dry() || t-0.28*u<0.48+fade(),colour);}
+                } else if closed || dry() {
+                    let coat=select(mix(leaf,tips,select(0.3,0.68,loose)),stalk_colour(),dry());
+                    bead_as(base,face,0.43*r,0.78*r,coat,7u,4u,CONE);
                 } else if figwort {
                     figwort_flower(base,face,direction,r,colour);
                 } else {
@@ -332,7 +333,8 @@ fn grow_towers() {
         } else if tassels {
             for(var j=0.0;j<3.0;j+=1.0) {tassel(top,a+TURN*j,1.0-0.14*j);}
         } else {
-            bead(top,UP,0.29*number(n::SIZE),0.45*number(n::SIZE),leaf_colour(),7u,4u);
+            let tip=select(leaf_colour(),stalk_colour(),dry());
+            bead(top,UP,0.29*number(n::SIZE),0.45*number(n::SIZE),tip,7u,4u);
             grow_tiers(s);
         }
         grow_branches(s);

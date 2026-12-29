@@ -31,8 +31,8 @@ function openFlower(s) {
     const bloom = all(bead(8, 4), times(numbers.sepals, blade(blades.sepal)), either(open, bead(8, 5)))
     const foliage = foam ? all(tube(4), times(7, blade(blades.leaf))) : blade(blades.leaf)
     return layout('chicories', s, {
-        crowd: 1.5, drift: 0.095, fading: { amount: 0.53, leaf: '#b59455', petal: '#e7bc91', core: s.core }, numbers, blades,
-        colours: { ruddy: '#88394d', filament: chicory ? '#e1dfff' : s.core, pollen: foam ? '#cb881a' : s.core },
+        crowd: 1.5, drift: 0.095, fading: { amount: 0.53, dry: 0.93, leaf: '#b59455', petal: '#e7bc91', core: s.core }, numbers, blades,
+        colours: { ruddy: '#88394d', filament: chicory ? '#e1dfff' : s.core, pollen: foam ? '#cb881a' : s.core, seedCoat: '#906c41' },
         stem: all(times(10, tube()), times(chicory || ragged ? 5 : 0, chicory ? compass : foliage),
             times(numbers.leafNodes * (silene ? 2 : 1), foliage), bloom,
             times(10 - numbers.firstBranch, all(tube(5), times(chicory ? 2 : 1, bloom)))),

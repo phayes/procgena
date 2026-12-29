@@ -46,7 +46,8 @@ function tower(name, s) {
     const tassel = times(38, all(tube(), times(5, bead(5, 3))))
     const branch = all(times(2, tube(5)), leaf, tassels ? all(times(3, leaf), times(2, tassel)) : head)
     return layout('towers', s, {
-        crowd: 1.45, drift: 0.22, fading: { amount: 0.48, leaf: '#b49758', petal: '#d4a270', core: '#865431' }, numbers, blades,
+        crowd: 1.45, drift: 0.22, fading: { amount: 0.48, dry: 0.93, leaf: '#b49758', petal: '#d4a270', core: '#865431' },
+        numbers, blades,
         colours: { stalk: ruddy ? '#9c394a' : '#c1cf7c', pollen: '#edc770' },
         stem: all(times(12, all(tube(numbers.stemSides), when(water, times(4, tube(3))))), when(basal, times(numbers.rosette, leaf)),
             times(numbers.nodes * numbers.leaves, leaf), burnet || bistort ? head : tassels ? times(3, tassel) : tiers,

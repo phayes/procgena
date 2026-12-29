@@ -26,6 +26,8 @@ fn flag(bit:u32) -> bool {return (word(d::PLANT_FLAGS)&bit)!=0u;}
 fn buds() -> bool {return flag(d::IN_BUD);}
 fn ripe() -> bool {return flag(d::RIPE);}
 fn dry() -> bool {return flag(d::DRY);}
+// Whether the flowers have fallen, and left fruit or empty husks.
+fn gone_over() -> bool {return ripe() || dry();}
 fn fade() -> f32 {return number(d::PLANT_FADE);}
 fn sparse() -> bool {return flag(d::SPARSE);}
 fn peak() -> bool {return flag(d::PEAK);}
@@ -61,6 +63,13 @@ fn bead(at:vec3f,axis:vec3f,width:f32,height:f32,colour:vec3f,sides:u32,rows:u32
 fn bead_as(at:vec3f,axis:vec3f,width:f32,height:f32,colour:vec3f,sides:u32,rows:u32,shape:u32) {
     put(Piece(vec4f(at,width),vec4f(axis,height),vec4f(0.0),vec4f(0.0),colour,sides|(rows<<8u)|(shape<<16u),
         d::BEAD,limb,FLOWER,0u,vec3f(0.0),0.0));
+}
+// The seeds of a flower that is over: a ring of `count` beads around `axis`, which point along
+// it. `reach` is the radius of the ring.
+fn seed_ring(at:vec3f,axis:vec3f,count:u32,reach:f32,width:f32,height:f32,colour:vec3f,shape:u32) {
+    for(var k=0u;k<count;k++) {
+        bead_as(at+around(axis,f32(k)*TAU/f32(count))*reach,axis,width,height,colour,5u,3u,shape);
+    }
 }
 
 // How a single blade differs from others of its shape.

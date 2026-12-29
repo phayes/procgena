@@ -66,7 +66,7 @@ function spire(s) {
     else top = times(fox ? 13 : spread ? 6 : 5, all(times(2, stalk), blade(blades.bract), bloom, when(spread, all(stalk, bloom))))
     const node = all(times(sage || gentian ? 2 : 1, leaf), when(comfrey, blade(blades.wing)))
     return layout('spires', s, {
-        crowd: 1.4, drift: 0.226, fading: { amount: 0.47, leaf: '#b59453', petal: '#c89562', core: '#925735' },
+        crowd: 1.4, drift: 0.226, fading: { amount: 0.47, dry: 0.95, leaf: '#b59453', petal: '#c89562', core: '#925735' },
         numbers, blades,
         colours: {
             stalkTint: mullein ? '#572439' : '#d4d882', bristle: '#e5d7a2', anther: '#ded4bf', style: '#e3bd8c',

@@ -182,6 +182,17 @@ node flora/tools/plants.mjs <ProcThreeTree checkout> /tmp/plants
 PROCGENA_FLORA_PLANTS=/tmp/plants cargo test -p procgena_gpu plants_match_treegen -- --ignored
 ```
 
+To compare them [through the year](#days-of-the-year), record `natural@year`. The settings here
+leave out ProcThreeTree's snow, which Procgena doesn't have. The recordings take about 6 GB. The
+test lists the few plants that differ, and why:
+
+```sh
+mkdir /tmp/year
+node flora/tools/plants.mjs <ProcThreeTree checkout> /tmp/year natural@year \
+  '{"phenology":{"cutback":365,"siteDay":180}}'
+PROCGENA_FLORA_PLANTS=/tmp/year cargo test -p procgena_gpu plants_match_treegen -- --ignored
+```
+
 To compare the textures of their leaves, name the species to record:
 
 ```sh
@@ -215,22 +226,6 @@ drawn, and `Recipe::season` in it says how far the plant is in its year. The dat
 [calendar.json](crates/procgena_flora/data/calendar.json). Some small plants need other parts on
 some days, and [seasonal-plans.json](crates/procgena_flora/data/seasonal-plans.json) has their
 plans for these.
-
-**The dry stage is missing for about 170 field plants.** After flowering, ProcThreeTree gives them
-faded or fallen petals, dry colours and bent stems. Flora still draws them in the shape of their
-earlier stage. This applies to:
-
-- The plants with a calendar whose `layout.kind` in
-  [plans.json](crates/procgena_flora/data/plans.json) is `beds`, `bells`, `bulbs`, `campions`,
-  `chicories`, `composites`, `fields`, `glades`, `hedges`, `legumes`, `margins`, `mist`,
-  `mulleins`, `mustards`, `nettles`, `orchids`, `parsley`, `ponds`, `rosettes`, `spires`, `sunny`,
-  `towers`, `vines`, `whorls` or `woodland`.
-- Cardoon and Globe Artichoke.
-- Anise Hyssop, Betony, Bugle, Common Skullcap, Lemon Balm, Selfheal, Wild Basil and Wood Sage.
-- Orlaya grandiflora and Upright Hedge-Parsley.
-
-In spring, most grasses and sedges (the layouts `meadow`, `pasture` and `wetland`), the plants of
-the layout `allotment` and some of the plants above also differ from ProcThreeTree.
 
 ## Shrubs that spread
 

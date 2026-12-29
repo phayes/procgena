@@ -196,6 +196,10 @@ pub struct Fading {
     pub leaf: String,
     pub petal: String,
     pub core: String,
+    /// The colour that petals take on in the variants `ripe` and `dry`, if it isn't `petal`.
+    pub dry_petal: Option<String>,
+    /// The colour of the stems in the variant `dry`, if it isn't [`Plan::stem`].
+    pub dry_stem: Option<Tint>,
 }
 
 /// A way to build a plant that only a few species share, with a shader of its own in
@@ -792,6 +796,7 @@ pub struct Flower {
     pub r: f64,
     pub open: Vec<Part>,
     pub closed: Vec<Part>,
+    /// The seed head. If this is empty, the plant keeps `open` when it has seeds, as bracts do.
     pub seed: Vec<Part>,
 }
 

@@ -40,7 +40,7 @@ function margin(s) {
         : sedge ? all(bead(7, 5), times(s.count, blade(blades.glume)))
         : plantain ? times(s.count * 3, all(stalk, times(6, all(stalk, floret)))) : when(!brook, raceme)
     return layout('margins', s, {
-        crowd: 1.4, drift: 0.19, fading: { amount: 0.43, leaf: '#af8b48', petal: '#deb285', core: '#936934' },
+        crowd: 1.4, drift: 0.19, fading: { amount: 0.43, ripe: 0.22, dry: 0.92, leaf: '#af8b48', petal: '#deb285', core: '#936934' },
         numbers, blades,
         colours: {
             stemTint: brook || bistort || bean ? '#a24243' : '#b1c965', sheath: '#934b39', oldSheath: '#926533',

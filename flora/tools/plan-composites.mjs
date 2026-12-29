@@ -1,7 +1,7 @@
 // Plans for marigolds, chamomile, zinnias and other daisies, after
 // src/plants/countries/uk-composites.js of ProcThreeTree. Its other plants have plans of their
 // own there. `flora_plan_composites.wesl` draws these.
-import { all, bead, blade, either, grid, layout, times, tube } from './plan-layout.mjs'
+import { all, bead, blade, either, grid, layout, times, tube, when } from './plan-layout.mjs'
 
 const species = ['Calendula', 'Chamomile', 'Common Fleabane', "Helenium 'Sahin's Early Flowerer'",
     "Chrysanthemum 'Spartan Canary'", "Zinnia 'Persian Carpet Mix'"]
@@ -29,20 +29,22 @@ function composite(s) {
                 ripple: fleabane ? 0.24 : 0.067, serration: helenium ? 0.115 : 0, rows: 12, cols: 4,
             },
         thinRay: { panel: 1, rows: 7, cols: 2, flare: 0.58, shape: 0.17, fold: 0.21, ripple: 0.045 },
+        hair: { rows: 3, cols: 1, shape: 0.28, fold: 0 },
     }
 
     const ray = fleabane ? blade(blades.thinRay) : helenium || zinnia ? grid(7, 8) : grid(6, 4)
     let rays = 0
     for (let k = 0; k < layers; k++) rays += s.count - (mum ? 2 * k : 0)
-    const open = all(bead(14, 6), times(numbers.florets, bead(5, 3)), times(rays, ray))
+    // The petals give way to the curled seeds of a marigold.
+    const open = all(bead(14, 6), times(numbers.florets, bead(5, 3)), either(times(rays, ray), when(calendula, times(60, tube(5)))))
     const head = all(bead(9, 4), times(10, blade(blades.bract)), either(open, bead(10, 6)))
     const leaf = chamomile ? all(tube(3), times(8, all(tube(3), times(3, blade(blades.leaf)))))
         : mum ? all(tube(4), times(5, blade(blades.leaf))) : blade(blades.leaf)
     const pair = zinnia ? 2 : 1
     return layout('composites', s, {
-        crowd: 1.45, drift: 0.125, fading: { amount: 0.49, leaf: '#b49150', petal: '#edbf91', core: '#7e5026' }, numbers, blades,
+        crowd: 1.45, drift: 0.125, fading: { amount: 0.49, dry: 0.89, leaf: '#b49150', petal: '#edbf91', core: '#7e5026' }, numbers, blades,
         colours: {
-            stalk: '#cdd783', gold: '#ffce27', straw: '#cc9053', ivory: '#ffefb3', wine: '#78132c', amber: '#ffa813',
+            stalk: '#cdd783', gold: '#ffce27', straw: '#cc9053', ivory: '#ffefb3', wine: '#78132c', amber: '#ffa813', down: '#e6dbc3',
         },
         stem: all(times(nodes, all(tube(), times(pair, leaf))), head,
             times(branches, all(times(2, tube(5)), times(pair + 1, leaf), head))),

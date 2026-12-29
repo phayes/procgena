@@ -4,7 +4,7 @@
 // The leaves of a tuft are the limbs from 0 on, and its flower stems follow them.
 import package::flora_plan_data as d;
 import package::flora_plan_data::{word, Piece, Sample};
-import package::flora_plan_brush::flag;
+import package::flora_plan_brush::{flag, fade, buds};
 import package::flora_plants_plan::{put, limb};
 
 // The number of this surface in `flora_plan_own`.
@@ -13,6 +13,8 @@ const STRIP=128u;
 fn head_count() -> u32 {return word(d::PLANT_HEADS);}
 // Whether this is the variant with more leaves and fewer flowers.
 fn lush() -> bool {return flag(d::LUSH);}
+// Whether the flowers are open, so that their anthers hang out.
+fn in_flower() -> bool {return fade()==0.0 && !buds();}
 
 // A flat ribbon through two points, each with half the width there. `across` is the direction
 // of its width, and `class_of` a class of `flora_rig`.

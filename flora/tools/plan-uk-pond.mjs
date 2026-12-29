@@ -44,7 +44,7 @@ function pond(s) {
             times(cup || frog ? 1 : 2, all(stem, flower)))
     }
     return layout('ponds', s, {
-        crowd: 1.32, drift: 0.13, fading: { amount: 0.51, leaf: '#a78945', petal: '#d9b376', core: '#7a492a' },
+        crowd: 1.32, drift: 0.13, fading: { amount: 0.51, ripe: 0.25, dry: 0.93, leaf: '#a78945', petal: '#d9b376', core: '#7a492a' },
         numbers, blades,
         colours: { stalkTint: milfoil || crisp ? '#b45947' : '#c3c970', blotch: '#662d41' },
         stem: plant,

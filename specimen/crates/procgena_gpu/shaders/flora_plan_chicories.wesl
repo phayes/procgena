@@ -5,8 +5,8 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, around, ray};
 import package::flora_plan_values::chicories as n;
 import package::flora_plan_compass::compass_leaf;
-import package::flora_plan_brush::{on, count_at, buds, fade, drift, leaf_colour, petal_colour, core_colour, shift, RIBBED,
-    tube, bead, bead_as, blade, blade_twisted, blade_with, Whim, begin_layout, begin_stem, end_layout};
+import package::flora_plan_brush::{on, count_at, buds, dry, drift, leaf_colour, petal_colour, core_colour, shift, BALL,
+    RIBBED, tube, bead, bead_as, seed_ring, blade, blade_twisted, blade_with, Whim, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{TAU, TURN};
 
 fn calyx_colour() -> vec3f {
@@ -54,7 +54,7 @@ fn bloom(base:vec3f,dir:vec3f,bud:bool) {
     let r=number(n::SIZE)*(0.88+0.22*rand());
     let axis=unit(UP+dir*(select(0.7,0.43,foam)+rand()));
     let phase=TAU*rand();
-    let closed=bud || buds();
+    let closed=!dry() && (bud || buds());
     let neck=number(n::NECK);
     let centre=base+axis*(r*neck);
     bead_as(mix(base,centre,0.5),axis,r*select(0.2,0.24,silene),0.58*r*neck,calyx,8u,4u,RIBBED);
@@ -62,6 +62,16 @@ fn bloom(base:vec3f,dir:vec3f,bud:bool) {
     for(var k=0.0;k<sepals;k+=1.0) {
         blade(base,axis,around(axis,phase+(k+0.5)*TAU/sepals),r*select(0.47,0.24,silene || chicory || closed),
             r*select(0.135,0.09,chicory),r*(neck+select(0.05,0.31,closed)),-0.065*r,calyx,word(n::SEPAL));
+    }
+    if dry() {
+        // Five bare seeds, or a capsule.
+        let seed=colour_at(n::SEED_COAT);
+        if foam {
+            seed_ring(centre,axis,5u,0.14*r,0.092*r,0.09*r,seed,BALL);
+        } else {
+            bead_as(centre+axis*(0.03*r),axis,0.225*r,0.21*r,seed,8u,5u,RIBBED);
+        }
+        return;
     }
     let tips=petal_colour();
     if closed {

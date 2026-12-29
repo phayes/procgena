@@ -7,7 +7,7 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, radial, shift, turned, flattened, power, tube, bead,
-    bead_as, blade, blade_tipped, blade_twisted, own_in, Own, CONE, RIBBED, count_at, buds, drift, leaf_colour,
+    bead_as, blade, blade_tipped, blade_twisted, own_in, Own, CONE, RIBBED, count_at, buds, dry, drift, leaf_colour,
     petal_colour, core_colour};
 import package::flora_plan_values::orchids as n;
 
@@ -154,7 +154,8 @@ fn snowflake(top:vec3f,a:f32) {
             end=next;
         }
         let axis=unit(dir-UP*4.0);
-        bead_as(end+axis*(0.16*r),axis,0.17*r,0.25*r,stalk,9u,5u,RIBBED);
+        bead_as(end+axis*(0.16*r),axis,select(0.17,0.32,dry())*r,0.25*r,stalk,9u,5u,RIBBED);
+        if dry() {continue;}
         let base=end+axis*(0.36*r);
         for(var k=0u;k<6u;k++) {
             let side=around(axis,f32(k)*PI/3.0+angle);
@@ -229,7 +230,7 @@ fn spike(s:Stalk) {
         if eye {
             blade(node,UP,radial(angle+0.86),long*0.41,long*0.15,0.81*long,-0.14*long,stalk,word(n::SIDE_BRACT));
         }
-        if orchid {
+        if orchid && !dry() {
             blade_tipped(node,UP,radial(angle),long*0.31,long*0.153,long,-0.11*long,leaf_colour(),word(n::BRACT),
                 core_colour()*0.64);
         } else {
@@ -239,7 +240,7 @@ fn spike(s:Stalk) {
         for(var k=0u;k<select(1u,4u,eye);k++) {
             let dir=radial(angle+f32(k)*1.37);
             // A flower right at the limit is still open.
-            let closed=buds() || t>select(0.83,0.80001,orchid) || k>=2u;
+            let closed=buds() || dry() || t>select(0.83,0.80001,orchid) || k>=2u;
             var reach=r*select(1.36,1.16,orchid);
             var rise=r*select(0.89+f32(k)*0.43,0.65,orchid);
             var pitch=select(0.25,0.84,eye);
@@ -259,8 +260,9 @@ fn spike(s:Stalk) {
                 tube(node,base,radius,radius,stalk,5u);
             }
             if closed {
-                bead_as(base+axis*(0.37*r),axis,r*0.3,r*select(0.55,0.87,sword),mix(stalk,colour,select(0.66,0.32,buds())),
-                    7u,4u,CONE);
+                let green=mix(stalk,colour,select(0.66,0.32,buds()));
+                bead_as(base+axis*(0.37*r),axis,r*0.3,r*select(0.55,0.87,sword),select(green,leaf_colour()*0.73,dry()),
+                    7u,4u,select(CONE,RIBBED,dry()));
             } else if orchid {
                 orchid_flower(base,dir,r,colour,angle);
             } else {

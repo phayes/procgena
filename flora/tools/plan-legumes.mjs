@@ -43,7 +43,8 @@ function legume(s) {
     // Snapdragons have two leaves at each of the lower nodes, and rattle at all of them.
     const pairs = rattle ? nodes : snap ? Math.ceil(0.54 * nodes) - 1 : 0
     return layout('legumes', s, {
-        crowd: 1.4, drift: 0.18, fading: { amount: 0.39, leaf: '#ba995d', petal: '#edc5a0', core: s.core }, numbers, blades,
+        crowd: 1.4, drift: 0.18, fading: { amount: 0.39, ripe: 0.26, dry: 0.92, leaf: '#ba995d', petal: '#edc5a0', core: s.core },
+        numbers, blades,
         colours: {
             stem: rattle ? '#893f4a' : '#c6cf74', pod: vetch ? '#433424' : '#79542e', husk: '#e1d38a', blush: '#ffbfda',
             seed: '#b39159',

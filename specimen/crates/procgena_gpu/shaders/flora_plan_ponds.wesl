@@ -8,7 +8,7 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, radial, shift, tube, bead, bead_as, blade,
-    blade_twisted, blade_with, Whim, RIBBED, own, Own, count_at, buds, fade, leaf_colour, petal_colour, core_colour,
+    blade_twisted, blade_with, Whim, RIBBED, own, Own, count_at, buds, gone_over, fade, leaf_colour, petal_colour, core_colour,
     drift as wind};
 import package::flora_plan_values::ponds as n;
 
@@ -68,12 +68,14 @@ fn pad(base:vec3f,a:f32,scale:f32) {
 // Plants with floating leaves ---------------------------------------------------------------
 
 fn water_flower(base:vec3f,a:f32,r:f32) {
-    if buds() {
-        bead_as(at(base,a,0.0,r*0.37),UP,0.48*r,0.68*r,leaf_colour(),12u,8u,RIBBED);
-        return;
-    }
     let cup=is(CUP);
     let core=core_colour();
+    if buds() || gone_over() {
+        // The fruit of yellow water-lily keeps the flat stigma.
+        bead_as(at(base,a,0.0,r*0.37),UP,0.48*r,0.68*r,select(leaf_colour(),stalk_colour(),gone_over()),12u,8u,RIBBED);
+        if cup && gone_over() {bead(at(base,a,0.0,r),UP,0.32*r,0.09*r,core,14u,4u);}
+        return;
+    }
     let tips=petal_colour();
     let count=count_at(n::COUNT);
     var width=0.36;
@@ -165,6 +167,7 @@ fn spike(top:vec3f,a:f32) {
     let milfoil=is(MILFOIL);
     let stalk=stalk_colour();
     let core=core_colour();
+    let flower=select(select(petal_colour(),core,gone_over()),stalk,buds());
     let base=at(top,a,0.012,select(0.021,0.061,is(CRISP)));
     stem(top,base,0.002);
     stem_as(base,at(base,a,0.0,r*(1.0-1.0/f32(count))),0.0022,select(select(core,stalk,milfoil),leaf_colour(),buds()));
@@ -174,9 +177,9 @@ fn spike(top:vec3f,a:f32) {
         for(var k=0u;k<4u;k++) {
             let b=a+f32(j)*0.78+f32(k)*0.5*PI;
             let point=at(base,b,width,r*t);
-            bead(point,UP,width,width*1.15,select(petal_colour(),stalk,buds()),8u,5u);
+            bead(point,UP,width,width*1.15,flower,8u,5u);
             if milfoil {blade(point,UP,radial(b),0.003,0.0014,0.008,-0.002,stalk,word(n::FRILL));}
-            if !buds() && (!milfoil || j>3u) {
+            if !buds() && !gone_over() && (!milfoil || j>3u) {
                 bead(at(point,b,width*0.79,width*0.45),UP,0.44*width,0.58*width,core,5u,3u);
             }
         }
@@ -247,7 +250,8 @@ fn rosette(top:vec3f,a:f32) {
             if j==2u {
                 let flower=at(top,b,0.016,0.027);
                 tube(top,flower,0.002,0.001,stalk_colour(),4u);
-                bead(flower,UP,number(n::SIZE),0.008,select(petal_colour(),leaf_colour(),buds()),9u,5u);
+                let colour=select(select(petal_colour(),core_colour(),gone_over()),leaf_colour(),buds());
+                bead(flower,UP,number(n::SIZE),0.008,colour,9u,5u);
             }
         }
     }

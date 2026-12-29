@@ -6,12 +6,12 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plan_values::nettles as n;
 import package::flora_plan_own::{NETTLE_LEAF, NETTLE_CALYX, NETTLE_LIP};
-import package::flora_plan_brush::{on, count_at, buds, fade, drift, leaf_colour, petal_colour, core_colour, radial, shift,
+import package::flora_plan_brush::{on, count_at, buds, dry, fade, drift, leaf_colour, petal_colour, core_colour, radial, shift,
     power, tube, bead, blade, blade_twisted, own, Own, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{js_round, TAU, TURN};
 
 fn faded(at:u32) -> vec3f {return mix(colour_at(at),colour_at(n::STRAW),fade());}
-fn stalk_colour() -> vec3f {return mix(leaf_colour(),colour_at(n::STALK),0.37);}
+fn stalk_colour() -> vec3f {return mix(leaf_colour(),colour_at(n::STALK),select(0.37,0.0,dry()));}
 fn calyx_colour() -> vec3f {return mix(stalk_colour(),core_colour(),number(n::CALYX_CORE));}
 
 // A leaf at the angle `angle` around the stem, at the height `t` of its shoot.
@@ -21,7 +21,8 @@ fn foliage(node:vec3f,angle:f32,scale:f32,t:f32) {
     let width=number(n::BLADE_WIDTH)*scale;
     let petiole=length*number(n::PETIOLE)*(1.0-0.62*t);
     let base=shift(node,dir,petiole,petiole*(0.19+0.36*t));
-    let slope=0.68*t-0.42+0.66*(rand()-0.5);
+    // Dry leaves hang.
+    let slope=0.68*t-0.42+0.66*(rand()-0.5)-select(0.0,0.57,dry());
     let rise=max(-0.89*base.y,length*slope);
     let colour=leaf_colour()*((0.72+0.45*t)*vary(0.74));
     tube(node,base,0.0018,0.001,stalk_colour(),4u);
@@ -84,8 +85,9 @@ fn whorl(node:vec3f,angle:f32,scale:f32,level:f32,top:bool) {
         tube(node,base,0.105*r,0.13*r,stalk_colour(),4u);
         own(NETTLE_CALYX,2u,10u,false,
             Own(vec4f(base,r),vec4f(axis,number(n::TOOTH)),vec4f(0.0),vec4f(0.0),calyx_colour(),vec3f(0.0),0.0));
-        if closed {
-            bead(throat,axis,0.135*r,0.28*r,mix(calyx_colour(),petal_colour(),0.36),5u,3u);
+        if closed || dry() {
+            let colour=select(mix(calyx_colour(),petal_colour(),0.36),core_colour(),dry());
+            bead(throat,axis,0.135*r,select(0.28,0.09,dry())*r,colour,5u,3u);
             continue;
         }
         let mouth=throat+axis*(0.38*r);

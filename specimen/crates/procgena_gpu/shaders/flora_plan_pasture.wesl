@@ -8,8 +8,8 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around};
 import package::flora_plants_plan::{limb, attach, straight as rod, TAU, TURN, STEM, BLADE, FLOWER, FLOWER_STALK};
 import package::flora_plan_brush::{begin_layout, end_layout, radial, blade_with, Whim, count_at, drift, fade,
-    leaf_colour, petal_colour};
-import package::flora_plan_grass::{head_count, lush, strip2, strip3};
+    buds, leaf_colour, petal_colour};
+import package::flora_plan_grass::{head_count, lush, in_flower, strip2, strip3};
 import package::flora_plan_values::pasture as n;
 
 // Forms, in the order of plan-pasture.mjs.
@@ -58,7 +58,8 @@ fn spikelet(base:vec3f,axis:vec3f,dir:vec3f,size:f32,colour:vec3f) {
 // Silky scales along a soft, blunt cylinder. A few anthers hang out of it.
 fn foxtail_girth(t:f32) -> f32 {return 0.0052*min(1.0,min(0.62+5.0*t,0.42+4.0*(1.0-t)));}
 fn foxtail(base:vec3f,axis:vec3f,reach:f32,colour:vec3f) {
-    let glume=mix(mix(stalk,colour_at(n::DULL_GREEN),0.5),colour,0.14);
+    var glume=mix(mix(stalk,colour_at(n::DULL_GREEN),0.5),colour,0.14);
+    if buds() {glume=mix(stalk,colour_at(n::DULL_GREEN),0.2);}
     let silk=mix(glume,colour_at(n::SILK),0.5);
     for(var j=0u;j<6u;j++) {
         let low=f32(j)/6.0;
@@ -74,7 +75,7 @@ fn foxtail(base:vec3f,axis:vec3f,reach:f32,colour:vec3f) {
         let tint=glume*vary(1.0);
         strip3(node,node+dir*0.0034,node+dir*0.0078,0.0007,0.0018,0.0003,across,tint,FLOWER);
         strip2(node+dir*0.004,node+(axis+ray*0.55)*0.0145,0.00042,0.0001,across,silk,FLOWER);
-        if fade()==0.0 && i%9u==0u {
+        if in_flower() && i%9u==0u {
             strip2(node+ray*0.002,node+ray*0.0052-axis*0.002,0.0003,0.001,axis,colour,FLOWER);
         }
     }
@@ -85,9 +86,13 @@ fn foxtail(base:vec3f,axis:vec3f,reach:f32,colour:vec3f) {
 const KNOTS=array<vec4f,6>(vec4f(0.0,0.36,0.95,0.25),vec4f(0.3,0.17,0.8,0.24),vec4f(0.5,0.07,0.6,0.23),
     vec4f(0.62,0.05,-0.5,0.2),vec4f(0.74,0.04,0.45,0.2),vec4f(0.86,0.02,0.1,0.17));
 fn cocksfoot(base:vec3f,axis:vec3f,reach:f32,a:f32,colour:vec3f) {
-    let glume=mix(mix(stalk,colour_at(n::PALE_GREEN),0.35),colour,0.3);
+    var glume=mix(mix(stalk,colour_at(n::PALE_GREEN),0.35),colour,0.3);
     let side=around(axis,a);
-    let open=select(1.0,0.7,fade()>0.0);
+    var open=select(1.0,0.7,fade()>0.0);
+    if buds() {
+        glume=mix(stalk,colour_at(n::PALE_GREEN),0.35);
+        open=0.4;
+    }
     rod(base,base+axis*(0.96*reach),0.0014,0.0007,stalk,5u,FLOWER_STALK);
     var knots=KNOTS;
     for(var k=0u;k<6u;k++) {
@@ -114,11 +119,13 @@ fn panicle(base:vec3f,axis:vec3f,long:f32,a:f32) {
     if is(FOXTAIL) {foxtail(base,axis,long,colour); return;}
     if is(COCKSFOOT) {cocksfoot(base,axis,long,a,colour); return;}
 
-    // How far the rays spread. Those of creeping bent close again after flowering.
+    // How far the rays spread. They open from the bud, and those of creeping bent close again
+    // after flowering.
     let fog=is(FOG);
     var open=1.0;
     if fog {open=0.42+0.65*rand();}
     if is(CREEPING) && fade()>0.0 {open=0.3;}
+    if buds() {open=0.18;}
     var glume=mix(stalk,colour,select(0.33,0.58,fog));
     if fog {glume=mix(glume,colour_at(n::CREAM),open*0.39);}
     rod(base,base+axis*(0.93*long),0.0014,0.00044,glume,5u,FLOWER_STALK);
@@ -234,9 +241,13 @@ fn grow_heads(phase:f32) {
         } else {
             foot=radial(a)*(p.spread*rand()*select(0.13,0.35,reed));
         }
-        let long=number(n::PANICLE)*(0.82+0.22*rand());
+        var long=number(n::PANICLE)*(0.82+0.22*rand());
         var top=0.98;
         if i>0u {top=0.72+0.24*rand();}
+        if buds() {
+            long*=0.54;
+            top*=0.74;
+        }
         let splay=select(select(0.5,0.31,runs),0.27,reed || is(BROME));
         let lean=p.spread*splay*sqrt(f32(i)/f32(count))*vary(1.0)*select(1.0,0.72,drift()>0.0);
         var neck=foot+radial(a)*lean;
@@ -286,7 +297,7 @@ fn grow_pasture() {
     if leaf_count==0u {return;}
     leaf=leaf_colour();
     stalk=mix(leaf,colour_at(n::PALE_STALK),0.32);
-    tips=petal_colour();
+    tips=select(petal_colour(),stalk,buds());
     wind=p.lean+drift();
     let phase=rand()*TAU;
 

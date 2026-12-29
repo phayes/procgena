@@ -51,7 +51,7 @@ function wetland(s) {
     // Every twelfth leaf of velvet bent comes with a runner.
     const runner = all(tube(4), times(4, ribbon))
     return grass('wetland', s, {
-        drift: 0.32, fading: { amount: 0, dry: 0.93, leaf: '#be9759', petal: '#dcbc8a', core: '#be9759' },
+        drift: 0.32, fading: { amount: 0.48, dry: 0.93, leaf: '#be9759', petal: '#dcbc8a', core: '#be9759' },
         lush: [1.29, 0.37], seeded: 1.52,
         numbers, blades: { leaf },
         colours: {

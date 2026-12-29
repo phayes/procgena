@@ -37,7 +37,7 @@ function pasture(s) {
         top = all(tube(5), times(tiers * rays, all(tube(3), times(grains, all(tube(3), spikelet)))))
     }
     return grass('pasture', s, {
-        drift: 0.39, fading: { amount: 0, dry: 0.91, leaf: '#bc9755', petal: '#e2c18b', core: '#bc9755' },
+        drift: 0.39, fading: { amount: 0.45, dry: 0.91, leaf: '#bc9755', petal: '#e2c18b', core: '#bc9755' },
         lush: [1.27, 0.38], seeded: 1.5,
         numbers: { form: forms.indexOf(form), tiers, rays, width, lift, grains, grain, scales: scales[form] ?? 0 },
         blades: { leaf },

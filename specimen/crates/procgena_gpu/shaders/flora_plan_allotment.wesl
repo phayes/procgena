@@ -2,16 +2,17 @@
 // After ProcThreeTree 2.31.0, plants/countries/uk-allotment.js. See flora/LICENSE-TreeGen.
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
-import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
+import package::flora_plan_data::{DATED, word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plan_values::allotment as n;
 import package::flora_plan_own::RHUBARB_LEAF;
-import package::flora_plan_brush::{on, count_at, buds, ripe, dry, sparse, fade, drift, leaf_colour, petal_colour, core_colour,
+import package::flora_plan_brush::{on, count_at, flag, buds, ripe, dry, sparse, fade, drift, leaf_colour, petal_colour, core_colour,
     radial, beside, power, CONE, RIBBED, tube, bead, bead_as, blade, blade_tipped, blade_with, Whim, own, Own,
     begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{js_round, TAU, TURN};
 
-// Vegetables are in bud while they are young.
-fn young() -> bool {return buds();}
+// Whether the plant is still short. Young vegetables are in bud, but on a day of the year,
+// those in bud already have their full height.
+fn young() -> bool {return buds() && !flag(DATED);}
 fn spent() -> bool {return ripe() || dry();}
 fn stalk_colour() -> vec3f {return mix(leaf_colour(),colour_at(n::STALK),0.26);}
 fn stalk(a:vec3f,b:vec3f,r0:f32,r1:f32) {tube(a,b,r0,r1,stalk_colour(),5u);}
@@ -83,11 +84,11 @@ fn feathery_shoots(a:f32) {
             }
             if k!=7u || dry() {continue;}
 
-            // A berry, or a flower.
+            // A berry, a bud or a flower.
             let flower=beside(node,b,0.004,-0.012);
             tube(node,flower,0.0006,0.0004,stalk_tint,4u);
-            if ripe() {
-                bead(flower,UP,0.005,0.005,core_colour(),10u,6u);
+            if ripe() || buds() {
+                bead(flower,UP,select(0.002,0.005,ripe()),0.005,select(stalk_tint,core_colour(),ripe()),10u,6u);
                 continue;
             }
             let petals=number(n::COUNT);
@@ -177,8 +178,8 @@ fn spray(base:vec3f,end:vec3f,a:f32) {
                 bead(flower,radial(angle),1.08*r,0.38*r,colour_at(n::POD),3u,3u);
                 continue;
             }
-            if spent() || young() || j>10u {
-                bead(flower,radial(angle),0.61*r,r*select(0.54,0.38,spent()),select(stalk_tint,leaf_colour(),young()),6u,3u);
+            if spent() || buds() || j>10u {
+                bead(flower,radial(angle),0.61*r,r*select(0.54,0.38,spent()),select(stalk_tint,leaf_colour(),buds()),6u,3u);
                 continue;
             }
             let axis=unit(radial(angle)+UP*(0.45+t));
@@ -296,7 +297,7 @@ fn grow_branches(a:f32,density:f32) {
                 foliage(joint,angle,select(select(0.22,0.33,cynara),0.48,flax),0.42,false);
             }
         }
-        let bud=young() || (!spent() && j==forks);
+        let bud=buds() ||(!spent() && j==forks);
         let r=number(n::SIZE)*select(0.8,1.0,j==0u);
         if sprays {spray(joint,end,angle);} else if cynara {globe(end,angle,r,bud);} else {small_head(end,angle,r,bud);}
     }

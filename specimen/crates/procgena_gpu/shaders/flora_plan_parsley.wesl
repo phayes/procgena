@@ -5,7 +5,7 @@ import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around};
 import package::flora_plan_values::parsley as n;
-import package::flora_plan_brush::{on, count_at, buds, fade, drift, leaf_colour, petal_colour, core_colour, radial, beside,
+import package::flora_plan_brush::{on, count_at, buds, gone_over, fade, drift, leaf_colour, petal_colour, core_colour, radial, beside,
     turned, flattened, RIBBED, tube, bead, bead_as, blade, blade_twisted, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{js_round, TAU, TURN};
 
@@ -82,6 +82,15 @@ fn floret(point:vec3f,axis:vec3f,outward:vec3f,r:f32,closed:bool) {
         return;
     }
     let core=core_colour();
+    if gone_over() {
+        // A ribbed fruit. That of sanicle is a burr.
+        bead_as(point,axis,r*number(n::BUD_WIDTH),r*select(0.83,1.64,on(n::CHERVIL)),core,7u,4u,RIBBED);
+        if !on(n::SANICLE) {return;}
+        for(var j=0.0;j<8.0;j+=1.0) {
+            tube(point,point+around(axis,TURN*j)*(1.13*r)+axis*(r*(0.2*j-0.52)),0.19*r,0.017*r,core,3u);
+        }
+        return;
+    }
     bead(point,axis,0.34*r,0.32*r,core,5u,2u);
     for(var i=-2;i<=2;i++) {
         blade(point,axis,turned(outward,axis,0.2*TAU*f32(i)),r,0.432*r,0.23*r,-0.09*r,
@@ -129,7 +138,7 @@ fn head(base:vec3f,angle:f32,r:f32) {
             let size=radius*0.401*vary(0.55);
             tube(joint,point,0.17*size,0.11*size,stalk,3u);
             let tilt=unit(normal+dir*(f*select(0.53,2.0,sanicle)));
-            floret(point,tilt,flattened(dir,tilt),size,buds() || k==0.0);
+            floret(point,tilt,flattened(dir,tilt),size,buds() || (!gone_over() && k==0.0));
         }
     }
 }

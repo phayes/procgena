@@ -8,7 +8,7 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, radial, shift, power, tube, bead, blade,
-    blade_tipped, blade_twisted, own, Own, count_at, buds, drift, fade, leaf_colour, petal_colour, core_colour};
+    blade_tipped, blade_twisted, own, Own, count_at, buds, dry, drift, fade, leaf_colour, petal_colour, core_colour};
 import package::flora_plan_values::fields as n;
 
 // Forms, in the order of plan-cz-meadows.mjs.
@@ -118,7 +118,8 @@ fn tuft(base:vec3f,axis:vec3f,r:f32,closed:bool) {
     if closed {return;}
 
     let rim=base+axis*(0.91*r);
-    bead(rim,axis,width*0.96,0.34*r,tips,8u,4u);
+    let ink=select(tips,pollen_colour(),dry());
+    bead(rim,axis,width*0.96,0.34*r,ink,8u,4u);
     let threads=select(39u,count_at(n::COUNT),thistle);
     for(var i=0u;i<threads;i++) {
         let k=f32(i);
@@ -126,12 +127,12 @@ fn tuft(base:vec3f,axis:vec3f,r:f32,closed:bool) {
         let dir=around(axis,k*TURN);
         let start=rim+dir*(width*d*0.84);
         let h=r*(0.78-0.22*d*d+0.09*sin(k*17.0));
-        blade_tipped(start,axis,dir,r*d*0.36,0.061*r,h,0.08*r,tips,word(n::FINE),select(core,tips*1.48,i%3u!=0u));
+        blade_tipped(start,axis,dir,r*d*0.36,0.061*r,h,0.08*r,ink,word(n::FINE),select(core,ink*1.48,i%3u!=0u));
         if i%2u==1u {
-            tube(start,start+axis*(h*1.23)+dir*(d*0.41*r),0.019*r,0.011*r,tips*1.62,3u);
+            tube(start,start+axis*(h*1.23)+dir*(d*0.41*r),0.019*r,0.011*r,select(tips*1.62,ink,dry()),3u);
         }
     }
-    if thistle {return;}
+    if thistle || dry() {return;}
 
     // The outer florets of knapweed, each split into three.
     let count=count_at(n::COUNT);
@@ -155,7 +156,7 @@ fn scabious_head(base:vec3f,axis:vec3f,r:f32,closed:bool) {
     let width=0.51*r;
     bead(base+axis*(0.2*r),axis,width,0.26*r,leaf_colour(),7u,3u);
     if closed {return;}
-    bead(disc,axis,width,width*0.78,core,8u,4u);
+    bead(disc,axis,width,width*0.78,select(core,pollen_colour(),dry()),8u,4u);
     for(var k=0u;k<42u;k++) {
         let d=sqrt(f32(k)/42.0);
         let dir=around(axis,f32(k)*TURN);
@@ -163,6 +164,7 @@ fn scabious_head(base:vec3f,axis:vec3f,r:f32,closed:bool) {
         bead(centre,axis,0.082*r,0.119*r,select(core,tips,k%3u!=0u),5u,2u);
         blade(centre,axis,dir,0.035*r,0.024*r,0.22*r,0.0,pollen_colour(),word(n::FINE));
     }
+    if dry() {return;}
     let count=count_at(n::COUNT);
     for(var k=0u;k<count;k++) {
         let dir=around(axis,f32(k)*TAU/f32(count));
@@ -186,7 +188,7 @@ fn plantain_spike(base:vec3f,axis:vec3f,r:f32,phase:f32) {
         let point=centre+axis*(y*height)+dir*(width*0.86*sqrt(1.0-y*y));
         blade_tipped(point,axis,dir,0.24*r,0.37*r,r*0.71,-0.21*r,colour,word(n::HUSK),colour*1.86);
     }
-    if buds() {return;}
+    if buds() || dry() {return;}
     let count=count_at(n::COUNT);
     for(var i=0u;i<count;i++) {
         let k=f32(i);
@@ -231,8 +233,8 @@ fn umbel(base:vec3f,axis:vec3f,r:f32) {
             let middle=j==0u;
             let point=joint+around(axis,f32(j)*TAU/6.0)*select(r*0.165,0.0,middle)+axis*(r*select(0.14,0.21,middle));
             tube(joint,point,0.011*r,0.009*r,stem,3u);
-            bead(point,axis,0.054*r,0.054*r,select(core_colour(),stem,buds()),4u,2u);
-            if buds() {continue;}
+            bead(point,axis,0.054*r,select(0.054,0.105,dry())*r,select(core_colour(),stem,buds()),4u,2u);
+            if buds() || dry() {continue;}
             for(var h=0u;h<5u;h++) {
                 blade(point,axis,around(axis,f32(h)*TAU/5.0+f32(j)),0.089*r,0.04*r,0.054*r,-0.015*r,petal_colour(),
                     word(n::SHORT));
@@ -246,7 +248,7 @@ fn head(base:vec3f,a:f32,scale:f32,lateral:bool) {
     let phase=rand()*TAU;
     let axis=unit(UP+radial(a)*((0.19+0.12*cos(phase))*select(1.6,0.6,is(PLANTAIN))));
     let r=number(n::SIZE)*scale*vary(0.28);
-    let closed=buds() || (lateral && phase<1.0);
+    let closed=buds() || (lateral && !dry() && phase<1.0);
     switch count_at(n::FORM) {
         case PLANTAIN:{plantain_spike(base,axis,r,phase);}
         case ERYNGO:{globe(base,axis,r);}

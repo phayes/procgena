@@ -8,7 +8,7 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, radial, shift, turned, flattened, power, tube, bead,
-    bead_as, blade, blade_tipped, blade_with, own, Own, Whim, CONE, count_at, buds, drift, leaf_colour, petal_colour,
+    bead_as, blade, blade_tipped, blade_with, own, Own, Whim, CONE, RIBBED, count_at, buds, dry, drift, leaf_colour, petal_colour,
     core_colour};
 import package::flora_plan_values::spires as n;
 
@@ -233,14 +233,16 @@ fn bloom(base:vec3f,axis:vec3f,closed:bool,scale:f32) {
     let belled=count_at(n::RINGS)>0u;
     let calyx=select(select(0.142,0.27,is(MULLEIN)),0.156,primula());
     bead(base-axis*(calyx*r*0.31),axis,calyx*r,calyx*r,leaf,5u,2u);
-    if !bud && belled {bead(base+axis*(0.151*r),axis,0.149*r,0.046*r,colour*0.41,8u,2u);}
+    if !bud && !dry() && belled {bead(base+axis*(0.151*r),axis,0.149*r,0.046*r,colour*0.41,8u,2u);}
     if belled && !is(VIPER) {
         for(var j=0u;j<5u;j++) {
             blade(base,around(axis,f32(j)*0.4*PI),axis,select(0.28,0.162,is(PEACH))*r,0.072*r,
                 select(0.221,0.354,is(GENTIAN) || is(PEACH))*r,0.081*r,leaf,word(n::SEPAL));
         }
     }
-    if bud {
+    if dry() {
+        bead_as(base+axis*(r*0.17),axis,calyx*r,r*0.226,core_colour(),5u,3u,RIBBED);
+    } else if bud {
         var shade=mix(colour,leaf,0.32);
         if is(VIPER) {shade=mix(core_colour(),leaf,0.19);}
         bead_as(base+axis*(r*0.27),axis,calyx*r,r*0.363,shade,5u,3u,CONE);
@@ -277,7 +279,9 @@ fn umbel(head:vec3f,angle:f32) {
         let base=shift(elbow,dir,0.069-0.042*t,0.089*t-0.054);
         stem(head,elbow,0.0054,0.004);
         stem(elbow,base,0.004,0.0034);
-        bloom(base,unit(dir+UP*(select(-0.89,-1.45,cowslip)+t*1.69)),j+1u==count,1.0);
+        // The capsules stand upright.
+        let pitch=select(select(-0.89,-1.45,cowslip)+t*1.69,1.7,dry());
+        bloom(base,unit(dir+UP*pitch),j+1u==count,1.0);
     }
 }
 

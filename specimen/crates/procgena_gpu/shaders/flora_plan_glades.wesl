@@ -8,7 +8,7 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, radial, shift, turned, power, tube, bead, bead_as,
-    blade, blade_tipped, blade_twisted, own, Own, RIBBED, count_at, buds, drift, fade, leaf_colour, petal_colour,
+    blade, blade_tipped, blade_twisted, own, Own, RIBBED, count_at, buds, gone_over, drift, fade, leaf_colour, petal_colour,
     core_colour};
 import package::flora_plan_values::glades as n;
 
@@ -234,8 +234,8 @@ fn bloom(base:vec3f,angle:f32,rise:f32,shut:bool) {
                 r*select(0.24,0.91,closed),-0.084*r,leaf,word(n::SEPAL));
         }
     }
-    if closed {
-        bead_as(mouth+axis*(0.27*r),axis,0.236*r,0.41*r,colour,7u,4u,RIBBED);
+    if closed || gone_over() {
+        bead_as(mouth+axis*(0.27*r),axis,0.236*r,0.41*r,select(colour,straw(),gone_over()),7u,4u,RIBBED);
         return;
     }
     let count=count_at(n::COUNT);
@@ -253,6 +253,17 @@ fn bell(base:vec3f,angle:f32,shut:bool) {
     let axis=unit(radial(angle)-UP*(1.07*vary(1.5)));
     let r=number(n::SIZE)*vary(0.31);
     let colour=petal_colour()*vary(0.62);
+    if gone_over() {
+        // The seed head stands upright. That of a pasque flower has long plumes.
+        bead_as(base+UP*(0.61*r),UP,r*0.4,r*0.68,straw(),10u,6u,RIBBED);
+        if is(COLUMBINE) {return;}
+        for(var i=0u;i<38u;i++) {
+            let j=f32(i);
+            blade_twisted(base+UP*(0.61*r),UP,radial(j*TURN),r*1.03*sin(j*0.041),0.034*r,r*(1.75-j*0.036),0.37*r,silk(),
+                word(n::PLUME),j);
+        }
+        return;
+    }
     if shut || buds() {
         bead_as(base+axis*(0.61*r),axis,r*0.4,r*0.68,colour,10u,6u,RIBBED);
         return;
@@ -287,7 +298,8 @@ fn nodding(top:vec3f,angle:f32,closed:bool) {
     let pasque=is(PASQUE);
     let reach=number(n::SIZE)*select(2.43,1.67,pasque);
     var last=top;
-    for(var j=1u;j<=7u;j++) {
+    let steps=select(7u,0u,gone_over());
+    for(var j=1u;j<=steps;j++) {
         let t=f32(j)/7.0;
         let next=shift(top,radial(angle),reach*(0.5-0.5*cos(t*PI)),reach*(0.76*t+0.383*sin(PI*t)));
         stalk(last,next,select(0.0028,0.008,pasque));
@@ -325,7 +337,7 @@ fn spurge_head(top:vec3f,angle:f32) {
             }
             let cup=end+UP*(0.24*r);
             bead(cup,UP,0.412*r,0.47*r,stem_colour(),6u,3u);
-            if bud {continue;}
+            if bud || gone_over() {continue;}
             for(var k=0u;k<4u;k++) {
                 bead(shift(cup,radial(b+f32(k)*0.5*PI),0.39*r,0.26*r),UP,0.173*r,0.129*r,core_colour(),4u,2u);
             }

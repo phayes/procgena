@@ -25,12 +25,13 @@ function parsley(name, s) {
 
     const pinnate = (rank) => all(tube(4), times(7, rank > 1 ? pinnate(rank - 1) : blade(leaflet)))
     const foliage = (rank) => wax ? blade(blades.round) : sanicle ? all(tube(4), times(5, blade(leaflet))) : pinnate(rank)
-    const floret = either(bead(7, 4), all(bead(5, 2), times(5, blade(blades.petal))))
+    const floret = either(all(bead(7, 4), when(sanicle, times(8, tube(3)))), all(bead(5, 2), times(5, blade(blades.petal))))
     const umbellet = all(times(wax ? 5 : 0, blade(blades.bract)), times(numbers.flowers, all(tube(3), floret)))
     const head = times(s.count, all(tube(4), umbellet))
     const leaves = sanicle ? times(3, foliage(1)) : all(times(numbers.high, foliage(2)), times(8 - numbers.high, foliage(1)))
     return layout('parsley', s, {
-        crowd: 1.4, drift: 0.19, fading: { amount: 0.48, leaf: '#ad9050', petal: '#e7cd9e', core: '#885832' }, numbers, blades,
+        crowd: 1.4, drift: 0.19, fading: { amount: 0.48, ripe: 0.25, dry: 0.94, leaf: '#ad9050', petal: '#e7cd9e', core: '#885832' },
+        numbers, blades,
         colours: { stalk: '#c6da86', purple: '#80394e' },
         stem: all(tube(), times(10, tube(5)), leaves, when(sanicle || chervil, foliage(2)),
             when(chervil, times(9, all(bead(6, 4), times(5, bead(4, 2))))),
