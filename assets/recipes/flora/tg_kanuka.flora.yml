@@ -1,0 +1,23 @@
+name: Kānuka
+group: Flowering trees
+tags:
+- flowering
+- tree
+- oceania
+- new-zealand
+- coastal
+- scrub
+- woodland
+- slope
+- evergreen
+- white
+- peeling
+- fine
+- oval-leaf
+- scroll-bark
+aliases:
+- Kunzea robusta
+flora:
+  default_seed: 820089
+  recipe:
+    species: Kānuka

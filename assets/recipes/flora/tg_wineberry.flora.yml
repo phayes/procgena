@@ -1,0 +1,26 @@
+name: Wineberry
+group: Flowering trees
+tags:
+- flowering
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- forest
+- margin
+- evergreen
+- pink
+- red
+- heart
+- shaped
+- toothed
+- leaves
+- oval-leaf
+- smooth-bark
+aliases:
+- Aristotelia serrata
+flora:
+  default_seed: 818545
+  recipe:
+    species: Wineberry

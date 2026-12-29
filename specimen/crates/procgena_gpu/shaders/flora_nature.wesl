@@ -4,6 +4,8 @@ import package::flora_paint_common::{p, Texel, PI, noise, cells};
 
 // The bit of `p.traits` for plants whose leaves `flora_plants_leaves.wesl` builds.
 const FOLDED_LEAVES: u32 = 134217728u;
+// The bit of `p.traits` for plants whose stems hide under small overlapping leaves.
+const SCALE_STEMS: u32 = 2147483648u;
 
 // Bits of `p.tissue`, as in flora_maps/profile.rs. Waxy skins, fleshy leaves and orchid petals
 // have only a faint fine grain, and the petals of satin plants fainter pleats than others.
@@ -84,6 +86,15 @@ fn nature_pixel(pixel:vec2u)->Texel {
             } else if waxy {
                 elevation=0.5+0.06*grain+0.04*cloud;
                 shade=0.97+0.05*grain+0.05*cloud;
+            } else if (p.traits&SCALE_STEMS)!=0u {
+                // Rows of scales, each row moved by half a scale, with a pale rounded rim.
+                let row=uv.y*12.0;
+                let y=fract(row);
+                let x=abs((fract(uv.x*2.0+0.5*(floor(row)%2.0))-0.5)*2.0);
+                let edge=0.25+0.6*(1.0-x*x);
+                let rim=max(0.0,1.0-abs(y-edge)*7.0);
+                shade+=0.34*y-0.12-0.62*rim*select(-0.35,1.0,y>edge);
+                elevation=0.45+0.3*(1.0-y)+0.12*grain-0.25*rim;
             } else {
                 elevation+=0.22*grain;
                 shade+=0.11*grain;

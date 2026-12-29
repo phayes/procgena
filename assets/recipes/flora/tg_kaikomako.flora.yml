@@ -1,0 +1,21 @@
+name: Kaikōmako
+group: Flowering trees
+tags:
+- flowering
+- tree
+- oceania
+- new-zealand
+- lowland
+- forest
+- margins
+- evergreen
+- white
+- toothed
+- oval-leaf
+- fine-bark
+aliases:
+- Pennantia corymbosa
+flora:
+  default_seed: 821633
+  recipe:
+    species: Kaikōmako

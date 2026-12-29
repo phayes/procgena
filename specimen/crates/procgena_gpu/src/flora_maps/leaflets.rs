@@ -276,6 +276,25 @@ pub(crate) fn toothed(r: &Recipe) -> Option<Toothed> {
             teeth: 2,
             ..ROSE
         },
+        // Many small, blunt leaflets without teeth, broadest towards their tips.
+        "Large-leaved Kōwhai" => Toothed {
+            pairs: [0.09, 0.88],
+            top: 0.9,
+            ends: [0.81, 0.69],
+            length: [0.19, 0.09],
+            width: [0.107, 0.19],
+            lower: 1.,
+            angle: [1.42, 1.32],
+            taper: [0.42, 0.36],
+            depth: [0., 0.],
+            crease: 0.12,
+            vary: 0.5,
+            climb: 0.1,
+            point: 0.,
+            veins: 5,
+            teeth: 1,
+            ..ROSE
+        },
         _ => return None,
     })
 }

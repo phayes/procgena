@@ -1,0 +1,22 @@
+name: Ngaio
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- coastal
+- cliffs
+- scrub
+- evergreen
+- white
+- flowering
+- spreading
+- lance-leaf
+- furrowed-bark
+aliases:
+- Myoporum laetum
+flora:
+  default_seed: 820282
+  recipe:
+    species: Ngaio

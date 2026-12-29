@@ -1,0 +1,28 @@
+name: Whau
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- coastal
+- forest
+- margin
+- scrub
+- evergreen
+- large
+- heart
+- shaped
+- leaves
+- white
+- flowering
+- spiny
+- fruit
+- oval-leaf
+- smooth-bark
+aliases:
+- Entelea arborescens
+flora:
+  default_seed: 817580
+  recipe:
+    species: Whau

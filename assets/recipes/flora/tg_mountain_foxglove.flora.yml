@@ -1,0 +1,22 @@
+name: Mountain Foxglove
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- mountain
+- alpine
+- streambank
+- damp
+- forest
+- perennial
+- flowering
+- white
+- scalloped
+- tiered
+aliases:
+- Ourisia macrophylla
+flora:
+  default_seed: 831669
+  recipe:
+    species: Mountain Foxglove

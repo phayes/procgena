@@ -1,0 +1,23 @@
+name: Karamū
+group: Shrubs
+tags:
+- shrub
+- bush
+- oceania
+- new-zealand
+- lowland
+- scrub
+- forest
+- margins
+- evergreen
+- glossy
+- opposite
+- berry
+- bloom-leaf
+- fine-bark
+aliases:
+- Coprosma robusta
+flora:
+  default_seed: 822791
+  recipe:
+    species: Karamū

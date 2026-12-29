@@ -1,0 +1,27 @@
+name: Harakeke
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- australia
+- wetland
+- coastal
+- riparian
+- scrub
+- swamp
+- flax
+- evergreen
+- perennial
+- flowering
+- red
+- orange
+- fan
+- sword
+- woody
+aliases:
+- Phormium tenax
+flora:
+  default_seed: 827809
+  recipe:
+    species: Harakeke

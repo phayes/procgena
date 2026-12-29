@@ -26,6 +26,7 @@ const WATTLE_HEADS = 2u;
 const WATTLE_SPIKES = 3u;
 const ELDER_HEADS = 4u;
 const PETALS = 5u;
+const BLOOMS = 6u;
 fn fruit()->bool {
     return p.organ==2u || p.organ==3u || (p.organ_flags&1u)!=0u;
 }

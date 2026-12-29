@@ -1,0 +1,24 @@
+name: South Island Edelweiss
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- alpine
+- mountain
+- rocky
+- cliff
+- evergreen
+- perennial
+- flowering
+- white
+- yellow
+- silver
+- woolly
+- low-growing
+aliases:
+- Leucogenes grandiceps
+flora:
+  default_seed: 830704
+  recipe:
+    species: South Island Edelweiss

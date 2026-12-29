@@ -145,6 +145,11 @@ fn limb(id: u32, state: ptr<function, u32>, l: Limb) {
         }
         axes[id].segments = l.segments;
     }
+    store_limb(id, l, phase);
+}
+
+// Stores everything about a limb but its path and its number of segments, without a spray.
+fn store_limb(id: u32, l: Limb, phase: f32) {
     axes[id].parent = l.parent;
     axes[id].t = l.t;
     axes[id].radius = l.radius;
@@ -154,6 +159,8 @@ fn limb(id: u32, state: ptr<function, u32>, l: Limb) {
     axes[id].end = l.end;
     axes[id].ordinal = 0u;
     axes[id].landing = 0u;
+    axes[id].tint_foot = vec3f(1.0);
+    axes[id].tint_tip = vec3f(1.0);
     clear_spray(id);
 }
 

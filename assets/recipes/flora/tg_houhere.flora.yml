@@ -1,0 +1,27 @@
+name: Houhere
+group: Flowering trees
+tags:
+- flowering
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- lowland
+- coastal
+- riparian
+- evergreen
+- white
+- star
+- flowers
+- autumn
+- toothed
+- oval-leaf
+- furrowed-bark
+aliases:
+- Hoheria populnea
+- Lacebark
+flora:
+  default_seed: 817966
+  recipe:
+    species: Houhere

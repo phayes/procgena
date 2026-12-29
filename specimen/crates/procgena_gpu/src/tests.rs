@@ -707,9 +707,16 @@ fn sprigs_fit_their_buffers_at_the_ends_of_their_settings() {
         assert!(sprigs.iter().all(|s| !s.vertices.is_empty()), "{key}");
         assert!(sprigs.iter().any(|s| !s.placements.is_empty()), "{key}");
 
-        // Models after the 24 shoots are flowers and fruit.
+        // Models after the 24 shoots are flowers and fruit. Cards never show whole heads and
+        // clusters. `flora_parity` compares the places of those on trees with the reference.
         let organs: usize = sprigs.iter().skip(24).map(|s| s.placements.len()).sum();
-        if organs > 0 {
+        let r = &recipe.flora.recipe;
+        let heads = crate::flora_maps::shrub_heads(r).is_some();
+        assert!(!heads || organs > 0, "{key}");
+        let whole = heads
+            || crate::flora_maps::blooms(r)
+            || crate::flora_maps::harvest(r).is_some();
+        if organs > 0 && !whole {
             let mut cards = recipe.clone();
             cards.flora = cards.flora.without_sprigs();
             let (vertices, _) = grow(&cards);
@@ -851,6 +858,56 @@ fn planned_plants_fit_their_buffers() {
         }
     }
     eprintln!("most vertices {largest:?}, smallest share of the space used {emptiest:?}");
+}
+
+/// Dense shrubs, climbers and rock daisies fit in their buffers whatever their seed and variant,
+/// and don't reserve several times what they need.
+#[test]
+#[ignore = "requires a GPU"]
+fn shrubs_and_climbers_fit_their_buffers() {
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    for key in [
+        "tg_koromiko",
+        "tg_napuka",
+        "tg_whipcord_hebe",
+        "tg_kakabeak",
+        "tg_matagouri",
+        "tg_wire_netting_bush",
+        "tg_marlborough_rock_daisy",
+        "tg_puawananga",
+        "tg_kiekie",
+    ] {
+        let recipe = crate::test_library::flora(key);
+        let info = procgena_flora::profile(&recipe.flora.recipe.species).unwrap();
+        let mut most = 0.0f32;
+        for variant in info["catalogue"]["variants"].as_array().unwrap() {
+            for seed in 1..=6 {
+                let mut recipe = (*recipe).clone();
+                recipe.flora.game_level = procgena_flora::GameLevel::Full;
+                recipe.flora.recipe.variant = variant.as_str().unwrap().into();
+                recipe.flora.recipe.seed = seed;
+                let mut encoder = d.create_command_encoder(&Default::default());
+                let mesh = generator
+                    .encode_flora(&d, &mut encoder, &Specimen::of(&recipe), None, false)
+                    .unwrap();
+                q.submit([encoder.finish()]);
+                let name = format!("{key}, {variant}, seed {seed}");
+                let vertices = mesh
+                    .read_vertices(&d, &q)
+                    .unwrap_or_else(|error| panic!("{name}: {error}"));
+                let sound = |v: &Vertex| {
+                    v.position.iter().all(|x| x.is_finite())
+                        && glam::Vec3::from(v.normal).is_normalized()
+                };
+                assert!(vertices.iter().all(sound), "{name}");
+                let space = mesh.vertices.size() as usize / size_of::<Vertex>();
+                most = most.max(vertices.len() as f32 / space as f32);
+            }
+        }
+        eprintln!("{key}: up to {most:.2} of its buffer");
+        assert!(most > 0.35, "{key}");
+    }
 }
 
 #[test]

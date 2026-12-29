@@ -47,6 +47,9 @@ import package::flora_plan_fields::grow_fields;
 import package::flora_plan_margins::grow_margins;
 import package::flora_plan_ponds::grow_ponds;
 import package::flora_plan_lilies::grow_lilies;
+import package::flora_plan_alpines::grow_alpines;
+import package::flora_plan_fronds::grow_fronds;
+import package::flora_plan_flax::grow_flax;
 import package::flora_plan_berries::grow_berry_plants;
 import package::flora_plan_strawberry::grow_strawberry;
 import package::flora_plan_kitchen::grow_kitchen_herbs;
@@ -59,6 +62,9 @@ import package::flora_plan_thicket::grow_thicket;
 import package::flora_plan_succulents::grow_succulents;
 import package::flora_plan_cacti::grow_cacti;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
+import package::flora_scrub::scrub;
+import package::flora_vines::vine;
+import package::flora_rock_daisy::rock_daisy;
 
 import package::flora_common::{draw, vertices};
 
@@ -92,6 +98,12 @@ fn place_plan() {
 // The first pass for plans with a layout, by its kind.
 @compute @workgroup_size(1)
 fn place_nettles() {draw.instances=1u; grow_nettles();}
+@compute @workgroup_size(1)
+fn place_alpines() {draw.instances=1u; grow_alpines();}
+@compute @workgroup_size(1)
+fn place_fronds() {draw.instances=1u; grow_fronds();}
+@compute @workgroup_size(1)
+fn place_flax() {draw.instances=1u; grow_flax();}
 @compute @workgroup_size(1)
 fn place_bells() {draw.instances=1u; grow_bells();}
 @compute @workgroup_size(1)
@@ -267,4 +279,19 @@ fn grow_epiphyte(@builtin(workgroup_id) group:vec3u) {
 @compute @workgroup_size(1)
 fn grow_marsh(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { marsh(group.x); }
+}
+
+@compute @workgroup_size(1)
+fn grow_scrub(@builtin(workgroup_id) group:vec3u) {
+    if start(group.x) { scrub(group.x); }
+}
+
+@compute @workgroup_size(1)
+fn grow_vine(@builtin(workgroup_id) group:vec3u) {
+    if start(group.x) { vine(group.x); }
+}
+
+@compute @workgroup_size(1)
+fn grow_rock_daisy(@builtin(workgroup_id) group:vec3u) {
+    if start(group.x) { rock_daisy(group.x); }
 }

@@ -1,0 +1,28 @@
+name: Pukatea
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- lowland
+- swamp
+- wetland
+- forest
+- evergreen
+- emergent
+- buttresses
+- glossy
+- toothed
+- pale
+- bark
+- oval-leaf
+- smooth-bark
+aliases:
+- Laurelia novae-zelandiae
+flora:
+  default_seed: 816615
+  recipe:
+    species: Pukatea

@@ -1,0 +1,23 @@
+name: Kāmahi
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- mountain
+- forest
+- evergreen
+- flowering
+- white
+- pink
+- oval-leaf
+- mottled-bark
+aliases:
+- Pterophylla racemosa
+flora:
+  default_seed: 816422
+  recipe:
+    species: Kāmahi

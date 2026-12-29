@@ -1,0 +1,29 @@
+name: Nīkau
+group: Palms
+tags:
+- palm
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- lowland
+- coastal
+- forest
+- evergreen
+- upright
+- feather
+- ringed
+- trunk
+- pink
+- flowers
+- red
+- fruit
+- frond-leaf
+- ringed-bark
+aliases:
+- Rhopalostylis sapida
+flora:
+  default_seed: 817194
+  recipe:
+    species: Nīkau

@@ -49,6 +49,8 @@ struct Axis {
     // How a root that carries the tree meets the ground: a value of `RISING` or `FALLING`,
     // or 0 for any other axis.
     landing:u32,
+    // Colour of the wood at both ends, as multiples of the colour of the bark.
+    tint_foot:vec3f, tint_tip:vec3f,
 }
 // An axis that starts in the ground.
 const RISING=1u;

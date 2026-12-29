@@ -1,4 +1,5 @@
 // TreeGen maps.js and leaf-design.js. The midrib begins at the petiole.
+import package::flora_native_outlines::{native_form,native_width};
 import package::flora_paint_common::{p,PI};
 
 fn edge_offset(phase: f32) -> f32 {
@@ -276,6 +277,9 @@ fn outline_width(f: f32, v: f32, x: f32, side: f32, variant: f32, bend: f32, spe
         case default {
 
         }
+    }
+    if native_form() {
+        outline = native_width(f, x, side, variant);
     }
     return vec2f(outline, lateral);
 }

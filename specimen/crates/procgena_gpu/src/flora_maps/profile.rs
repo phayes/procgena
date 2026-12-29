@@ -56,10 +56,15 @@ pub(crate) enum Blossom {
     ElderHeads = 4,
     /// Flowers with petals, whose shape [`flower`](super::flower) gives.
     Petals = 5,
+    /// Whole heads of flowers or fruit, which [`bloom`](super::bloom) describes.
+    Blooms = 6,
 }
 
 /// The flowers of that sort on the plant's sprigs, or `None` if it has others or none.
 pub(crate) fn blossom(r: &Recipe) -> Option<Blossom> {
+    if super::blooms(r) {
+        return Some(Blossom::Blooms);
+    }
     let native = r.organ == "native";
     match (r.species.as_str(), organ(r)) {
         ("Golden Wattle" | "Silver Wattle", 6) => Some(Blossom::WattleSprays),
@@ -98,7 +103,7 @@ fn tissue(host: &Value) -> u32 {
         ) || matches!(form, "rose" | "peony" | "dahlia" | "marigold" | "globose"),
         matches!(kind, "tropical" | "plantation") || form == "waterLettuce",
         matches!(form, "monstera" | "split"),
-        kind == "tropical" || form == "pothos",
+        kind == "tropical" || matches!(form, "pothos" | "napuka"),
         form == "lithops",
         form == "lettuce",
         host["nature"]["collection"] == "epiphytes",
@@ -122,8 +127,12 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
     let b = |key: &str| f[key].as_bool().unwrap_or(false);
     let bits = |x: f64| (x as f32).to_bits();
     let shape = r.shape.as_str();
+    let native_leaf = matches!(r.leaf_form.as_str(), "" | "native");
     let form = match r.leaf_form.as_str() {
-        "" | "native" => s("form"),
+        "" | "native" => match s("form") {
+            "elliptic" | "oval" => "ellipse",
+            form => form,
+        },
         v => v,
     };
     let kind = host["plantKind"].as_str().unwrap_or("");
@@ -247,6 +256,7 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
         joined,
         b("angled"),
         b("basalRibs"),
+        host["nature"]["form"] == "whipcord",
     ]
     .iter()
     .enumerate()
@@ -277,7 +287,8 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
                 "needle",
             ],
         ),
-        select(
+        // Species with an outline of their own count on from the common forms.
+        super::native_form(r).map(|i| 26 + i).unwrap_or(select(
             form,
             &[
                 "ovate",
@@ -306,7 +317,7 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
                 "scale",
                 "sword",
             ],
-        ),
+        )),
         palm,
         select(s("oak"), &["round", "pointed", "waist"]),
         select(
@@ -563,6 +574,9 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
         native && organ == 1 && s("axillary") == "longstalk",
         native && organ == 1 && s("axillary") == "ulmo",
         matches!(name, "Black Chokeberry" | "Black Cherry"),
+        super::harvest(r).is_some() || super::shrub_heads(r).is_some(),
+        // Leaves and needles that models show rather than cards.
+        r.uses_sprigs(),
     ]
     .into_iter()
     .enumerate()
@@ -600,7 +614,14 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
         bits(0.001 * q("gap", 3.)),
         u32::from(shoot["square"] == true),
         bits(cleft(r).unwrap_or(0.)),
+        bits(n("acuminate", 0.) * f64::from(native_leaf)),
+        bits(n("marble", 0.)),
+        bits(n("wave", 0.)),
+        super::marks(r),
     ]);
+    words.extend(super::native_teeth(r).map_or([0; 9], |teeth| teeth.words()));
+    words.extend(super::sprays::words(r));
+    words.extend(super::pinnules::words(r));
     // The skin of a cactus.
     let coat = procgena_flora::plan::plan(&r.species)
         .and_then(|plan| plan.layout.as_ref()?.tables.get("coat"));

@@ -1,0 +1,21 @@
+name: Large-leaved Kōwhai
+group: Flowering trees
+tags:
+- flowering
+- tree
+- oceania
+- new-zealand
+- coastal
+- riverbank
+- forest
+- margins
+- golden
+- compound
+- compound-leaf
+- furrowed-bark
+aliases:
+- Sophora tetraptera
+flora:
+  default_seed: 822212
+  recipe:
+    species: Large-leaved Kōwhai

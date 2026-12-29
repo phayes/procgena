@@ -46,9 +46,9 @@ fn new_limb(foot:vec3f,tip:vec3f) {
 
 // Pieces ------------------------------------------------------------------------------------
 
-// The numbers of these surfaces in `flora_plan_own`. All of them, and the surfaces of single
-// herbs, are from `FIRST_HERB` on.
+// The numbers of these surfaces in `flora_plan_own`, from `FIRST_HERB` to `LAST_HERB`.
 const FIRST_HERB=160u;
+const LAST_HERB=167u;
 const SHEET=160u;
 const STALK=161u;
 const BALL=162u;
@@ -57,7 +57,6 @@ const STAMEN=164u;
 const RAY=165u;
 const FLORET=166u;
 const COROLLA=167u;
-const PULP=168u;
 
 // The four materials.
 const BARK=0u;
@@ -158,6 +157,7 @@ const SPEAR=2u;
 const CURL=3u;
 const SWAY=4u;
 const FLOWER_CORE=5u;
+const QUAD=6u;
 struct Curve {kind:u32, a:vec4f, b:vec4f, c:vec4f, d:vec4f}
 
 // The point of a curve at `t`, from its foot at `a`.
@@ -171,6 +171,8 @@ fn stalk_offset(kind:u32,a:vec4f,b:vec4f,c:vec4f,d:vec4f,t:f32) -> vec3f {
         case SPEAR:{return b.xyz*(c.x*pow(max(t,0.0),1.2))+UP*(c.y*t);}
         // Outwards by c.x, in a direction that turns from the angle b.x by b.y.
         case CURL:{return polar(b.x+b.y*t,c.x*t,c.y*t);}
+        // A quadratic curve by the vector c, with b as its middle control point.
+        case QUAD:{return b.xyz*(2.0*t*(1.0-t))+c.xyz*(t*t);}
         // From side to side along b by c.x, and up by c.y.
         default:{return b.xyz*(c.x*sin(3.0*t))+UP*(c.y*t);}
     }

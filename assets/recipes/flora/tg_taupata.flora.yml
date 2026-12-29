@@ -1,0 +1,22 @@
+name: Taupata
+group: Shrubs
+tags:
+- shrub
+- bush
+- oceania
+- new-zealand
+- coastal
+- cliffs
+- dunes
+- evergreen
+- glossy
+- opposite
+- rounded
+- bloom-leaf
+- fine-bark
+aliases:
+- Coprosma repens
+flora:
+  default_seed: 822984
+  recipe:
+    species: Taupata

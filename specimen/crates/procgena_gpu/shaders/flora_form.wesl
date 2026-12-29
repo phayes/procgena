@@ -58,12 +58,84 @@ struct Wood {
     burst:u32, shoot_weep:f32,
     // How strongly leaves reach up instead of out.
     upright:f32,
+    // How sunny a spot in the crown must be for its leaves to show the second picture, or 0
+    // where leaves show any picture anywhere.
+    sun_tile:f32,
+    // Roots that clasp the trunk: `flora_ropes.wesl`.
+    ropes:u32,
+    // Which crown of `flora_drawn_crowns.wesl` the plant has, or 0 for none.
+    drawn:u32,
+    // How far leaves bend from their base to their tip, in radians, in the models of the first
+    // and the second picture, and how steeply their sides rise. 0 for leaves that only curl.
+    arc_first:f32, arc_second:f32, arc_fold:f32,
+    fern:TreeFern,
+    shaft:Crownshaft,
+    // Measured flowers of a shrub: `Measured` in `src/flora/shrub_flowers.rs`. The first is 0
+    // for shrubs whose layout has a chance and sizes of its own. The last adds up `LONE_FLOWERS`
+    // and the other constants below.
+    flower_odds:f32, flower_girth:f32, flower_flags:u32,
     // Twiglets: `Twiglet` in `src/flora/twiglets.rs`.
     twig_style:u32, twig_chance:f32, twig_span:f32, twig_leaf:f32, twig_width:f32, twig_forks:u32,
     twig_angle:f32, twig_gap:f32, twig_turn:f32, twig_paired:u32,
     twig_leaves:u32, twig_stems:u32,
     // Rows of points along their leaves, or 0 for leaves like all others.
     twig_detail:u32,
+    // Share of the leaves that the tree goes without while it flowers.
+    leafless:f32,
+}
+
+// Values that `Wood::flower_flags` adds up: each flower grows on its own from the shoot, all
+// along the shoot instead of at its end, and inside the crown too.
+const LONE_FLOWERS=1u;
+const FLOWERS_ALONG=2u;
+const FLOWERS_INSIDE=4u;
+// `flora_shrub_heads.wesl` places the flowers instead of the leaf passes.
+const WHOLE_HEADS=8u;
+// The bits above these hold the number of heads on each shoot that flowers.
+const HEADS_SHIFT=8u;
+
+// The tree ferns of `flora_tree_ferns.wesl`, packed by `src/flora/tree_ferns.rs`. Lengths are
+// in metres on a plant that is `size` metres high.
+struct TreeFern {
+    // 1 for these tree ferns, and 0 for all other plants.
+    grows:u32,
+    // How many dead fronds, bare midribs, broken stalks and curled young fronds each stem has.
+    dead:u32, ribs:u32, stubs:u32, croziers:u32,
+    // Pairs of leaflets on a living frond and on a dead one.
+    pairs:u32, dead_pairs:u32,
+    // Whether fronds narrow towards their base, and whether stubs cover the whole stem.
+    narrow:u32, rough:u32,
+    // `reach` is the spread of the crown, as a share of the height, at which fronds are `frond`
+    // metres long.
+    size:f32, reach:f32,
+    frond:f32, stalk:f32,
+    // Share of a frond without leaflets, and the length of the longest of them.
+    bare:f32, pinna:f32,
+    // How far leaflets lean towards the tip, at the base and the tip of a frond, and how far
+    // they hang, in radians.
+    sweep_first:f32, sweep_last:f32, hang:f32,
+    // Slopes of the lowest and the highest frond, at its foot and at its tip, in radians.
+    old_foot:f32, old_tip:f32, young_foot:f32, young_tip:f32,
+    // How late a frond bends, and how quickly fronds rise from the lowest to the highest.
+    bend:f32, erect:f32,
+    dead_length:f32, rib_length:f32, stub_length:f32,
+    // How high young fronds rise, the size of their coil and half their thickness.
+    crozier_rise:f32, crozier_coil:f32, crozier_radius:f32,
+    // The shape of the trunk: `Bole` in `src/flora/tree_ferns.rs`.
+    bole_middle:f32, bole_foot:f32, bole_foot_power:f32, bole_top:f32, bole_top_power:f32,
+    bole_wave:f32, bole_rate:f32, bole_phase:f32, bole_fade:f32,
+    // Colours of parts, divided by the colour of the bark texture.
+    trunk_tint:array<f32,3>, stalk_tint:array<f32,3>, tip_tint:array<f32,3>,
+    dry_tint:array<f32,3>, stub_tint:array<f32,3>, skin_tint:array<f32,3>,
+}
+
+// The smooth tube of leaf bases that ends the trunk of some palms.
+struct Crownshaft {
+    // Height along the trunk where it starts (0 to 1), or 0 for palms without one.
+    start:f32,
+    // Its radius above the bulge at its foot and at the top, as multiples of the trunk radius.
+    swell:f32, top:f32,
+    red:f32, green:f32, blue:f32,
 }
 
 fn curve(stations:array<f32,5>, t:f32) -> f32 {

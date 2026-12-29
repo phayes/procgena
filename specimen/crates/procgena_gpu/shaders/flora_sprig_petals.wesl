@@ -41,8 +41,12 @@ fn truss_kind() -> u32 {
 fn flower_count() -> u32 {
     return (paint.flower >> 8u) & 255u;
 }
+// Petals in one row, and rows of them, one inside another.
 fn petal_total() -> u32 {
-    return (paint.flower >> 16u) & 255u;
+    return (paint.flower >> 16u) & 63u;
+}
+fn petal_rows() -> u32 {
+    return 1u + ((paint.flower >> 22u) & 3u);
 }
 fn stamen_count() -> u32 {
     return (paint.flower >> 24u) & 127u;
@@ -303,6 +307,20 @@ fn grow_flower(pose: Pose, closed: bool, seed: u32) {
     }
 }
 
+// Adds one flower of a truss on its own. It grows from `base`, in metres, and faces `face`,
+// with its upper side towards `upper` unless that is the same way. `length` is the length of a
+// whole truss, whose flowers are as large as this one. `closed` flowers are still buds.
+fn grow_floret(base: vec3f, face: vec3f, upper: vec3f, length: f32, colour: vec3f, leaf: u32, closed: bool) {
+    size = length;
+    tint = colour;
+    source = leaf;
+    var pose = posed(base / length, face);
+    if abs(dot(upper, face)) < 0.95 {
+        pose.up = unit(upper - face * dot(upper, face));
+    }
+    grow_flower(pose, closed, leaf);
+}
+
 // One petal, which grows from `base` along `out` with its upper side towards `front`.
 // `level` is its detail, from 0 for the finest to 2.
 struct PetalShape {
@@ -325,19 +343,20 @@ fn petal_parts() -> u32 {
             return 1u;
         }
         default: {
-            return petal_total();
+            return petal_total() * petal_rows();
         }
     }
 }
 
-// Petal `k` of a flower whose petals are `radius` long.
-fn petal_of(pose: Pose, radius: f32, seed: u32, k: u32) -> PetalShape {
+// Petal `k` of a flower whose outer petals are `whole` long.
+fn petal_of(pose: Pose, whole: f32, seed: u32, k: u32) -> PetalShape {
     let kind = form();
     let level = p.organ_detail;
     if kind == SINGLE_PETAL {
-        return PetalShape(pose.base, pose.face, pose.up, radius, 0.5 * paint.breadth * radius, level, 1.0);
+        return PetalShape(pose.base, pose.face, pose.up, whole, 0.5 * paint.breadth * whole, level, 1.0);
     }
     if kind == PEA {
+        let radius = whole;
         let half = 0.5 * paint.breadth * radius;
         if k == 0u {
             // The banner stands up at the back.
@@ -359,8 +378,11 @@ fn petal_of(pose: Pose, radius: f32, seed: u32, k: u32) -> PetalShape {
     // a little higher.
     let ray = kind == DAISY;
     let count = f32(petal_total());
-    let out = around(pose, 2.0 * PI * f32(k) / count + 0.12 * (vary(seed + k) - 0.5));
-    let lean = paint.lean_forward + 0.14 * (vary(seed + k + 9u) - 0.5) + 0.07 * f32(k % 2u);
+    // Petals of inner rows are shorter, stand up more, and fill the gaps between outer ones.
+    let row = f32(k / petal_total());
+    let radius = whole * (1.0 - 0.2 * row);
+    let out = around(pose, 2.0 * PI * (f32(k) + 0.5 * row) / count + 0.12 * (vary(seed + k) - 0.5));
+    let lean = paint.lean_forward + 0.32 * row + 0.14 * (vary(seed + k + 9u) - 0.5) + 0.07 * f32(k % 2u);
     let foot = select(0.05, 0.16, ray) * radius;
     return PetalShape(
         pose.base + foot * out, out * cos(lean) + pose.face * sin(lean), pose.face * cos(lean) - out * sin(lean),

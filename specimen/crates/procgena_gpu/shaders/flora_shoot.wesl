@@ -96,7 +96,8 @@ fn sparseness()->f32 {
         case 2u: {return clamp(1.75-50.0*size,0.5,1.0);}
         case 3u: {return 0.72;}
         case 8u,12u: {return 0.6;}
-        case 9u: {return 0.4;}
+        // The tufts of a modelled larch stand apart, so they can be full.
+        case 9u: {return select(0.4,0.85,(p.organ_flags&128u)!=0u);}
         default: {return 1.0;}
     }
 }

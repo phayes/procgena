@@ -1,0 +1,27 @@
+name: Māhoe
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- australia
+- temperate
+- rainforest
+- lowland
+- forest
+- evergreen
+- bark
+- violet
+- berries
+- toothed
+- bright
+- green
+- lance-leaf
+- smooth-bark
+aliases:
+- Melicytus ramiflorus
+flora:
+  default_seed: 817773
+  recipe:
+    species: Māhoe

@@ -11,15 +11,20 @@ use wgpu::{util::DeviceExt, *};
 
 mod plans;
 mod plants;
+mod scrub;
+mod shrub_flowers;
 mod sprigs;
+mod tree_ferns;
 mod twiglets;
 mod woody;
 
+#[cfg(test)]
+pub(crate) use sprigs::SHOOT_KINDS;
 pub(crate) use sprigs::joins_leaflets;
 
 pub(crate) const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
 pub(crate) const BOTANICAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_plants.wgsl"));
-const AXIS_BYTES: u64 = 145 * 16 + 6 * 16;
+pub(crate) const AXIS_BYTES: u64 = 145 * 16 + 8 * 16;
 
 // The table covers grid sizes 0 through 144. One extra entry keeps
 // the next setting on a 16-byte boundary.
@@ -70,6 +75,7 @@ impl Request {
         let plant = plants::supports(&recipe);
         let fern = plant || !recipe.planes.is_empty();
         let mut p = growth_settings(&recipe);
+        p.recipe.branches = woody::limbs(&p);
         // A bare tree has nothing for sprigs to model.
         let sprigs = (recipe.uses_sprigs() && p.density > 0.).then(|| sprigs::Kind::of(&p));
         if fern {
@@ -96,7 +102,9 @@ impl Request {
                 4
             }
         } else {
-            10 + woody::basal(&p) + p.branches as u32 * stride
+            // Everything around the stems of a tree fern but its living fronds comes last.
+            let parts = tree_ferns::Parts::of(&p).map_or(0, tree_ferns::Parts::axes);
+            10 + woody::basal(&p) + p.branches as u32 * stride + tree_ferns::stems(&p) * parts
         };
         let factor = match level {
             GameLevel::Full => 1.,
@@ -272,6 +280,9 @@ impl Request {
             self.sprigs
                 .map_or(0, |kind| sprigs::Detail::of(self, kind).twiglet_rows),
         );
+        data.push(bits(
+            crate::flora_maps::bloom(p).map_or(0., |bloom| bloom.leafless()),
+        ));
         data.resize(data.len().next_multiple_of(4), 0);
         data
     }
@@ -440,6 +451,16 @@ impl Request {
                 main(9, 12) + 6 * (branch(7, 6) + 4 * shoots(4, 4)),
                 6 * (blades(2.44) + 4 * blades(0.93)),
             )
+        } else if let Some(crown) = woody::drawn(p) {
+            match crown {
+                woody::Drawn::Ferox => (0, rosette),
+                woody::Drawn::Kanuka => (
+                    main(9, 8) + (forks + 1) * (branch(4, 4) + 4 * shoots(2, 3)),
+                    (forks + 1) * 4 * blades(woody::spray(p)),
+                ),
+                // Up to four heads.
+                woody::Drawn::Neinei => (main(10, 14) + 6 * branch(10, 14), 4 * rosette),
+            }
         } else {
             match p.species.as_str() {
                 "Cabbage Tree" | "Joshua Tree" => {
@@ -536,12 +557,24 @@ impl Request {
                 } else {
                     main(24, 16)
                 };
+        // The dead fronds, midribs, stubs and croziers around the stems of a tree fern.
+        let (parts, dead_blades) = tree_ferns::Parts::of(p).map_or((0, 0), |parts| {
+            let each = u64::from(parts.dead) * branch(10, 4)
+                + u64::from(parts.ribs) * branch(9, 4)
+                + u64::from(parts.stubs) * branch(2, 6)
+                + u64::from(parts.croziers) * main(46, 9);
+            let blades = 2 * u64::from(parts.dead * tree_ferns::pairs(p)[1]);
+            let stems = u64::from(tree_ferns::stems(p));
+            (stems * each, stems * blades)
+        });
         let wood = grid(0, rows, cols, 0)
             + woody::peel_vertices(p)
             + roots
             + basal
+            + parts
             + branches * per_limb.max(fracture);
         let leaves = branches * blades_per_limb
+            + dead_blades
             + u64::from(leader) * blades(1.3)
             + if (matches!(p.species.as_str(), "Joshua Tree" | "Cabbage Tree")
                 || woody::tuft(p) > 0)
@@ -569,7 +602,7 @@ pub fn flora_limits(o: &FloraOptions, lower: bool) -> ([u32; 2], [f32; 3], f32) 
     )
 }
 
-const ENTRIES: [&str; 30] = [
+const ENTRIES: [&str; 33] = [
     "start_tree",
     "grow_crown",
     "count_sprays",
@@ -595,6 +628,9 @@ const ENTRIES: [&str; 30] = [
     "grow_climber",
     "grow_epiphyte",
     "grow_marsh",
+    "grow_scrub",
+    "grow_vine",
+    "grow_rock_daisy",
     "place_plan",
     "draw_plan",
     "finish_plan",
@@ -603,7 +639,7 @@ const ENTRIES: [&str; 30] = [
 ];
 // The first of the three passes for a plant with a plan. A measured plant has the last two
 // entries as well, between the first pass and the second.
-const PLACE_PLAN: usize = 25;
+const PLACE_PLAN: usize = 28;
 // Pieces that one workgroup of the second of these passes draws.
 const PIECES_PER_GROUP: u64 = 8;
 // The two water families share an entry point. Indices after the
@@ -752,7 +788,7 @@ impl Flora {
             contents: bytemuck::cast_slice(&r.words()),
             usage: U::STORAGE,
         });
-        let axes = buffer(axis_bytes, U::STORAGE);
+        let axes = buffer(axis_bytes, U::STORAGE | U::COPY_SRC);
         let density = buffer(48 * 48 * 48 * 4, U::STORAGE);
         let vertices = buffer(bytes, U::STORAGE | U::VERTEX | U::COPY_SRC);
         let bounds = Bounds::default().buffer(d);
@@ -860,6 +896,9 @@ impl Flora {
                         pass.dispatch_workgroups(r.axes.div_ceil(32), 1, 1);
                         grow(&mut pass, sprigs::Pass::Gather);
                     }
+                    for step in scratch.trimmings() {
+                        grow(&mut pass, step);
+                    }
                     run(&mut pass, 5, 1);
                     grow(&mut pass, sprigs::Pass::Settle);
                 } else {
@@ -872,6 +911,12 @@ impl Flora {
                 run(&mut pass, finish, count.div_ceil(64));
             }
         }
+        #[cfg(test)]
+        let sprigs = sprigs.map(|(mut sprigs, scratch)| {
+            sprigs.branches = Some(axes);
+            (sprigs, scratch)
+        });
+
         let key = serde_json::to_string(&o).map_err(|e| e.to_string())?;
         // Cards and sprigs have different pictures.
         let leaf_key = if r.sprigs.is_some() {

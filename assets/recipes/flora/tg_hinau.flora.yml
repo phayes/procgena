@@ -1,0 +1,20 @@
+name: Hīnau
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- evergreen
+- flowering
+- white
+- oval-leaf
+- fine-bark
+aliases:
+- Elaeocarpus dentatus
+flora:
+  default_seed: 815843
+  recipe:
+    species: Hīnau

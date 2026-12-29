@@ -1,0 +1,20 @@
+name: Rewarewa
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- evergreen
+- flowering
+- red
+- oval-leaf
+- fine-bark
+aliases:
+- Knightia excelsa
+flora:
+  default_seed: 815457
+  recipe:
+    species: Rewarewa

@@ -1,0 +1,19 @@
+name: Mountain Beech
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- mountain
+- forest
+- alpine
+- evergreen
+- oval-leaf
+- mottled-bark
+aliases:
+- Nothofagus cliffortioides
+flora:
+  default_seed: 813527
+  recipe:
+    species: Mountain Beech

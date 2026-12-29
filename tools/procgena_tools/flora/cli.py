@@ -121,7 +121,8 @@ def run_record(args: argparse.Namespace) -> None:
 
     if args.plants:
         for status in select(statuses, args.plants):
-            record["plants"][status.key] = merge
+            # A copy, because YAML writes a shared entry as a reference.
+            record["plants"][status.key] = dict(merge)
             if args.kept:
                 record["ours"][status.key] = args.kept
             else:

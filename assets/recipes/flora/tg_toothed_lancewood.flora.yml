@@ -1,0 +1,22 @@
+name: Toothed Lancewood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- coastal
+- forest
+- scrub
+- evergreen
+- narrow
+- toothed
+- juvenile
+- oval-leaf
+- fine-bark
+aliases:
+- Pseudopanax ferox
+flora:
+  default_seed: 822019
+  recipe:
+    species: Toothed Lancewood

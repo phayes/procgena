@@ -1,0 +1,20 @@
+name: Shining Spleenwort
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- coastal
+- woodland
+- shade
+- evergreen
+- fern
+- glossy
+aliases:
+- Asplenium oblongifolium
+flora:
+  default_seed: 824914
+  recipe:
+    species: Shining Spleenwort
