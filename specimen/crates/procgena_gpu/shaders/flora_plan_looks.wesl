@@ -21,6 +21,12 @@ const DEEP=7u;
 const MIDRIB=8u;
 const THALLUS=9u;
 const STRIPE=10u;
+const CHANNELLED=11u;
+const GILT_TIP=12u;
+const FLUSHED=13u;
+const EMBER=14u;
+const GILDED=15u;
+const RED_EDGE=16u;
 
 // The width of a leaf at `v` of its length, as a share of what its shape gives.
 fn look_width(look:u32,v:f32) -> f32 {
@@ -43,6 +49,15 @@ fn look_paint(look:u32,t:f32,x:f32,c:vec3f,mark:vec3f) -> vec3f {
         case DEEP:{return mark*(0.86+0.25*t);}
         // Only the very edge is pale.
         case SPINY:{return mix(c,mark,select(0.0,0.55,abs(x)==1.0));}
+        // Ribs along the leaf, which is brighter at its foot.
+        case CHANNELLED:{return c*(0.97+0.062*cos(13.0*x)+0.17*(1.0-t));}
+        // The marking's colour on the tip, along the margins, or on the outer half.
+        case GILT_TIP:{return mix(c,mark,saturate(2.4*t-1.54));}
+        case FLUSHED:{return mix(1.05*c,mark,0.55*saturate(2.2*t-1.25)+select(0.0,0.25,abs(x)>0.9));}
+        case GILDED:{return mix(c,mark,0.75*saturate(1.8*t-0.8));}
+        case RED_EDGE:{return mix(1.08*c,mark,select(0.15*t,0.4,abs(x)>0.9));}
+        // Orange towards the tip, the more the higher the first number of `mark`.
+        case EMBER:{return mix(1.08*c,ink(0xd9632au),0.35*t*mark.x);}
         default:{return c;}
     }
 }

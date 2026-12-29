@@ -399,6 +399,21 @@ fn bulb_sample(q:Piece,at:Spot) -> Sample {
     return Sample(pos,vec2f(at.u,at.t),look_skin(look,at.t,a,q.colour,q.tip));
 }
 
+// A ball that is only `depth` times as thick in one direction as in the other.
+fn flat_ball(at:vec3f,axis:vec3f,w:f32,h:f32,depth:f32,colour:vec3f,rows:u32,cols:u32,material:u32) {
+    begin_net(rows,cols,material,true);
+    for(var j=0u;j<=rows;j++) {
+        let t=f32(j)/f32(rows);
+        let high=PI*(t-0.5);
+        let r=w*max(0.004,cos(high));
+        for(var i=0u;i<cols;i++) {
+            let a=TAU*f32(i)/f32(cols);
+            knot(at+axis*(h*sin(high))+around(axis,0.0)*(cos(a)*r)+around(axis,0.5*PI)*(sin(a)*r*depth),
+                colour*(0.79+0.31*t));
+        }
+    }
+}
+
 // A small open star or saucer. `cup` is how deep it is, and `depth` that of the gaps between its
 // points.
 struct Saucer {points:u32, cup:f32, depth:f32, angle:f32, heart:vec3f}

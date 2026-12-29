@@ -21,6 +21,8 @@ const VERRUCOSUM=4u;
 const MAMEI=5u;
 const PASTAZANUM=6u;
 const ALBIVENIS=7u;
+const SCABER=8u;
+const STRICTA=9u;
 
 // Heliconia ---------------------------------------------------------------------------------
 
@@ -29,6 +31,7 @@ struct Spike {hang:bool, bracts:u32, long:f32, deep:f32, span:f32, tip:vec3f, ed
 fn spike_of(f:u32) -> Spike {
     switch f {
         case CHARTACEA:{return Spike(true,9u,0.2,0.034,0.56,ink(0xb9c79au),0.6);}
+        case STRICTA:{return Spike(false,7u,0.215,0.034,0.27,ink(0x7d9a35u),0.4);}
         case HIRSUTA:{return Spike(false,6u,0.13,0.013,0.2,ink(0xffc52cu),0.4);}
         default:{return Spike(true,14u,0.185,0.05,0.52,ink(0xffd21fu),0.5);}
     }
@@ -87,7 +90,7 @@ fn heliconia(phase:f32,f:u32) {
     let vein=mix(base(),ink(0xb4c97au),select(0.6,0.32,s.hang));
     for(var i=0u;i<canes;i++) {
         let a=phase+f32(i)*TURN;
-        let bears=i<3u;
+        let bears=i<select(3u,4u,f==STRICTA);
         let r=sqrt((f32(i)+0.3)/f32(canes));
         let foot=polar(a,0.13*r,0.0);
         var high:f32;
@@ -113,7 +116,7 @@ fn heliconia(phase:f32,f:u32) {
             let root=shoot_at(foot,a,lean,high,t);
             let at=root+normalize(polar(q,1.0,pitch+0.8))*select(0.085,0.15,s.hang);
             petiole(root,at,0.007,base(),0.04,0.62,3u,5u);
-            let length=select(0.4,0.52,s.hang)*(0.88+0.22*rand());
+            let length=select(select(0.4,0.52,s.hang),0.36,f==STRICTA)*(0.88+0.22*rand());
             lamina(at,normalize(polar(q,1.0,pitch)),length,varied(base(),0.4),vein,n::LEAF);
         }
         if bears {heliconia_spike(s,f,top,a);}
@@ -271,12 +274,12 @@ fn grow_understory() {
     let phase=TAU*rand();
     let f=count_at(n::FORM);
     switch f {
-        case CHARTACEA,HIRSUTA,ROSTRATA:{heliconia(phase,f);}
+        case CHARTACEA,HIRSUTA,ROSTRATA,STRICTA:{heliconia(phase,f);}
         case SEGUINE:{dumbcane(phase);}
         case VERRUCOSUM:{velvet_leaf(phase);}
         case MAMEI,PASTAZANUM:{heart_leaf(phase);}
         case ALBIVENIS:{nerve_plant(phase);}
-        default:{spiral_flag(phase);}
+        case SCABER,default:{spiral_flag(phase);}
     }
     end_layout();
 }

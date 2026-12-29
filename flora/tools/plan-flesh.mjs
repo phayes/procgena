@@ -4,14 +4,16 @@
 // of `leaf` in plan-growth.mjs.
 
 /** The numbers of markings and outlines, as in `flora_plan_flesh.wesl`. */
-const markings = { plain: 0, flecked: 1, velvet: 2, silvered: 3, paleRibs: 4, netted: 5 }
+const markings = { plain: 0, flecked: 1, velvet: 2, silvered: 3, paleRibs: 4, netted: 5, quilted: 6, redRim: 7 }
 const pulpOutlines = { usual: 0, claw: 1, spoon: 2 }
 const pulpMarkings = { plain: 0, bract: 1, blush: 2, lightTip: 3 }
 
-/** An outline that is widest in the middle, for `lamina`. */
-export const oval = (width, waist = 0.8, blunt = 0.62) => [0, width, waist, blunt, 0]
+/** An outline that is widest in the middle, for `lamina`. `scallop` is the height of its ripples. */
+export const oval = (width, waist = 0.8, blunt = 0.62, scallop = 0) => [0, width, waist, blunt, scallop, 0]
 /** The outline of a heart, for `lamina`. */
-export const heart = ({ lobe = 0.3, width = 0.45, sharp = 1, gap = 0.06 } = {}) => [1, lobe, width, sharp, gap]
+export const heart = ({ lobe = 0.3, width = 0.45, sharp = 1, gap = 0.06, shoulder = 0.12 } = {}) => [1, lobe, width, sharp, gap, shoulder]
+/** The outline of a leaf that is far wider on one side, for `lamina`. */
+export const lopsided = () => [2, 0, 0, 0, 0, 0]
 
 /**
  * The shape of a broad leaf. With `bunched`, the rows stand close together around every third one,

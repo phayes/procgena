@@ -15,14 +15,19 @@ const PULP_LEAF=31u;
 // Broad leaves ------------------------------------------------------------------------------
 
 const LAMINA_OUTLINE=3u;
-const LAMINA_DROOP=8u;
-const LAMINA_FOLD=9u;
-const LAMINA_QUILT=10u;
-const LAMINA_WAVE=11u;
-const LAMINA_WAVES=12u;
-const LAMINA_BUNCHED=13u;
-const LAMINA_LOOK=14u;
-const LAMINA_VEINED=15u;
+const LAMINA_DROOP=9u;
+const LAMINA_FOLD=10u;
+const LAMINA_QUILT=11u;
+const LAMINA_WAVE=12u;
+const LAMINA_WAVES=13u;
+const LAMINA_BUNCHED=14u;
+const LAMINA_LOOK=15u;
+const LAMINA_VEINED=16u;
+
+// Outlines of these leaves.
+const OVAL=0u;
+const HEART=1u;
+const LOPSIDED=2u;
 
 // Markings of these leaves.
 const FLECKED=1u;
@@ -30,62 +35,91 @@ const VELVET=2u;
 const SILVERED=3u;
 const PALE_RIBS=4u;
 const NETTED=5u;
+const QUILTED=6u;
+const RED_RIM=7u;
 
 // A broad leaf from `at` along `dir`, of this length without its basal lobes. `vein` is the
 // colour of its midrib, and `shape` a table from `lamina`.
 fn lamina(at:vec3f,dir:vec3f,length:f32,colour:vec3f,vein:vec3f,shape:u32) {
+    lamina_as(at,dir,length,colour,vein,shape,1.0);
+}
+// The same for a leaf whose halves differ. `hand` is 1 or -1, for the side of the wide half. The
+// result is for `lamina_point`.
+struct Lamina {at:vec4f, dir:vec4f, table:u32, hand:f32}
+fn lamina_as(at:vec3f,dir:vec3f,length:f32,colour:vec3f,vein:vec3f,shape:u32,hand:f32) -> Lamina {
     let tint=varied(colour,0.22);
     let swing=rand()*TAU;
     herb(LAMINA,u32(number(shape)),u32(number(shape+1u)),u32(number(shape+2u)),Herb(vec4f(at,length),vec4f(dir,swing),
-        vec4f(0.0),vec4f(0.0),tint,vein,f32(shape)));
+        vec4f(hand,0.0,0.0,0.0),vec4f(0.0),tint,vein,f32(shape)));
+    return Lamina(vec4f(at,length),vec4f(dir,swing),shape,hand);
 }
 
-// The margin at `t`, forward and sideways from the stalk, in leaf lengths.
-fn margin(table:u32,t:f32) -> vec2f {
+// The margin at `t`, forward and sideways from the stalk, in leaf lengths. `wide` is set on the
+// wide half of a leaf whose halves differ.
+fn margin(table:u32,t:f32,wide:bool) -> vec2f {
     let a=number(table+LAMINA_OUTLINE+1u);
     let b=number(table+LAMINA_OUTLINE+2u);
     let c=number(table+LAMINA_OUTLINE+3u);
     let d=number(table+LAMINA_OUTLINE+4u);
-    if number(table+LAMINA_OUTLINE)==0.0 {
-        return vec2f(t+0.06*(1.0-t)*min(1.0,5.0*t),a*power(sin(PI*power(t,b)),c));
+    let shoulder=number(table+LAMINA_OUTLINE+5u);
+    let outline=u32(number(table+LAMINA_OUTLINE));
+    if outline==OVAL {
+        return vec2f(t+0.06*(1.0-t)*min(1.0,5.0*t),a*power(sin(PI*power(t,b)),c)*(1.0+d*cos(44.0*t)));
+    }
+    if outline==LOPSIDED {
+        // The wide half has a round ear at its foot.
+        let ear=select(0.05,0.3,wide);
+        return vec2f((1.0+ear)*power(t,0.92)-ear*(1.0-t)*min(1.0,6.0*t),select(0.2,0.42,wide)*power(sin(PI*power(t,0.62)),0.66));
     }
     // A heart, whose lobes run from the notch beside the stalk to the outer edge.
     if t<0.3 {
         let turn=t/0.3*PI*0.94;
         let middle=0.5*(d+0.93*b);
         let r=0.5*(0.93*b-d);
-        return vec2f(0.12*power(t/0.3,3.0)-a*power(sin(turn),0.8)*(1.0-0.18*cos(turn)),middle-r*cos(turn));
+        return vec2f(shoulder*power(t/0.3,3.0)-a*power(sin(turn),0.8)*(1.0-0.18*cos(turn)),middle-r*cos(turn));
     }
     let s=(t-0.3)/0.7;
-    return vec2f(0.12+0.88*power(s,0.92),
+    return vec2f(shoulder+(1.0-shoulder)*power(s,0.92),
         b*(0.97+0.25*s*(1.0-s))*power(1.0-power(s,1.5/c+0.35),0.62+0.36*c));
+}
+// The place on the midrib from which the row at `t` runs to the margin.
+fn on_midrib(table:u32,t:f32) -> f32 {
+    if number(table+LAMINA_BUNCHED)>0.0 {return t-0.16*power(sin(PI*t),0.8);}
+    switch u32(number(table+LAMINA_OUTLINE)) {
+        case HEART:{return power((t-0.16)/0.84,1.15);}
+        case LOPSIDED:{return power(t,1.15);}
+        default:{return t;}
+    }
+}
+// The point of a leaf at `x` across, from -1 to 1, in the row at `t`. Every second row is raised:
+// use 1 for `row` to find a place on the finished surface.
+fn lamina_point(o:Lamina,x:f32,t:f32,row:u32) -> vec3f {
+    let table=o.table;
+    let edge=abs(x);
+    let s=select(1.0,-1.0,x<0.0);
+    let middle=on_midrib(table,t);
+    let end=margin(table,t,s==o.hand);
+    let y=middle+(end.x-middle)*edge;
+    let w=end.y*edge;
+    let far=max(0.0,y);
+    let z=number(table+LAMINA_FOLD)*w*(1.0-0.9*w)-number(table+LAMINA_DROOP)*(far*far+0.55*w*w)
+        +number(table+LAMINA_WAVE)*w*edge*sin(number(table+LAMINA_WAVES)*TAU*t+o.dir.w+select(0.0,1.3,s>0.0))
+        +number(table+LAMINA_QUILT)*sin(PI*min(1.0,1.1*edge))*select(-1.0,1.0,row%2u==1u);
+    let side=unit(cross(o.dir.xyz,UP));
+    let over=unit(cross(side,o.dir.xyz));
+    return o.at.xyz+(o.dir.xyz*y+side*(s*w)+over*z)*o.at.w;
 }
 fn lamina_sample(q:Piece,at:Spot) -> Sample {
     let table=u32(q.extra);
-    let bunched=number(table+LAMINA_BUNCHED)>0.0;
     var t=at.t;
-    if bunched {
+    if number(table+LAMINA_BUNCHED)>0.0 {
         // Rows close up around every side vein, which keeps the painted veins thin.
         var steps=array<f32,3>(0.0,-0.74,0.74);
         t=(f32(at.row)+steps[at.row%3u])/number(table);
     }
     let x=2.0*at.u-1.0;
     let edge=abs(x);
-    let s=select(1.0,-1.0,x<0.0);
-    var middle=t;
-    if bunched {middle=t-0.16*power(sin(PI*t),0.8);}
-    if number(table+LAMINA_OUTLINE)>0.0 {middle=power((t-0.16)/0.84,1.15);}
-
-    let end=margin(table,t);
-    let y=middle+(end.x-middle)*edge;
-    let w=end.y*edge;
-    let far=max(0.0,y);
-    let z=number(table+LAMINA_FOLD)*w*(1.0-0.9*w)-number(table+LAMINA_DROOP)*(far*far+0.55*w*w)
-        +number(table+LAMINA_WAVE)*w*edge*sin(number(table+LAMINA_WAVES)*TAU*t+q.b.w+select(0.0,1.3,s>0.0))
-        +number(table+LAMINA_QUILT)*sin(PI*min(1.0,1.1*edge))*select(-1.0,1.0,at.row%2u==1u);
-    let side=unit(cross(q.b.xyz,UP));
-    let over=unit(cross(side,q.b.xyz));
-    let pos=q.a.xyz+(q.b.xyz*y+side*(s*w)+over*z)*q.a.w;
+    let pos=lamina_point(Lamina(q.a,q.b,table,q.c.x),x,t,at.row);
 
     var c=q.colour*(0.93+0.1*cos(9.0*t+2.0*x)-0.05*edge);
     if number(table+LAMINA_VEINED)>0.0 && edge<0.03 {c=mix(c,q.tip,0.8);}
@@ -118,6 +152,9 @@ fn lamina_paint(look:u32,x:f32,row:u32,c:vec3f,vein:vec3f) -> vec3f {
             if rib {return mix(c,accent(),0.6);}
             return select(c,accent(),row%3u==0u && edge<0.95);
         }
+        case QUILTED:{return c*select(1.16,1.0,row%2u==1u);}
+        // The very edge has some of the colour `vein`.
+        case RED_RIM:{return mix(c,vein,select(0.0,0.5,edge>0.95));}
         default:{return c;}
     }
 }

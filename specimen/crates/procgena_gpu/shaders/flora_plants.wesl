@@ -42,6 +42,7 @@ import package::flora_plan_moss::grow_mosses;
 import package::flora_plan_understory::grow_understory;
 import package::flora_plan_thicket::grow_thicket;
 import package::flora_plan_succulents::grow_succulents;
+import package::flora_plan_jungle::grow_jungle;
 import package::flora_plan_bells::grow_bells;
 import package::flora_plan_umbels::grow_umbels;
 import package::flora_plan_parsley::grow_parsley;
@@ -195,6 +196,8 @@ fn place_understory() {draw.instances=1u; grow_understory();}
 fn place_thicket() {draw.instances=1u; grow_thicket();}
 @compute @workgroup_size(1)
 fn place_succulents() {draw.instances=1u; grow_succulents();}
+@compute @workgroup_size(1)
+fn place_jungle() {draw.instances=1u; grow_jungle();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {
