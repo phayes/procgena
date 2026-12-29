@@ -12,6 +12,7 @@ import package::flora_plan_fields::{RIBBED_LEAF, SCABIOUS_LIP, field_sample};
 import package::flora_plan_ponds::{LILY_PAD, lily_pad};
 import package::flora_plan_herb::{FIRST_HERB, PULP, herb_sample};
 import package::flora_plan_growth::{FIRST_GROWTH, LAST_GROWTH, growth_sample};
+import package::flora_plan_flesh::{LAMINA, PULP_LEAF, flesh_sample};
 import package::flora_plan_lilies::{DISH, KEELED, SPINE, STARLET, lily_sample};
 import package::flora_plan_nettles::{nettle_leaf, nettle_calyx, nettle_lip};
 import package::flora_plan_towers::fan_leaf;
@@ -44,6 +45,7 @@ fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
     let surface=q.data>>24u;
     if surface>=FIRST_HERB && surface<=PULP {return herb_sample(q,row,column);}
     if surface>=FIRST_GROWTH && surface<=LAST_GROWTH {return growth_sample(q,row,column);}
+    if surface==LAMINA || surface==PULP_LEAF {return flesh_sample(q,row,column);}
     switch surface {
         case DISH,KEELED,SPINE,STARLET:{return lily_sample(q,row,column);}
         case NETTLE_LEAF:{return nettle_leaf(q,row,column);}

@@ -52,6 +52,8 @@ import package::flora_plan_kitchen::grow_kitchen_herbs;
 import package::flora_plan_wayside::grow_wayside;
 import package::flora_plan_garden::grow_garden;
 import package::flora_plan_plantation::grow_plantation_crops;
+import package::flora_plan_moss::grow_mosses;
+import package::flora_plan_understory::grow_understory;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -160,6 +162,10 @@ fn place_wayside() {draw.instances=1u; grow_wayside();}
 fn place_garden() {draw.instances=1u; grow_garden();}
 @compute @workgroup_size(1)
 fn place_plantation() {draw.instances=1u; grow_plantation_crops();}
+@compute @workgroup_size(1)
+fn place_moss() {draw.instances=1u; grow_mosses();}
+@compute @workgroup_size(1)
+fn place_understory() {draw.instances=1u; grow_understory();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

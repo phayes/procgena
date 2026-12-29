@@ -5,7 +5,7 @@
 import { all, grid, times } from './plan-layout.mjs'
 
 /** The numbers of markings and lobes, as in `flora_plan_looks.wesl`. */
-export const looks = { plain: 0, paleVeins: 1, domed: 2, pebbled: 3, chevron: 4, spiny: 5, even: 6, deep: 7 }
+export const looks = { plain: 0, paleVeins: 1, domed: 2, pebbled: 3, chevron: 4, spiny: 5, even: 6, deep: 7, midrib: 8, thallus: 9 }
 
 /** The shape of a leaf or petal whose middle bends along an arc. */
 export function sheet(options = {}) {
