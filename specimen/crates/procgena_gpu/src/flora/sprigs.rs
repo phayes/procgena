@@ -329,6 +329,12 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
     let open = shape == "bloom" || native("petiolule", 0.) > 0.;
     let fingers = shape == "palmate" || organ == 15 || (!r.p.foliage["fingers"].is_null() && open);
 
+    if let Some(leaves) = crate::flora_maps::sprayed_leaves(&r.p) {
+        // Four triangles between two rows of points, and six for the twig.
+        let steps = if leaves == 1 { 20 } else { (2 * rows).clamp(5, 10) };
+        return 6 + leaves * 4 * steps;
+    }
+
     // Every leaf has two triangles for its stalk.
     let blade = if shape == "pleated" {
         // Each finger has two halves. The four pictures differ by up to three fingers.

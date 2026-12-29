@@ -1,0 +1,26 @@
+name: Puka
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- coastal
+- island
+- forest
+- evergreen
+- glossy
+- paddle
+- leaves
+- round
+- crown
+- green
+- fruit
+- oval-leaf
+- smooth-bark
+aliases:
+- Meryta sinclairii
+flora:
+  default_seed: 819510
+  recipe:
+    species: Puka

@@ -10,6 +10,7 @@ import package::flora_lobes::{lobed_angle, lobed_points, lobed_rim, nearest_lobe
 import package::flora_sprig_leaflets::{unfold_fingers, unfold_leaflets};
 import package::flora_spray::{Blade, position};
 import package::flora_sprig_mesh::{add_triangle, LEAF};
+import package::flora_sprig_sprays::unfold_spray;
 import package::surface::Point;
 
 // Maximum number of rounded lobes on each edge of an oak leaf. Keep in step with
@@ -90,7 +91,9 @@ fn unfold_leaf(blade: Blade, leaf: u32) {
     let up = 0.5 * (surface_normal(blade, vec2f(-0.4, 0.5)) + surface_normal(blade, vec2f(0.4, 0.5)));
     front = select(-1.0, 1.0, dot(up, blade.normal) >= 0.0);
     part = LEAF;
-    if has_leaflets() {
+    if paint.spray.form != 0u {
+        unfold_spray(blade, leaf);
+    } else if has_leaflets() {
         unfold_leaflets(blade, leaf);
     } else if has_fingers() {
         unfold_fingers(blade, leaf);

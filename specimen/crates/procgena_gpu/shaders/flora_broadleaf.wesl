@@ -9,6 +9,7 @@
 // two can be compared texel by texel.
 
 import package::flora_leaf_marks::{eaten,leaf_mark};
+import package::flora_leaf_spray_paint::paint_spray;
 import package::flora_native_leaf::native_leaf;
 import package::flora_native_outlines::native_foot;
 import package::flora_paint_common::{p, Texel, noise, rand, PI};
@@ -85,6 +86,9 @@ fn paint_leaves(pixel: vec2u) -> Texel {
             return paint_petal(quadrant, fract(atlas * 2.0));
         }
         return paint_wattle(quadrant, fract(atlas * 2.0));
+    }
+    if p.spray.form != 0u && !(blooms && quadrant >= 2u) {
+        return paint_spray(quadrant, fract(atlas * 2.0));
     }
     let variant = f32(quadrant);
     let u = fract(atlas.x * 2.0);

@@ -1,0 +1,30 @@
+name: Tarata
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- australia
+- lowland
+- montane
+- forest
+- margin
+- riparian
+- evergreen
+- lemon
+- scented
+- wavy
+- yellow
+- green
+- leaves
+- pale
+- flowering
+- lance-leaf
+- smooth-bark
+aliases:
+- Pittosporum eugenioides
+flora:
+  default_seed: 819703
+  recipe:
+    species: Tarata

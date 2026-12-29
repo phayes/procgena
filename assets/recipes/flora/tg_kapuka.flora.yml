@@ -1,0 +1,26 @@
+name: Kāpuka
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- coastal
+- forest
+- scrub
+- montane
+- evergreen
+- glossy
+- yellow
+- green
+- oval
+- leaves
+- gnarled
+- oval-leaf
+- furrowed-bark
+aliases:
+- Griselinia littoralis
+flora:
+  default_seed: 819317
+  recipe:
+    species: Kāpuka

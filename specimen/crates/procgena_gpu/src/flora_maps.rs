@@ -5,6 +5,7 @@ mod leaflets;
 mod lobes;
 mod outlines;
 mod profile;
+mod sprays;
 pub(crate) use flowers::flower;
 pub(crate) use leaflets::toothed;
 pub(crate) use lobes::lobes;
@@ -14,6 +15,7 @@ use procgena_flora::{FloraOptions, Maps, card_leaf_colours, srgb};
 use procgena_texture::Pattern;
 pub use procgena_texture::TextureOptions;
 pub(crate) use profile::{Blossom, blossom, cleft};
+pub(crate) use sprays::sprayed_leaves;
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
 

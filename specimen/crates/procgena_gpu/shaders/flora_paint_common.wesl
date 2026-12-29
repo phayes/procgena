@@ -62,8 +62,40 @@ struct Paint {
     // The teeth of `flora_native_outlines.wesl`, packed by flora_maps/outlines.rs.
     native_teeth:f32, native_lean:f32, native_side:f32, native_variant:f32, native_start:f32,
     native_steps:array<f32,4>,
+    // Leaves that grow in one arrangement everywhere, packed by flora_maps/sprays.rs.
+    spray:LeafSpray,
     // The shape and colouring of the bark, packed by flora_maps/barks.rs.
     bark_form:BarkForm,
+}
+// Leaves that grow in the same arrangement everywhere on a plant. `flora_leaf_spray.wesl` lays
+// them out, and gives the units.
+struct LeafSpray {
+    // A constant in flora_leaf_spray.wesl, or 0 where leaves grow one by one.
+    form:u32, count:u32,
+    // Half the width of the picture.
+    width:f32,
+    // Where the lowest and the highest leaf grow on the twig, or where all of them do.
+    first:f32, last:f32, hub:f32,
+    // Length and half width of a leaf, and how far the lowest ones turn from the axis.
+    length:f32, half:f32, angle:f32,
+    // A leaf is broadest below its middle under 1 and above it over 1. It is pointed if
+    // `round` is near 1 and blunt if it is less.
+    belly:f32, round:f32,
+    // Share of the leaf that is its stalk.
+    stalk:f32,
+    ribs:f32, teeth:f32, tooth:f32,
+    // Height of the waves along the edge, and how many there are.
+    wave:f32, waves:f32,
+    // Strength of the side veins and of the central one.
+    veins:f32, midrib:f32,
+    // Length and half the thickness of the twig.
+    twig_end:f32, twig_width:f32,
+    // How far the leaves cup around the tip of the twig, from 0 to 1.
+    whorl:f32,
+    // How far leaves curl down, how steeply they fold along their middle and how far they arch.
+    curl:f32, fold:f32, arch:f32,
+    // Colour of the twig in sRGB, or negative for a green one.
+    twig_red:f32, twig_green:f32, twig_blue:f32,
 }
 // What sets the bark of one species apart from another's.
 struct BarkForm {
