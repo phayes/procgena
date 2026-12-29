@@ -90,7 +90,7 @@ function sward(s, o, shoots, tussock) {
     return grass('sward', {
         ...s, count: s.count * (tussock.count ?? 1) * (carpet ? 1.65 : 1) * share, heads: s.heads * (o?.heads ?? 1),
     }, {
-        drift: 0.3, stretched: true, fading: { amount: 0, dry: 0, leaf: '#bea061', petal: '#bea061', core: '#bea061' },
+        drift: 0.3, stretched: true, fading: { amount: 0, dry: 0.84, petalShare: 0.62 / 0.84, leaf: '#bea061', petal: '#bea061', core: '#bea061' },
         lush: [1.28, 0.34], seeded: 1.65,
         shoots: { count: has.shoots ?? 0, lush: 1.2, ...all(times(5, tube(5)), times(has.leaves ?? 0, blade(shootLeaf))) },
         numbers: {

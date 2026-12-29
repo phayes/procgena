@@ -4,13 +4,12 @@
 //
 // This draws random numbers in the order of the original. The limbs are the leaves of the tuft,
 // then the leafy shoots, then the flower stems.
-import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
 import package::flora_plan_data::{word, number, colour_at, rand, vary, ray, around, stems};
 import package::flora_plants_plan::{limb, attach, straight as rod, TAU, TURN, FLOWER, FLOWER_STALK};
 import package::flora_plan_brush::{begin_layout, end_layout, tube, blade_with, Whim, count_at, on, power,
-    leaf_colour, petal_colour, dry};
+    leaf_colour, petal_colour};
 import package::flora_plan_grass::{head_count, lush};
 import package::flora_plan_seeds::{Head, grow_seeds};
 import package::flora_plan_values::sward as n;
@@ -447,8 +446,8 @@ fn grow_sward() {
     shoot_count=word(d::PLANT_SHOOTS);
     if leaf_count+shoot_count==0u {return;}
     straw=colour_at(n::STRAW);
-    leaf=mix(leaf_colour(),straw,select(0.0,0.84,dry()));
-    seed=mix(petal_colour(),straw,select(0.0,0.62,dry()));
+    leaf=leaf_colour();
+    seed=petal_colour();
     spread=number(d::PLANT_SPREAD);
     phase=TAU*rand();
 

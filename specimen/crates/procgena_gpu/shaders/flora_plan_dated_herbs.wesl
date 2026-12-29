@@ -38,7 +38,7 @@ fn plain(s:Leaf,length:f32,rise:f32,arch:f32) {
 const FOLDED_ROWS=10u;
 const FOLDED_COLUMNS=4u;
 fn grow_folded_leaf(foot:vec3f,dir:vec3f,side:vec3f,length:f32,half:f32,colour:vec3f) {
-    own_in(FOLDED_LEAF,FOLDED_ROWS,FOLDED_COLUMNS,d::PICTURE,Own(vec4f(foot,length),vec4f(dir,half),vec4f(side,0.0),
+    own_in(FOLDED_LEAF,FOLDED_ROWS,FOLDED_COLUMNS,0u,Own(vec4f(foot,length),vec4f(dir,half),vec4f(side,0.0),
         vec4f(0.0),colour,vec3f(0.0),0.0));
 }
 fn folded_leaf(q:Piece,row:u32,column:u32) -> Sample {

@@ -34,7 +34,7 @@ const round = (x) => +x.toFixed(9)
  * needs, and `stem` what each stem adds. `fading`, `crowd` and `core` are those of the plan, and
  * `tuft` that of the layout.
  */
-export function layout(kind, s, { numbers = {}, blades = {}, colours = {}, tables = {}, drift = 0, plant = nothing, stem, tuft, measured, cactus, stretched, metres, ...plan }) {
+export function layout(kind, s, { numbers = {}, blades = {}, colours = {}, tables = {}, drift = 0, plant = nothing, stem, tuft, measured, cactus, stretched, young, metres, ...plan }) {
     const lengths = ['bladeLength', 'bladeWidth', 'stature', 'count', 'size'].filter((name) => name in s)
     const values = { ...Object.fromEntries(lengths.map((name) => [name, s[name]])), ...numbers }
     for (const [name, value] of Object.entries(values)) {
@@ -48,7 +48,7 @@ export function layout(kind, s, { numbers = {}, blades = {}, colours = {}, table
     const pair = (field) => [plant[field], stem[field]].map(Math.ceil)
     return {
         stems: s.stems, core: s.core, ...plan,
-        layout: { kind, numbers: values, blades, colours, ...(Object.keys(tables).length ? { tables } : {}), drift, tuft, measured, cactus, stretched, metres, space: { pieces: pair('pieces'), vertices: pair('vertices') } },
+        layout: { kind, numbers: values, blades, colours, ...(Object.keys(tables).length ? { tables } : {}), drift, tuft, measured, cactus, stretched, young, metres, space: { pieces: pair('pieces'), vertices: pair('vertices') } },
     }
 }
 

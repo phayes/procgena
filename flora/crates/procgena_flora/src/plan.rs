@@ -220,17 +220,20 @@ pub struct Layout {
     /// the recipe. [`Plan::stems`] is the number of leaves and stalks that bend on their own,
     /// whatever the density.
     pub measured: bool,
-    /// The plant is a cactus. Its texture holds the skin of its stems, which repeats along them,
-    /// and its table `coat` says how many ribs and spines that skin has. Only for a `measured`
-    /// layout.
-    pub cactus: bool,
     /// The shader draws the plant with the spread of its species, and it is then widened to the
     /// spread of the recipe and leaned. [`drift`](Self::drift) is a slope for these plants,
     /// whatever their spread.
     pub stretched: bool,
+    /// Height of the `young` variant of a [`stretched`](Self::stretched) plant, as a fraction of
+    /// the height of the others. 1 if left out.
+    pub young: Option<f64>,
     /// Lengths are in metres on a plant with the height of its species, instead of fractions of
     /// the height.
     pub metres: bool,
+    /// The plant is a cactus. Its texture holds the skin of its stems, which repeats along them,
+    /// and its table `coat` says how many ribs and spines that skin has. Only for a `measured`
+    /// layout.
+    pub cactus: bool,
     /// Makes the plant a tufted grass.
     pub tuft: Option<Tuft>,
 }

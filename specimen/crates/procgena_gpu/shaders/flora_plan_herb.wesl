@@ -4,12 +4,11 @@
 //
 // Each of these notes down one or more pieces, and draws random numbers in the order of the
 // original. `herb_sample` later finds the points of each piece.
-import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
-import package::flora_plan_data::{rand, vary, around, state, word, number, Piece, Sample, STEP};
+import package::flora_plan_data::{rand, vary, around, state, Piece, Sample, STEP};
 import package::flora_plants_plan::{put, limb, STEM, BLADE, FLOWER, TAU, TURN};
-import package::flora_plan_brush::{begin_layout, begin_stem, power};
+import package::flora_plan_brush::{begin_stem, power};
 import package::flora_plan_looks::look_width;
 import package::flora_plan_herb_shapes::{Shape, shape_of, relief, paint, ball_shape, ball_paint};
 
@@ -75,7 +74,7 @@ fn herb(surface:u32,rows:u32,cols:u32,material:u32,o:Herb) {
 // The same for a surface whose first and last column are one edge.
 fn closed_herb(surface:u32,rows:u32,cols:u32,material:u32,o:Herb) {
     var kinds=array<u32,4>(STEM,BLADE,FLOWER,FLOWER);
-    put(Piece(o.a,o.b,o.c,o.d,o.colour,rows|(cols<<8u)|(material<<16u)|d::CLOSED|(surface<<24u),
+    put(Piece(o.a,o.b,o.c,o.d,o.colour,d::rows_word(rows)|(cols<<8u)|(material<<16u)|d::CLOSED|(surface<<24u),
         d::OWN,limb,kinds[material],state,o.tip,o.extra));
 }
 
@@ -269,11 +268,15 @@ fn hair_sample(q:Piece,at:Spot) -> Sample {
 
 // Stamens that stand inside the petals.
 fn stamens(at:vec3f,axis:vec3f,n:u32,r:f32,h:f32,colour:vec3f,anther:vec3f,width:f32,inner:f32) {
+    stamens_within(at,axis,n,r,h,colour,anther,width,inner,0.9);
+}
+// The same, where the outermost ones reach `outer` times as far as `r`.
+fn stamens_within(at:vec3f,axis:vec3f,n:u32,r:f32,h:f32,colour:vec3f,anther:vec3f,width:f32,inner:f32,outer:f32) {
     for(var i=0u;i<n;i++) {
         let k=sqrt((f32(i)+0.5)/f32(n));
         let a=f32(i)*TURN;
         let out=around(axis,a);
-        let reach=r*(inner+(0.9-inner)*k)*(0.92+0.16*rand());
+        let reach=r*(inner+(outer-inner)*k)*(0.92+0.16*rand());
         let top=at+out*reach+axis*(h*(1.0-0.35*k*k)*(0.9+0.2*rand()));
         herb(STAMEN,2u,1u,PETAL,Herb(vec4f(at+out*(r*inner*k),width),vec4f(top,0.0),vec4f(around(axis,a+0.5*PI),0.0),
             vec4f(0.0),colour,anther,0.0));
@@ -372,7 +375,7 @@ fn corolla_sample(q:Piece,at:Spot) -> Sample {
 // The points of all these surfaces ----------------------------------------------------------
 
 fn spot(q:Piece,row:u32,column:u32) -> Spot {
-    return Spot(f32(row)/f32(q.data&255u),f32(column)/f32((q.data>>8u)&255u),row,column);
+    return Spot(f32(row)/f32(d::own_rows(q)),f32(column)/f32((q.data>>8u)&255u),row,column);
 }
 fn herb_sample(q:Piece,row:u32,column:u32) -> Sample {
     let at=spot(q,row,column);

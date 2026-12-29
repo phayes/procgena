@@ -15,7 +15,7 @@ import package::flora_plan_brush::{turned, power};
 import package::flora_plan_herb::{polar, either_way, varied, herb, closed_herb, Herb, Spot, spot, next_hoop, on_hoop,
     sheet_point, sheet_light, ball, HAIR, BARK, LEAF, PETAL, FRUIT};
 import package::flora_plan_herb_shapes::Shape;
-import package::flora_plan_looks::{look_paint, look_radius, look_skin, PLAIN};
+import package::flora_plan_looks::{look_paint, look_rim, look_radius, look_skin, look_bark, PLAIN};
 
 // The numbers of these surfaces in `flora_plan_own`.
 const FIRST_GROWTH=16u;
@@ -85,6 +85,14 @@ fn shaped_sample(q:Piece,at:Spot) -> Sample {
     return Sample(pos,vec2f(at.u,at.t),look_paint(look,at.t,x,q.colour*sheet_light(s,at.t,x),q.tip));
 }
 
+// The piece that was noted down last. Right after one of these three, it is for `on_shaped`.
+fn last_piece() -> Piece {return pieces[min(next,arrayLength(&pieces))-1u];}
+// The point of that leaf or petal at `x` across it, from -1 to 1, and `t` of the way to its tip.
+// It must not have teeth.
+fn on_shaped(q:Piece,x:f32,t:f32) -> vec3f {
+    return sheet_point(q,Spot(t,0.5*x+0.5,0u,0u),table_shape(u32(q.extra)),0u,0.0);
+}
+
 // A leaf with lobes that spread from the end of its stalk, at the angle `a` around the upright
 // axis. `tilt` is how far it leans over from upright. `shape` is a table from `fan`.
 fn fan(at:vec3f,a:f32,r:f32,colour:vec3f,tilt:f32,shape:u32) {
@@ -132,7 +140,8 @@ fn strap_sample(q:Piece,at:Spot) -> Sample {
     let side=unit(cross(q.b.xyz,q.c.xyz));
     let over=unit(cross(side,q.b.xyz));
 
-    let w=q.b.w*(0.012+power(sin(PI*t),number(table+4u))*(1.0+number(table+5u)*(t-0.5)));
+    let look=u32(number(table+7u));
+    let w=q.b.w*(0.012+power(sin(PI*t),number(table+4u))*(1.0+number(table+5u)*(t-0.5)))*look_rim(look,t,x);
     let turn=t*q.d.z;
     let lift=number(table+3u)*x*x+x*sin(turn)+number(table+6u)*sin(17.0*t+5.0*x)*edge;
     let pos=q.a.xyz+q.b.xyz*(q.a.w*t)+q.c.xyz*(q.c.w*t+4.0*q.d.x*t*(1.0-t))+side*(q.d.y*t*t+x*w*cos(turn))+over*(w*lift);
@@ -140,7 +149,7 @@ fn strap_sample(q:Piece,at:Spot) -> Sample {
     var ridge=0.0;
     if u32(number(table+2u))==LEAF && number(table+1u)>=6.0 {ridge=0.11*power(1.0-edge,12.0);}
     let light=(0.59+0.54*sqrt(t))*(1.0-0.095*edge+ridge+0.05*cos(7.0*x+6.0*t));
-    return Sample(pos,vec2f(at.u,t),look_paint(u32(number(table+7u)),t,x,q.colour*light,q.tip));
+    return Sample(pos,vec2f(at.u,t),look_paint(look,t,x,q.colour*light,q.tip));
 }
 
 // A leaf on a thin arching stalk, with `pairs` leaflets and one at the end. `size` is the length
@@ -185,6 +194,15 @@ fn leaflet(at:vec3f,a:f32,length:f32,pitch:f32,width:f32,colour:vec3f,shape:u32,
 // `outer`, see `toothed_half`.
 fn own_leaf(at:vec3f,dir:vec3f,size:f32,bend:f32,outer:f32,colour:vec3f,shape:u32) {
     put(Piece(vec4f(at,size),vec4f(dir,bend),vec4f(UP,outer),vec4f(0.0),colour,shape,d::LEAF,limb,BLADE,state,vec3f(0.0),0.0));
+}
+// The same for a leaf whose tip is `length` further along the level direction `side` and `rise` higher
+// than its foot, and whose middle is `arch` above the line between them.
+fn arched_leaf(at:vec3f,side:vec3f,length:f32,rise:f32,arch:f32,outer:f32,colour:vec3f,shape:u32) {
+    // The slopes of its middle at the foot and at the tip.
+    let first=atan2(rise+4.0*arch,length);
+    let last=atan2(rise-4.0*arch,length);
+    let chord=sqrt(length*length+rise*rise);
+    own_leaf(at,side*cos(first)+UP*sin(first),chord*cos(0.5*(first-last)),first-last,outer,colour,shape);
 }
 // Takes the place of `upright`, for a leaf with teeth. Its foot and its tip are where those of
 // the sheet would be.
@@ -236,7 +254,11 @@ fn mark_of(q:Piece,row:u32) -> Mark {
 // points at a distance of `REACH` along the path on both sides for the direction.
 const REACH=0.001;
 fn begin_tube(rows:u32,cols:u32,colour:vec3f,material:u32) {
-    closed_herb(TRACED,rows,cols,material,Herb(vec4f(0.0),vec4f(0.0),vec4f(0.0),vec4f(0.0),colour,vec3f(0.0),0.0));
+    begin_tube_as(rows,cols,colour,material,PLAIN,vec3f(0.0));
+}
+// The same with markings. `look` is a number of `look_bark`, and `paint` the colour for them.
+fn begin_tube_as(rows:u32,cols:u32,colour:vec3f,material:u32,look:u32,paint:vec3f) {
+    closed_herb(TRACED,rows,cols,material,Herb(vec4f(0.0),vec4f(0.0),vec4f(0.0),vec4f(0.0),colour,paint,f32(look)));
     link_marks(rows);
 }
 // Tells the last piece where its points are, which are the pieces after it.
@@ -247,7 +269,7 @@ fn link_marks(rows:u32) {
 fn traced_sample(q:Piece,at:Spot) -> Sample {
     let m=mark_of(q,at.row);
     if at.column==0u {next_hoop(at.row,m.middle,m.ahead);}
-    return Sample(on_hoop(TAU*at.u,m.r),vec2f(at.u,at.t),q.colour*(0.78+0.26*at.t));
+    return Sample(on_hoop(TAU*at.u,m.r),vec2f(at.u,at.t),look_bark(u32(q.extra),at.t,TAU*(at.u%1.0),q.colour,q.tip));
 }
 
 // Begins a flat ribbon of `rows` squares from `first` to `last`, which narrows by `taper`. Call
@@ -401,6 +423,21 @@ fn bulb_sample(q:Piece,at:Spot) -> Sample {
     return Sample(pos,vec2f(at.u,at.t),look_skin(look,at.t,a,q.colour,q.tip));
 }
 
+// A ball that is only `depth` times as thick in one direction as in the other.
+fn flat_ball(at:vec3f,axis:vec3f,w:f32,h:f32,depth:f32,colour:vec3f,rows:u32,cols:u32,material:u32) {
+    begin_net(rows,cols,material,true);
+    for(var j=0u;j<=rows;j++) {
+        let t=f32(j)/f32(rows);
+        let high=PI*(t-0.5);
+        let r=w*max(0.004,cos(high));
+        for(var i=0u;i<cols;i++) {
+            let a=TAU*f32(i)/f32(cols);
+            knot(at+axis*(h*sin(high))+around(axis,0.0)*(cos(a)*r)+around(axis,0.5*PI)*(sin(a)*r*depth),
+                colour*(0.79+0.31*t));
+        }
+    }
+}
+
 // The point on the flat faces of an upright `bulb`, measured from its middle. `y` is its height, from
 // -1 at the foot to 1 at the top, and `a` its angle for `polar`. The other arguments are those that
 // drew the bulb, whose look must not depend on the angle.
@@ -455,12 +492,17 @@ fn speck_sample(q:Piece,at:Spot) -> Sample {
 // and the width are those of a sheet, as shares of `r`. `ring` counts the rings from outside.
 struct Ring {n:u32, foot:f32, tip:f32, length:f32, width:f32, ring:u32}
 fn petals(at:vec3f,axis:vec3f,r:f32,colour:vec3f,spin:f32,o:Ring,shape:u32) {
+    petals_marked(at,axis,r,colour,spin,o,shape,vec3f(0.0));
+}
+// The same with a colour for the markings of the shape.
+fn petals_marked(at:vec3f,axis:vec3f,r:f32,colour:vec3f,spin:f32,o:Ring,shape:u32,mark:vec3f) {
     for(var i=0u;i<o.n;i++) {
         let a=spin+(f32(i)+select(0.0,0.5,o.ring%2u==1u))*TAU/f32(o.n)+0.05*either_way();
         let dir=around(axis,a);
         let length=r*o.length*(0.96+0.08*rand());
         let tip=o.tip+0.07*either_way();
-        shaped(at+axis*(0.012*r*f32(o.ring))+dir*(0.02*r),dir,axis,length,r*o.width,colour,o.foot,tip,shape);
+        shaped_as(at+axis*(0.012*r*f32(o.ring))+dir*(0.02*r),dir,axis,length,r*o.width,colour,o.foot,tip,shape,
+            Turn(0.0,0.0,mark));
     }
 }
 // A smooth flower of `layers` whorls with up to `petals` petals each, whose inner ones stand

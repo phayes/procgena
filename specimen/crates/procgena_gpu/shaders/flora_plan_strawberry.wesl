@@ -9,7 +9,7 @@ import package::flora_plan_data::{word, number, colour_at, around, rand, state, 
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, tube, bead, blade, wind, fade, leaf_colour,
     petal_colour, core_colour};
-import package::flora_plan_growth::own_leaf;
+import package::flora_plan_growth::arched_leaf;
 import package::flora_plan_values::strawberry as n;
 
 // This many metres as a fraction of the plant's height.
@@ -20,15 +20,7 @@ fn twig(a:vec3f,b:vec3f,r:f32,colour:vec3f) {tube(a,b,metres(r),0.74*metres(r),c
 // A leaflet from `at` along the angle `a`. It rises first and then bends over. `outer` is 0 for the
 // middle one, and -1 or 1 for those at a smaller or larger angle.
 fn leaflet(at:vec3f,a:f32,outer:f32) {
-    let length=metres(0.049);
-    let rise=metres(0.012);
-    let arch=metres(0.007);
-    // The slopes of its middle at the foot and at the tip.
-    let first=atan2(rise+4.0*arch,length);
-    let last=atan2(rise-4.0*arch,length);
-    let chord=sqrt(length*length+rise*rise);
-    let dir=ray(a)*cos(first)+UP*sin(first);
-    own_leaf(at,dir,chord*cos(0.5*(first-last)),first-last,outer,leaf_colour(),n::LEAFLET);
+    arched_leaf(at,ray(a),metres(0.049),metres(0.012),metres(0.007),outer,leaf_colour(),n::LEAFLET);
 }
 fn leaflets(at:vec3f,a:f32) {
     // Each has random numbers of its own, which don't change those of the rest of the plant.
