@@ -10,8 +10,8 @@
   needed.
 - The recipes and settings live in `procgena_flora`, as a new recipe kind
   `vine` (`.vine.yml`). The growth runs in `procgena_gpu`.
-- Clump's GPU triangle tree (`bvh.wesl`: rays and closest points) moves to a
-  shared place, so that both use the same code.
+- Vines and Clump share the GPU triangle tree (rays and closest points), the
+  sort and the prefix sum in `procgena_specimen`.
 - Ten plants from ProcThreeTree 2.31: English Ivy, Variegated Ivy, Boston Ivy,
   Virginia Creeper, Golden Pothos, Star Jasmine, Creeping Jenny, Bougainvillea,
   Trailing Petunia and Ivy Geranium. All leaves and flowers are modelled.
@@ -55,13 +55,26 @@ to upstream's.
    the highest rank stay.
 5. **Light**: leaves with others in front of them are darker.
 
-A plant that would exceed the triangle budget starts from fewer points, so it
-still covers its whole area.
+When a recipe asks for its own starts, the GPU looks for them on the host: roots
+all around its foot, and discs on level surfaces beside a drop. A disc covers
+the same kind of place, whether it is given, lies along a stem or was found at
+an edge, so the later steps treat all of them alike.
+
+A plant that would exceed the triangle budget of 400,000 starts from fewer
+points, so it still reaches its whole area. Its strands are then farther apart.
+
+The GPU counts the triangles before it writes them. The caller waits for that
+count, so that each vine takes only the memory it needs. A vine therefore
+submits its own commands, unlike other generators, which add theirs to the
+caller's.
 
 ## Levels of detail
 
-Full and reduced levels with modelled leaves, as for other field plants. Far
-away, the plant is baked into its host's impostor, as attached assets are.
+Full and reduced levels with modelled leaves, as for other field plants. Both
+have the same shoots, leaves and flowers. The reduced level has at most about a
+third of the triangles: simpler outlines without teeth, coarser stems, and no
+stalks on single leaves. Far away, the plant is baked into its host's impostor,
+as attached assets are.
 
 ## Not included
 

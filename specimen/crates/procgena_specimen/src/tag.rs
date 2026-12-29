@@ -94,7 +94,7 @@ pub mod tags {
     pub const MUSHROOM: Tag = Tag::new("mushroom");
     /// A mushroom's cap.
     pub const CAP: Tag = Tag::new("cap");
-    /// A mushroom's stem.
+    /// The stem of a mushroom, or the stems of a hanging or climbing plant.
     pub const STEM: Tag = Tag::new("stem");
     /// A mushroom's annulus: the skirt around the stem.
     pub const ANNULUS: Tag = Tag::new("annulus");

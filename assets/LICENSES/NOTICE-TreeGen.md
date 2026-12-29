@@ -5,6 +5,8 @@ derive from [ProcThreeTree 2.31.0](https://github.com/SamG-Coder/ProcThreeTree/t
 Copyright © 2026 SamG-Coder and contributors. The [MIT licence](LICENSE-TreeGen)
 applies. Procgena extracts the botanical portion of the catalogue, assigns
 stable recipe keys, resolves the recipes and adapts generation to GPU compute.
+The hanging and climbing plants derive from the same version: their settings,
+leaf shapes, growth and surfaces.
 
 The regions and associated tags include country groupings derived by
 ProcThreeTree from R. Govaerts, [World Checklist of Vascular Plants v16](https://doi.org/10.34885/egs6-cp24),

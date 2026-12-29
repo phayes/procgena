@@ -558,6 +558,43 @@ fn climbing_ivy_keeps_to_the_outside_of_its_wall() {
 
 #[test]
 #[ignore = "requires a GPU"]
+fn a_specimen_has_tagged_parts_in_the_hosts_coordinates() {
+    use procgena_specimen::{TagSet, tags};
+    let bench = Bench::new();
+    let host = wall();
+    let input = VineInput {
+        host: &host,
+        roots: &[FOOT],
+        area: &ledge(),
+        ground: 0.0,
+    };
+    let kinds = [(1, tags::STEM), (2, tags::LEAF), (3, tags::FLOWER)];
+    for (key, parts) in [("english_ivy", 2), ("trailing_petunia", 3)] {
+        let options = recipe(key);
+        let vine = bench
+            .generator
+            .grow_vine_specimen(&bench.device, &bench.queue, &options, &input)
+            .unwrap();
+        vine.validate().unwrap();
+        assert_eq!(vine.levels.len(), 2, "{key}");
+
+        // Each part holds the same triangles as the mesh for drawing.
+        for (level, lower) in vine.levels.iter().zip([false, true]) {
+            let mesh = bench.grow(&options, &input, lower);
+            assert_eq!(level.parts.len(), parts, "{key}");
+            for (part, (number, tag)) in level.parts.iter().zip(&kinds) {
+                assert_eq!(part.tags, TagSet::from([tag.clone()]), "{key}");
+                let drawn: Vec<_> = mesh.part(*number).map(|v| v.position).collect();
+                let at = |&i: &u32| part.mesh.positions[i as usize];
+                let held: Vec<_> = part.mesh.indices.iter().map(at).collect();
+                assert!(held == drawn, "{key}: part {number} differs");
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
 fn a_seed_repeats_a_vine_and_another_changes_it() {
     let bench = Bench::new();
     let host = wall();

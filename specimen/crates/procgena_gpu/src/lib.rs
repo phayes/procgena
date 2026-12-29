@@ -446,6 +446,36 @@ impl Generator {
             .grow(device, queue, options, input, lower)
     }
 
+    /// Grows a vine as [`grow_vine`](Self::grow_vine) does and returns it as a
+    /// specimen on the CPU, for other generators to read: full detail first,
+    /// then the lower level. The parts of each level are tagged
+    /// [`STEM`](procgena_specimen::tags::STEM),
+    /// [`LEAF`](procgena_specimen::tags::LEAF) and
+    /// [`FLOWER`](procgena_specimen::tags::FLOWER), and are in the host's
+    /// coordinates. A vine without flowers has no flower part.
+    ///
+    /// The specimen has shapes only. To draw a vine with its colours and
+    /// maps, use [`grow_vine`](Self::grow_vine).
+    ///
+    /// This submits its own commands to `queue`, and blocks until the GPU has
+    /// grown and copied both levels.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`grow_vine`](Self::grow_vine) does, and when the vine can't
+    /// be copied from the GPU.
+    pub fn grow_vine_specimen(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        options: &procgena_flora::vine::VineOptions,
+        input: &VineInput,
+    ) -> Result<procgena_specimen::Specimen, String> {
+        self.8
+            .get_or_init(|| vine::Vines::new(device))
+            .specimen(device, queue, options, input)
+    }
+
     /// Optional intermediate mesh for instanced scenes. Export and the
     /// individual specimen inspector always use the full resolution mesh.
     ///

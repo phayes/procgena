@@ -9,6 +9,7 @@
 mod host;
 mod maps;
 mod shapes;
+mod tagged;
 #[cfg(test)]
 mod tests;
 
@@ -707,6 +708,27 @@ impl Vines {
                 compilation_options: Default::default(),
                 cache: None,
             })
+        })
+    }
+
+    /// Grows both levels of a vine and copies them from the GPU, as a specimen with tagged parts.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`grow`](Self::grow) does, and when the copy fails.
+    pub(crate) fn specimen(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        options: &VineOptions,
+        input: &VineInput,
+    ) -> Result<procgena_specimen::Specimen, String> {
+        let level = |lower| {
+            let mesh = self.grow(device, queue, options, input, lower)?;
+            Ok::<_, String>(tagged::level(&mesh.read_vertices(device, queue)?))
+        };
+        Ok(procgena_specimen::Specimen {
+            levels: vec![level(false)?, level(true)?],
         })
     }
 

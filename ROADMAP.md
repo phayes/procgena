@@ -1104,8 +1104,11 @@ to omit an unsupported v1 shader graph.
 - Place single fruits and vegetables. The 40 `produce` recipes, whole or cut
   open, are drawn by Studio and Bevy and can be exported. Ecotopes can't
   place them yet, and they have no impostors.
-- Build hanging and climbing plants, as [their design](docs/hanging-plants.md)
-  describes. In progress: ten `vine` recipes that grow over another object.
+- Place hanging and climbing plants. The ten `vine` recipes grow over any mesh,
+  and Studio shows and exports them on a sample wall or trunk, as
+  [their design](docs/hanging-plants.md) describes. Next, cache them, draw them
+  in Bevy, bake them into their host's impostor, and let Ecotopes place them
+  with the other modifiers.
 
 #### FL2: Plant classification and skeletal rigging
 
