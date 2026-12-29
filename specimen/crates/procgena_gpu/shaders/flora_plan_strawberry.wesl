@@ -4,7 +4,7 @@
 //
 // This draws random numbers in the order of the original.
 import package::flora_common::p;
-import package::surface::{PI, UP, unit};
+import package::surface::{UP, unit};
 import package::flora_plan_data::{word, number, colour_at, around, rand, state, STEP};
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, tube, bead, blade, wind, fade, leaf_colour,

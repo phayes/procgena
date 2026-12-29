@@ -2,8 +2,6 @@
 // herb.js. See flora/LICENSE-TreeGen. One invocation per flowering shoot.
 import package::flora_common::{reserve,p, radial, unit, PI, UP};
 import package::flora_plants_forms as f;
-import package::flora_leaf_halves::Serrate;
-import package::flora_plants_leaves::spray;
 import package::flora_plants_surfaces::{Sample,quad,part,attach, base, accent, TURN, TAU, phase, rand, jitter, vary, form, count, variant, width, ring, tube, lamina, ribbon, bead, bloom};
 
 fn core() -> vec3f {return bitcast<vec3f>(p.plant[4].xyz);}
@@ -90,14 +88,6 @@ fn foliage(s:Stem,i:u32) {
             let factor=(0.9+0.17*rand())*select(1.0-0.18*t*t,1.0,basal || head()==f::AXILLARY)*herb_scale();
             len=bitcast<f32>(p.plant[5].x)*factor;
             span=width()*factor*0.5;
-            if head()==f::STRAWBERRY {
-                // Three leaflets on an upright stalk, toothed towards their tips.
-                let top=node+d*(0.25+0.3*t)*(0.8+0.4*rand())+UP*(0.42+0.22*rand()-0.2*t);
-                tube(node,top,0.0011*herb_scale(),0.0008*herb_scale(),base,5u);
-                let leaflets=Serrate(7u,1u,0.22,0.0,0.72,1.1,0.55,0.35,0.32,0.9,0.7,0.12);
-                spray(top,d+UP*(0.35-0.3*t),span*(1.0-0.15*t),0.27,3u,0.04,leaflets,shade);
-                continue;
-            }
             if p.plant[7].y==5u {
                 let axis=d+UP*(-0.22+0.28*t+0.13*jitter());
                 let yaw=jitter()*0.21;
@@ -430,7 +420,7 @@ fn flowers(i:u32) {
     }
     if herb {
         switch head() {
-            case f::RAY,f::FLAT,f::BLOODROOT,f::MAYAPPLE,f::STRAWBERRY,f::GINGER,f::SENNA: {
+            case f::RAY,f::FLAT,f::BLOODROOT,f::MAYAPPLE,f::GINGER,f::SENNA: {
                 let m=p.plant[6].y+1u;
                 for(var k=0u;k<m;k++){
                     let t=f32(k)/f32(m);

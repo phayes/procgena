@@ -9,7 +9,7 @@
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
-import package::flora_plan_data::{rand, vary, around, state, word, number, colour_at, Piece, Sample, pieces, STEP};
+import package::flora_plan_data::{rand, around, state, number, Piece, Sample, pieces};
 import package::flora_plants_plan::{put, next, limb, BLADE, TAU, TURN};
 import package::flora_plan_brush::{turned, power};
 import package::flora_plan_herb::{polar, either_way, varied, herb, closed_herb, Herb, Spot, spot, next_hoop, on_hoop,

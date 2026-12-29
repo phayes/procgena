@@ -7,7 +7,7 @@ import package::flora_plan_data::{around, pieces, rand, state, STEP};
 import package::flora_plants_plan::{next, TAU, TURN};
 import package::flora_plan_brush::{begin_layout, end_layout, power, count_at};
 import package::flora_plan_herb::{ink, polar, either_way, varied, new_limb, hair, straight_hair, stem, ball, stamens,
-    BARK, LEAF, PETAL, FRUIT};
+    BARK, PETAL, FRUIT};
 import package::flora_plan_growth::{base, accent, beyond, shaped, upright, toothed_upright, lobed_fan, begin_tube,
     begin_strand, mark, REACH, bulb, petals, receptacle, Ring};
 import package::flora_plan_looks::{WHITE, PLAIN, DRUPELET, STRAWBERRY, STRIPED, SHADED};

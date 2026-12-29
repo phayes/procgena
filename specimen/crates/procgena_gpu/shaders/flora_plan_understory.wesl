@@ -2,7 +2,7 @@
 // plant and spiral flag. After ProcThreeTree 2.31.0, nature/jungle.js. See
 // flora/LICENSE-TreeGen.
 import package::surface::{PI, UP};
-import package::flora_plan_data::{number, rand};
+import package::flora_plan_data::rand;
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, end_layout, power, count_at};
 import package::flora_plan_herb::{ink, polar, either_way, varied, new_limb, petiole, sheathed, along, next_hoop, on_hoop,

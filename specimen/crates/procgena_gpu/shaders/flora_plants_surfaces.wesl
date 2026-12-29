@@ -208,22 +208,12 @@ struct Blade {
     curve:f32, ripple:f32, colour:vec3f, tile:u32,
 }
 // Species-specific margins and pigments from nature/{garden,canopy,
-// edible,epiphytes,brazil,marsh}.js. These vary with the leaf coordinates
+// epiphytes,brazil,marsh}.js. These vary with the leaf coordinates
 // and stay attached to the surface as the blade bends.
-fn serration(t:f32,n:f32) -> f32 {
-    let v=0.5+0.5*sin(n*TAU*t);
-    return 1.0-0.14*v*v;
-}
 fn edge_factor(t:f32,x:f32) -> f32 {
-    let g=form();
-    switch g {
+    switch form() {
         case f::IVY:{return 0.82+0.21*cos(14.0*t+0.38*x);}
-        case f::MINT:{return serration(t,8.0);}
-        case f::THISTLE,f::MARIGOLD,f::NETTLE,f::DANDELION:{
-            return 0.83+select(0.32,0.12,g==f::NETTLE)*cos(select(29.0,46.0,g==f::NETTLE)*t+x);
-        }
         case f::ERYNGIUM:{return 0.81+0.58*pow(abs(cos(t*PI*5.0)),8.0);}
-        case f::COTTON:{return 0.83+0.17*sin(15.0*t);}
         case f::SERRATUM:{return 1.42-t;}
         case f::CHANTINII,f::COMPLANATA,f::SANGUINEA:{return 1.0+0.115*sin(51.0*t);}
         case f::MACULATA:{return 1.0+0.45*x;}

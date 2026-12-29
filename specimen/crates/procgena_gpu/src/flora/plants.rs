@@ -15,21 +15,19 @@ pub(super) fn family(info: &Value) -> u32 {
         "flower" => 2,
         "crop" => 3,
         "fern" => 4,
-        "cactus" => 5,
-        "succulent" => 6,
-        "bamboo" => 7,
-        "tropical" => 8,
-        "moss" | "liverwort" => 9,
-        "herb" | "scrub" | "ornamental" => 10,
-        "plantation" => 11,
-        "carnivorous" => 12,
-        "marine" => 13,
-        "aquatic" => 14,
-        "climber" => 15,
-        "epiphyte" => 16,
-        "marsh" => 17,
-        // Every berry plant has a plan, so there is no pass for this one.
-        "berry" => 18,
+        "succulent" => 5,
+        "bamboo" => 6,
+        "tropical" => 7,
+        "moss" | "liverwort" => 8,
+        "herb" | "scrub" | "ornamental" => 9,
+        "carnivorous" => 10,
+        "marine" => 11,
+        "aquatic" => 12,
+        "climber" => 13,
+        "epiphyte" => 14,
+        "marsh" => 15,
+        // All of these have plans, so there is no pass for them.
+        "berry" | "cactus" | "plantation" => 16,
         _ => unreachable!("non-botanical family"),
     }
 }
@@ -78,8 +76,7 @@ pub(super) fn axes(p: &Recipe) -> u32 {
     let info = profile(&p.species).unwrap();
     let count = count(info);
     if p.asset == "nature" {
-        // Allow a separate trunk for multi-armed columnar cacti.
-        return count as u32 + u32::from(family(info) == 5);
+        return count as u32;
     }
     let multiplier = match p.variant.as_str() {
         "lush" => 1.35,
@@ -147,24 +144,14 @@ pub(super) fn vertices(p: &Recipe, level: GameLevel, axes: u32) -> u32 {
             "delta" => 4364,
             _ => 1700,
         },
-        5 => match name {
-            "galapageia" => 8600,
-            "pear" | "ears" | "beavertail" => 6500,
-            "wool" => 6800,
-            "thouarsii" => 5400,
-            "barrel" | "fishhook" | "globose" | "melocactus" => 660,
-            _ => 4400,
-        },
-        6 if axes > 40 => 600,
-        7 => 4000,
-        9 => 1250,
-        10 if name == "grasstree" => 90,
-        10 if axes > 60 => 360,
-        14 if name == "duckweed" => 120,
-        10 if name == "rose" => 3000,
-        15 if name == "grape" => 6000,
-        15 => 3500,
-        16 if name == "oncidium" => 8500,
+        5 if axes > 40 => 600,
+        6 => 4000,
+        8 => 1250,
+        9 if axes > 60 => 360,
+        12 if name == "duckweed" => 120,
+        13 if name == "grape" => 6000,
+        13 => 3500,
+        14 if name == "oncidium" => 8500,
         _ if axes > 48 => 480,
         _ => 2600,
     };

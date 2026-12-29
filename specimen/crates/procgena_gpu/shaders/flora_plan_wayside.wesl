@@ -2,7 +2,7 @@
 // bindweed, clover, dandelion, thistle, nettle and arctic willow, and the cotton of fields.
 // After ProcThreeTree 2.31.0, nature/field.js. See flora/LICENSE-TreeGen.
 import package::surface::{PI, UP, unit};
-import package::flora_plan_data::{around, number, rand};
+import package::flora_plan_data::{number, rand};
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, end_layout, power, count_at};
 import package::flora_plan_herb::{ink, polar, either_way, varied, new_limb, hair, straight_hair, stem, ball, stamens,

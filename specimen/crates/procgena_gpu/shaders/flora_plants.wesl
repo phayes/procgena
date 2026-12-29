@@ -1,12 +1,12 @@
 // Botanical draw entry points. Cover uses its projected atlas for reduced
 // levels. Nature always remains geometry at every level.
 import package::flora_fern::grow_card;
-import package::flora_plants_surfaces::{begin, nature, detail, family, count, transform};
+import package::flora_plants_surfaces::{begin, nature, detail, count, transform};
 import package::flora_plants_ferns::ferns;
 import package::flora_plants_crops::crops;
 import package::flora_plants_flowers::flowers;
-import package::flora_plants_arid::{cactus, succulent};
-import package::flora_plants_canopy::{bamboo,tropical,plantation,climber};
+import package::flora_plants_arid::succulent;
+import package::flora_plants_canopy::{bamboo,tropical,climber};
 import package::flora_plants_water::{carnivore,water,marsh};
 import package::flora_plants_epiphytes::epiphyte;
 import package::flora_plants_ground::{moss,ground};
@@ -68,7 +68,7 @@ fn start(id:u32) -> bool {
     if id==0u { draw.instances=1u; }
     if !nature() && !detail() { grow_card(id); return false; }
     begin(id);
-    return !nature() || family()==5u || id<count();
+    return !nature() || id<count();
 }
 
 @compute @workgroup_size(64)
@@ -220,11 +220,6 @@ fn grow_ferns(@builtin(workgroup_id) group:vec3u) {
 }
 
 @compute @workgroup_size(1)
-fn grow_cactus(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { cactus(group.x); }
-}
-
-@compute @workgroup_size(1)
 fn grow_succulent(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { succulent(group.x); }
 }
@@ -247,11 +242,6 @@ fn grow_moss(@builtin(workgroup_id) group:vec3u) {
 @compute @workgroup_size(1)
 fn grow_ground(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { ground(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_plantation(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { plantation(group.x); }
 }
 
 @compute @workgroup_size(1)

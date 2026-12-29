@@ -6,13 +6,13 @@
 // how far apart. The stems follow the same numbers, so that every cluster of spines stands on an
 // areole of the texture.
 import package::flora_common::p;
-import package::surface::{PI, UP, unit};
-import package::flora_plan_data::{number, rand, around, Piece, Sample};
+import package::surface::{PI, UP};
+import package::flora_plan_data::{number, rand, Piece, Sample};
 import package::flora_plants_plan::{TAU, TURN};
 import package::flora_plan_brush::{begin_layout, end_layout, power, count_at};
 import package::flora_plan_herb::{ink, polar, either_way, varied, new_limb, stem, ball, next_hoop, on_hoop, hoop_middle,
     herb, closed_herb, Herb, spot, BARK, FRUIT};
-import package::flora_plan_growth::{base, accent, golden, begin_tube, mark, mark_with, mark_of, link_marks, REACH,
+import package::flora_plan_growth::{base, accent, golden, mark, mark_with, mark_of, link_marks, REACH,
     begin_thread, begin_net, knot, needle, needle_across, trumpet, Trumpet, corolla, Corolla, bloom, Bloom};
 import package::flora_plan_values::cacti as n;
 
