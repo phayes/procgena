@@ -1,0 +1,26 @@
+name: Tree Spinach
+group: Crops
+tags:
+- crop
+- europe
+- uk
+- asia
+- china
+- garden
+- cultivated
+- field
+- allotment
+- annual
+- magenta
+- serrated
+- yellow-green
+- wildlife
+- farm
+- edible
+- cutout
+aliases:
+- Chenopodium giganteum
+flora:
+  default_seed: 718957
+  recipe:
+    species: Tree Spinach

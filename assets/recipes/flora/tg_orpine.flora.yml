@@ -1,0 +1,30 @@
+name: Orpine
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- dry
+- rocky
+- banks
+- hedgerows
+- woodland
+- edge
+- perennial
+- succulent
+- pink
+- stonecrop
+- wildlife
+- farm
+- cutout
+aliases:
+- Hylotelephium telephium
+flora:
+  default_seed: 740187
+  recipe:
+    species: Orpine

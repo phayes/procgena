@@ -1,0 +1,30 @@
+name: Evening Primrose
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- mexico
+- disturbed
+- ground
+- sandy
+- banks
+- roadside
+- biennial
+- yellow
+- rosette
+- spike
+- wildlife
+- farm
+- cutout
+aliases:
+- Oenothera biennis
+flora:
+  default_seed: 745205
+  recipe:
+    species: Evening Primrose

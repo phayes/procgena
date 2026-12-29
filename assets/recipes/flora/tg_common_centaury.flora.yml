@@ -1,0 +1,29 @@
+name: Common Centaury
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- short
+- grassland
+- heath
+- tracks
+- chalk
+- banks
+- biennial
+- pink
+- lavender
+- rosette
+- opposite
+- wildlife
+- farm
+- cutout
+aliases:
+- Centaurium erythraea
+flora:
+  default_seed: 742310
+  recipe:
+    species: Common Centaury

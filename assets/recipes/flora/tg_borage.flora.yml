@@ -1,0 +1,27 @@
+name: Borage
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- garden
+- field
+- margin
+- sunny
+- herb
+- annual
+- summer
+- blue
+- bristly
+- star
+- wildlife
+- farm
+- cutout
+aliases:
+- Borago officinalis
+flora:
+  default_seed: 725712
+  recipe:
+    species: Borage

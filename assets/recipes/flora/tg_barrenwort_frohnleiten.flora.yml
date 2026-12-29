@@ -1,0 +1,25 @@
+name: Barrenwort 'Fröhnleiten'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- garden
+- shade
+- perennial
+- evergreen
+- spring
+- yellow
+- compound
+- wildlife
+- farm
+- cutout
+aliases:
+- Epimedium × perralchicum
+flora:
+  default_seed: 742696
+  recipe:
+    species: Barrenwort 'Fröhnleiten'

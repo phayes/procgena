@@ -7,6 +7,8 @@ import package::flora_plan_composites::painted_ray;
 import package::flora_plan_rosettes::{lobed_leaf, ligule, ligule_band};
 import package::flora_plan_vines::vine_leaf;
 import package::flora_plan_compass::compass_sample;
+import package::flora_plan_mist::heart_leaf;
+import package::flora_plan_sunny::round_leaf;
 
 const NETTLE_LEAF=1u;
 const NETTLE_CALYX=2u;
@@ -18,6 +20,8 @@ const LIGULE=7u;
 const LIGULE_BAND=8u;
 const VINE_LEAF=9u;
 const COMPASS_LEAF=10u;
+const HEART_LEAF=11u;
+const ROUND_LEAF=12u;
 
 fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
     switch q.data>>24u {
@@ -31,6 +35,8 @@ fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
         case LIGULE_BAND:{return ligule_band(q,row,column);}
         case VINE_LEAF:{return vine_leaf(q,row,column);}
         case COMPASS_LEAF:{return compass_sample(q,row,column);}
+        case HEART_LEAF:{return heart_leaf(q,row,column);}
+        case ROUND_LEAF:{return round_leaf(q,row,column);}
         default:{return Sample(q.a.xyz,vec2f(0.0),q.colour);}
     }
 }

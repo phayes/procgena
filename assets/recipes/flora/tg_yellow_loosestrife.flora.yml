@@ -1,0 +1,29 @@
+name: Yellow Loosestrife
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- fen
+- ditch
+- wet
+- woodland
+- waterside
+- perennial
+- yellow
+- whorled
+- panicle
+- wildlife
+- farm
+- cutout
+aliases:
+- Lysimachia vulgaris
+flora:
+  default_seed: 752925
+  recipe:
+    species: Yellow Loosestrife

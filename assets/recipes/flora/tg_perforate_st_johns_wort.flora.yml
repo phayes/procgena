@@ -1,0 +1,31 @@
+name: Perforate St John's Wort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- dry
+- grassland
+- sunny
+- bank
+- meadow
+- verge
+- herb
+- perennial
+- yellow
+- glandular
+- opposite
+- wildlife
+- farm
+- cutout
+aliases:
+- Hypericum perforatum
+flora:
+  default_seed: 741538
+  recipe:
+    species: Perforate St John's Wort

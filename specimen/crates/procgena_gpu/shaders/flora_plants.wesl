@@ -28,6 +28,11 @@ import package::flora_plan_legumes::grow_legumes;
 import package::flora_plan_vines::grow_vines;
 import package::flora_plan_mustards::grow_mustards;
 import package::flora_plan_meadow::grow_campions;
+import package::flora_plan_greens::grow_greens;
+import package::flora_plan_beds::grow_beds;
+import package::flora_plan_hedges::grow_hedges;
+import package::flora_plan_mist::grow_mist;
+import package::flora_plan_sunny::grow_sunny;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -86,6 +91,16 @@ fn place_vines() {draw.instances=1u; grow_vines();}
 fn place_mustards() {draw.instances=1u; grow_mustards();}
 @compute @workgroup_size(1)
 fn place_meadow() {draw.instances=1u; grow_campions();}
+@compute @workgroup_size(1)
+fn place_greens() {draw.instances=1u; grow_greens();}
+@compute @workgroup_size(1)
+fn place_beds() {draw.instances=1u; grow_beds();}
+@compute @workgroup_size(1)
+fn place_hedges() {draw.instances=1u; grow_hedges();}
+@compute @workgroup_size(1)
+fn place_mist() {draw.instances=1u; grow_mist();}
+@compute @workgroup_size(1)
+fn place_sunny() {draw.instances=1u; grow_sunny();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {
