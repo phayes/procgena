@@ -1,0 +1,29 @@
+name: Lemon Balm
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- garden
+- hedge
+- moist
+- border
+- disturbed
+- ground
+- herb
+- perennial
+- aromatic
+- white
+- pink
+- scalloped
+- wildlife
+- farm
+- cutout
+aliases:
+- Melissa officinalis
+flora:
+  default_seed: 741345
+  recipe:
+    species: Lemon Balm

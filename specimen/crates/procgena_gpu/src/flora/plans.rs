@@ -4,8 +4,8 @@
 //! The records follow the constants in `flora_plan_data.wesl`, word for word.
 use glam::DVec3;
 use procgena_flora::plan::{
-    Amount, Basal, Branches, Flower, Head, HeadType, Leaf, Part, PartKind, Plan, Shade, Sheet,
-    Spread, StemLeaves, Tint, Vary, plan,
+    Amount, Basal, Branches, Flower, Head, HeadType, Leaf, Part, PartKind, Plan, Ribbon, Shade,
+    Sheet, Shoots, Spread, StemLeaves, TierLeaf, Tiers, Tint, Vary, plan,
 };
 use procgena_flora::{Recipe, profile, srgb};
 use std::collections::HashMap;
@@ -174,6 +174,7 @@ struct Packer<'a> {
     stage: Stage,
     leaf: DVec3,
     petal: DVec3,
+    core: DVec3,
     stem: DVec3,
     words: Vec<u32>,
     /// Where each amount is, so that equal ones share their words.
@@ -191,45 +192,85 @@ fn js_round(value: f64) -> f64 {
 /// The recipe as a mesh, or `None` for a species without a plan.
 pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
     let plan = plan(&recipe.species)?;
-    let stage = Stage::of(recipe);
+    let mut stage = Stage::of(recipe);
+    let mut straw = [LEAF_STRAW, PETAL_STRAW, STEM_STRAW];
+    if let Some(fading) = &plan.fading {
+        straw = [&fading.leaf, &fading.petal, &fading.core];
+        if recipe.variant == "faded" {
+            stage.fade = fading.amount;
+        }
+    }
+    let faded = |colour: &str, straw: &str| linear(colour).lerp(linear(straw), stage.fade);
     let mut packer = Packer {
         recipe,
         plan,
-        leaf: linear(&recipe.leaf).lerp(linear(LEAF_STRAW), stage.fade),
-        petal: linear(&recipe.tips).lerp(linear(PETAL_STRAW), stage.fade),
+        leaf: faded(&recipe.leaf, straw[0]),
+        petal: faded(&recipe.tips, straw[1]),
+        core: plan
+            .core
+            .as_ref()
+            .map_or(DVec3::ZERO, |core| faded(core, straw[2])),
         stem: DVec3::ZERO,
         stage,
         words: vec![0; HEADER],
         amounts: HashMap::new(),
     };
-    let stem = plan.stem_colour.as_deref().map(linear);
-    packer.stem = stem
-        .unwrap_or(packer.pale_stalk())
-        .lerp(linear(STEM_STRAW), packer.stage.fade);
-    Some(packer.plant())
+    packer.stem = if let Some(stem) = &plan.stem {
+        packer.mixed(stem)
+    } else {
+        let stem = plan.stem_colour.as_deref().map(linear);
+        stem.unwrap_or(packer.pale_stalk())
+            .lerp(linear(STEM_STRAW), packer.stage.fade)
+    };
+    Some(match &plan.tiers {
+        Some(tiers) => packer.tiers(tiers),
+        None => packer.plant(),
+    })
 }
 
 /// Words of the record of the plant itself, at the start.
-const HEADER: usize = 35;
+const HEADER: usize = 40;
+/// Words of the record of a part of a flower.
+const PART: usize = 69;
+
+/// Where the records are that the plant's own record points to.
+#[derive(Default)]
+struct Links {
+    basal: u32,
+    leaves: u32,
+    arms: u32,
+    head: u32,
+    arm_head: u32,
+    tiers: u32,
+}
 
 impl Packer<'_> {
+    /// How crowded the plant is.
+    fn density(&self) -> f64 {
+        let crowding = match self.recipe.variant.as_str() {
+            "sparse" => 0.5,
+            "peak" => self.plan.crowd.unwrap_or(1.5),
+            _ => 1.,
+        };
+        self.recipe.density * crowding
+    }
+    fn stems(&self) -> u32 {
+        let density = self.density();
+        if density > 0. {
+            js_round(self.plan.stems.unwrap_or(5.) * density).max(1.) as u32
+        } else {
+            0
+        }
+    }
+
     fn plant(mut self) -> Packed {
         let (recipe, plan) = (self.recipe, self.plan);
         let cover = &profile(&recipe.species).unwrap()["cover"];
         let height = cover["height"].as_f64().unwrap();
 
         // Stems and basal leaves.
-        let crowding = match recipe.variant.as_str() {
-            "sparse" => 0.5,
-            "peak" => 1.5,
-            _ => 1.,
-        };
-        let density = recipe.density * crowding;
-        let stems = if density > 0. {
-            js_round(plan.stems.unwrap_or(5.) * density).max(1.) as u32
-        } else {
-            0
-        };
+        let density = self.density();
+        let stems = self.stems();
         let rosette = |set: &Basal| js_round(set.n * density.min(1.6)).max(1.) as u32;
         let basal: u32 = plan.basal.iter().map(rosette).sum();
 
@@ -252,10 +293,11 @@ impl Packer<'_> {
                 .real(set.lift.unwrap_or(0.001 * height))
                 .int(leaf);
         }
-        let sets = self.append(sets);
-        let steps = whole(plan.steps.unwrap_or(8.));
-        let sides = whole(plan.sides.unwrap_or(6.));
-        assert!(steps < MOST_KNOTS);
+        let mut links = Links {
+            basal: self.append(sets),
+            ..Default::default()
+        };
+        let [steps, sides] = self.stem_grid();
         let mut stem = Space::grid(steps, sides);
         let mut ranks = Record::default();
         for rank in &plan.leaves {
@@ -263,28 +305,43 @@ impl Packer<'_> {
             stem += size;
             ranks = ranks.int_all(record);
         }
-        let ranks = self.append(ranks);
-        let [mut head, mut arm_head, mut arms] = [0; 3];
+        links.leaves = self.append(ranks);
         if let Some(top) = &plan.head {
             let size;
-            (head, size) = self.head(top, 1.);
+            (links.head, size) = self.head(top, 1.);
             stem += size;
             if let Some(branches) = &plan.branches {
                 let size;
-                (arms, arm_head, size) = self.branches(branches, top, head);
+                (links.arms, links.arm_head, size) = self.branches(branches, top, links.head);
                 stem += size;
             }
         }
         space += stem * u64::from(stems);
+        self.finish(height, stems + basal, links, space)
+    }
 
-        // The plant's own record.
+    /// Pieces along a stem and around it.
+    fn stem_grid(&self) -> [u32; 2] {
+        let steps = whole(self.plan.steps.unwrap_or(8.));
+        assert!(steps < MOST_KNOTS);
+        [steps, whole(self.plan.sides.unwrap_or(6.))]
+    }
+
+    /// Writes the plant's own record. Lengths in the plan are for a plant of this `height`.
+    fn finish(mut self, height: f64, limbs: u32, links: Links, space: Space) -> Packed {
+        let (recipe, plan) = (self.recipe, self.plan);
+        let cover = &profile(&recipe.species).unwrap()["cover"];
+        let stems = self.stems();
+        let [steps, sides] = self.stem_grid();
         let bud = u32::from(self.stage.in_bud);
         let picture = 2 * u32::from(plan.leaf_picture);
+        let rests = 4 * u32::from(plan.tiers.is_none());
+        let drift = if plan.tiers.is_some() { 0.19 } else { 0.2 };
         let header = Record::default()
             .real(height)
             .real(cover["spread"].as_f64().unwrap())
             .int(stems)
-            .int(bud | picture)
+            .int(bud | picture | rests)
             .real(plan.stature.unwrap_or(0.9))
             .real(plan.uneven.unwrap_or(0.32))
             .real(plan.girth.unwrap_or(0.002))
@@ -302,25 +359,130 @@ impl Packer<'_> {
             .colour(self.stem)
             .colour(self.petal)
             .colour(self.leaf)
-            .int(sets)
+            .int(links.basal)
             .int(plan.basal.len() as u32)
-            .int(ranks)
+            .int(links.leaves)
             .int(plan.leaves.len() as u32)
-            .int(arms)
-            .int(head)
-            .int(arm_head)
+            .int(links.arms)
+            .int(links.head)
+            .int(links.arm_head)
             .real(if recipe.variant == "windswept" {
-                0.2
+                drift
             } else {
                 0.
-            });
+            })
+            .int(links.tiers)
+            .colour(self.core)
+            .real(self.stage.fade);
         self.words[..HEADER].copy_from_slice(&header.0);
         Packed {
             words: self.words,
             stems,
-            limbs: if stems > 0 { stems + basal } else { 0 },
+            limbs: if stems > 0 { limbs } else { 0 },
             space: if stems > 0 { space } else { Space::default() },
         }
+    }
+
+    // Tiers ------------------------------------------------------------------------------
+
+    fn tiers(mut self, tiers: &Tiers) -> Packed {
+        // The parts of a tier.
+        let flower = self.plan.flower.as_ref().expect("a flower for the tiers");
+        let collar = Flower {
+            r: 1.,
+            open: tiers.collar.clone(),
+            closed: vec![],
+            seed: tiers.collar.clone(),
+        };
+        let has_collar = !tiers.collar.is_empty();
+        let bloom = self.flower_space(flower);
+        let side = whole(tiers.side);
+        let mut tier = if side > 0 {
+            bloom * u64::from(2 * side)
+        } else {
+            (Space::grid(1, 4) + bloom) * 2
+        };
+        if has_collar {
+            tier += self.flower_space(&collar);
+        }
+
+        // Stems and shoots: a piece of stem below every node, with leaves or flowers.
+        let [n, pairs, leafy] = [tiers.n, tiers.pairs, tiers.leafy].map(|n| whole(n).into());
+        let (leaf, blade) = self.tier_leaf(&tiers.leaf);
+        let shoot =
+            |pairs: u64| Space::grid(1, 4) * (pairs + n) + blade * (2 * (pairs + leafy)) + tier * n;
+        let stems = u64::from(self.stems());
+        let with_shoots = match tiers.shoots {
+            Shoots::None => 0,
+            Shoots::First => stems.min(1),
+            Shoots::Half => stems.div_ceil(2),
+            Shoots::All => stems,
+        };
+        let mut space = shoot(pairs) * stems + shoot(3) * (2 * with_shoots);
+        let mut rosette = 0;
+        if let Some(leaf) = &tiers.rosette {
+            let blade;
+            (rosette, blade) = self.tier_leaf(leaf);
+            space += blade * (8 * stems);
+        }
+        if tiers.runners {
+            space += (Space::grid(1, 4) * 2 + blade) * stems;
+        }
+
+        let collar = if has_collar { self.flower(&collar) } else { 0 };
+        let flower = self.flower(flower);
+        let record = Record::default()
+            .reals([tiers.n, tiers.size, tiers.height])
+            .int(whole(tiers.pairs))
+            .reals([tiers.gap, tiers.foot, tiers.reach])
+            .int(tiers.dark)
+            .int(leaf)
+            .int(whole(tiers.leafy))
+            .int(rosette)
+            .int(tiers.runners)
+            .int(tiers.shoots as u32)
+            .int(collar)
+            .int(side)
+            .int(tiers.facing as u32)
+            .reals(tiers.closed)
+            .reals(tiers.lift)
+            .int(flower);
+        assert_eq!(record.0.len(), 21);
+        let links = Links {
+            tiers: self.append(record),
+            ..Default::default()
+        };
+        let limbs = self.stems();
+        self.finish(1., limbs, links, space)
+    }
+
+    fn tier_leaf(&mut self, leaf: &TierLeaf) -> (u32, Space) {
+        let (blade, space) = self.ribbon(&leaf.blade);
+        let record = Record::default()
+            .reals([leaf.len, leaf.width, leaf.petiole, leaf.stand, leaf.arch])
+            .reals([leaf.scale, leaf.taper, leaf.gain, leaf.core])
+            .int(blade);
+        (self.append(record), space + Space::grid(1, 4))
+    }
+
+    fn ribbon(&mut self, ribbon: &Ribbon) -> (u32, Space) {
+        let or = |value: Option<f64>, usual: f64| value.unwrap_or(usual);
+        let space = ribbon_space(ribbon);
+        let [rows, cols] = ribbon_grid(ribbon);
+        let tip = ribbon.tip.as_ref();
+        let record = Record::default()
+            .real(or(ribbon.shape, 0.72))
+            .real(or(ribbon.flare, 0.))
+            .real(or(ribbon.fold, 0.18))
+            .real(or(ribbon.ripple, 0.))
+            .real(or(ribbon.serration, 0.))
+            .real(or(ribbon.notch, 0.))
+            .int(rows)
+            .int(cols)
+            .int(whole(or(ribbon.panel, 0.)))
+            .int(tip.is_some())
+            .colour(tip.map_or(DVec3::ZERO, |tip| self.mixed(tip)));
+        (self.append(record), space)
     }
 
     /// Adds a record to the end, and returns where it starts.
@@ -339,23 +501,35 @@ impl Packer<'_> {
         self.leaf.lerp(linear(PALE_STALK.0), PALE_STALK.1)
     }
 
-    /// A colour without the one that is mixed into it.
-    fn colour(&self, tint: &Tint) -> DVec3 {
-        let colour = match tint.of.as_str() {
+    /// The colour with this name, or with this code such as `#ffcc4a`.
+    fn named(&self, name: &str) -> DVec3 {
+        match name {
             "petal" => self.petal,
             "leaf" => self.leaf,
             "stem" => self.stem,
+            "core" => self.core,
             "bud" if self.stage.in_bud => self.stem,
             "bud" => self.petal.lerp(self.stem, 0.4),
+            "young" if self.stage.in_bud => self.leaf,
+            "young" => self.petal,
             hex => linear(hex),
-        };
+        }
+    }
+    /// The colour that is mixed into another.
+    fn mixer(&self, tint: &Tint) -> DVec3 {
+        tint.mix
+            .as_deref()
+            .map_or(DVec3::ZERO, |mix| self.named(mix))
+    }
+    /// A colour without the one that is mixed into it.
+    fn colour(&self, tint: &Tint) -> DVec3 {
+        let colour = self.named(&tint.of);
         let fade = if tint.fades { self.stage.fade } else { 0. };
         colour.lerp(linear(PETAL_STRAW), fade) * tint.gain
     }
     /// A colour with the least of the one that is mixed into it.
     fn mixed(&self, tint: &Tint) -> DVec3 {
-        let mix = tint.mix.as_deref().map_or(DVec3::ZERO, linear);
-        self.colour(tint).lerp(mix, tint.amount[0])
+        self.colour(tint).lerp(self.mixer(tint), tint.amount[0])
     }
 
     // Leaves -----------------------------------------------------------------------------
@@ -627,7 +801,7 @@ impl Packer<'_> {
 
     fn parts(&mut self, parts: &[Part]) -> u32 {
         let records: Vec<_> = parts.iter().flat_map(|part| self.part(part).0).collect();
-        assert_eq!(records.len(), 65 * parts.len());
+        assert_eq!(records.len(), PART * parts.len());
         self.append(Record(records))
     }
 
@@ -636,7 +810,11 @@ impl Packer<'_> {
         let grown = Amount::Fixed(1.);
 
         // Everything the part points to.
-        let sheet = part.sheet.as_ref().map_or(0, |sheet| self.sheet(sheet).0);
+        let sheet = match (&part.sheet, &part.ribbon) {
+            (Some(sheet), _) => self.sheet(sheet).0,
+            (_, Some(ribbon)) => self.ribbon(ribbon).0,
+            _ => 0,
+        };
         let shade = self.shades(&part.shade);
         let children = if part.parts.is_empty() {
             0
@@ -663,6 +841,8 @@ impl Packer<'_> {
         let w = self.amount(part.w.unwrap_or(nothing));
         let pitch = self.amount(part.pitch.unwrap_or(Amount::Fixed(0.5)));
         let droop = self.amount(part.droop.unwrap_or(Amount::Fixed(0.6)));
+        let rise = self.amount(part.rise.unwrap_or(nothing));
+        let arch = self.amount(part.arch.unwrap_or(nothing));
 
         // Random factors, as a smallest value and a range.
         let vary = |vary: Option<Vary>| match vary {
@@ -674,9 +854,10 @@ impl Packer<'_> {
             Some(Vary::Between([low, high])) => [low, high - low],
         };
         let [mix_low, mix_high] = part.colour.amount;
-        let (on_ball, offset, span, flat) = match part.spread {
-            Spread::Disc { offset, flat } => (false, offset, 0., flat),
-            Spread::Ball { offset, span, flat } => (true, offset, span, flat),
+        let (spread, offset, span, flat) = match part.spread {
+            Spread::Disc { offset, flat } => (0_u32, offset, 0., flat),
+            Spread::Ball { offset, span, flat } => (1, offset, span, flat),
+            Spread::Own => (2, 0., 0., 0.),
         };
         let (every, accent) = part
             .accent
@@ -692,7 +873,7 @@ impl Packer<'_> {
             .int(part.frame as u32)
             .real(part.angle)
             .real(part.step)
-            .int(on_ball)
+            .int(spread)
             .reals([offset, span, flat])
             .int_all(at)
             .int(lift)
@@ -721,14 +902,18 @@ impl Packer<'_> {
             .int(shade)
             .int(part.shade.len() as u32)
             .colour(self.colour(&part.colour))
-            .colour(part.colour.mix.as_deref().map_or(DVec3::ZERO, linear))
+            .colour(self.mixer(&part.colour))
             .reals([mix_low, mix_high - mix_low])
             .colour(end)
             .int(every)
             .colour(accent)
             .int(children)
-            .int(part.parts.len() as u32);
-        assert_eq!(record.0.len(), 65);
+            .int(part.parts.len() as u32)
+            .int(rise)
+            .int(arch)
+            .int(part.colour.late)
+            .int(part.cone);
+        assert_eq!(record.0.len(), PART);
         record
     }
 
@@ -915,6 +1100,14 @@ fn radiate_sheet(head: &Head) -> Sheet {
     }
 }
 
+fn ribbon_grid(ribbon: &Ribbon) -> [u32; 2] {
+    [ribbon.rows.unwrap_or(8.), ribbon.cols.unwrap_or(4.)].map(whole)
+}
+fn ribbon_space(ribbon: &Ribbon) -> Space {
+    let [rows, cols] = ribbon_grid(ribbon);
+    Space::grid(rows, cols)
+}
+
 fn sheet_space(sheet: &Sheet) -> Space {
     if let Some(points) = &sheet.outline {
         return Space::grid(
@@ -944,6 +1137,10 @@ fn part_rows(part: &Part) -> u32 {
 fn part_vertices(part: &Part) -> u64 {
     let one = match part.kind {
         PartKind::Strip => sheet_space(part.sheet.as_deref().unwrap_or(&Sheet::default())).vertices,
+        PartKind::Ribbon => part
+            .ribbon
+            .as_deref()
+            .map_or(0, |ribbon| ribbon_space(ribbon).vertices),
         PartKind::Group => part.parts.iter().map(part_vertices).sum(),
         PartKind::Skip => 0,
         _ => Space::grid(part_rows(part), whole(part.sides.unwrap_or(8.))).vertices,

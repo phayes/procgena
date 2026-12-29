@@ -85,6 +85,148 @@ pub struct Plan {
     /// The flower head of a side branch, where it differs from that of the stem.
     pub arm_head: Option<Head>,
     pub flower: Option<Flower>,
+
+    /// Builds the plant in tiers. Then `basal`, `leaves`, `branches` and `head` aren't used,
+    /// and lengths are fractions of the plant's height instead of metres.
+    pub tiers: Option<Tiers>,
+    /// How many times as many stems a plant in full flower has. 1.5 if left out.
+    pub crowd: Option<f64>,
+    /// Colours of a plant that has faded, if they aren't the usual ones.
+    pub fading: Option<Fading>,
+    /// The colour called `core`, which the calyx and the middle of flowers often have.
+    pub core: Option<String>,
+    /// The colour of the stems, if it follows from the plant's other colours. Takes the
+    /// place of `stem_colour`.
+    pub stem: Option<Tint>,
+}
+
+/// How the colours of a plant change as its flowers fade.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Fading {
+    /// How far the `faded` variant is on the way to these colours, from 0 to 1.
+    pub amount: f64,
+    pub leaf: String,
+    pub petal: String,
+    pub core: String,
+}
+
+/// Upright square stems with leaves in opposite pairs, and tiers of flowers above them, as in
+/// the mint family.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct Tiers {
+    /// Number of tiers, and the radius of the flowers in the lowest.
+    pub n: f64,
+    pub size: f64,
+    /// Length of the stems. [`Plan::stature`] says where on them the lowest tier is.
+    pub height: f64,
+    /// Number of leaf pairs below the tiers.
+    pub pairs: f64,
+    /// Extra distance between the two lowest tiers, in steps from one tier to the next.
+    pub gap: f64,
+    /// Where the stems leave the ground, and how far they lean out from there, as fractions
+    /// of the spread.
+    pub foot: f64,
+    pub reach: f64,
+    /// Whether the stem has the `core` colour between the tiers.
+    pub dark: bool,
+
+    /// The leaves on the stems, and how many tiers have a pair too, from the lowest.
+    pub leaf: TierLeaf,
+    pub leafy: f64,
+    /// Eight leaves around the foot of each stem.
+    pub rosette: Option<TierLeaf>,
+    /// Joins the stems by runners over the ground, with a leaf on each.
+    pub runners: bool,
+    /// Which stems have a pair of side shoots with flowers.
+    pub shoots: Shoots,
+
+    /// Parts in the middle of every tier, such as bracts, as a flower of the same radius.
+    pub collar: Vec<Part>,
+    /// Number of flowers on each side of a tier. At 0 there is one, on a short stalk.
+    pub side: f64,
+    /// Which way flowers on a stalk look.
+    pub facing: Facing,
+    /// How likely a flower is to be closed: in the top tier, and in the others.
+    pub closed: [f64; 2],
+    /// How far the mouth of a flower is above its foot: the least, and by how much more it
+    /// can be. The flower's parts get it as `p`, see [`Spread::Own`].
+    pub lift: [f64; 2],
+}
+
+/// A leaf of a plant that grows in [`Tiers`].
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct TierLeaf {
+    pub len: f64,
+    /// Half the width.
+    pub width: f64,
+    /// Length of the stalk, as a fraction of `len`, and how far it rises on the way.
+    pub petiole: f64,
+    pub stand: f64,
+    /// How far the middle of the leaf bends up, as a fraction of `len`.
+    pub arch: f64,
+    /// Size on a stem, and how much smaller leaves at the top are.
+    pub scale: f64,
+    pub taper: f64,
+    /// How bright the leaf is, and how much of the `core` colour it has.
+    pub gain: f64,
+    pub core: f64,
+    pub blade: Ribbon,
+}
+
+/// Which stems of a plant in [`Tiers`] have side shoots.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[repr(u32)]
+pub enum Shoots {
+    #[default]
+    None,
+    /// The first stem only.
+    First,
+    /// Every second stem.
+    Half,
+    All,
+}
+
+/// Which way the two flowers of a tier look, if each is on a stalk of its own.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[repr(u32)]
+pub enum Facing {
+    /// Both to the same side of the stem, at right angles to the leaves.
+    #[default]
+    Across,
+    /// The same way as those of all other tiers.
+    Together,
+}
+
+/// A petal or leaf along an arched midrib. Its ends are given instead of angles: it reaches
+/// `len` outwards while it rises by `rise`, and its middle is `arch` higher than that.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct Ribbon {
+    /// How pointed the ends are: above 1 they are drawn out, and below 1 they are blunt. 0.72
+    /// if left out.
+    pub shape: Option<f64>,
+    /// Moves the widest part towards the tip, or towards the foot if negative.
+    pub flare: Option<f64>,
+    /// How far the edges fold up, as a fraction of the width. 0.18 if left out.
+    pub fold: Option<f64>,
+    /// How strongly the surface ripples.
+    pub ripple: Option<f64>,
+    /// How deep the teeth are, one for every two `rows`.
+    pub serration: Option<f64>,
+    /// How far the middle of the tip is cut back, as a fraction of the length.
+    pub notch: Option<f64>,
+    /// Pieces along and across. 8 and 4 if left out.
+    pub rows: Option<f64>,
+    pub cols: Option<f64>,
+    /// Which plain material covers it. See [`Sheet::panel`].
+    pub panel: Option<f64>,
+    /// The colour at the tip.
+    pub tip: Option<Tint>,
 }
 
 /// A rosette of leaves at the foot of the plant.
@@ -498,6 +640,10 @@ pub enum PartKind {
     /// Nothing. Passes over `n` random numbers, so that the flowers which follow keep the
     /// same shape as in ProcThreeTree.
     Skip,
+    /// A petal or bract with the shape of a [`Ribbon`].
+    Ribbon,
+    /// A dark-footed ball for calyces, spikes and anthers.
+    Bead,
 }
 
 /// A number that can differ from one copy of a [`Part`] to the next.
@@ -541,6 +687,9 @@ pub enum Spread {
     /// Covers a ball from the top: `p` is `1 - span u`, `q` is `sqrt(1 - flat p²)` and `s` is
     /// `p`, or 0 below the middle.
     Ball { offset: f64, span: f64, flat: f64 },
+    /// `p` is a number that the plant gives to the whole flower, such as [`Tiers::lift`].
+    /// `q` and `s` are 0.
+    Own,
 }
 
 /// The directions that `at`, `points`, `dir` and `axis` of a [`Part`] use.
@@ -598,12 +747,20 @@ pub struct Part {
     #[serde(default)]
     pub upright: bool,
 
-    /// Length of a `strip`, or half the length of a `ball`.
+    /// Length of a `strip` or `ribbon`, or half the length of a `ball` or `bead`.
     pub len: Option<Amount>,
     pub vary_len: Option<Vary>,
-    /// Radius of a `ball`. For a `strip`, half its width in metres on flowers of every size,
-    /// in place of the width of its sheet.
+    /// Radius of a `ball` or `bead`, or half the width of a `ribbon`. For a `strip`, half its
+    /// width in metres on flowers of every size, in place of the width of its sheet.
     pub w: Option<Amount>,
+    /// The shape of a `ribbon`, how far its tip is above its foot, and how much higher its
+    /// middle is than halfway between them.
+    pub ribbon: Option<Box<Ribbon>>,
+    pub rise: Option<Amount>,
+    pub arch: Option<Amount>,
+    /// Gives a `bead` the knobbly, tapering shape of a cone.
+    #[serde(default)]
+    pub cone: bool,
     /// The angle of a `strip` to the disc of the flower where it starts: 1.57 follows the
     /// axis.
     pub pitch: Option<Amount>,
@@ -669,18 +826,21 @@ impl Spread {
 #[serde(from = "TintData")]
 pub struct Tint {
     /// A colour such as `#ffcc4a`, or the name of a colour of the plant: `petal`, `leaf`,
-    /// `stem` or `bud`.
+    /// `stem`, `core` or `bud`. `young` is `leaf` on a plant in bud, and `petal` on others.
     pub of: String,
     /// Whether the colour turns to straw when the flower fades. The plant's own colours always
     /// do.
     pub fades: bool,
-    /// A second colour to mix in.
+    /// A second colour to mix in, or the name of one.
     pub mix: Option<String>,
     /// How much of `mix`: at least the first number, and up to the second at random. The two
     /// are the same for a fixed amount, which uses no random number.
     pub amount: [f64; 2],
-    /// Multiplies the brightness.
+    /// Multiplies the brightness of the first colour.
     pub gain: f64,
+    /// Mixes in the second colour after the random brightness of the part, which then
+    /// changes the first one only.
+    pub late: bool,
 }
 
 #[derive(Deserialize)]
@@ -701,6 +861,8 @@ struct TintFields {
     amount: [f64; 2],
     #[serde(default = "one")]
     gain: f64,
+    #[serde(default)]
+    late: bool,
 }
 
 impl From<TintData> for Tint {
@@ -712,6 +874,7 @@ impl From<TintData> for Tint {
                 mix: None,
                 amount: [0.; 2],
                 gain: 1.,
+                late: false,
             },
             TintData::Full(fields) => fields,
         };
@@ -721,6 +884,7 @@ impl From<TintData> for Tint {
             mix: fields.mix,
             amount: fields.amount,
             gain: fields.gain,
+            late: fields.late,
         }
     }
 }

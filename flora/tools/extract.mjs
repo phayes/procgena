@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { mints } from './plan-mints.mjs'
 import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
@@ -56,8 +57,8 @@ const petals = numbers('petalProfiles')
 const centres = numbers('centres')
 
 // Field plants described as data. Their profile holds no measurements for other generators.
-const plans = planData(wildPlans, outlines,
-    new Set(Object.keys(wildPlans).filter((species) => nativeLeaf({ species, detail: 'closeup' })?.herb)))
+const pictured = Object.keys(wildPlans).filter((species) => nativeLeaf({ species, detail: 'closeup' })?.herb)
+const plans = { ...planData(wildPlans, outlines, new Set(pictured)), ...mints(cover) }
 
 // Include only real botanical records. Missing recipes must fail here since
 // rules() silently falls back to English Oak for an unknown species.

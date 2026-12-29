@@ -18,6 +18,8 @@ const LATHE=4u;
 const BALL=5u;
 const SPATHE=6u;
 const HOOD=7u;
+const RIBBON=8u;
+const BEAD=9u;
 struct Surface {
     kind:u32, rows:u32, cols:u32, panel:u32,
     // Middle, axis and direction at angle 0 of a round surface. Flat ones use `sheet_plane`.
@@ -244,6 +246,37 @@ fn outline_sample(row:u32,column:u32) -> Sample {
     return Sample(on_plane(sheet_plane,x*length,y*length,lift*length),uv,c);
 }
 
+// A leaf that is folded along an arched midrib. `sheet_plane` holds its rise as the pitch, its
+// arch as the droop and its twist as the roll.
+fn ribbon_sample(row:u32,column:u32) -> Sample {
+    let t=f32(row)/f32(surface.rows);
+    let u=f32(column)/f32(surface.cols);
+    let x=2.0*u-1.0;
+    let b=sheet_plane;
+    let phase=surface.size;
+
+    // Half the width here, which teeth take from every second row.
+    let tooth=select(1.0,1.0-number(surface.data+d::RIBBON_SERRATION),row%2u==1u);
+    let blunt=pow(max(0.0,sin(PI*t)),number(surface.data+d::RIBBON_SHAPE));
+    let half=surface.width*(0.022+blunt*(1.0+number(surface.data+d::RIBBON_FLARE)*(t-0.5)))*tooth;
+
+    let waves=sin(12.0*t+phase+6.0*x)+0.41*sin(27.0*t+13.0*x);
+    let lift=number(surface.data+d::RIBBON_FOLD)*x*x+number(surface.data+d::RIBBON_RIPPLE)*waves*t;
+    let twist=b.roll*t*t;
+    let notch=number(surface.data+d::RIBBON_NOTCH);
+    let out=b.length*(t-notch*pow(t,6.0)*(1.0-x*x));
+    let pos=b.base+b.dir*out+b.axis*(b.pitch*t+4.0*b.droop*t*(1.0-t))
+        +b.across*(x*half*cos(twist))+b.axis*(half*(lift+x*sin(twist)));
+
+    let light=(0.65+0.48*sqrt(t))*(1.0-0.11*abs(x)+0.045*sin(12.0*x+phase+6.0*t));
+    var c=surface.colour*light;
+    if word(surface.data+d::RIBBON_HAS_TIP)!=0u {
+        c=mix(c,colour_at(surface.data+d::RIBBON_TIP),min(1.0,1.3*pow(t,1.4)));
+    }
+    if surface.panel==1u && notch>0.0 && t>0.86 && abs(x)<0.45 {c*=0.46;}
+    return Sample(pos,vec2f(u,t),c);
+}
+
 // Round surfaces ---------------------------------------------------------------------------
 
 fn round_sample(row:u32,column:u32) -> Sample {
@@ -269,6 +302,18 @@ fn round_sample(row:u32,column:u32) -> Sample {
         c=marked(c,t,u,t,column);
     }
     return Sample(surface.base+surface.axis*rise+around(surface.axis,TAU*u)*r,vec2f(u,0.1+0.8*t),c);
+}
+
+// A ball that stops just short of its poles. As a cone it is knobbly, and narrower on top.
+fn bead_sample(row:u32,column:u32) -> Sample {
+    let u=f32(column)/f32(surface.cols);
+    let a=PI*((f32(row)+0.016)/(f32(surface.rows)+0.032)-0.5);
+    let z=sin(a);
+    var r=surface.r0*cos(a);
+    if surface.data!=0u {r*=1.0-0.29*z+0.061*cos(6.0*TAU*u+14.0*a);}
+    let t=f32(row)/f32(surface.rows);
+    let pos=surface.base+surface.axis*(z*surface.r1)+around(surface.axis,TAU*u)*r;
+    return Sample(pos,vec2f(u,t),surface.colour*(0.74+0.4*t));
 }
 
 // The pulpit of a jack-in-the-pulpit: a tube whose rim rolls outwards at the front, and a
@@ -326,10 +371,12 @@ fn fill_row(row:u32) {
             case OUTLINE:{v=outline_sample(row,i);}
             case SPATHE:{v=spathe_sample(row,i);}
             case HOOD:{v=hood_sample(row,i);}
+            case RIBBON:{v=ribbon_sample(row,i);}
+            case BEAD:{v=bead_sample(row,i);}
             default:{v=round_sample(row,i);}
         }
         // Drooping leaves come to rest on the ground instead of growing through it.
-        if v.pos.y<0.0 {v.pos.y*=0.04;}
+        if v.pos.y<0.0 && (word(d::PLANT_FLAGS)&d::RESTS)!=0u {v.pos.y*=0.04;}
         samples[row%3u][i]=v;
     }
 }
@@ -432,12 +479,20 @@ fn draw_sheet(sheet:u32,at:Plane,width:f32,colour:vec3f) {
     draw_surface();
 }
 
+fn draw_ribbon(record:u32,at:vec3f,dir:vec3f,axis:vec3f,length:f32,width:f32,rise:f32,arch:f32,twist:f32,phase:f32,colour:vec3f) {
+    sheet_plane=plane(at,dir,axis,length,rise,arch,twist);
+    surface=Surface(RIBBON,word(record+d::RIBBON_ROWS),word(record+d::RIBBON_COLS),word(record+d::RIBBON_PANEL),
+        at,phase,axis,width,colour,0.0,colour,0.0,record,0u,0u);
+    draw_surface();
+}
+
 // Flowers ----------------------------------------------------------------------------------
 
 // The middle of a flower, or of one copy of a group.
 struct Place {
+    // `own` is the number for `Spread::Own`.
     base:vec3f, spin:f32,
-    axis:vec3f, r:f32,
+    axis:vec3f, r:f32, own:f32,
     // The direction in which the copy of the group points outwards.
     out:vec3f,
 }
@@ -450,7 +505,11 @@ struct Copy {
     axis:vec3f,
     spread:vec4f,
     colour:vec3f,
+    // A colour to mix in once the brightness is known, and how much of it.
+    late:vec4f,
 }
+// The colour of a copy whose brightness is multiplied by `gain`.
+fn tinted(c:Copy,gain:f32) -> vec3f {return mix(c.colour*gain,c.late.xyz,c.late.w);}
 
 // Values of `procgena_flora::plan::PartKind`.
 const PART_STRIP=0u;
@@ -459,6 +518,8 @@ const PART_BALL=2u;
 const PART_TUBE=3u;
 const PART_GROUP=4u;
 const PART_SKIP=5u;
+const PART_RIBBON=6u;
+const PART_BEAD=7u;
 
 fn has_random(part:u32,what:u32) -> bool {return (word(part+d::PART_RANDOM)&what)!=0u;}
 // The random factor at `field`, or 1 if the part doesn't have that one.
@@ -501,20 +562,23 @@ fn aim(c:ptr<function,Copy>,frame:u32,angle:f32,place:Place) {
 }
 
 // The numbers `1, p, q, s` of `procgena_flora::plan::Spread`.
-fn spread_of(part:u32,k:u32) -> vec4f {
+fn spread_of(part:u32,k:u32,place:Place) -> vec4f {
     let u=(f32(k)+number(part+d::PART_OFFSET))/f32(word(part+d::PART_N));
     let bend=number(part+d::PART_FLAT);
-    if word(part+d::PART_ON_BALL)!=0u {
-        let y=1.0-number(part+d::PART_SPAN)*u;
-        return vec4f(1.0,y,sqrt(max(0.0,1.0-bend*y*y)),max(0.0,y));
+    switch word(part+d::PART_SPREAD) {
+        case 1u:{
+            let y=1.0-number(part+d::PART_SPAN)*u;
+            return vec4f(1.0,y,sqrt(max(0.0,1.0-bend*y*y)),max(0.0,y));
+        }
+        case 2u:{return vec4f(1.0,place.own,0.0,0.0);}
+        default:{return vec4f(1.0,u,sqrt(u),sqrt(max(0.0,1.0-bend*u)));}
     }
-    return vec4f(1.0,u,sqrt(u),sqrt(max(0.0,1.0-bend*u)));
 }
 
 fn copy_of(part:u32,k:u32,place:Place) -> Copy {
     var c:Copy;
     c.number=k;
-    c.spread=spread_of(part,k);
+    c.spread=spread_of(part,k,place);
     c.shown=true;
     if has_random(part,d::RANDOM_CHANCE) {c.shown=rand()>1.0-number(part+d::PART_CHANCE);}
     aim(&c,word(part+d::PART_FRAME),number(part+d::PART_ANGLE)+f32(k)*number(part+d::PART_STEP),place);
@@ -530,7 +594,11 @@ fn copy_of(part:u32,k:u32,place:Place) -> Copy {
     c.colour=colour_at(part+select(d::PART_COLOUR,d::PART_ACCENT_COLOUR,every>0u && k%max(every,1u)==0u));
     var mixed=number(part+d::PART_MIX_AMOUNT);
     if has_random(part,d::RANDOM_MIX) {mixed+=number(part+d::PART_MIX_AMOUNT+1u)*rand();}
-    c.colour=mix(c.colour,colour_at(part+d::PART_MIX),mixed);
+    if word(part+d::PART_LATE)!=0u {
+        c.late=vec4f(colour_at(part+d::PART_MIX),mixed);
+    } else {
+        c.colour=mix(c.colour,colour_at(part+d::PART_MIX),mixed);
+    }
     return c;
 }
 
@@ -541,7 +609,7 @@ fn draw_strip(part:u32,c:Copy,r:f32) {
     if word(part+d::PART_HAS_AXIS)==2u {axis=select(UP,vec3f(1.0,0.0,0.0),abs(dir.y)>0.9);}
 
     let length=r*amount(part+d::PART_LEN,c)*factor(part,d::RANDOM_LEN,d::PART_VARY_LEN);
-    let colour=c.colour*factor(part,d::RANDOM_TINT,d::PART_VARY_TINT);
+    let colour=tinted(c,factor(part,d::RANDOM_TINT,d::PART_VARY_TINT));
     var pitch=amount(part+d::PART_PITCH,c);
     if has_random(part,d::RANDOM_STIR) {pitch+=(rand()-0.5)*number(part+d::PART_STIR);}
     let sheet=word(part+d::PART_SHEET);
@@ -556,15 +624,28 @@ fn draw_copy(part:u32,c:Copy,r:f32) {
     switch word(part+d::PART_KIND) {
         case PART_STRIP:{draw_strip(part,c,r);}
         case PART_LATHE:{
-            let colour=c.colour*factor(part,d::RANDOM_TINT,d::PART_VARY_TINT);
+            let colour=tinted(c,factor(part,d::RANDOM_TINT,d::PART_VARY_TINT));
             surface=Surface(LATHE,rows,sides,word(part+d::PART_PANEL),c.base,r,c.axis,0.0,colour,0.0,colour,0.0,
                 word(part+d::PART_LIST),word(part+d::PART_SHADE),word(part+d::PART_SHADES));
             draw_surface();
         }
-        case PART_BALL:{
+        case PART_BALL,PART_BEAD:{
+            let w=r*amount(part+d::PART_W,c);
             let h=r*amount(part+d::PART_LEN,c)*factor(part,d::RANDOM_LEN,d::PART_VARY_LEN);
-            let colour=c.colour*factor(part,d::RANDOM_TINT,d::PART_VARY_TINT);
-            draw_ball(c.base,c.axis,r*amount(part+d::PART_W,c),h,colour,sides,rows,word(part+d::PART_PANEL));
+            let colour=tinted(c,factor(part,d::RANDOM_TINT,d::PART_VARY_TINT));
+            if word(part+d::PART_KIND)==PART_BALL {
+                draw_ball(c.base,c.axis,w,h,colour,sides,rows,word(part+d::PART_PANEL));
+            } else {
+                surface=Surface(BEAD,rows,sides,3u,c.base,1.0,c.axis,0.0,colour,w,colour,h,
+                    word(part+d::PART_CONE),0u,0u);
+                draw_surface();
+            }
+        }
+        case PART_RIBBON:{
+            let length=r*amount(part+d::PART_LEN,c)*factor(part,d::RANDOM_LEN,d::PART_VARY_LEN);
+            let colour=tinted(c,factor(part,d::RANDOM_TINT,d::PART_VARY_TINT));
+            draw_ribbon(word(part+d::PART_SHEET),c.base,c.out,c.axis,length,r*amount(part+d::PART_W,c),
+                r*amount(part+d::PART_RISE,c),r*amount(part+d::PART_ARCH,c),0.0,0.0,colour);
         }
         case PART_TUBE:{
             let list=word(part+d::PART_LIST);
@@ -573,8 +654,9 @@ fn draw_copy(part:u32,c:Copy,r:f32) {
                 let raised=c.lift*f32(i)/f32(knot_count-1u);
                 knots[i]=c.base+r*(local(list+4u*i,c)+c.up*raised);
             }
-            draw_tube(r*number(part+d::PART_RADII),r*number(part+d::PART_RADII+1u),c.colour,
-                colour_at(part+d::PART_END),sides,rows);
+            let gain=factor(part,d::RANDOM_TINT,d::PART_VARY_TINT);
+            draw_tube(r*number(part+d::PART_RADII),r*number(part+d::PART_RADII+1u),tinted(c,gain),
+                colour_at(part+d::PART_END)*gain,sides,rows);
         }
         default:{}
     }
@@ -595,7 +677,7 @@ fn enter(part:u32) -> u32 {
 fn draw_flower() {
     let flower=piece.data;
     let list=flower+select(d::FLOWER_CLOSED,d::FLOWER_OPEN,piece.d.x>0.0);
-    let place=Place(piece.a.xyz,piece.a.w,piece.b.xyz,piece.b.w,vec3f(0.0));
+    let place=Place(piece.a.xyz,piece.a.w,piece.b.xyz,piece.b.w,piece.d.y,vec3f(0.0));
     state=piece.state;
     for(var i=0u;i<word(list+1u);i++) {
         let part=word(list)+i*d::PART_WORDS;
@@ -613,7 +695,7 @@ fn draw_flower() {
                 continue;
             }
             // The parts of a group have no random numbers of their own.
-            let inner=Place(c.base,place.spin,c.axis,place.r,c.out);
+            let inner=Place(c.base,place.spin,c.axis,place.r,place.own,c.out);
             for(var m=0u;m<word(part+d::PART_PARTS_COUNT);m++) {
                 let child=word(part+d::PART_PARTS)+m*d::PART_WORDS;
                 for(var q=0u;q<word(child+d::PART_N);q++) {draw_copy(child,copy_of(child,q,inner),place.r);}
@@ -651,6 +733,10 @@ fn draw_piece(id:u32) {
         case d::SHEET:{
             let at=plane(piece.a.xyz,piece.b.xyz,piece.c.xyz,piece.a.w,piece.c.w,piece.d.x,piece.d.y);
             draw_sheet(piece.data,at,piece.b.w,piece.colour);
+        }
+        case d::RIBBON:{
+            draw_ribbon(piece.data,piece.a.xyz,piece.b.xyz,piece.c.xyz,piece.a.w,piece.b.w,piece.c.w,piece.d.x,
+                piece.d.y,piece.d.z,piece.colour);
         }
         case d::FLOWER:{draw_flower();}
         case d::KNOB:{draw_ball(piece.a.xyz,piece.b.xyz,piece.a.w,piece.a.w,piece.colour,6u,3u,1u);}

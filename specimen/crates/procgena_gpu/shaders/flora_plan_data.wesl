@@ -48,9 +48,58 @@ const PLANT_ARMS=31u;
 const PLANT_HEAD=32u;
 const PLANT_ARM_HEAD=33u;
 const PLANT_DRIFT=34u;
-// Bits of `PLANT_FLAGS`: all flowers are closed, and leaves have a picture of their own.
+const PLANT_TIERS=35u;
+const PLANT_CORE_COLOUR=36u;
+const PLANT_FADE=39u;
+// Bits of `PLANT_FLAGS`: all flowers are closed, leaves have a picture of their own, and
+// drooping leaves come to rest on the ground.
 const IN_BUD=1u;
 const LEAF_PICTURE=2u;
+const RESTS=4u;
+
+const TIERS_N=0u;
+const TIERS_SIZE=1u;
+const TIERS_HEIGHT=2u;
+const TIERS_PAIRS=3u;
+const TIERS_GAP=4u;
+const TIERS_FOOT=5u;
+const TIERS_REACH=6u;
+const TIERS_DARK=7u;
+const TIERS_LEAF=8u;
+const TIERS_LEAFY=9u;
+const TIERS_ROSETTE=10u;
+const TIERS_RUNNERS=11u;
+const TIERS_SHOOTS=12u;
+const TIERS_COLLAR=13u;
+const TIERS_SIDE=14u;
+const TIERS_FACING=15u;
+// In the top tier, then in the others.
+const TIERS_CLOSED=16u;
+const TIERS_LIFT=18u;
+const TIERS_FLOWER=20u;
+
+const TIER_LEAF_LEN=0u;
+const TIER_LEAF_WIDTH=1u;
+const TIER_LEAF_PETIOLE=2u;
+const TIER_LEAF_STAND=3u;
+const TIER_LEAF_ARCH=4u;
+const TIER_LEAF_SCALE=5u;
+const TIER_LEAF_TAPER=6u;
+const TIER_LEAF_GAIN=7u;
+const TIER_LEAF_CORE=8u;
+const TIER_LEAF_BLADE=9u;
+
+const RIBBON_SHAPE=0u;
+const RIBBON_FLARE=1u;
+const RIBBON_FOLD=2u;
+const RIBBON_RIPPLE=3u;
+const RIBBON_SERRATION=4u;
+const RIBBON_NOTCH=5u;
+const RIBBON_ROWS=6u;
+const RIBBON_COLS=7u;
+const RIBBON_PANEL=8u;
+const RIBBON_HAS_TIP=9u;
+const RIBBON_TIP=10u;
 
 const BASAL_N=0u;
 const BASAL_CROWNS=1u;
@@ -216,7 +265,7 @@ const PART_N=1u;
 const PART_FRAME=2u;
 const PART_ANGLE=3u;
 const PART_STEP=4u;
-const PART_ON_BALL=5u;
+const PART_SPREAD=5u;
 const PART_OFFSET=6u;
 const PART_SPAN=7u;
 const PART_FLAT=8u;
@@ -256,7 +305,11 @@ const PART_ACCENT=59u;
 const PART_ACCENT_COLOUR=60u;
 const PART_PARTS=63u;
 const PART_PARTS_COUNT=64u;
-const PART_WORDS=65u;
+const PART_RISE=65u;
+const PART_ARCH=66u;
+const PART_LATE=67u;
+const PART_CONE=68u;
+const PART_WORDS=69u;
 // Bits of `PART_RANDOM`: what each copy draws a random number for, in this order.
 const RANDOM_CHANCE=1u;
 const RANDOM_LIFT=2u;
@@ -275,9 +328,13 @@ const RANDOM_AGAIN=64u;
 // SHEET: the leaf or petal of the record `data`. a: where it starts, and its length. b: the
 //   way it grows, and its width. c: its upper side, and its pitch. d: droop and roll.
 // FLOWER: the record `data`. a: its middle, and the angle it is turned by. b: its axis, and
-//   its radius. d.x: 1 if it is open. `state` holds its random numbers.
+//   its radius. d.x: 1 if it is open. d.y: its own number, see `Spread::Own` of
+//   `procgena_flora::plan`. `state` holds its random numbers.
 // KNOB: a small ball. a: its middle, and its radius. b: its axis.
 // SPATHE and HOOD: the two halves of a pulpit. a: its foot, and its size. b: the way it faces.
+// RIBBON: a leaf of the ribbon record `data`. a: where it starts, and its length. b: the way
+//   it grows, and its width. c: its upper side, and how far its tip rises. d: how high its
+//   middle arches, how far it is twisted, and where its ripples start.
 struct Piece {
     a:vec4f, b:vec4f, c:vec4f, d:vec4f,
     colour:vec3f, data:u32,
@@ -295,6 +352,7 @@ const FLOWER=4u;
 const KNOB=5u;
 const SPATHE=6u;
 const HOOD=7u;
+const RIBBON=8u;
 
 struct Stem {
     root:vec3f, reach:f32,

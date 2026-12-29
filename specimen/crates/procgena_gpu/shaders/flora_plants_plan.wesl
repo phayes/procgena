@@ -39,13 +39,21 @@ fn tube4(a:vec3f,b:vec3f,c:vec3f,e:vec3f,points:u32,r0:f32,r1:f32,colour:vec3f,s
 fn tube3(a:vec3f,b:vec3f,c:vec3f,r0:f32,r1:f32,colour:vec3f,sides:u32,steps:u32,class_of:u32) {
     tube4(a,b,c,c,3u,r0,r1,colour,sides,steps,class_of);
 }
-fn twig(a:vec3f,b:vec3f,r0:f32,r1:f32,colour:vec3f) {
-    tube4(a,b,b,b,2u,r0,r1,colour,3u,1u,FLOWER_STALK);
+fn straight(a:vec3f,b:vec3f,r0:f32,r1:f32,colour:vec3f,sides:u32,class_of:u32) {
+    tube4(a,b,b,b,2u,r0,r1,colour,sides,1u,class_of);
 }
-// Leaves a flower with its random numbers, and passes over them.
-fn bloom(at:vec3f,axis:vec3f,spin:f32,size:f32,record:u32,open:bool) {
+fn twig(a:vec3f,b:vec3f,r0:f32,r1:f32,colour:vec3f) {
+    straight(a,b,r0,r1,colour,3u,FLOWER_STALK);
+}
+fn ribbon(at:vec3f,dir:vec3f,axis:vec3f,length:f32,width:f32,rise:f32,arch:f32,twist:f32,phase:f32,colour:vec3f,record:u32,class_of:u32) {
+    put(Piece(vec4f(at,length),vec4f(dir,width),vec4f(axis,rise),vec4f(arch,twist,phase,0.0),colour,record,d::RIBBON,limb,class_of,0u));
+}
+// Leaves a flower with its random numbers, and passes over them. `own` is the number that its
+// parts may use, see `procgena_flora::plan::Spread::Own`.
+fn bloom(at:vec3f,axis:vec3f,spin:f32,size:f32,record:u32,open:bool) {bloom_with(at,axis,spin,size,record,open,0.0);}
+fn bloom_with(at:vec3f,axis:vec3f,spin:f32,size:f32,record:u32,open:bool,own:f32) {
     let r=size*number(record+d::FLOWER_R);
-    put(Piece(vec4f(at,spin),vec4f(axis,r),vec4f(0.0),vec4f(f32(open),0.0,0.0,0.0),vec3f(0.0),record,d::FLOWER,limb,FLOWER,state));
+    put(Piece(vec4f(at,spin),vec4f(axis,r),vec4f(0.0),vec4f(f32(open),own,0.0,0.0),vec3f(0.0),record,d::FLOWER,limb,FLOWER,state));
     state+=STEP*word(record+select(d::FLOWER_CLOSED,d::FLOWER_OPEN,open)+2u);
 }
 

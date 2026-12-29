@@ -105,17 +105,21 @@ The stem count determines how many leaders grow.
 
 ## Plants described by plans
 
-112 wildflowers and other small plants are described as data instead of code. The *plan*
+Many wildflowers and other small plants are described as data instead of code. The *plan*
 of a plant lists its leaves, its flower head and the parts of one flower. All plans are drawn
 by the same three compute passes, so a plant whose parts are already covered needs no
 shader of its own. How many triangles it takes follows from its plan.
+
+Most plans place leaves, branches and a flower head along each stem. Plants of the mint
+family use `tiers` instead: pairs of leaves, with flowers in tiers above them.
 
 | What | Where |
 |---|---|
 | Every field of a plan, and its unit | `procgena_flora::plan`, in [plan.rs](crates/procgena_flora/src/plan.rs) |
 | The plans | [plans.json](crates/procgena_flora/data/plans.json), written by `tools/extract.mjs` |
 | Flowers, heads and markings that ProcThreeTree draws with code | [plan-parts.mjs](tools/plan-parts.mjs), where they are written as data by hand |
-| The passes | `procgena_gpu`: `src/flora/plans.rs` and `shaders/flora_plants_plan.wesl` |
+| Plants that ProcThreeTree draws with a function of their own | A file for each such function, such as [plan-mints.mjs](tools/plan-mints.mjs) |
+| The passes | `procgena_gpu`: `src/flora/plans.rs`, and `shaders/flora_plants_plan.wesl` with the `flora_plan_*.wesl` files |
 
 The recipe's settings change a planned plant as they change any other. `variant` picks its
 stage: in bud, in seed, faded, sparse or in full flower.

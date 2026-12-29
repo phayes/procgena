@@ -84,7 +84,7 @@ fn plants_default_to_modelled_leaves() {
             cards.push(name);
         }
     }
-    assert_eq!(modelled, 355);
+    assert_eq!(modelled, 363);
     cards.sort_unstable();
     assert_eq!(
         cards,

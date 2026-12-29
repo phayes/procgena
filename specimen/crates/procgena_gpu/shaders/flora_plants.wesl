@@ -14,7 +14,8 @@ import package::flora_plants_ground::{moss,ground};
 import package::flora_plants_meadow::meadow;
 import package::flora_plants_plan::grow_plan;
 import package::flora_plan_surfaces::draw_piece;
-import package::flora_plan_data::{pieces, stems};
+import package::flora_plan_tiers::grow_tiers;
+import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
 
@@ -42,7 +43,7 @@ fn finish_plants(@builtin(global_invocation_id) id:vec3u){
 @compute @workgroup_size(1)
 fn place_plan() {
     draw.instances=1u;
-    grow_plan();
+    if word(PLANT_TIERS)!=0u {grow_tiers();} else {grow_plan();}
 }
 
 @compute @workgroup_size(8)
