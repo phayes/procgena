@@ -164,11 +164,14 @@ fn close_cut(id: u32, first: u32, instance: u32, left: Point, right: Point) {
     for (var i = 0u; i < 3u; i++) {
         // The edge moves along with the bark that it touches.
         var at = settle(corners[i], 1u);
-        let offset = corners[i].p - saw.centre;
-        let angle = atan2(dot(offset, v), dot(offset, u)) + saw.face.w;
-        let far = select(saw.face.z, 0.0, i == 0u);
         at.n = prune_normal(corners[i].p, saw.normal);
-        at.uv = saw.face.xy + far * vec2f(cos(angle), sin(angle));
+        at.uv = saw.face.xy;
+        if i > 0u {
+            // The middle has no angle.
+            let offset = corners[i].p - saw.centre;
+            let angle = atan2(dot(offset, v), dot(offset, u)) + saw.face.w;
+            at.uv += saw.face.z * vec2f(cos(angle), sin(angle));
+        }
         at.colour = vec3f(1.0);
         at.material = CUT_WOOD;
         store(first + i, 1u, instance, at);

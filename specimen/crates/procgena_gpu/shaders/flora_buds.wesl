@@ -58,7 +58,8 @@ const CROWDED:f32=1.55;
 // before rounding the original JavaScript half-integer threshold.
 fn spray_count(id:u32,multiple:f32,word:u32) -> u32 {
     var density=vec2f(p.density_hi,p.density_lo)*multiple;
-    if p.bush!=0u {
+    // Twigs that broke out after a cut set their own number of leaves.
+    if p.bush!=0u && !is_added(id) {
         let part=shrub_part(id);
         let k=p.s.flower;
         if part==FORK {density=vec2f(p.fork_hi,p.fork_lo);}

@@ -131,8 +131,9 @@ fn sprout(id: u32, i: u32, count: u32, state: ptr<function, u32>) {
     let stool = p.cut.height < 0.6;
     let deep = rng(state);
     let row = max(1u, max(saw.top, 1u) - 1u - u32(floor(f32(saw.top) * 0.25 * deep * deep)));
-    // The first shoot of a stem breaks on the side that faces out of the clump.
-    let heading = atan2(saw.centre.z, saw.centre.x) + 2.4 * f32(i) + 0.8 * (rng(state) - 0.5);
+    // The first shoot of a stem breaks on the side that faces out of the clump. A stem in the
+    // very middle has no such side, and must not divide by 0.
+    let heading = atan2(saw.centre.z, saw.centre.x + 1e-9) +2.4 * f32(i) + 0.8 * (rng(state) - 0.5);
     let spot = find_spot(id, row, radial(heading));
 
     // Some race for the light. The others lean out from the crowd and stay shorter.
