@@ -106,8 +106,7 @@ impl Editor {
             // A scene's detailed models have no colours per part and no wires.
             let kind = self.library.current().current.kind;
             let biome = kind == crate::recipes::BIOME;
-            let modelled = kind == crate::recipes::ECOTOPE
-                || biome && self.view.asset_lod == crate::preview::AssetLod::Models;
+            let modelled = self.is_modelled();
             let modes = ["Shaded", "Clay", "Parts", "Wire"];
             let modes = if modelled { &modes[..2] } else { &modes[..] };
             if self.view.mode >= modes.len() {
@@ -123,7 +122,10 @@ impl Editor {
             for (i, &label) in modes.iter().enumerate() {
                 let button = Button::selectable(shown == i, label);
                 let button = ui.add_enabled(!lodlet || i < 2, button);
-                if button.on_disabled_hover_text("Close the LODlets menu to use this").clicked() {
+                if button
+                    .on_disabled_hover_text("Close the LODlets menu to use this")
+                    .clicked()
+                {
                     self.view.mode = i;
                 }
             }
@@ -169,10 +171,6 @@ impl Editor {
                 ui.add(Slider::new(&mut self.view.power, 0.0..=2.0));
                 ui.checkbox(&mut self.view.paper, "Light backdrop");
                 ui.checkbox(&mut self.view.grid, "Ground grid");
-                if modelled {
-                    ui.checkbox(&mut self.view.paint, "Show detail levels")
-                        .on_hover_text("Colour placed assets by how they are drawn: triangles in orange, voxels in blue.");
-                }
             });
             ui.toggle_value(&mut self.view.figure, "Person")
                 .on_hover_text("Show a 1.75 m person for scale. Click bare ground to move them.");
@@ -183,7 +181,9 @@ impl Editor {
                 ui.weak("Grows on");
                 for (host, label) in [(SampleHost::Wall, "Wall"), (SampleHost::Trunk, "Trunk")] {
                     ui.selectable_value(&mut self.view.host, host, label)
-                        .on_hover_text("What the vine grows on here. The recipe and exports don't include it.");
+                        .on_hover_text(
+                            "What the vine grows on here. The recipe and exports don't include it.",
+                        );
                 }
             }
             if self.library.current().current.kind == "texture"
@@ -218,26 +218,17 @@ impl Editor {
             if biome {
                 self.asset_lod(ui);
             }
-            if modelled {
-                self.quality(ui);
-            }
         });
     }
 
-    fn quality(&mut self, ui: &mut Ui) {
-        use crate::preview::Quality;
-        ui.weak("Quality");
-        ComboBox::from_id_salt("quality")
-            .selected_text(format!("{:?}", self.view.quality))
-            .width(80.)
-            .show_ui(ui, |ui| {
-                for quality in Quality::ALL {
-                    let label = format!("{quality:?}");
-                    ui.selectable_value(&mut self.view.quality, quality, label);
-                }
-            })
-            .response
-            .on_hover_text("How much detail trees, stones and other placed assets keep. Lower settings draw faster. Ground cover doesn't change.");
+    /// Whether LODlets draws the assets placed in the open scene. False for
+    /// anything but Ecotopes and Biomes.
+    pub(super) fn is_modelled(&self) -> bool {
+        match self.library.current().current.kind {
+            crate::recipes::ECOTOPE => true,
+            crate::recipes::BIOME => self.view.asset_lod == crate::preview::AssetLod::Models,
+            _ => false,
+        }
     }
 
     fn asset_lod(&mut self, ui: &mut Ui) {

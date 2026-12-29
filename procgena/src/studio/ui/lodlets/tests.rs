@@ -144,14 +144,110 @@ fn the_menu_is_offered_only_for_plants_without_cards() {
     bench.grown(true, None);
     assert!(!bench.shows("LODlets"), "once it has cards");
 
-    // Other kinds never have it.
-    bench.open("flora", "tg_salal");
-    bench.grown(false, None);
-    assert!(bench.shows("LODlets"));
-    for (kind, key) in [("stone", "boulder"), ("vine", "english_ivy")] {
+    // So do stones and dead wood, but no other kinds.
+    for (kind, key) in [("stone", "boulder"), ("deadwood", "mossy_log")] {
+        bench.open(kind, key);
+        bench.grown(false, None);
+        assert!(bench.shows("LODlets"), "{kind}");
+    }
+    for (kind, key) in [("mushroom", "chanterelle"), ("vine", "english_ivy")] {
         bench.open(kind, key);
         assert!(!bench.shows("LODlets"), "{kind}");
     }
+}
+
+#[test]
+fn stones_and_dead_wood_show_the_settings_that_change_them() {
+    let mut bench = Bench::new("tg_english_oak_full");
+    for (kind, key, cubes, fade) in [
+        ("flora", "tg_english_oak_full", true, false),
+        ("stone", "boulder", false, true),
+        ("deadwood", "mossy_log", true, true),
+    ] {
+        bench.open(kind, key);
+        bench.grown(false, Some(PlantStatus::Drawn));
+        bench.frame(vec![]);
+        if !bench.editor.lodlets.is_open() {
+            bench.click("LODlets");
+        }
+        assert!(bench.editor.view.plant.is_some(), "{kind}");
+        assert!(bench.shows("Triangle error"), "{kind}");
+        assert_eq!(bench.shows("Cube size"), cubes, "{kind}");
+        assert_eq!(bench.shows("Shadow cube size"), cubes, "{kind}");
+        assert_eq!(bench.shows("Fade out at"), fade, "{kind}");
+    }
+}
+
+/// Clicks through the whole menu of a scene that LODlets draws.
+fn check_scene_menu(kind: &str, key: &str) {
+    let mut bench = Bench::new("tg_english_oak_full");
+    bench.open(kind, key);
+    bench.preview.pretend_scene(40., 3);
+    let usual = bench.editor.view.scene;
+    assert_eq!(usual, LodletsView::default());
+
+    // The menu says how many models are on their way.
+    bench.click("LODlets");
+    assert!(bench.shows("Building 3 LODlets…"), "{kind}");
+    bench.preview.pretend_scene(40., 0);
+    assert!(bench.shows("Drawn with LODlets"), "{kind}");
+    assert_eq!(bench.editor.view.plant, None, "{kind}");
+    for setting in SETTINGS {
+        assert!(bench.shows(setting.label), "{kind}: {}", setting.label);
+    }
+
+    // It takes the place of the list of qualities, and its settings stay when it
+    // closes.
+    assert!(!bench.shows("Quality"), "{kind}");
+    bench.click("Low");
+    bench.click("Show detail levels");
+    bench.press(Key::Escape);
+    assert!(!bench.shows("Drawn with LODlets"), "{kind}");
+    let scene = bench.editor.view.scene;
+    assert_eq!((scene.quality, scene.paint), (ViewQuality::LOW, true));
+
+    // The button names them, and also tells of another viewing distance.
+    bench.click("LODlets · Low");
+    bench.click("Override viewing distance");
+    assert_eq!(bench.editor.view.scene.distance, Some(40.), "{kind}");
+    assert!(bench.shows("LODlets · Low · 40 m"), "{kind}");
+
+    // Moving closer doesn't change the choice.
+    bench.preview.pretend_scene(60., 0);
+    bench.frame(vec![]);
+    assert_eq!(bench.editor.view.scene.distance, Some(40.), "{kind}");
+
+    // A plant has settings of its own, and starts with the menu closed.
+    bench.open("flora", "tg_salal");
+    bench.grown(false, Some(PlantStatus::Drawn));
+    assert!(!bench.shows("Drawn with LODlets"), "{kind}");
+    bench.click("LODlets");
+    assert_eq!(bench.editor.view.plant, Some(LodletsView::default()));
+
+    // The distance belongs to the scene it was chosen for.
+    bench.open(kind, key);
+    bench.frame(vec![]);
+    assert!(!bench.shows("Drawn with LODlets"), "{kind}");
+    let scene = bench.editor.view.scene;
+    assert_eq!((scene.quality, scene.distance), (ViewQuality::LOW, None));
+}
+
+#[test]
+fn an_ecotope_has_the_menu() {
+    check_scene_menu("ecotope", "tg_coastal_forest");
+}
+
+#[test]
+fn a_biome_has_the_menu_while_lodlets_draws_it() {
+    check_scene_menu("biome", "tg_coastal_glade");
+
+    // The other ways to draw its assets have no such settings.
+    let mut bench = Bench::new("tg_english_oak_full");
+    bench.open("biome", "tg_coastal_glade");
+    bench.click("LODlets");
+    bench.editor.view.asset_lod = crate::preview::AssetLod::Reduced;
+    bench.frame(vec![]);
+    assert!(!bench.editor.lodlets.is_open());
 }
 
 #[test]
@@ -161,7 +257,7 @@ fn the_menu_stays_open_until_its_button_or_escape_closes_it() {
 
     // The usual view stays while the model is on its way.
     bench.click("LODlets");
-    let max = PlantLod {
+    let max = LodletsView {
         quality: ViewQuality::MAX,
         distance: None,
         paint: false,
@@ -242,7 +338,7 @@ fn wires_and_parts_need_the_usual_view() {
 
     // Colouring the plant leaves Ecotopes and Biomes as they were.
     bench.click("Show detail levels");
-    assert!(bench.editor.view.plant.unwrap().paint && !bench.editor.view.paint);
+    assert!(bench.editor.view.plant.unwrap().paint && !bench.editor.view.scene.paint);
 
     bench.press(Key::Escape);
     bench.click("Wire");
@@ -264,7 +360,8 @@ fn a_changed_setting_makes_a_preset_custom() {
             assert!(own.range.contains((own.value)(&mut quality)), "{name}");
         }
 
-        for Setting { label, value, .. } in SETTINGS {
+        let settings = SETTINGS.into_iter();
+        for Setting { label, value, .. } in settings.filter(|own| (own.works_for)(Drawn::Plant)) {
             // Click near the start of the slider, right of its label.
             let row = bench.find(label).y;
             let texts = bench.frame(vec![]);
@@ -498,7 +595,7 @@ fn studio_draws_a_plant_with_lodlets_while_the_menu_is_open() {
 
     // Closed, then waiting for the model, then drawn with it.
     open(&mut studio, &name);
-    assert!(studio.editor().lodlets.offered);
+    assert!(studio.editor().lodlets.offered.is_some());
     assert_eq!(studio.status(), None);
     studio.shoot(folder, "closed");
     studio.editor().lodlets.open = true;
@@ -517,26 +614,26 @@ fn studio_draws_a_plant_with_lodlets_while_the_menu_is_open() {
     studio.wait("the model", drawn);
     let settled = studio.capture();
     let change = difference(&first, &settled);
-    studio.editor().lodlets.distance = Some(200.);
+    studio.editor().lodlets.asset.distance = Some(200.);
     studio.wait("a coarse picture", drawn);
     let coarse = difference(&studio.capture(), &settled);
     eprintln!("{change} at first, {coarse} for a coarse picture");
     assert!(change < 0.4 * coarse, "{change} of {coarse}");
-    studio.editor().lodlets.distance = None;
+    studio.editor().lodlets.asset.distance = None;
     studio.wait("the finer picture", drawn);
     studio.shoot(folder, "drawn");
-    let near = studio.preview().plant_counts().unwrap();
+    let near = studio.preview().lodlets_counts().unwrap();
 
     // Other settings don't bake again.
-    studio.editor().lodlets.quality = ViewQuality::LOW;
-    studio.editor().lodlets.distance = Some(60.);
+    studio.editor().lodlets.asset.quality = ViewQuality::LOW;
+    studio.editor().lodlets.asset.distance = Some(60.);
     for _ in 0..5 {
         studio.app.update();
         assert_eq!(studio.status(), Some(PlantStatus::Drawn));
     }
     studio.wait("the far view", drawn);
     studio.shoot(folder, "far");
-    let far = studio.preview().plant_counts().unwrap();
+    let far = studio.preview().lodlets_counts().unwrap();
     eprintln!("{near:?} triangles and voxels up close, {far:?} from afar");
     assert!(far[0] < near[0] && far[1] < near[1] && far[1] > 0);
 
@@ -555,13 +652,73 @@ fn studio_draws_a_plant_with_lodlets_while_the_menu_is_open() {
     studio.app.update();
     studio.editor().lodlets.open = false;
     studio.wait("the usual view", |own| own.plant_status().is_none());
-    assert_eq!(studio.preview().plant_counts(), None);
-    assert!(studio.editor().lodlets.offered);
+    assert_eq!(studio.preview().lodlets_counts(), None);
+    assert!(studio.editor().lodlets.offered.is_some());
 
     // A plant with cards closes it.
     studio.editor().lodlets.open = true;
     open(&mut studio, "tg_western_sword_fern_balanced");
     studio.app.update();
-    assert!(!studio.editor().lodlets.open && !studio.editor().lodlets.offered);
+    assert!(!studio.editor().lodlets.open && studio.editor().lodlets.offered.is_none());
     studio.shoot(folder, "cards");
+}
+
+/// Follows other things through the menu, and checks that a farther view of each
+/// has less to draw. Set `PROCGENA_SCENE_IMAGES` to a folder to save pictures, and
+/// `PROCGENA_SCENES` to a list such as `stone/boulder ecotope/tg_oak_woodland`
+/// to draw those instead. Building the models of a scene can take minutes.
+#[test]
+#[ignore = "requires a GPU"]
+fn studio_draws_other_things_with_the_menu_open() {
+    let folder = std::env::var_os("PROCGENA_SCENE_IMAGES").map(PathBuf::from);
+    let folder = folder.as_ref();
+    let names = std::env::var("PROCGENA_SCENES");
+    let names = names.unwrap_or("stone/boulder deadwood/mossy_log".into());
+    let mut studio = Hidden::new();
+    for name in names.split_whitespace() {
+        let (kind, key) = name.split_once('/').unwrap();
+        let scene = matches!(kind, "ecotope" | "biome");
+        let mut editor = studio.editor();
+        let id = editor.library.find(kind, key, true).unwrap();
+        editor.select(id);
+        let shown = editor.displayed().clone();
+        // All of a Biome at once is too far away for any triangles.
+        editor.view.zoom = if kind == "biome" { 100. } else { 1. };
+        let ready = |own: &Preview| {
+            own.settled()
+                && match scene {
+                    true => own.scene_distance().is_some() && own.lodlets_counts().is_some(),
+                    false => own.takes_lodlets(&shown).is_some(),
+                }
+        };
+        studio.wait(name, ready);
+        studio.editor().lodlets.open = true;
+        let drawn = |own: &Preview| own.lodlets_counts().is_some() && own.settled();
+        studio.wait("the models", drawn);
+        studio.shoot(folder, &format!("{key}_near"));
+        let near = studio.preview().lodlets_counts().unwrap();
+
+        // Imitate a distance ten times as large.
+        let preview = studio.preview();
+        let own = match scene {
+            true => preview.scene_distance().unwrap(),
+            false => {
+                let (size, _) = preview.dimensions(&shown).unwrap();
+                distance(View::default(), size.into_iter().fold(0., f32::max))
+            }
+        };
+        let mut editor = studio.editor();
+        let menu = &mut editor.lodlets;
+        let view = match scene {
+            true => &mut menu.scene,
+            false => &mut menu.asset,
+        };
+        view.distance = Some(10. * own);
+        studio.wait("the far view", drawn);
+        studio.shoot(folder, &format!("{key}_far"));
+        let far = studio.preview().lodlets_counts().unwrap();
+        eprintln!("{name}: {near:?} triangles and voxels, {far:?} from ten times as far");
+        assert!(far[0] < near[0], "{name}");
+        assert!(kind != "stone" || near[1] == 0, "{name} has cubes");
+    }
 }

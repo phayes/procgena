@@ -46,31 +46,13 @@ pub enum AssetLod {
     Reduced,
 }
 
-/// How much detail placed assets keep as they get smaller on screen.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Quality {
-    #[default]
-    Max,
-    High,
-    Medium,
-    Low,
-}
-
-impl Quality {
-    /// Every quality, from the most detail to the least.
-    pub const ALL: [Self; 4] = [Self::Max, Self::High, Self::Medium, Self::Low];
-}
-
-impl From<Quality> for ViewQuality {
-    fn from(quality: Quality) -> Self {
-        match quality {
-            Quality::Max => Self::MAX,
-            Quality::High => Self::HIGH,
-            Quality::Medium => Self::MEDIUM,
-            Quality::Low => Self::LOW,
-        }
-    }
-}
+/// The names and settings of LODlets' presets, from the most detail to the least.
+pub const PRESETS: [(&str, ViewQuality); 4] = [
+    ("Max", ViewQuality::MAX),
+    ("High", ViewQuality::HIGH),
+    ("Medium", ViewQuality::MEDIUM),
+    ("Low", ViewQuality::LOW),
+];
 
 /// Settings that draw models in the detail they have in `quality` from `times` as
 /// far away. Shadow maps keep their own limits, but turn into voxels no later than
@@ -88,16 +70,30 @@ fn farther(quality: ViewQuality, times: f32) -> ViewQuality {
     }
 }
 
-/// How to draw a single plant with LODlets.
+/// How to draw with LODlets.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PlantLod {
+pub struct LodletsView {
     pub quality: ViewQuality,
-    /// Draws the plant in the detail it has this many metres from the camera,
-    /// without moving the camera. Must be above 0. `None` for the detail that
-    /// suits the view.
+    /// Draws the middle of the view in the detail it has this many metres from
+    /// the camera, and the rest as much coarser, without moving the camera. Must
+    /// be above 0. `None` for the detail that suits the view.
+    ///
+    /// An Ecotope or Biome never gets finer than suits the view, so distances
+    /// closer than the camera's change nothing there.
     pub distance: Option<f32>,
-    /// Whether to colour the plant as [`View::paint`] does other scenes.
+    /// Whether to colour everything by how it is drawn: triangles in orange and
+    /// voxels in blue.
     pub paint: bool,
+}
+
+impl Default for LodletsView {
+    fn default() -> Self {
+        Self {
+            quality: ViewQuality::MAX,
+            distance: None,
+            paint: false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -119,14 +115,12 @@ pub struct View {
     pub biomes: bool,
     /// Detail policy for placed specimens. Dense cover has its own path.
     pub asset_lod: AssetLod,
-    /// Detail of an Ecotope's placed assets.
-    pub quality: Quality,
-    /// Whether to colour an Ecotope's or Biome's models by how they are drawn:
-    /// triangles in orange and voxels in blue.
-    pub paint: bool,
-    /// Draws a single plant with LODlets, once its model is ready. Plants with
-    /// leaf cards and everything else ignore it.
-    pub plant: Option<PlantLod>,
+    /// How to draw the assets placed in an Ecotope, or in a Biome with
+    /// [`AssetLod::Models`]. Dense cover ignores it.
+    pub scene: LodletsView,
+    /// Draws a single plant, stone or piece of dead wood with LODlets, once its
+    /// model is ready. Plants with leaf cards and everything else ignore it.
+    pub plant: Option<LodletsView>,
     /// Whether to draw a 1.75 m person silhouette on the ground for scale.
     pub figure: bool,
     /// Where the silhouette stands: ground X and Z in metres, in the same
@@ -156,8 +150,7 @@ impl Default for View {
             coverage: false,
             biomes: false,
             asset_lod: AssetLod::default(),
-            quality: Quality::default(),
-            paint: false,
+            scene: LodletsView::default(),
             plant: None,
             figure: false,
             figure_at: None,
@@ -313,18 +306,32 @@ impl View {
         )
     }
 
+    /// How `frame` asks to be drawn with LODlets.
+    fn lodlets(self, frame: Frame<'_>) -> LodletsView {
+        match (frame, self.plant) {
+            (Frame::Plant { .. }, Some(plant)) => plant,
+            _ => self.scene,
+        }
+    }
+
     /// How LODlets shows this view of `frame`.
     fn shot(self, size: [u32; 2], frame: Frame<'_>) -> Shot {
         let eye = frame.eye(self);
         let (origin, (scale, _)) = (frame.origin(), frame.lit());
-        let plant = self.plant.filter(|_| matches!(frame, Frame::Plant { .. }));
-        let quality = plant.map_or_else(
-            || self.quality.into(),
-            |plant| match plant.distance {
-                Some(distance) => farther(plant.quality, distance / eye::distance(self, scale)),
-                None => plant.quality,
-            },
-        );
+
+        // Imitate another distance.
+        let LodletsView {
+            quality, distance, ..
+        } = self.lodlets(frame);
+        let quality = distance.map_or(quality, |distance| {
+            let own = eye.map_or_else(|| eye::distance(self, scale), |eye| eye.distance());
+            // Whole scenes have too many triangles to show them all.
+            let least = match frame {
+                Frame::Ecotope | Frame::Biome { .. } => 1.,
+                Frame::Specimen | Frame::Plant { .. } => 0.,
+            };
+            farther(quality, (distance / own).max(least))
+        });
         Shot {
             camera: match eye {
                 Some(eye) => eye.camera(size, origin),
@@ -1330,10 +1337,7 @@ impl Stage {
         frame: Frame<'_>,
     ) -> Result<(), String> {
         // Clay would hide the colours of the detail levels.
-        let paint = match (frame, view.plant) {
-            (Frame::Plant { .. }, Some(plant)) => plant.paint,
-            _ => view.paint,
-        };
+        let paint = view.lodlets(frame).paint;
         let view = match (&canvas, paint) {
             (Canvas::Viewer(..), true) => View { mode: 0, ..view },
             _ => view,
@@ -2088,7 +2092,7 @@ mod tests {
                 yaw: 0.7,
                 pan: [0.1, -0.2],
                 zoom: 1.5,
-                plant: Some(PlantLod {
+                plant: Some(LodletsView {
                     quality: ViewQuality::MEDIUM,
                     distance,
                     paint: false,
@@ -2111,5 +2115,37 @@ mod tests {
         assert!((ratio(|own| own.voxel_size) - 10.).abs() < 1e-3);
         assert!((ratio(|own| own.triangle_error) - 10.).abs() < 1e-3);
         assert_eq!(ratio(|own| own.shadow_voxel_size), 1.);
+    }
+
+    #[test]
+    fn a_distance_only_makes_scenes_coarser() {
+        let eye = Eye::free(View::default());
+        let biome = Frame::Biome {
+            span: 500.,
+            centre: Vec3::ZERO,
+            scale: 1.,
+            ground: None,
+            eye: Some(Eye {
+                at: 3. * eye.at,
+                focus: 3. * eye.focus,
+                width: 500.,
+            }),
+        };
+        for (frame, own) in [
+            (Frame::Ecotope, eye.distance()),
+            (biome, 3. * eye.distance()),
+        ] {
+            let shot = |distance| {
+                let mut view = View::default();
+                view.scene.distance = distance;
+                view.shot([1280, 720], frame)
+            };
+            let usual = shot(None);
+            assert_eq!(usual.quality, ViewQuality::MAX);
+            assert_eq!(shot(Some(0.1 * own)).quality, usual.quality);
+            let far = shot(Some(10. * own));
+            assert_eq!((far.camera, far.stage), (usual.camera, usual.stage));
+            assert!((far.quality.voxel_size / usual.quality.voxel_size - 10.).abs() < 1e-3);
+        }
     }
 }

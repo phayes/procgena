@@ -36,7 +36,7 @@ use lodlets::{Model, Placed, Viewer};
 use procgena_core::library::Library;
 use procgena_gpu::{Generator, GpuMesh, Measured, Specimen};
 use procgena_terrain::BorderWarp;
-pub use render::{AssetLod, PlantLod, Quality, View};
+pub use render::{AssetLod, LodletsView, PRESETS, View};
 use render::{Stage, Target};
 use std::{
     collections::HashMap,
@@ -119,7 +119,8 @@ enum Export {
     Terrain(terrain::TerrainKey, u32),
 }
 
-/// How far a plant is that [`View::plant`] asks to draw with LODlets.
+/// How far the plant, stone or piece of dead wood is that [`View::plant`] asks to
+/// draw with LODlets.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlantStatus {
     /// Its model is on its way, and the usual mesh stands in.
@@ -139,9 +140,13 @@ struct Feedback {
     refining: bool,
     smoothing: bool,
     baking: usize,
+    /// How far the single plant, stone or piece of dead wood is that the view
+    /// wants to see drawn with LODlets.
     plant: Option<PlantStatus>,
-    /// How many triangles and voxels LODlets draws of that plant.
-    plant_counts: Option<[u64; 2]>,
+    /// How many triangles and voxels LODlets draws of it, or of the scene.
+    counts: Option<[u64; 2]>,
+    /// How many metres the scene's camera is from the middle of the view.
+    distance: Option<f32>,
     /// The specimen that `cards` in its materials was last read of.
     cards: Option<(Subject, bool)>,
     measured: Option<(Specimen, Measured)>,
@@ -323,11 +328,11 @@ impl Preview {
         let (_, own) = feedback.measured.as_ref().filter(|(s, _)| s == specimen)?;
         Some((own.size(), own.triangles))
     }
-    /// Whether LODlets can draw `specimen` on its own: only a tree, shrub or
-    /// other plant without any flat leaf, flower or fruit cards. `None` until
-    /// the main picture has grown it.
+    /// Whether LODlets can draw `specimen` on its own: only a stone, a piece of
+    /// dead wood, or a tree, shrub or other plant without any flat leaf, flower
+    /// or fruit cards. `None` until the main picture has grown it.
     pub fn takes_lodlets(&self, specimen: &Specimen) -> Option<bool> {
-        if specimen.kind != "flora" {
+        if !matches!(specimen.kind, "flora" | "stone" | "deadwood") {
             return Some(false);
         }
         let subject = self.subject(specimen);
@@ -351,17 +356,30 @@ impl Preview {
         feedback.measured = Some((specimen.clone(), size));
         feedback.plant = status;
     }
-    /// How far the main picture's plant is that [`View::plant`] asks for.
-    /// `None` if it asks for none, or LODlets can't draw what is shown.
+    /// Reports a scene as drawn, seen from `distance` metres away, with this many
+    /// models still baking.
+    #[cfg(test)]
+    pub fn pretend_scene(&self, distance: f32, baking: usize) {
+        let mut feedback = self.feedback.lock().unwrap();
+        (feedback.distance, feedback.baking) = (Some(distance), baking);
+    }
+    /// How far what [`View::plant`] asks for is in the main picture. `None` if it
+    /// asks for nothing, or LODlets can't draw what is shown.
     pub fn plant_status(&self) -> Option<PlantStatus> {
         self.feedback.lock().unwrap().plant.clone()
     }
-    /// How many triangles and voxels a recent frame drew of the main picture's
-    /// plant. `None` unless its status is [`PlantStatus::Drawn`].
-    pub fn plant_counts(&self) -> Option<[u64; 2]> {
+    /// How many triangles and voxels LODlets drew in a recent frame of the main
+    /// picture. `None` if it shows nothing drawn that way, or while what
+    /// [`View::plant`] asks for isn't [drawn](PlantStatus::Drawn) yet.
+    pub fn lodlets_counts(&self) -> Option<[u64; 2]> {
         let feedback = self.feedback.lock().unwrap();
-        let drawn = feedback.plant == Some(PlantStatus::Drawn);
-        feedback.plant_counts.filter(|_| drawn)
+        let drawn = matches!(feedback.plant, None | Some(PlantStatus::Drawn));
+        feedback.counts.filter(|_| drawn)
+    }
+    /// How many metres the camera of the open Ecotope or Biome is from the middle
+    /// of the view. `None` until LODlets draws one.
+    pub fn scene_distance(&self) -> Option<f32> {
+        self.feedback.lock().unwrap().distance
     }
 
     pub fn resize(&self, images: &mut Assets<Image>, size: UVec2) {
@@ -778,6 +796,12 @@ fn draw(
             feedback.note = Some(error);
         }
     }
+}
+
+/// The triangles and voxels in `drawn`, as [`Preview::lodlets_counts`] returns
+/// them.
+fn counts(drawn: lodlets_wgpu::draw::Totals) -> [u64; 2] {
+    [drawn.meshlets.triangles, drawn.cells]
 }
 
 /// The full Studio specimen, used for the inspector, near instances and
@@ -1245,6 +1269,7 @@ impl Renderer {
                 let mut feedback = preview.feedback.lock().unwrap();
                 let building = feedback.plant == Some(PlantStatus::Building);
                 (feedback.baking, feedback.smoothing) = (building.into(), false);
+                (feedback.counts, feedback.distance) = (None, None);
             }
             // Paint a changed plant's textures only once its settings rest.
             let unpainted = matches!(&self.mesh, Some((shown, _)) if *shown == subject)
@@ -1509,6 +1534,10 @@ impl Renderer {
                         let mut feedback = preview.feedback.lock().unwrap();
                         feedback.baking = baking;
                         feedback.smoothing = !self.viewer.settled();
+                        feedback.counts = self.viewer.drawn().map(counts);
+                        let eye = panorama.as_ref().map(|panorama| panorama.eye);
+                        let eye = eye.unwrap_or_else(|| eye::Eye::free(view));
+                        feedback.distance = Some(eye.distance());
                         if failed != self.failed {
                             self.failed = failed.iter().map(|error| error.to_string()).collect();
                             if let Some(error) = failed.last() {
@@ -1612,9 +1641,7 @@ impl Renderer {
                         }
                         let mut feedback = preview.feedback.lock().unwrap();
                         feedback.baking = usize::from(!sharp);
-                        let drawn = self.viewer.drawn();
-                        feedback.plant_counts =
-                            drawn.map(|own| [own.meshlets.triangles, own.cells]);
+                        feedback.counts = self.viewer.drawn().map(counts);
                         feedback.smoothing = !self.viewer.settled();
                     }
                     // This covers a plant that isn't ready to be seen.

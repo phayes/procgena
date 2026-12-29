@@ -7,7 +7,7 @@ use crate::preview::{
     ecotope::{Prepared, Scene, Upload},
     grow, grow_to_show,
     maps::Maps,
-    render::{Frame, Pick, PlantLod, Quality, Stage, Target, View},
+    render::{Frame, LodletsView, PRESETS, Pick, Stage, Target, View},
     viewed,
 };
 use crate::recipes::{self, ECOTOPE};
@@ -307,24 +307,23 @@ fn ecotopes_are_drawn_with_models() {
             let (empty, _) = shoot.draw(size, view, None, Content::Nothing);
             let (meshes, _) = shoot.draw(size, view, None, Content::Meshes);
             save(&format!("{label}_meshes"), &meshes);
-            for quality in Quality::ALL {
-                let view = View { quality, ..view };
+            for (preset, quality) in PRESETS {
+                let mut view = view;
+                view.scene.quality = quality;
                 let (picture, _) = shoot.draw(size, view, None, Content::Models);
-                save(&format!("{label}_{quality:?}"), &picture);
+                save(&format!("{label}_{preset}"), &picture);
 
                 // Models fill about the same part of the view as meshes.
                 let [own, theirs] = [&picture, &meshes].map(|p| covered(p, &empty).len() as f32);
                 let share = own / theirs;
-                eprintln!("{name} {label} {quality:?}: fills {share:.2} of what meshes do");
+                eprintln!("{name} {label} {preset}: fills {share:.2} of what meshes do");
                 assert!(
                     (share - 1.).abs() < 0.15,
-                    "{name} {label} {quality:?}: {share}"
+                    "{name} {label} {preset}: {share}"
                 );
             }
-            let view = View {
-                paint: true,
-                ..view
-            };
+            let mut view = view;
+            view.scene.paint = true;
             let (levels, _) = shoot.draw(size, view, None, Content::Models);
             save(&format!("{label}_levels"), &levels);
         }
@@ -569,7 +568,7 @@ fn a_plant_is_drawn_alone_with_its_model() {
         };
         let view = |quality, distance| View {
             pan: [0.1, -0.05],
-            plant: Some(PlantLod {
+            plant: Some(LodletsView {
                 quality,
                 distance,
                 paint: false,
@@ -606,7 +605,7 @@ fn a_plant_is_drawn_alone_with_its_model() {
             few <= some && some <= many && many <= all,
             "{name}: {all}, {many}, {some}, {few}"
         );
-        let painted = PlantLod {
+        let painted = LodletsView {
             paint: true,
             ..max.plant.unwrap()
         };

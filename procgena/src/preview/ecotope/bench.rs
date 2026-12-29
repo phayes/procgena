@@ -18,11 +18,7 @@
 //! label, to start from that preset. Other names use Max. Add `empty=1` to
 //! measure the terrain alone.
 use super::*;
-use crate::preview::{
-    Preview, lodlets,
-    render::{Pick, Quality},
-    terrain,
-};
+use crate::preview::{Preview, lodlets, render::Pick, terrain};
 use ::lodlets::ViewQuality;
 use lodlets_wgpu::draw::FrameSettings;
 use std::{
@@ -93,7 +89,6 @@ fn tuned(text: &str) -> FrameSettings {
 fn view_of(pairs: &[(&str, f32)]) -> View {
     let mut view = View {
         pitch: 0.6,
-        quality: Quality::Max,
         grid: false,
         ..Default::default()
     };

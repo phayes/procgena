@@ -492,7 +492,7 @@ impl Editor {
 
     pub fn show(&mut self, ctx: &Context, preview: &Preview) -> Vec2 {
         self.shortcuts(ctx, self.shows_lodlet(preview));
-        self.follow_plant(preview);
+        self.follow_lodlets(preview);
         let dock_id = Id::new("hide studio panels");
         let mut focus = ctx
             .data(|data| data.get_temp::<bool>(dock_id))
@@ -552,6 +552,7 @@ impl Editor {
                                 "{km:.2} km²   ·   {:.1}×   ·   {layer}",
                                 self.view.zoom
                             ));
+                            self.scene_counts(ui, preview);
                             baking(ui, preview);
                         }
                     } else if self.is_patch() {
@@ -560,6 +561,7 @@ impl Editor {
                                 "24 × 24 m   ·   {instances} instances   ·   {} specimens",
                                 names.len()
                             ));
+                            self.scene_counts(ui, preview);
                             baking(ui, preview);
                         }
                     } else if terrain {
@@ -577,7 +579,7 @@ impl Editor {
                         preview.dimensions(displayed)
                     {
                         // With LODlets, count what this view draws.
-                        let drawn = preview.plant_counts();
+                        let drawn = preview.lodlets_counts();
                         if let Some([own, voxels]) = drawn.filter(|_| self.shows_lodlet(preview)) {
                             ui.weak(format!("{own} triangles   ·   {voxels} voxels"))
                                 .on_hover_text(format!(
@@ -670,6 +672,7 @@ impl Editor {
             .inner;
         self.modal(ctx, preview);
         self.view.plant = self.lodlets.plant();
+        self.view.scene = self.lodlets.scene();
         size
     }
 }

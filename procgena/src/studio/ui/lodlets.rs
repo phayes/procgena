@@ -1,68 +1,96 @@
-//! The menu that shows the open plant as LODlets draws it, and changes how.
+//! The menu that shows the open plant, stone or piece of dead wood as LODlets
+//! draws it, and changes how. For Ecotopes and Biomes, it changes how LODlets
+//! draws the assets in them.
 use super::*;
-use crate::preview::{PlantLod, PlantStatus, distance};
+use crate::preview::{LodletsView, PRESETS, PlantStatus, distance};
 use ::lodlets::ViewQuality;
 use std::ops::RangeInclusive;
-
-const PRESETS: [(&str, ViewQuality); 4] = [
-    ("Max", ViewQuality::MAX),
-    ("High", ViewQuality::HIGH),
-    ("Medium", ViewQuality::MEDIUM),
-    ("Low", ViewQuality::LOW),
-];
 
 /// The width of the menu, without its margins.
 const WIDTH: f32 = 284.;
 
-/// The viewing distances to choose from, as multiples of the plant's longest
-/// side. They include that of the closest view.
+/// The viewing distances to choose from for a single asset, as multiples of its
+/// longest side. They include that of the closest view.
 const DISTANCES: RangeInclusive<f32> = 0.1..=200.;
+
+/// The farthest viewing distance to choose for a scene, as a multiple of the
+/// view's own, which is the closest.
+const FARTHEST: f32 = 100.;
+
+/// What the menu is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Drawn {
+    Plant,
+    Stone,
+    DeadWood,
+    /// An Ecotope or Biome, whose assets LODlets draws even with the menu closed.
+    Scene,
+}
 
 /// A setting of [`ViewQuality`], in pixels.
 struct Setting {
     label: &'static str,
     help: &'static str,
+    /// Whether changing it does anything for this.
+    works_for: fn(Drawn) -> bool,
     range: RangeInclusive<f32>,
     value: fn(&mut ViewQuality) -> &mut f32,
 }
 
-/// The settings that change how a single plant looks. The other two don't:
-/// `far_switch` is for groups of trees that share one mesh, and `fade_out` for
-/// things that have no cubes to turn into.
-const SETTINGS: [Setting; 6] = [
+/// Stones have no cubes to turn into.
+fn has_cubes(drawn: Drawn) -> bool {
+    drawn != Drawn::Stone
+}
+
+/// The settings that change how something looks. `far_switch` does nothing in
+/// Studio: it is for groups of trees that share one mesh.
+const SETTINGS: [Setting; 7] = [
     Setting {
         label: "Cubes from",
         help: "Leaves, twigs and trunks turn into cubes once their finest cubes are this many pixels wide. Raise it to switch closer to the camera.",
+        works_for: has_cubes,
         range: 0.25..=6.,
         value: |quality| &mut quality.voxel_switch,
     },
     Setting {
         label: "Cube size",
         help: "How many pixels wide cubes may get. Raise it for fewer, larger cubes.",
+        works_for: has_cubes,
         range: 0.5..=8.,
         value: |quality| &mut quality.voxel_size,
     },
     Setting {
         label: "Triangle error",
         help: "How many pixels simplified triangles may be off by. Raise it for fewer triangles.",
+        works_for: |_| true,
         range: 0.25..=64.,
         value: |quality| &mut quality.triangle_error,
     },
     Setting {
+        label: "Fade out at",
+        help: "Stones, logs and other things that never turn into cubes are half gone once they are this many pixels wide. At 0, they never fade.",
+        works_for: |drawn| drawn != Drawn::Plant,
+        range: 0.0..=64.,
+        value: |quality| &mut quality.fade_out,
+    },
+    Setting {
         label: "Shadow cubes from",
-        help: "Shadows turn into cubes before the plant does, while their finest cubes are at most this many shadow map pixels wide. At 0, both switch together.",
+        help: "Shadows turn into cubes before what casts them does, while their finest cubes are at most this many shadow map pixels wide. At 0, both switch together.",
+        works_for: has_cubes,
         range: 0.0..=64.,
         value: |quality| &mut quality.shadow_switch,
     },
     Setting {
         label: "Shadow cube size",
         help: "How many shadow map pixels wide the cubes in shadows may get.",
+        works_for: has_cubes,
         range: 0.5..=64.,
         value: |quality| &mut quality.shadow_voxel_size,
     },
     Setting {
         label: "Shadow triangle error",
         help: "How many shadow map pixels the triangles in shadows may be off by.",
+        works_for: |_| true,
         range: 0.25..=64.,
         value: |quality| &mut quality.shadow_triangle_error,
     },
@@ -100,36 +128,28 @@ fn cubic_slider(ui: &mut Ui, value: &mut f32, range: RangeInclusive<f32>) -> Res
     response
 }
 
-/// The menu's state. Its settings last until Studio closes, and aren't saved
-/// with the recipe.
-pub struct LodletsMenu {
-    open: bool,
-    /// Whether the plant on screen can be drawn with LODlets. While an edited
-    /// plant grows, this is what the one before it could do.
-    offered: bool,
-    /// The recipe that `distance` was chosen for.
-    recipe: Option<RecipeId>,
-    quality: ViewQuality,
-    /// The viewing distance to imitate, in metres.
-    distance: Option<f32>,
-    /// Whether to colour the plant by how it is drawn.
-    paint: bool,
-    /// The longest side of the plant in metres, once measured.
-    length: Option<f32>,
+/// The name of the preset with these settings, if there is one.
+fn preset(quality: ViewQuality) -> Option<&'static str> {
+    let preset = PRESETS.iter().find(|(_, own)| *own == quality);
+    preset.map(|(name, _)| *name)
 }
 
-impl Default for LodletsMenu {
-    fn default() -> Self {
-        Self {
-            open: false,
-            offered: false,
-            recipe: None,
-            quality: ViewQuality::MAX,
-            distance: None,
-            paint: false,
-            length: None,
-        }
-    }
+/// The menu's state. Its settings last until Studio closes, and aren't saved
+/// with the recipe.
+#[derive(Default)]
+pub struct LodletsMenu {
+    open: bool,
+    /// What is on screen that LODlets can draw. While an edited plant grows, this
+    /// is what the one before it was.
+    offered: Option<Drawn>,
+    /// The recipe that the distances were chosen for.
+    recipe: Option<RecipeId>,
+    /// How to draw a single asset.
+    asset: LodletsView,
+    /// How to draw Ecotopes and Biomes.
+    scene: LodletsView,
+    /// The longest side of the single asset in metres, once measured.
+    length: Option<f32>,
 }
 
 impl LodletsMenu {
@@ -142,44 +162,66 @@ impl LodletsMenu {
     }
 
     /// What the open menu asks the preview for, as [`View::plant`] takes it.
-    /// `None` while it is closed.
+    /// `None` while it is closed or for a scene.
     ///
     /// [`View::plant`]: crate::preview::View::plant
-    pub fn plant(&self) -> Option<PlantLod> {
-        self.open.then_some(PlantLod {
-            quality: self.quality,
-            distance: self.distance,
-            paint: self.paint,
-        })
+    pub fn plant(&self) -> Option<LodletsView> {
+        let asset = self.offered.is_some_and(|drawn| drawn != Drawn::Scene);
+        (self.open && asset).then_some(self.asset)
     }
 
-    /// The name of the preset that these settings are, or `Custom`.
-    fn preset(&self) -> &'static str {
-        let preset = PRESETS.iter().find(|(_, own)| *own == self.quality);
-        preset.map_or("Custom", |(name, _)| name)
+    /// How to draw Ecotopes and Biomes, whether the menu is open or not.
+    pub fn scene(&self) -> LodletsView {
+        self.scene
     }
 
-    /// Follows the plant on screen, and closes the menu if LODlets can't draw it.
-    fn follow(&mut self, recipe: &RecipeId, shown: &Specimen, preview: &Preview) {
+    /// Follows what is on screen: a scene drawn with LODlets if `modelled`, or the
+    /// asset `shown`. Closes the menu if LODlets can't draw it, and between a
+    /// scene and an asset.
+    fn follow(&mut self, recipe: &RecipeId, modelled: bool, shown: &Specimen, preview: &Preview) {
         if self.recipe.as_ref() != Some(recipe) {
             self.recipe = Some(recipe.clone());
-            (self.distance, self.length) = (None, None);
+            (self.asset.distance, self.scene.distance, self.length) = (None, None, None);
         }
         if let Some((size, _)) = preview.dimensions(shown) {
             self.length = Some(size.into_iter().fold(0., f32::max));
         }
-        if let Some(offered) = preview.takes_lodlets(shown) {
-            self.offered = offered;
-            self.open &= offered;
-        }
+
+        let was_scene = self.offered == Some(Drawn::Scene);
+        let drawn = match shown.kind {
+            _ if modelled => Drawn::Scene,
+            "stone" => Drawn::Stone,
+            "deadwood" => Drawn::DeadWood,
+            _ => Drawn::Plant,
+        };
+        self.offered = match preview.takes_lodlets(shown) {
+            _ if modelled => Some(drawn),
+            Some(takes) => takes.then_some(drawn),
+            // It is still growing.
+            None if was_scene => None,
+            None => self.offered.map(|_| drawn),
+        };
+        self.open &= self.offered.is_some() && was_scene == modelled;
     }
 
-    fn contents(&mut self, ui: &mut Ui, view: View, status: Option<PlantStatus>) {
+    /// The menu for `drawn`, which is what [`follow`](Self::follow) found.
+    fn contents(&mut self, ui: &mut Ui, view: View, drawn: Drawn, preview: &Preview) {
         ui.set_width(WIDTH);
         ui.spacing_mut().slider_width = 56.;
 
-        // Say how far the model is. All states take up one line.
+        // Say how far the models are. All states take up one line.
+        let scene = drawn == Drawn::Scene;
+        let status = preview.plant_status();
+        let baking = preview.baking();
         ui.horizontal(|ui| match status {
+            _ if scene && baking > 0 => {
+                ui.add(Spinner::new().size(14.));
+                ui.label(format!("Building {baking} LODlets…"))
+                    .on_hover_text("Simpler shapes stand in until each is ready. They are saved for next time.");
+            }
+            _ if scene => {
+                ui.weak("Drawn with LODlets");
+            }
             Some(PlantStatus::Drawn) => {
                 ui.weak("Drawn with LODlets");
             }
@@ -197,58 +239,75 @@ impl LodletsMenu {
         ui.separator();
 
         // Choose a preset, or change what it sets.
+        let own = if scene {
+            &mut self.scene
+        } else {
+            &mut self.asset
+        };
         ui.horizontal(|ui| {
             for (name, quality) in PRESETS {
-                ui.selectable_value(&mut self.quality, quality, name);
+                ui.selectable_value(&mut own.quality, quality, name);
             }
-            if self.preset() == "Custom" {
+            if preset(own.quality).is_none() {
                 ui.colored_label(LIME, "Custom");
             }
         });
         Grid::new("lodlets settings").num_columns(2).show(ui, |ui| {
-            for Setting {
-                label,
-                help,
-                range,
-                value,
-            } in SETTINGS
-            {
-                ui.label(label).on_hover_text(help);
-                cubic_slider(ui, value(&mut self.quality), range).on_hover_text(help);
+            let settings = SETTINGS.into_iter();
+            for setting in settings.filter(|setting| (setting.works_for)(drawn)) {
+                ui.label(setting.label).on_hover_text(setting.help);
+                cubic_slider(ui, (setting.value)(&mut own.quality), setting.range)
+                    .on_hover_text(setting.help);
                 ui.end_row();
             }
         });
-        ui.checkbox(&mut self.paint, "Show detail levels")
-            .on_hover_text(
-                "Colour the plant by how it is drawn: triangles in orange, cubes in blue.",
-            );
+        ui.checkbox(&mut own.paint, "Show detail levels")
+            .on_hover_text(if scene {
+                "Colour placed assets by how they are drawn: triangles in orange, cubes in blue."
+            } else {
+                "Colour it by how it is drawn: triangles in orange, cubes in blue."
+            });
         ui.separator();
 
-        // Imitate another distance, starting from that of the view.
-        let Some(length) = self.length else { return };
-        let own = distance(view, length);
-        // The slider rounds what it shows, so small plants need more digits.
-        let decimals = (2. - length.log10()).clamp(1., 4.) as usize;
-        let range = DISTANCES.start() * length..=DISTANCES.end() * length;
-        let mut chosen = self.distance.is_some();
-        let label = "Override viewing distance";
-        let help = "Look at a far view up close: the plant is drawn in the detail it has from this far away, while the camera stays where it is.";
+        // Imitate another distance, starting from that of the view. The slider
+        // rounds what it shows, so small things need more digits.
+        let (here, range, decimals) = if scene {
+            let Some(here) = preview.scene_distance() else {
+                return;
+            };
+            (here, here..=FARTHEST * here, usize::from(here < 100.))
+        } else {
+            let Some(length) = self.length else { return };
+            let range = DISTANCES.start() * length..=DISTANCES.end() * length;
+            let decimals = (2. - length.log10()).clamp(1., 4.) as usize;
+            (distance(view, length), range, decimals)
+        };
+        let mut chosen = own.distance.is_some();
+        let help = if scene {
+            "Look at a far view up close: the middle of the view is drawn in the detail it has from this far away, and the rest as much coarser. The camera stays where it is."
+        } else {
+            "Look at a far view up close: it is drawn in the detail it has from this far away, while the camera stays where it is."
+        };
         if ui
-            .checkbox(&mut chosen, label)
+            .checkbox(&mut chosen, "Override viewing distance")
             .on_hover_text(help)
             .changed()
         {
-            self.distance = chosen.then(|| own.clamp(*range.start(), *range.end()));
+            own.distance = chosen.then(|| here.clamp(*range.start(), *range.end()));
         }
-        match &mut self.distance {
+        match &mut own.distance {
             Some(metres) => {
                 ui.spacing_mut().slider_width = WIDTH - 90.;
-                let slider = Slider::new(metres, range).logarithmic(true).suffix(" m");
+                // Moving the camera changes a scene's range, but not the choice.
+                let slider = Slider::new(metres, range)
+                    .logarithmic(true)
+                    .clamping(SliderClamping::Edits)
+                    .suffix(" m");
                 ui.add(slider.max_decimals(decimals));
             }
             None => {
                 ui.weak(format!(
-                    "This view is like one from {own:.decimals$} m away"
+                    "This view is like one from {here:.decimals$} m away"
                 ));
             }
         }
@@ -256,35 +315,68 @@ impl LodletsMenu {
 }
 
 impl Editor {
-    /// Brings the menu in line with the plant on screen. Call this once per
-    /// frame, whatever is open.
-    pub(super) fn follow_plant(&mut self, preview: &Preview) {
+    /// Brings the menu in line with what is on screen. Call this once per frame,
+    /// whatever is open.
+    pub(super) fn follow_lodlets(&mut self, preview: &Preview) {
         let (recipe, shown) = (self.library.active().clone(), self.displayed().clone());
-        self.lodlets.follow(&recipe, &shown, preview);
+        let modelled = self.is_modelled();
+        self.lodlets.follow(&recipe, modelled, &shown, preview);
     }
 
-    /// Whether the picture shows a plant drawn with LODlets, which has no
+    /// Whether the picture shows a single asset drawn with LODlets, which has no
     /// colours per part, no wires and no part to isolate.
     pub(super) fn shows_lodlet(&self, preview: &Preview) -> bool {
-        self.lodlets.open && preview.plant_status() == Some(PlantStatus::Drawn)
+        self.lodlets.plant().is_some() && preview.plant_status() == Some(PlantStatus::Drawn)
+    }
+
+    /// Says in the status bar how much LODlets draws of the open scene, while the
+    /// menu is open. Maps show no assets to count.
+    pub(super) fn scene_counts(&self, ui: &mut Ui, preview: &Preview) {
+        if !self.lodlets.open || !self.is_modelled() || self.view.is_mapped() {
+            return;
+        }
+        if let Some([triangles, voxels]) = preview.lodlets_counts() {
+            ui.weak(format!("·   {triangles} triangles   ·   {voxels} voxels"))
+                .on_hover_text(
+                    "Drawn with LODlets in this view, without shadows, the ground and its cover.",
+                );
+        }
     }
 
     /// The button in the viewport's bar, and the menu below it while open. Shows
-    /// nothing for a plant that LODlets can't draw.
+    /// nothing for what LODlets can't draw.
     pub(super) fn lodlets_menu(&mut self, ui: &mut Ui, preview: &Preview) {
-        if !self.lodlets.offered {
+        let Some(drawn) = self.lodlets.offered else {
             return;
+        };
+        // A scene keeps its settings while the menu is closed, so name them.
+        let mut name = String::from("LODlets");
+        if drawn == Drawn::Scene {
+            let LodletsView {
+                quality, distance, ..
+            } = self.lodlets.scene;
+            if quality != ViewQuality::default() {
+                name += " · ";
+                name += preset(quality).unwrap_or("Custom");
+            }
+            if let Some(metres) = distance {
+                name += &format!(" · {metres:.0} m");
+            }
         }
         let button = ui
-            .toggle_value(&mut self.lodlets.open, "LODlets")
-            .on_hover_text("Show the plant as it is drawn in an Ecotope or Biome");
+            .toggle_value(&mut self.lodlets.open, name)
+            .on_hover_text(if drawn == Drawn::Scene {
+                "How much detail trees, stones and other placed assets keep. Less detail draws faster. Ground cover doesn't change."
+            } else {
+                "Show it as it is drawn in an Ecotope or Biome"
+            });
         if !self.lodlets.open {
             return;
         }
 
         // Egui's own menus close with any click outside them, or when another
         // opens. This one stays, and goes below those. It keeps to the right to
-        // leave the plant in view.
+        // leave the middle in view.
         let corner = pos2(ui.max_rect().right(), button.rect.bottom() + 5.);
         Area::new(Id::new("lodlets menu"))
             .order(Order::Middle)
@@ -293,8 +385,7 @@ impl Editor {
             .constrain(true)
             .show(ui.ctx(), |ui| {
                 Frame::popup(ui.style()).show(ui, |ui| {
-                    let status = preview.plant_status();
-                    self.lodlets.contents(ui, self.view, status);
+                    self.lodlets.contents(ui, self.view, drawn, preview);
                 });
             });
     }

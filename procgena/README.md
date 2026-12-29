@@ -53,28 +53,29 @@ cargo run --locked -p procgena -- --ecotope --recipe tg_coastal_forest
 cargo run --locked -p procgena -- --biome --recipe tg_coastal_glade
 ```
 
-## See a plant at different levels of detail
+## See an asset at different levels of detail
 
-Ecotopes and Biomes draw plants with LODlets, which use fewer triangles and
-then small cubes as a plant gets smaller on screen. Open **LODlets** in the
-viewport bar to see the open plant this way.
+Ecotopes and Biomes draw plants, stones and dead wood with LODlets, which use
+fewer triangles as something gets smaller on screen. Plants, and shoots on dead
+wood, then turn into small cubes. Open **LODlets** in the viewport bar to see
+the open plant, stone or piece of dead wood this way.
 
-The button is there for plants whose leaves, flowers and fruit are all
-modelled. Plants that show some of them as flat pictures (cards) don't have
-it. The **Full detail** setting decides this: for trees and shrubs, choose
-**Sprigs**.
+Plants have the button if all their leaves, flowers and fruit are modelled.
+Those that show some of them as flat pictures (cards) don't have it. The
+**Full detail** setting decides this: for trees and shrubs, choose **Sprigs**.
 
-Studio builds the plant's LODlet first, which can take a few minutes for a
+Studio builds the asset's LODlet first, which can take a few minutes for a
 large tree. The menu says **Building LODlet…** and the usual view stays until
 it is ready. Finished ones are saved, so the next time is quick. You can keep
 moving the camera and editing while the menu is open. Each edit builds the
 LODlet again. Press the button again or **Escape** to return to the usual view.
 
-- **Max**, **High**, **Medium** and **Low** are the settings that **Quality**
-  has for an Ecotope. The sliders below change them one by one, and the menu
-  then says **Custom**. None of them build the LODlet again.
+- **Max** (default), **High**, **Medium** and **Low** set how much detail to
+  keep. The sliders below change these settings one by one, and the menu then
+  says **Custom**. None of them build the LODlet again. The menu leaves out
+  sliders that do nothing for the open asset.
 - **Show detail levels** colours triangles orange and cubes blue.
-- **Override viewing distance** draws the plant with the detail it has from
+- **Override viewing distance** draws the asset with the detail it has from
   that many metres away, while the camera stays where it is. Use it to look
   at a distant plant up close.
 - The status bar counts the triangles and voxels (the small cubes) drawn in the
@@ -133,10 +134,17 @@ draws fewer triangles, then replaces leaves and thin branches with small
 cubes about two pixels wide. Trunks turn into cubes only much further away.
 Stones and logs stay triangles.
 
-- **Quality** in the viewport bar chooses Max (default), High, Medium or Low.
-  Lower settings use coarser shapes, so the view draws faster.
-- **Show detail levels** in the light menu colours each part by how it is
-  drawn, which shows where triangles change to cubes.
+- **LODlets** in the viewport bar opens the
+  [same menu as for a single asset](#see-an-asset-at-different-levels-of-detail).
+  Lower presets use coarser shapes, so the view draws faster. Closing the menu
+  keeps its settings, and the button then names the preset if it isn't Max, and
+  any viewing distance you chose.
+- **Show detail levels** in that menu colours each part by how it is drawn,
+  which shows where triangles change to cubes.
+- **Override viewing distance** goes by the middle of the view, and can only
+  make the scene coarser. Another scene starts without it.
+- While the menu is open, the status bar counts the triangles and voxels drawn
+  for these assets.
 - The first time you open an Ecotope, Studio prepares a model of each
   specimen in the background. This can take a few minutes for a mixed
   forest. The status bar counts the models left, and simpler stand-ins
@@ -215,9 +223,8 @@ wood and mushrooms are drawn in the Biome preview.
 | Three levels | Full mesh to reduced mesh over 240–176 px, then to a card over 88–56 px |
 | Two levels | Full mesh directly to a card over 128–96 px |
 
-With LODlets, the Biome is shown in perspective, and the **Quality** and
-**Show detail levels** settings work as they do for an
-[Ecotope](#edit-an-ecotope). Studio prepares the same saved models, so the
+With LODlets, the Biome is shown in perspective, and the **LODlets** menu works
+as it does for an [Ecotope](#edit-an-ecotope). Studio prepares the same saved models, so the
 first view of a Biome can take a few minutes to reach full detail. Trees far
 from the middle of a close view have no shadows.
 

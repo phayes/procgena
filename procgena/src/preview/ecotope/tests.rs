@@ -470,10 +470,8 @@ fn biomes_are_drawn_with_models() {
 
         // Colouring the levels of detail shows which pixels are models. Look for
         // some where that also holds for all pixels around them.
-        let levels = View {
-            paint: true,
-            ..still
-        };
+        let mut levels = still;
+        levels.scene.paint = true;
         while !draw(levels, None).1 {}
         save("levels");
         let painted = read();
@@ -565,15 +563,15 @@ fn biomes_are_drawn_with_models() {
         }
 
         // Compare the qualities, and the same view without objects.
-        use crate::preview::Quality;
-        for quality in Quality::ALL {
-            let view = View { quality, ..still };
+        for (name, quality) in crate::preview::PRESETS {
+            let mut view = still;
+            view.scene.quality = quality;
             let start = Instant::now();
             while !draw(view).1 && start.elapsed().as_secs() < 30 {}
-            save(&format!("{quality:?}"));
+            save(name);
             let [_, whole] = median((0..21).map(|_| draw(view).0).collect());
             let drawn = draw(view).3.unwrap();
-            eprintln!("  {quality:?}: whole frame {whole:.1?}; {drawn:?}");
+            eprintln!("  {name}: whole frame {whole:.1?}; {drawn:?}");
         }
         viewer.show(&[]);
         let mut empty = || render(&mut viewer, still, None);
