@@ -1,0 +1,26 @@
+name: Lily of the Valley
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- woodland
+- shade
+- scrub
+- meadow
+- perennial
+- rhizome
+- spring
+- white
+- bells
+- bohemia
+- cutout
+aliases:
+- Convallaria majalis
+flora:
+  default_seed: 767593
+  recipe:
+    species: Lily of the Valley

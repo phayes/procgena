@@ -1,0 +1,26 @@
+name: Floating Sweet-Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- czechia
+- wetland
+- stream
+- pond
+- ditch
+- shallows
+- perennial
+- aquatic
+- floating
+- ribbon
+- wildlife
+- farm
+- cutout
+aliases:
+- Glyceria fluitans
+flora:
+  default_seed: 728800
+  recipe:
+    species: Floating Sweet-Grass

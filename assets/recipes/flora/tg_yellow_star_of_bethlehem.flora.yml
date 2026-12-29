@@ -1,0 +1,29 @@
+name: Yellow Star-of-Bethlehem
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- japan
+- uk
+- woodland
+- floodplain
+- damp
+- meadow
+- perennial
+- bulb
+- spring
+- yellow
+- star
+- umbel
+- bohemia
+- cutout
+aliases:
+- Gagea lutea
+flora:
+  default_seed: 767207
+  recipe:
+    species: Yellow Star-of-Bethlehem

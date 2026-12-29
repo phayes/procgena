@@ -1,0 +1,25 @@
+name: Large Yellow Foxglove
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- woodland
+- clearing
+- bank
+- mountain
+- perennial
+- summer
+- yellow
+- tubular
+- toothed
+- bohemia
+- cutout
+aliases:
+- Digitalis grandiflora
+flora:
+  default_seed: 771067
+  recipe:
+    species: Large Yellow Foxglove

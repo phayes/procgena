@@ -1,0 +1,27 @@
+name: Meadow Foxtail
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- damp
+- meadow
+- pasture
+- floodplain
+- perennial
+- tufted
+- cylindrical
+- purple
+- wildlife
+- farm
+- cutout
+aliases:
+- Alopecurus pratensis
+flora:
+  default_seed: 750802
+  recipe:
+    species: Meadow Foxtail

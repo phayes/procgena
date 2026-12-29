@@ -1,0 +1,27 @@
+name: Meadow Clary
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- dry
+- meadow
+- grassland
+- bank
+- perennial
+- spring
+- summer
+- violet
+- whorls
+- opposite
+- bohemia
+- cutout
+aliases:
+- Salvia pratensis
+flora:
+  default_seed: 771260
+  recipe:
+    species: Meadow Clary

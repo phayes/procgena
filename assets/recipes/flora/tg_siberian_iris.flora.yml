@@ -1,0 +1,27 @@
+name: Siberian Iris
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- damp
+- meadow
+- fen
+- wetland
+- perennial
+- rhizome
+- spring
+- summer
+- blue
+- violet
+- sword
+- bohemia
+- cutout
+aliases:
+- Iris sibirica
+flora:
+  default_seed: 768172
+  recipe:
+    species: Siberian Iris

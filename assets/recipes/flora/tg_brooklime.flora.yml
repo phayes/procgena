@@ -1,0 +1,32 @@
+name: Brooklime
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- brook
+- ditch
+- stream
+- edge
+- shallow
+- water
+- aquatic
+- perennial
+- succulent
+- opposite
+- blue
+- speedwell
+- wildlife
+- farm
+- cutout
+aliases:
+- Veronica beccabunga
+flora:
+  default_seed: 733239
+  recipe:
+    species: Brooklime

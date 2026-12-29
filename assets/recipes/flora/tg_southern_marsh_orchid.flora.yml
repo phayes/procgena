@@ -1,0 +1,27 @@
+name: Southern Marsh Orchid
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- marsh
+- fen
+- wet
+- meadow
+- riverside
+- perennial
+- orchid
+- pink
+- purple
+- spike
+- wildlife
+- farm
+- cutout
+aliases:
+- Dactylorhiza praetermissa
+flora:
+  default_seed: 732081
+  recipe:
+    species: Southern Marsh Orchid

@@ -116,6 +116,12 @@ family use `tiers` instead: pairs of leaves, with flowers in tiers above them.
 A plant that fits neither has a `layout`, which it shares with its relatives. The layout's
 shader, `flora_plan_<kind>.wesl`, places the leaves and flowers. The plan has the numbers, the
 colours and the shapes of the leaves and petals, so that one shader draws them all.
+A tufted grass has a `tuft` in its layout, which counts its flower stems apart from its leaves.
+
+A `measured` layout draws the plant in metres at any size, and two more passes then find its
+bounds and scale it to the recipe's height. Its plan holds little more than the number of
+leaves, because the shapes and colours are in the shader. Such a plant has no cards: it is the
+same mesh at every `detail`. See `herb` in [plan-layout.mjs](tools/plan-layout.mjs).
 
 | What | Where |
 |---|---|

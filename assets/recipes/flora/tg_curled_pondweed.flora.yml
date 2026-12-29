@@ -1,0 +1,37 @@
+name: Curled Pondweed
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- oceania
+- australia
+- asia
+- japan
+- china
+- india
+- africa
+- south-africa
+- czechia
+- pond
+- lake
+- river
+- canal
+- aquatic
+- submerged
+- alternate
+- wavy
+- toothed
+- reddish
+- spike
+- wildlife
+- farm
+- cutout
+aliases:
+- Potamogeton crispus
+flora:
+  default_seed: 743082
+  recipe:
+    species: Curled Pondweed

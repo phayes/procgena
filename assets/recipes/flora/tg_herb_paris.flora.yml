@@ -1,0 +1,29 @@
+name: Herb Paris
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- uk
+- woodland
+- forest
+- floodplain
+- damp
+- shade
+- perennial
+- spring
+- green
+- whorled
+- berry
+- bohemia
+- cutout
+aliases:
+- Paris quadrifolia
+flora:
+  default_seed: 765856
+  recipe:
+    species: Herb Paris

@@ -1,0 +1,28 @@
+name: Tor-Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- uk
+- dry
+- grassland
+- chalk
+- limestone
+- slopes
+- perennial
+- broad
+- yellow
+- green
+- awned
+- bohemia
+- cutout
+aliases:
+- Brachypodium pinnatum
+flora:
+  default_seed: 761803
+  recipe:
+    species: Tor-Grass

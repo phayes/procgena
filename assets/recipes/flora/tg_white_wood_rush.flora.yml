@@ -1,0 +1,24 @@
+name: White Wood-Rush
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- woodland
+- forest
+- acid
+- shade
+- rush
+- perennial
+- white
+- hairy
+- clusters
+- bohemia
+- cutout
+aliases:
+- Luzula luzuloides
+flora:
+  default_seed: 763926
+  recipe:
+    species: White Wood-Rush

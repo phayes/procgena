@@ -1,0 +1,29 @@
+name: May Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- japan
+- china
+- uk
+- woodland
+- shade
+- damp
+- forest
+- perennial
+- rhizome
+- spring
+- white
+- heart
+- bohemia
+- cutout
+aliases:
+- Maianthemum bifolium
+flora:
+  default_seed: 767786
+  recipe:
+    species: May Lily

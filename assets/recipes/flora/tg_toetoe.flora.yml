@@ -1,0 +1,26 @@
+name: Toetoe
+group: Grasses
+tags:
+- grass
+- groundcover
+- oceania
+- new-zealand
+- wetland
+- riparian
+- coastal
+- grassland
+- scrub
+- perennial
+- evergreen
+- tall
+- plume
+- cream
+- golden
+- arching
+- cutout
+aliases:
+- Austroderia richardii
+flora:
+  default_seed: 826651
+  recipe:
+    species: Toetoe

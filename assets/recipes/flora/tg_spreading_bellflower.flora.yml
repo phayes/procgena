@@ -1,0 +1,25 @@
+name: Spreading Bellflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- meadow
+- grassland
+- pasture
+- verge
+- biennial
+- summer
+- violet
+- branched
+- bohemia
+- cutout
+aliases:
+- Campanula patula
+flora:
+  default_seed: 770681
+  recipe:
+    species: Spreading Bellflower

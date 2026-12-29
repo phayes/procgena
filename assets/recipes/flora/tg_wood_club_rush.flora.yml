@@ -1,0 +1,26 @@
+name: Wood Club-Rush
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- uk
+- wetland
+- woodland
+- marsh
+- streambank
+- meadow
+- sedge
+- perennial
+- broad
+- green
+- branching
+- bohemia
+- cutout
+aliases:
+- Scirpus sylvaticus
+flora:
+  default_seed: 763733
+  recipe:
+    species: Wood Club-Rush

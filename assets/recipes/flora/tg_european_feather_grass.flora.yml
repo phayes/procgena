@@ -1,0 +1,27 @@
+name: European Feather Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- dry
+- steppe
+- rocky
+- grassland
+- slopes
+- perennial
+- tufted
+- fine
+- silver
+- feathery
+- bohemia
+- cutout
+aliases:
+- Stipa pennata
+flora:
+  default_seed: 761610
+  recipe:
+    species: European Feather Grass

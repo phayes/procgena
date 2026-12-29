@@ -1,0 +1,27 @@
+name: Forest Reedgrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- asia
+- japan
+- china
+- woodland
+- clearing
+- forest
+- edge
+- mountain
+- perennial
+- tall
+- arching
+- purple
+- bohemia
+- cutout
+aliases:
+- Calamagrostis arundinacea
+flora:
+  default_seed: 762768
+  recipe:
+    species: Forest Reedgrass

@@ -1,0 +1,24 @@
+name: Pīngao
+group: Grasses
+tags:
+- grass
+- groundcover
+- oceania
+- new-zealand
+- coastal
+- beach
+- dune
+- sand
+- sedge
+- perennial
+- evergreen
+- orange
+- golden
+- tufted
+- cutout
+aliases:
+- Ficinia spiralis
+flora:
+  default_seed: 827230
+  recipe:
+    species: Pīngao

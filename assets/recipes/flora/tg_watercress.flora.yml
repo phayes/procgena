@@ -1,0 +1,29 @@
+name: Watercress
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- chalk
+- stream
+- spring
+- shallow
+- running
+- water
+- aquatic
+- perennial
+- pinnate
+- white
+- creeping
+- wildlife
+- farm
+- cutout
+aliases:
+- Nasturtium officinale
+flora:
+  default_seed: 744433
+  recipe:
+    species: Watercress

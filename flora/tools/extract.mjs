@@ -26,6 +26,19 @@ import { mists } from './plan-mist.mjs'
 import { sunnies } from './plan-sunny.mjs'
 import { campions } from './plan-campions.mjs'
 import { allotments } from './plan-allotment.mjs'
+import { pastures } from './plan-pasture.mjs'
+import { meadowGrasses } from './plan-cz-grasses.mjs'
+import { wetlands } from './plan-cz-wetlands.mjs'
+import { tussocks } from './plan-nz-tussocks.mjs'
+import { spires } from './plan-cz-spires.mjs'
+import { bulbs } from './plan-cz-bulbs.mjs'
+import { orchids } from './plan-uk-blades.mjs'
+import { glades } from './plan-cz-glades.mjs'
+import { woodlands } from './plan-cz-woodland.mjs'
+import { fields } from './plan-cz-meadows.mjs'
+import { margins } from './plan-uk-margins.mjs'
+import { ponds } from './plan-uk-pond.mjs'
+import { lilies } from './plan-nz-lilies.mjs'
 import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
@@ -81,15 +94,18 @@ const centres = numbers('centres')
 const pictured = Object.keys(wildPlans).filter((species) => nativeLeaf({ species, detail: 'closeup' })?.herb)
 const plans = planData(wildPlans, outlines, new Set(pictured))
 // Plants that ProcThreeTree draws with code of their own.
-for (const family of [
-    mints, nettles, bellflowers, umbels, parsleys, mulleins, whorls, towers, composites, rosettes, legumes, vines,
-    mustards, chicories, greens, beds, hedges, mists, sunnies,
-    campions, allotments,
-])
-    for (const [name, plan] of Object.entries(family(cover))) {
-        if (plans[name]) throw Error('Two plans for ' + name)
-        plans[name] = plan
-    }
+const families = [
+    ...[
+        mints, nettles, bellflowers, umbels, parsleys, mulleins, whorls, towers, composites, rosettes, legumes,
+        vines, mustards, chicories, greens, beds, hedges, mists, sunnies, campions, allotments, pastures,
+        meadowGrasses, wetlands, tussocks, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
+    ].map((family) => family(cover)),
+    ...[lilies].map((family) => family(nature)),
+]
+for (const [name, plan] of families.flatMap(Object.entries)) {
+    if (plans[name]) throw Error('Two plans for ' + name)
+    plans[name] = plan
+}
 
 // Include only real botanical records. Missing recipes must fail here since
 // rules() silently falls back to English Oak for an unknown species.

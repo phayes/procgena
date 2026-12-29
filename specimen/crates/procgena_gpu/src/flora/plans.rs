@@ -5,7 +5,7 @@
 use glam::DVec3;
 use procgena_flora::plan::{
     Amount, Basal, Branches, Flower, Head, HeadType, Layout, Leaf, Part, PartKind, Plan, Ribbon,
-    Shade, Sheet, Shoots, Spread, StemLeaves, TierLeaf, Tiers, Tint, Vary, plan,
+    Shade, Sheet, Shoots, Spread, StemLeaves, TierLeaf, Tiers, Tint, Tuft, Vary, plan,
 };
 use procgena_flora::{Recipe, profile, srgb};
 use std::collections::HashMap;
@@ -13,7 +13,7 @@ use std::ops::{Add, AddAssign, Mul};
 
 /// The most mesh columns that a surface can have: a constant of `flora_plan_surfaces.wesl`,
 /// less one.
-const MOST_COLUMNS: u32 = 72;
+const MOST_COLUMNS: u32 = 80;
 /// The most points that a stem or tube can have: another constant of that file.
 const MOST_KNOTS: u32 = 24;
 /// Size of `Piece` and `Stem` in `flora_plan_data.wesl`.
@@ -25,6 +25,8 @@ pub(super) struct Packed {
     pub words: Vec<u32>,
     /// The kind of a plan with a [`Layout`].
     pub layout: Option<&'static str>,
+    /// Whether the plant has to be measured before it is drawn, see [`Layout::measured`].
+    pub measured: bool,
     pub stems: u32,
     /// Stems and leaves at the base, each of which bends as one.
     pub limbs: u32,
@@ -235,7 +237,7 @@ pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
 }
 
 /// Words of the record of the plant itself, at the start.
-const HEADER: usize = 40;
+const HEADER: usize = 41;
 /// Words of the record of a part of a flower.
 const PART: usize = 69;
 
@@ -260,13 +262,52 @@ impl Packer<'_> {
         };
         self.recipe.density * crowding
     }
+    fn tuft(&self) -> Option<&'static Tuft> {
+        self.plan.layout.as_ref()?.tuft.as_ref()
+    }
+    fn measured(&self) -> bool {
+        self.plan.layout.as_ref().is_some_and(|l| l.measured)
+    }
+    /// Number of stems or, for a tuft, of leaves.
     fn stems(&self) -> u32 {
+        if self.measured() {
+            return whole(self.plan.stems.unwrap_or(1.));
+        }
         let density = self.density();
-        if density > 0. {
+        if let Some(tuft) = self.tuft() {
+            let more = if self.recipe.variant == "lush" {
+                tuft.lush[0]
+            } else {
+                1.
+            };
+            let count = self.plan.stems.unwrap_or(0.) * density * more;
+            if tuft.rounded && density > 0. {
+                js_round(count).max(1.) as u32
+            } else {
+                count.ceil() as u32
+            }
+        } else if density > 0. {
             js_round(self.plan.stems.unwrap_or(5.) * density).max(1.) as u32
         } else {
             0
         }
+    }
+
+    /// Number of flower heads of a tuft.
+    fn tuft_heads(&self) -> u32 {
+        self.tuft().map_or(0, |tuft| {
+            let more = match self.recipe.variant.as_str() {
+                "lush" => tuft.lush[1],
+                "seeded" => tuft.seeded,
+                _ => 1.,
+            };
+            let count = tuft.heads * self.density() * more;
+            if tuft.rounded {
+                js_round(count) as u32
+            } else {
+                count.ceil() as u32
+            }
+        })
     }
 
     fn plant(mut self) -> Packed {
@@ -345,9 +386,17 @@ impl Packer<'_> {
         let state = match recipe.variant.as_str() {
             "ripe" => 8,
             "dry" => 16,
+            "lush" => 32,
             "sparse" => 64,
             "peak" => 128,
             _ => 0,
+        };
+        let measured = 256 * u32::from(self.measured());
+        // How much wider than usual a measured plant is.
+        let breadth = match recipe.variant.as_str() {
+            "compact" => 0.67,
+            "spreading" => 1.42,
+            _ => 1.,
         };
         let drift = match (&plan.layout, &plan.tiers) {
             (Some(layout), _) => layout.drift,
@@ -356,9 +405,13 @@ impl Packer<'_> {
         };
         let header = Record::default()
             .real(height)
-            .real(cover["spread"].as_f64().unwrap())
+            .real(if self.measured() {
+                breadth
+            } else {
+                cover["spread"].as_f64().unwrap()
+            })
             .int(stems)
-            .int(bud | picture | rests | state)
+            .int(bud | picture | rests | state | measured)
             .real(plan.stature.unwrap_or(0.9))
             .real(plan.uneven.unwrap_or(0.32))
             .real(plan.girth.unwrap_or(0.002))
@@ -390,10 +443,12 @@ impl Packer<'_> {
             })
             .int(links.tiers)
             .colour(self.core)
-            .real(self.stage.fade);
+            .real(self.stage.fade)
+            .int(self.tuft_heads());
         self.words[..HEADER].copy_from_slice(&header.0);
         Packed {
             layout: plan.layout.as_ref().map(|layout| layout.kind.as_str()),
+            measured: self.measured(),
             words: self.words,
             stems,
             limbs: if stems > 0 { limbs } else { 0 },
@@ -420,11 +475,23 @@ impl Packer<'_> {
 
         let stems = self.stems();
         let most = |[plant, stem]: [u64; 2]| plant + stem * u64::from(stems);
-        let space = Space {
+        let mut space = Space {
             pieces: most(layout.space.pieces),
             vertices: most(layout.space.vertices),
         };
-        self.finish(1., stems, Links::default(), space)
+        let heads = self.tuft_heads();
+        let mut height = 1.;
+        if let Some(tuft) = &layout.tuft {
+            let head = Space {
+                pieces: tuft.pieces,
+                vertices: tuft.vertices,
+            };
+            space += head * u64::from(heads);
+            if self.recipe.variant == "short" {
+                height /= tuft.short;
+            }
+        }
+        self.finish(height, stems + heads, Links::default(), space)
     }
 
     // Tiers ------------------------------------------------------------------------------

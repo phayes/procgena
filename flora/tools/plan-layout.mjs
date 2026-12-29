@@ -1,4 +1,4 @@
-// What the plan files of single layouts share. A layout is a way to build a plant that has a
+// What the plan files of single layouts share, with `grass` for tufted grasses. A layout is a way to build a plant that has a
 // shader of its own, `flora_plan_<kind>.wesl` in `procgena_gpu`. `Layout` in
 // `procgena_flora::plan` explains the format.
 
@@ -31,11 +31,12 @@ const round = (x) => +x.toFixed(9)
  *
  * `s` is the plant's recipe in ProcThreeTree. `numbers`, `blades` and `colours` are for the
  * shader; it also gets the lengths of the recipe. `plant` is the space that every plant needs,
- * and `stem` what each stem adds. `fading`, `crowd` and `core` are those of the plan.
+ * and `stem` what each stem adds. `fading`, `crowd` and `core` are those of the plan, and
+ * `tuft` that of the layout.
  */
-export function layout(kind, s, { numbers = {}, blades = {}, colours = {}, drift = 0, plant = nothing, stem, ...plan }) {
-    const { bladeLength, bladeWidth, stature, count, size } = s
-    const values = { bladeLength, bladeWidth, stature, count, size, ...numbers }
+export function layout(kind, s, { numbers = {}, blades = {}, colours = {}, drift = 0, plant = nothing, stem, tuft, measured, ...plan }) {
+    const lengths = ['bladeLength', 'bladeWidth', 'stature', 'count', 'size'].filter((name) => name in s)
+    const values = { ...Object.fromEntries(lengths.map((name) => [name, s[name]])), ...numbers }
     for (const [name, value] of Object.entries(values)) {
         if (!Number.isFinite(+value)) throw Error(`${name} of ${kind} is ${value}`)
         values[name] = round(+value)
@@ -43,12 +44,43 @@ export function layout(kind, s, { numbers = {}, blades = {}, colours = {}, drift
     const pair = (field) => [plant[field], stem[field]].map(Math.ceil)
     return {
         stems: s.stems, core: s.core, ...plan,
-        layout: { kind, numbers: values, blades, colours, drift, space: { pieces: pair('pieces'), vertices: pair('vertices') } },
+        layout: { kind, numbers: values, blades, colours, drift, tuft, measured, space: { pieces: pair('pieces'), vertices: pair('vertices') } },
     }
 }
 
+/**
+ * The plan of a herb that is drawn at any size and then scaled, see `Layout::measured` in
+ * `procgena_flora::plan`. `s` is the recipe of the plant in src/nature/catalog.js of
+ * ProcThreeTree, and `form` the number that the shader has for it. `limbs` is how many leaves
+ * and stalks bend on their own, and `plant` the space for everything.
+ */
+export function herb(kind, s, form, limbs, plant) {
+    return layout(kind, { stems: limbs }, {
+        measured: true, numbers: { form, count: s.count, width: s.width }, plant, stem: nothing,
+    })
+}
+
+/** The space for a flat ribbon through this many points. */
+export const strip = (points) => grid(points - 1, 1)
+
+/**
+ * The plan of a tufted grass. `head` is the space for a flower stem with its leaves, and
+ * `stem` that for a leaf. `lush` holds how many more leaves and flower stems the lush variant
+ * has, and `seeded` how many more flower stems the one in seed has. `rounded` is for numbers that
+ * are rounded to the nearest instead of up. The shader also gets `tall`, the height of the
+ * species in metres.
+ */
+export function grass(kind, s, { numbers, head, lush, seeded, rounded, ...more }) {
+    return layout(kind, s, {
+        ...more,
+        stems: s.count,
+        numbers: { rise: s.rise, arch: s.arch, panicle: s.panicle, tall: s.height, ...numbers },
+        tuft: { heads: s.heads, lush, seeded, rounded, short: 0.58, pieces: Math.ceil(head.pieces), vertices: Math.ceil(head.vertices) },
+    })
+}
+
 // Words of the plant's own record, which come before those of the layout.
-const header = 40
+const header = 41
 
 /**
  * WESL constants for the place of every number, blade and colour of the layouts in `plans`: the

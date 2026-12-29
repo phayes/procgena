@@ -90,9 +90,11 @@ fn blade_with(at:vec3f,axis:vec3f,dir:vec3f,length:f32,width:f32,rise:f32,arch:f
 // A surface that `flora_plan_own` draws. `petal` picks its material: petal or leaf tissue. The
 // other numbers mean what its code says.
 struct Own {a:vec4f, b:vec4f, c:vec4f, d:vec4f, colour:vec3f, tip:vec3f, extra:f32}
-fn own(surface:u32,rows:u32,cols:u32,petal:bool,o:Own) {
-    put(Piece(o.a,o.b,o.c,o.d,o.colour,rows|(cols<<8u)|(select(0u,1u,petal)<<16u)|(surface<<24u),
-        d::OWN,limb,select(BLADE,FLOWER,petal),0u,o.tip,o.extra));
+fn own(surface:u32,rows:u32,cols:u32,petal:bool,o:Own) {own_in(surface,rows,cols,select(0u,1u,petal),o);}
+// The same with any of the four materials: leaf tissue, petal, spotted petal, and plain.
+fn own_in(surface:u32,rows:u32,cols:u32,panel:u32,o:Own) {
+    put(Piece(o.a,o.b,o.c,o.d,o.colour,rows|(cols<<8u)|(panel<<16u)|(surface<<24u),
+        d::OWN,limb,select(BLADE,FLOWER,panel>0u),0u,o.tip,o.extra));
 }
 
 // Starts a plant. Returns the number of its stems.

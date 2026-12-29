@@ -1,0 +1,25 @@
+name: Common Columbine
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- woodland
+- edge
+- glade
+- meadow
+- perennial
+- violet
+- nodding
+- spurred
+- bohemia
+- cutout
+aliases:
+- Aquilegia vulgaris
+flora:
+  default_seed: 773769
+  recipe:
+    species: Common Columbine

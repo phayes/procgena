@@ -1,0 +1,26 @@
+name: Common Comfrey
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- wet
+- meadow
+- ditch
+- riverbank
+- perennial
+- spring
+- summer
+- purple
+- winged
+- bohemia
+- cutout
+aliases:
+- Symphytum officinale
+flora:
+  default_seed: 771839
+  recipe:
+    species: Common Comfrey

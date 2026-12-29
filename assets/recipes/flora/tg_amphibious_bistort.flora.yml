@@ -1,0 +1,37 @@
+name: Amphibious Bistort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- asia
+- japan
+- china
+- africa
+- south-africa
+- czechia
+- pond
+- lake
+- margin
+- wet
+- mud
+- aquatic
+- perennial
+- floating
+- pink
+- spike
+- knotweed
+- wildlife
+- farm
+- cutout
+aliases:
+- Persicaria amphibia
+flora:
+  default_seed: 739029
+  recipe:
+    species: Amphibious Bistort

@@ -1,0 +1,24 @@
+name: Meadow Fescue
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- damp
+- meadow
+- grassland
+- pasture
+- perennial
+- tufted
+- glossy
+- paired
+- wildlife
+- farm
+- cutout
+aliases:
+- Schedonorus pratensis
+flora:
+  default_seed: 753890
+  recipe:
+    species: Meadow Fescue

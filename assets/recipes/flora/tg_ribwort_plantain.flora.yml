@@ -1,0 +1,28 @@
+name: Ribwort Plantain
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- uk
+- grassland
+- meadow
+- lawn
+- roadside
+- perennial
+- brown
+- white
+- rosette
+- spike
+- bohemia
+- cutout
+aliases:
+- Plantago lanceolata
+flora:
+  default_seed: 770102
+  recipe:
+    species: Ribwort Plantain

@@ -1,0 +1,28 @@
+name: Viper's Bugloss
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- uk
+- dry
+- rocky
+- grassland
+- roadside
+- biennial
+- summer
+- blue
+- pink
+- bristly
+- bohemia
+- cutout
+aliases:
+- Echium vulgare
+flora:
+  default_seed: 771453
+  recipe:
+    species: Viper's Bugloss

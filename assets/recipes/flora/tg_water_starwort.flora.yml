@@ -1,0 +1,29 @@
+name: Water Starwort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- pond
+- ditch
+- pool
+- slow
+- stream
+- aquatic
+- mat
+- floating
+- paired
+- rosette
+- spatulate
+- wildlife
+- farm
+- cutout
+aliases:
+- Callitriche stagnalis
+flora:
+  default_seed: 741731
+  recipe:
+    species: Water Starwort

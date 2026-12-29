@@ -134,6 +134,32 @@ pub struct Layout {
     /// How far a windswept plant leans at its tips, as a fraction of its spread.
     pub drift: f64,
     pub space: LayoutSpace,
+    /// The shader draws the plant at any size, and it is then scaled to the height and spread of
+    /// the recipe. [`Plan::stems`] is the number of leaves and stalks that bend on their own,
+    /// whatever the density.
+    pub measured: bool,
+    /// Makes the plant a tufted grass.
+    pub tuft: Option<Tuft>,
+}
+
+/// A grass whose leaves grow from the ground, apart from the stems with its flower heads.
+/// [`Plan::stems`] is then the number of leaves, and [`LayoutSpace`] has the space for each.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Tuft {
+    /// Number of flower heads.
+    pub heads: f64,
+    /// How many times as many leaves, and flower heads, the `lush` variant has.
+    pub lush: [f64; 2],
+    /// How many times as many flower heads the `seeded` variant has.
+    pub seeded: f64,
+    /// Rounds both numbers to the nearest whole number, instead of up.
+    pub rounded: bool,
+    /// Height of the `short` variant, as a fraction of the height of the others.
+    pub short: f64,
+    /// The most surfaces and vertices for each flower head with its stem.
+    pub pieces: u64,
+    pub vertices: u64,
 }
 
 /// The most that a plant can consist of: surfaces, and vertices to draw them. Each pair is

@@ -13,7 +13,7 @@ import package::flora_plants_epiphytes::epiphyte;
 import package::flora_plants_ground::{moss,ground};
 import package::flora_plants_meadow::meadow;
 import package::flora_plants_plan::grow_plan;
-import package::flora_plan_surfaces::draw_piece;
+import package::flora_plan_surfaces::{draw_piece, measure_piece, fit_plant};
 import package::flora_plan_tiers::grow_tiers;
 import package::flora_plan_nettles::grow_nettles;
 import package::flora_plan_bells::grow_bells;
@@ -35,6 +35,19 @@ import package::flora_plan_mist::grow_mist;
 import package::flora_plan_sunny::grow_sunny;
 import package::flora_plan_campions::grow_bellflowers;
 import package::flora_plan_allotment::grow_allotment;
+import package::flora_plan_pasture::grow_pasture;
+import package::flora_plan_meadow::grow_meadow_grass;
+import package::flora_plan_wetland::grow_wetland;
+import package::flora_plan_tussock::grow_tussock;
+import package::flora_plan_spires::grow_spires;
+import package::flora_plan_bulbs::grow_bulbs;
+import package::flora_plan_orchids::grow_orchids;
+import package::flora_plan_glades::grow_glades;
+import package::flora_plan_woodland::grow_woodland;
+import package::flora_plan_fields::grow_fields;
+import package::flora_plan_margins::grow_margins;
+import package::flora_plan_ponds::grow_ponds;
+import package::flora_plan_lilies::grow_lilies;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -107,11 +120,46 @@ fn place_sunny() {draw.instances=1u; grow_sunny();}
 fn place_campions() {draw.instances=1u; grow_bellflowers();}
 @compute @workgroup_size(1)
 fn place_allotment() {draw.instances=1u; grow_allotment();}
+@compute @workgroup_size(1)
+fn place_pasture() {draw.instances=1u; grow_pasture();}
+@compute @workgroup_size(1)
+fn place_meadow() {draw.instances=1u; grow_meadow_grass();}
+@compute @workgroup_size(1)
+fn place_wetland() {draw.instances=1u; grow_wetland();}
+@compute @workgroup_size(1)
+fn place_tussock() {draw.instances=1u; grow_tussock();}
+@compute @workgroup_size(1)
+fn place_spires() {draw.instances=1u; grow_spires();}
+@compute @workgroup_size(1)
+fn place_bulbs() {draw.instances=1u; grow_bulbs();}
+@compute @workgroup_size(1)
+fn place_orchids() {draw.instances=1u; grow_orchids();}
+@compute @workgroup_size(1)
+fn place_glades() {draw.instances=1u; grow_glades();}
+@compute @workgroup_size(1)
+fn place_woodland() {draw.instances=1u; grow_woodland();}
+@compute @workgroup_size(1)
+fn place_fields() {draw.instances=1u; grow_fields();}
+@compute @workgroup_size(1)
+fn place_margins() {draw.instances=1u; grow_margins();}
+@compute @workgroup_size(1)
+fn place_ponds() {draw.instances=1u; grow_ponds();}
+@compute @workgroup_size(1)
+fn place_lilies() {draw.instances=1u; grow_lilies();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {
     draw_piece(id.x);
 }
+
+// A measured plant takes these two passes before it is drawn. The first finds its bounds, and
+// the second works out the scale for it.
+@compute @workgroup_size(8)
+fn measure_plan(@builtin(global_invocation_id) id:vec3u) {
+    measure_piece(id.x);
+}
+@compute @workgroup_size(1)
+fn scale_plan() {fit_plant();}
 
 @compute @workgroup_size(1)
 fn finish_plan() {
