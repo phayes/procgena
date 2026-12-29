@@ -1,0 +1,18 @@
+name: Golden Pothos
+description: Large, glossy, heart-shaped leaves with yellow streaks. It trails from a shelf or climbs a trunk.
+group: Climber
+tags:
+- vine
+- climber
+- trailing
+- oceania
+- tropical
+- rainforest
+- garden
+- evergreen
+- glossy
+aliases:
+- Epipremnum aureum
+vine:
+  mix: {golden_pothos: 1}
+  start: {edges: true}

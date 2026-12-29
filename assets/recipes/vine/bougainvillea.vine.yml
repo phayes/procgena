@@ -1,0 +1,19 @@
+name: Bougainvillea
+description: Arching shoots covered in papery magenta bracts.
+group: Trailing
+tags:
+- vine
+- trailing
+- south-america
+- brazil
+- mediterranean
+- garden
+- evergreen
+- flowering
+- pink
+- arching
+aliases:
+- Bougainvillea glabra
+vine:
+  mix: {bougainvillea: 1}
+  start: {edges: true}

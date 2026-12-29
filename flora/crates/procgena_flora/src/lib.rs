@@ -9,6 +9,7 @@ mod recipes;
 mod season;
 mod settings;
 mod sprigs;
+pub mod vine;
 
 use procgena_core::{ContentHasher, GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use serde::{Deserialize, Serialize};
@@ -43,6 +44,19 @@ pub enum GameLevel {
     Full,
     Game,
     Mobile,
+}
+
+impl GameLevel {
+    /// This level, or the level below it when `lower` is set. Nothing is below
+    /// `Mobile`.
+    #[must_use]
+    pub const fn lowered(self, lower: bool) -> Self {
+        match (self, lower) {
+            (level, false) => level,
+            (Self::Full, true) => Self::Game,
+            (_, true) => Self::Mobile,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -113,11 +127,7 @@ impl FloraOptions {
     }
 
     pub fn level(&self, lower: bool) -> GameLevel {
-        match (self.game_level, lower) {
-            (level, false) => level,
-            (GameLevel::Full, true) => GameLevel::Game,
-            (_, true) => GameLevel::Mobile,
-        }
+        self.game_level.lowered(lower)
     }
 
     pub fn pool_id(&self) -> PoolId {

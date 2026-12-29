@@ -10,125 +10,11 @@ use glam::{Affine3A, Quat, Vec3};
 use procgena_specimen::SurfaceMesh;
 
 use super::batch::*;
-use super::params::{ParamSlots, params_and_arena};
-use super::scan::{SCAN_PARAMS_SIZE, Scanner, plan_scan, sums_words};
-use super::sort::{SORT_PARAMS_SIZE, SortKey, Sorter, hist_words, plan_sort};
 use super::stages::{BatchResources, Pipelines, StageRequest};
 use super::{GpuSurfaceInput, GpuVertexFormat};
 use crate::options::ClumpOptions;
 use crate::test_library::recipe;
 use procgena_core::Rng;
-
-/// Packs parameter blocks into one uniform buffer and returns the buffer
-/// and each block's byte offset.
-fn uniform_slots(device: &wgpu::Device, blocks: &[&[u8]]) -> (wgpu::Buffer, Vec<u32>) {
-    let mut slots = ParamSlots::new(device.limits().min_uniform_buffer_offset_alignment);
-    let offsets = blocks.iter().map(|b| slots.push(b)).collect();
-    (slots.finish(device), offsets)
-}
-
-/// Creates an arena buffer holding `words`.
-fn arena_buffer(device: &wgpu::Device, words: &[u32]) -> wgpu::Buffer {
-    device.create_buffer_init(&BufferInitDescriptor {
-        label: Some("arena"),
-        contents: &words
-            .iter()
-            .flat_map(|w| w.to_le_bytes())
-            .collect::<Vec<_>>(),
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-    })
-}
-
-#[test]
-#[ignore = "gpu: needs a GPU adapter"]
-fn gpu_sort_is_a_stable_sort_by_every_key_word() {
-    let (device, queue) = device();
-    let scanner = Scanner::new(&device);
-    let sorter = Sorter::new(&device);
-    let max_groups = device.limits().max_compute_workgroups_per_dimension;
-    let mut rng = Rng::new(17);
-
-    for (capacity, count) in [(1, 1), (300, 300), (5_000, 4_321), (100_000, 99_000)] {
-        // Regions: the count, two lists, two key words, then sort scratch.
-        let count_offset = 3;
-        let list_a = count_offset + 1;
-        let list_b = list_a + capacity;
-        let low = list_b + capacity;
-        let high = low + capacity;
-        let hist = high + capacity;
-        let mut arena = vec![0xdead_beef; (hist + hist_words(capacity)) as usize];
-        arena[count_offset as usize] = count;
-        for i in 0..capacity {
-            arena[(list_a + i) as usize] = i;
-            // Many repeated keys, so stability matters.
-            arena[(low + i) as usize] = (rng.next_f32() * 3000.0) as u32;
-            arena[(high + i) as usize] = (rng.next_f32() * 4.0) as u32;
-        }
-        let keys = [
-            SortKey {
-                offset: low,
-                bits: 12,
-            },
-            SortKey {
-                offset: high,
-                bits: 2,
-            },
-        ];
-        let plan = plan_sort(capacity, count_offset, list_a, list_b, &keys, hist);
-
-        // Parameter slots: every sort pass, then every scan level.
-        let pass_params: Vec<_> = plan.passes.iter().map(|p| p.params()).collect();
-        let scan_params: Vec<_> = plan.scan.iter().map(|l| l.params()).collect();
-        let blocks: Vec<&[u8]> = pass_params
-            .iter()
-            .map(|p| p.as_slice())
-            .chain(scan_params.iter().map(|p| p.as_slice()))
-            .collect();
-        let (params, offsets) = uniform_slots(&device, &blocks);
-        let (pass_offsets, scan_offsets) = offsets.split_at(pass_params.len());
-        let arena_gpu = arena_buffer(&device, &arena);
-        let sort_group = params_and_arena(
-            &device,
-            &sorter.layout,
-            &params,
-            SORT_PARAMS_SIZE,
-            &arena_gpu,
-        );
-        let scan_group = params_and_arena(
-            &device,
-            &scanner.layout,
-            &params,
-            SCAN_PARAMS_SIZE,
-            &arena_gpu,
-        );
-
-        let mut encoder = device.create_command_encoder(&Default::default());
-        {
-            let mut pass = encoder.begin_compute_pass(&Default::default());
-            sorter.record(
-                &mut pass,
-                &scanner,
-                &sort_group,
-                &scan_group,
-                &plan,
-                pass_offsets,
-                scan_offsets,
-                max_groups,
-            );
-        }
-        let out = &read_words(&device, &queue, encoder, &[&arena_gpu])[0];
-
-        // The first `count` elements, stably sorted by (high, low).
-        let mut expected: Vec<u32> = (0..count).collect();
-        expected.sort_by_key(|&e| (arena[(high + e) as usize], arena[(low + e) as usize]));
-        let start = plan.result_offset as usize;
-        assert_eq!(
-            &out[start..start + count as usize],
-            expected.as_slice(),
-            "capacity {capacity}"
-        );
-    }
-}
 
 /// Creates a device on the default adapter.
 fn device() -> (wgpu::Device, wgpu::Queue) {
@@ -186,108 +72,6 @@ fn read_words(
                 .collect()
         })
         .collect()
-}
-
-#[test]
-#[ignore = "gpu: needs a GPU adapter"]
-fn gpu_scan_matches_cpu_prefix_sum() {
-    let (device, queue) = device();
-    let scanner = Scanner::new(&device);
-    let align = device.limits().min_uniform_buffer_offset_alignment as u64;
-    let max_groups = device.limits().max_compute_workgroups_per_dimension;
-    let mut rng = Rng::new(3);
-
-    // (capacity, entries the caller uses); the rest of the capacity is junk.
-    // 70,000 and 300,000 need three levels.
-    for (capacity, used) in [
-        (1, 1),
-        (255, 255),
-        (256, 256),
-        (257, 200),
-        (65_536, 65_536),
-        (70_000, 69_999),
-        (300_000, 123_457),
-    ] {
-        // The data region starts at an odd offset; the sums region follows it.
-        let data_offset = 7;
-        let sums_offset = data_offset + capacity + 3;
-        let words = sums_offset + sums_words(capacity);
-        let mut arena: Vec<u32> = (0..words).map(|_| 0xdead_beef).collect();
-        let data: Vec<u32> = (0..capacity)
-            .map(|i| {
-                if i < used {
-                    (rng.next_f32() * 1000.0) as u32
-                } else {
-                    u32::MAX - i
-                }
-            })
-            .collect();
-        arena[data_offset as usize..(data_offset + capacity) as usize].copy_from_slice(&data);
-
-        // One parameter slot per level.
-        let levels = plan_scan(capacity, data_offset, sums_offset);
-        let stride = SCAN_PARAMS_SIZE.next_multiple_of(align);
-        let mut params = vec![0u8; stride as usize * levels.len()];
-        for (k, level) in levels.iter().enumerate() {
-            let at = k * stride as usize;
-            params[at..at + SCAN_PARAMS_SIZE as usize].copy_from_slice(&level.params());
-        }
-        let params = device.create_buffer_init(&BufferInitDescriptor {
-            label: Some("scan params"),
-            contents: &params,
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-        let arena_buffer = device.create_buffer_init(&BufferInitDescriptor {
-            label: Some("arena"),
-            contents: &arena
-                .iter()
-                .flat_map(|w| w.to_le_bytes())
-                .collect::<Vec<_>>(),
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-        });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("scan"),
-            layout: &scanner.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                        buffer: &params,
-                        offset: 0,
-                        size: std::num::NonZeroU64::new(SCAN_PARAMS_SIZE),
-                    }),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: arena_buffer.as_entire_binding(),
-                },
-            ],
-        });
-
-        let mut encoder = device.create_command_encoder(&Default::default());
-        {
-            let mut pass = encoder.begin_compute_pass(&Default::default());
-            let offsets: Vec<u32> = (0..levels.len() as u32)
-                .map(|k| k * stride as u32)
-                .collect();
-            scanner.record(&mut pass, &group, &levels, &offsets, max_groups);
-        }
-        let out = &read_words(&device, &queue, encoder, &[&arena_buffer])[0];
-
-        // Every prefix up to and including the used count is exact; words
-        // before the data region are untouched.
-        let mut sum = 0u32;
-        for i in 0..=used.min(capacity - 1) {
-            let got = out[(data_offset + i) as usize];
-            assert_eq!(got, sum, "capacity {capacity}, entry {i}");
-            sum = sum.wrapping_add(data[i as usize]);
-        }
-        assert!(
-            out[..data_offset as usize]
-                .iter()
-                .all(|&w| w == 0xdead_beef)
-        );
-    }
 }
 
 /// A surface mesh uploaded as GPU input, in the 24-byte position-normal
@@ -1245,12 +1029,8 @@ fn gpu_working_surfaces_match_the_cpu() {
             let at = (regions[REGION_COARSE_POINTS] + POINT_WORDS * (slices.vertex_base + i as u32))
                 as usize;
             let word = |k: usize| f32::from_bits(arena[at + k]);
-            for d in 0..sources {
-                assert_eq!(
-                    word(6 + d),
-                    p.exposure[d],
-                    "case {r}: point {i} exposure {d}"
-                );
+            for (d, exposure) in p.exposure.iter().enumerate().take(sources) {
+                assert_eq!(word(6 + d), *exposure, "case {r}: point {i} exposure {d}");
             }
             // The GPU's "unlimited" is the largest finite float.
             let room = if word(14) == f32::MAX {

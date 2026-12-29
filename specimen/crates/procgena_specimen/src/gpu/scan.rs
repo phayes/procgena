@@ -3,23 +3,29 @@
 
 use std::num::NonZeroU64;
 
-use crate::shaders::{COMPILED_WGSL, SCAN_BLOCK};
+/// The scan's shader, plain WGSL. It declares bindings and entry points.
+pub const SCAN_WESL: &str = include_str!("../../shaders/scan.wesl");
+
+/// Entries per workgroup of the prefix sum (`SCAN_BLOCK` in `scan.wesl`).
+pub const SCAN_BLOCK: u32 = 256;
 
 /// Byte size of one `ScanParams` in `scan.wesl`.
-pub(crate) const SCAN_PARAMS_SIZE: u64 = 16;
+pub const SCAN_PARAMS_SIZE: u64 = 16;
 
-/// One level of a planned scan: how many entries, and where they and their
-/// block totals are, as word offsets into the arena.
+/// One level of a planned scan. Offsets are word offsets into the arena.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ScanLevel {
-    pub(crate) count: u32,
-    pub(crate) data_offset: u32,
-    pub(crate) sums_offset: u32,
+pub struct ScanLevel {
+    /// How many entries the level sums.
+    pub count: u32,
+    /// Where the entries are.
+    pub data_offset: u32,
+    /// Where the total of each block of entries goes.
+    pub sums_offset: u32,
 }
 
 impl ScanLevel {
     /// Returns this level packed as `ScanParams`.
-    pub(crate) fn params(&self) -> [u8; SCAN_PARAMS_SIZE as usize] {
+    pub fn params(&self) -> [u8; SCAN_PARAMS_SIZE as usize] {
         let mut bytes = [0; SCAN_PARAMS_SIZE as usize];
         for (k, w) in [self.count, self.data_offset, self.sums_offset]
             .iter()
@@ -33,7 +39,7 @@ impl ScanLevel {
 
 /// Returns the words of block totals a scan of up to `capacity` entries
 /// needs, over all its levels.
-pub(crate) fn sums_words(capacity: u32) -> u32 {
+pub fn sums_words(capacity: u32) -> u32 {
     let mut total = 0;
     let mut count = capacity;
     while count > 1 {
@@ -46,7 +52,7 @@ pub(crate) fn sums_words(capacity: u32) -> u32 {
 /// Plans a scan of `capacity` entries at word `data_offset`, with block
 /// totals in a region of [`sums_words`]`(capacity)` words at `sums_offset`.
 /// Returns its levels, data first; the last level fits in one block.
-pub(crate) fn plan_scan(capacity: u32, data_offset: u32, sums_offset: u32) -> Vec<ScanLevel> {
+pub fn plan_scan(capacity: u32, data_offset: u32, sums_offset: u32) -> Vec<ScanLevel> {
     let mut levels = Vec::new();
     let (mut count, mut data, mut sums) = (capacity, data_offset, sums_offset);
     loop {
@@ -63,22 +69,24 @@ pub(crate) fn plan_scan(capacity: u32, data_offset: u32, sums_offset: u32) -> Ve
     }
 }
 
-/// The scan pipelines and their bind group layout.
-pub(crate) struct Scanner {
-    pub(crate) layout: wgpu::BindGroupLayout,
+/// The compiled scan. Make one per device.
+pub struct Scanner {
+    /// The layout of the bind group that [`record`](Self::record) takes. Make
+    /// one with [`params_and_arena`](super::params::params_and_arena).
+    pub layout: wgpu::BindGroupLayout,
     scan_blocks: wgpu::ComputePipeline,
     add_block_offsets: wgpu::ComputePipeline,
 }
 
 impl Scanner {
-    pub(crate) fn new(device: &wgpu::Device) -> Self {
+    pub fn new(device: &wgpu::Device) -> Self {
         let storage = wgpu::BindingType::Buffer {
             ty: wgpu::BufferBindingType::Storage { read_only: false },
             has_dynamic_offset: false,
             min_binding_size: None,
         };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("procgena_clump scan"),
+            label: Some("Prefix sum"),
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
@@ -99,18 +107,13 @@ impl Scanner {
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("procgena_clump scan"),
+            label: Some("Prefix sum"),
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let source = COMPILED_WGSL
-            .iter()
-            .find(|(name, _)| *name == "scan")
-            .map(|(_, source)| *source)
-            .expect("scan module is compiled");
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("procgena_clump scan"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
+            label: Some("Prefix sum"),
+            source: wgpu::ShaderSource::Wgsl(SCAN_WESL.into()),
         });
         let pipeline = |entry: &str| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -132,7 +135,7 @@ impl Scanner {
     /// Records a scan whose levels' params sit in `group`'s uniform at the
     /// byte offsets `param_offsets` (one per level, from [`plan_scan`]).
     /// `max_groups` is the device's workgroup limit per dimension.
-    pub(crate) fn record(
+    pub fn record(
         &self,
         pass: &mut wgpu::ComputePass<'_>,
         group: &wgpu::BindGroup,
@@ -156,7 +159,7 @@ impl Scanner {
 
 /// Dispatches at least `groups` workgroups as rows along x, adding rows along
 /// y when one row is not enough. Shaders skip workgroups past the end.
-pub(crate) fn dispatch_groups(pass: &mut wgpu::ComputePass<'_>, groups: u32, max_groups: u32) {
+pub fn dispatch_groups(pass: &mut wgpu::ComputePass<'_>, groups: u32, max_groups: u32) {
     let x = groups.clamp(1, max_groups);
     pass.dispatch_workgroups(x, groups.div_ceil(x), 1);
 }

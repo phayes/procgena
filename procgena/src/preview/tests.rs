@@ -71,7 +71,10 @@ fn gallery() {
     let mut sheet = image::RgbaImage::new(n * 4, n * (recipes.len() - skip).div_ceil(4) as u32);
     for (ordinal, (key, spec)) in recipes.into_iter().enumerate() {
         let mut encoder = device.create_command_encoder(&Default::default());
-        let mut mesh = super::grow(&generator, &device, &mut encoder, &spec, &registry).unwrap();
+        let host = super::SampleHost::default();
+        let gpu = (&device, &queue);
+        let grown = super::grow_to_show(gpu, &generator, &mut encoder, &spec, host, &registry);
+        let mut mesh = grown.unwrap().shown;
         let count = mesh.vertex_count;
         let mut renders = Vec::new();
         for (vertices, isolate) in [(count, false), (0, false), (count, true)] {
@@ -1407,6 +1410,7 @@ mod flora_models;
 mod flora_views;
 mod flora_year;
 mod produce;
+mod vines;
 
 /// A sawn tree exports its cut ends with a named material and maps of their own.
 #[test]

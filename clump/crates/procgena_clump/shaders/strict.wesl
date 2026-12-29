@@ -22,16 +22,16 @@ import package::batch::{
     REGION_WORK_CORNERS, REGION_WORK_USED, REGION_WORK_KEPT, REGION_STRICT_CROSSING,
     FLAG_REGION_STRICT_TOUCH, WORKGROUP_SIZE,
 };
-import package::bvh::{
-    work_mesh, count_in, sorted_in, corners_in, first_in, triangle_bounds, NODE_WORDS, LEAF,
-    STACK_SIZE,
-};
+import package::bvh::{work_mesh, tree_in};
 import package::close::{closing};
 import package::field::{lowered};
 import package::geometry::{triangles_cross};
 import package::shell::{
     shell_open, sheet_vertex, sheet_triangle, corners_of, sheet_point, top_of, set_top, floor_of,
     min_solid, TRI_KEPT, TRI_CUT,
+};
+import package::shared::triangle_tree::{
+    slot_corners, sorted_slot, triangle_bounds, NODE_WORDS, LEAF, STACK_SIZE,
 };
 
 /// The number of the strict pass being run, from 0.
@@ -118,30 +118,28 @@ fn share_position(a: array<vec3<f32>, 3>, b: array<vec3<f32>, 3>) -> bool {
 /// through another triangle of its mesh that shares no corner position
 /// with it.
 fn crosses_another(r: u32, t: u32) -> bool {
-    let m = work_mesh();
-    let n = count_in(m, r);
-    let corners = corners_in(m, r, t);
+    let tree = tree_in(work_mesh(), r);
+    let corners = slot_corners(tree, t);
     let bounds = triangle_bounds(corners);
-    let nodes = m.nodes + NODE_WORDS * first_in(m, r);
     var stack: array<u32, STACK_SIZE>;
     var top = 1u;
-    stack[0] = select(0u, LEAF, n == 1u);
+    stack[0] = select(0u, LEAF, tree.count == 1u);
     while top > 0u {
         top -= 1u;
         let entry = stack[top];
         if (entry & LEAF) != 0u {
-            let u = sorted_in(m, r, entry & ~LEAF);
+            let u = sorted_slot(tree, entry & ~LEAF);
             if u == t {
                 continue;
             }
-            let other = corners_in(m, r, u);
+            let other = slot_corners(tree, u);
             if boxes_overlap(bounds, triangle_bounds(other)) && !share_position(corners, other)
                 && triangles_cross(corners, other) {
                 return true;
             }
             continue;
         }
-        let at = nodes + NODE_WORDS * entry;
+        let at = tree.nodes + NODE_WORDS * entry;
         for (var side = 0u; side < 2u; side++) {
             let child = array<vec3<f32>, 2>(load3(at + 2u + 6u * side), load3(at + 5u + 6u * side));
             if boxes_overlap(bounds, child) && top < STACK_SIZE {

@@ -8,6 +8,7 @@ use super::ATTEMPTS_PER_CLUMP;
 use super::GpuSurfaceInput;
 use super::scan::{ScanLevel, plan_scan, sums_words};
 use super::sort::{SortKey, SortPlan, hist_words, plan_sort};
+use super::triangle_tree::{MORTON_BITS, NODE_WORDS, fit_passes};
 use crate::options::{ClumpOptions, Placement};
 
 /// Byte sizes of `Request` and `Batch` in `batch.wesl`.
@@ -204,17 +205,11 @@ pub(crate) const PATCH_TRI_WORDS: u32 = 6;
 /// Region slots in `Batch.regions` (forty `vec4<u32>`).
 const REGION_SLOTS: usize = 160;
 
-/// Words per inner BVH node (`NODE_WORDS` in `bvh.wesl`).
-pub(crate) const NODE_WORDS: u32 = 16;
-
 /// Words per scatter attempt, seed and grid cell (`ATTEMPT_WORDS`,
 /// `SEED_WORDS` and `GRID_WORDS` in `scatter.wesl`).
 pub(crate) const ATTEMPT_WORDS: u32 = 12;
 pub(crate) const SEED_WORDS: u32 = 9;
 pub(crate) const GRID_WORDS: u32 = 4;
-
-/// Bits of the BVH's Morton codes.
-const MORTON_BITS: u32 = 30;
 
 /// What a batch needs to know about one request to lay out its arrays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -779,8 +774,8 @@ impl BatchPlan {
             triangle_sort,
             coarse_flags_scan,
             coarse_sort,
-            refit_passes: MORTON_BITS + bits_for(max_triangles) + 1,
-            work_refit_passes: MORTON_BITS + bits_for(max_strict_triangles) + 1,
+            refit_passes: fit_passes(max_triangles),
+            work_refit_passes: fit_passes(max_strict_triangles),
             work_flags_scan,
             work_sort,
             strict_passes: MAX_STRICT_PASSES,

@@ -1,0 +1,18 @@
+name: Boston Ivy
+description: Large leaves with three points that cover a wall like tiles.
+group: Climber
+tags:
+- vine
+- climber
+- asia
+- china
+- japan
+- garden
+- deciduous
+- lobed
+- glossy
+aliases:
+- Parthenocissus tricuspidata
+vine:
+  mix: {boston_ivy: 1}
+  start: {foot: true}

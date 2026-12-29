@@ -205,6 +205,53 @@ PROCGENA_FLORA_MAPS=/tmp/maps cargo test -p procgena_gpu maps_match_treegen -- -
 Add `natural@bloom` to record each plant on the day with most flowers, or `natural@215` for
 day 215.
 
+## Hanging and climbing plants
+
+A *vine* grows over the surface of another object, its *host*: ivy on a wall, jasmine around a
+trunk, petunias over the edge of a balcony. Vines are recipes of a kind of their own,
+`.vine.yml` files in `assets/recipes/vine/`. There are ten: English, variegated and Boston
+ivy, Virginia creeper, creeping Jenny, golden pothos, star jasmine, bougainvillea, trailing
+petunia and ivy geranium. Their stems, leaves and flowers are all modelled.
+
+```yaml
+name: Cottage Wall
+vine:
+  mix: {english_ivy: 1, star_jasmine: 0.5}
+  start: {foot: true}
+  climb_height: 4
+```
+
+| Setting | What it does |
+|---|---|
+| `mix` | Which plants grow, up to six, and how much of each. Only the proportions count. |
+| `style` | `automatic` grows each plant as it does in nature. `hang`, `climb` and `both` decide for all of them. |
+| `start` | Where a vine starts when you don't say: at the `foot` of the host, all around it, or along its upper `edges`. |
+| `length`, `uneven` | Length of the longest strands in metres, and how much they differ. |
+| `climb_height`, `climb_width` | How high a vine climbs, and how far it spreads to each side of its root, in metres. |
+| `thickness`, `leaf_size`, `flowers` | Factors for how densely the plants grow, the size of leaves and the number of flowers. |
+| `flower_colors` | The colour of each plant's flowers. |
+
+Grow a vine with `procgena_gpu::Generator::grow_vine`. Its `VineInput` names:
+
+- **The host.** `VineHost::of` takes the parts of a specimen that a `TagFilter` picks, such as
+  the bark of a tree. `VineHost::new` takes the triangles of any other mesh.
+- **Where the vine grows.** `roots` are points from which it climbs by itself, and `area` is a
+  list of discs that it covers. Without either, it starts where the recipe says.
+- **The ground.** Strands stop above that height.
+
+The vine is a mesh of its own, in the host's coordinates. Its vertices have part 1 for stems, 2
+for leaves and 3 for flowers. The same host, recipe and seed always give the same vine. It has at
+most 400,000 triangles at full detail. A vine that would need more starts from fewer points, so
+it still reaches its whole area. The lower level has at most about a third of the triangles.
+
+`Generator::grow_vine_specimen` returns both levels as one specimen instead, with parts tagged
+`stem`, `leaf` and `flower`, so that other generators can read the vine. It has shapes only,
+without colours or maps.
+
+`VinePainter` paints the maps that the mesh names. Studio
+[shows vines](../procgena/README.md#hanging-and-climbing-plants) on a sample wall or trunk, and
+exports them. See [the design](../docs/hanging-plants.md) for how they grow.
+
 ## Days of the year
 
 `recipe.day` draws a plant as it looks on a day from 1 to 365. A tree is bare in winter, unfolds

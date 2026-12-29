@@ -8,6 +8,7 @@ use super::{
     parts::{Cells, cells, colour},
 };
 use crate::flora_maps::GpuMaps;
+use crate::painting::{FINISH, Finisher, PAINT, canvas, download, view};
 use bytemuck::{Pod, Zeroable};
 use procgena_flora::Maps;
 use procgena_fruit::{CutKind, ProduceForm, ProduceOptions};
@@ -22,20 +23,9 @@ const GARDEN: &str = include_str!(concat!(env!("OUT_DIR"), "/produce_skins_garde
 const MARKS: &str = include_str!(concat!(env!("OUT_DIR"), "/produce_marks.wgsl"));
 const COAT: &str = include_str!(concat!(env!("OUT_DIR"), "/produce_coat.wgsl"));
 const FLESH: &str = include_str!(concat!(env!("OUT_DIR"), "/produce_flesh.wgsl"));
-const FINISH: &str = include_str!(concat!(env!("OUT_DIR"), "/produce_finish.wgsl"));
 
 /// The shaders that paint the maps.
 pub(crate) const SHADERS: [&str; 6] = [SKINS, GARDEN, MARKS, COAT, FLESH, FINISH];
-
-/// The painted colour, and height with roughness and occlusion.
-const PAINT: [TextureFormat; 2] = [TextureFormat::Rgba16Float; 2];
-/// The finished maps: albedo, normal, ORM and detail.
-const FINISHED: [TextureFormat; 4] = [
-    TextureFormat::Rgba8UnormSrgb,
-    TextureFormat::Rgba8Unorm,
-    TextureFormat::Rgba8Unorm,
-    TextureFormat::Rgba8Unorm,
-];
 
 /// `Look` in `produce_paint.wesl`.
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -161,8 +151,6 @@ const STAMP: Brush = Brush {
 const SKIN_COAT: Brush = Brush::new(COAT, "coat");
 const STALK: Brush = Brush::new(COAT, "stalk");
 const LEAF: Brush = Brush::new(COAT, "leaf");
-const LAST: Brush = Brush::new(FINISH, "finish");
-const HALVE: Brush = Brush::new(FINISH, "halve");
 
 /// Paints the maps of single pieces of fruit and vegetables.
 ///
@@ -171,16 +159,15 @@ const HALVE: Brush = Brush::new(FINISH, "halve");
 #[derive(Default)]
 pub struct Painter {
     layouts: OnceLock<[BindGroupLayout; 2]>,
-    /// The same brush needs another pipeline for another target.
-    pipelines: Mutex<HashMap<(Brush, TextureFormat), RenderPipeline>>,
+    pipelines: Mutex<HashMap<Brush, RenderPipeline>>,
+    finisher: Finisher,
 }
 
 /// What one pass draws into, and where.
 struct Canvas<'a> {
-    targets: &'a [&'a TextureView],
-    formats: &'a [TextureFormat],
-    /// Left, top, width and height of the part that it may change. `None` for all of it.
-    part: Option<[u32; 4]>,
+    targets: &'a [TextureView; 2],
+    /// Left, top, width and height of the part that it may change.
+    part: [u32; 4],
     /// Whether it keeps what is there already.
     keep: bool,
 }
@@ -216,9 +203,7 @@ impl Painter {
         let (shared, stamps) = self.inputs(d, &options, &figure, &cells, split);
 
         // The skin and the marks over it.
-        let usage = TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING;
-        let views = |format| texture(d, n, 1, format, usage).create_view(&Default::default());
-        let first = PAINT.map(views);
+        let first = PAINT.map(|format| canvas(d, n, format));
         let paint = |e: &mut CommandEncoder,
                      brush,
                      targets: &[TextureView; 2],
@@ -227,14 +212,13 @@ impl Painter {
                      groups: &[&BindGroup],
                      draws| {
             let canvas = Canvas {
-                targets: &[&targets[0], &targets[1]],
-                formats: &PAINT,
+                targets,
                 part,
                 keep,
             };
             self.draw(d, e, brush, &canvas, groups, draws);
         };
-        let skin = Some([0, 0, n, split]);
+        let skin = [0, 0, n, split];
         let groups = [&shared];
         paint(
             e,
@@ -250,7 +234,7 @@ impl Painter {
         }
 
         // Soil and shade over them, then the smaller parts beside the skin.
-        let second = PAINT.map(views);
+        let second = PAINT.map(|format| canvas(d, n, format));
         let painted = d.create_bind_group(&BindGroupDescriptor {
             label: Some("Painted skin"),
             layout: &self.layouts(d)[1],
@@ -260,14 +244,13 @@ impl Painter {
         paint(e, SKIN_COAT, &second, skin, false, &coated, [3, 1]);
         let wide = if whole { n / 2 } else { n / 4 };
         for (brush, left) in [(STALK, 0), (LEAF, wide)] {
-            let part = Some([left, split, wide, n - split]);
+            let part = [left, split, wide, n - split];
             paint(e, brush, &second, part, true, &coated, [3, 1]);
         }
         if let Some(flesh) = Brush::flesh(options.form).filter(|_| !whole) {
-            let part = Some([n / 2; 4]);
-            paint(e, flesh, &second, part, true, &groups, [3, 1]);
+            paint(e, flesh, &second, [n / 2; 4], true, &groups, [3, 1]);
         }
-        Ok(self.finish(d, e, n, &second))
+        Ok(self.finisher.finish(d, e, n, &second))
     }
 
     /// Paints and submits the maps of the piece `options`, and returns views
@@ -403,8 +386,8 @@ impl Painter {
         })
     }
 
-    /// The compiled `brush` for targets of these `formats`.
-    fn pipeline(&self, d: &Device, brush: Brush, formats: &[TextureFormat]) -> RenderPipeline {
+    /// The compiled `brush`.
+    fn pipeline(&self, d: &Device, brush: Brush) -> RenderPipeline {
         let mut pipelines = self
             .pipelines
             .lock()
@@ -415,15 +398,12 @@ impl Painter {
                 source: ShaderSource::Wgsl(brush.source.into()),
             });
 
-            // The last passes read other things, and take their layout from the shader.
             let layouts = self.layouts(d).each_ref().map(Some);
-            let layout = (brush.source != FINISH).then(|| {
-                let used = if brush.source == COAT { 2 } else { 1 };
-                d.create_pipeline_layout(&PipelineLayoutDescriptor {
-                    label: Some(brush.fragment),
-                    bind_group_layouts: &layouts[..used],
-                    ..Default::default()
-                })
+            let used = if brush.source == COAT { 2 } else { 1 };
+            let layout = d.create_pipeline_layout(&PipelineLayoutDescriptor {
+                label: Some(brush.fragment),
+                bind_group_layouts: &layouts[..used],
+                ..Default::default()
             });
 
             // Marks lie over the colour and add to the relief.
@@ -434,21 +414,17 @@ impl Painter {
                     alpha: ADD,
                 },
             ];
-            let targets: Vec<_> = formats
-                .iter()
-                .enumerate()
-                .map(|(i, format)| {
-                    Some(ColorTargetState {
-                        format: *format,
-                        blend: (brush == STAMP).then(|| blends[i]),
-                        write_mask: ColorWrites::ALL,
-                    })
+            let targets: [_; 2] = std::array::from_fn(|i| {
+                Some(ColorTargetState {
+                    format: PAINT[i],
+                    blend: (brush == STAMP).then(|| blends[i]),
+                    write_mask: ColorWrites::ALL,
                 })
-                .collect();
+            });
             let strip = PrimitiveTopology::TriangleStrip;
             d.create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some(brush.fragment),
-                layout: layout.as_ref(),
+                layout: Some(&layout),
                 vertex: VertexState {
                     module: &module,
                     entry_point: Some(brush.vertex),
@@ -471,10 +447,7 @@ impl Painter {
                 cache: None,
             })
         };
-        pipelines
-            .entry((brush, formats[0]))
-            .or_insert_with(make)
-            .clone()
+        pipelines.entry(brush).or_insert_with(make).clone()
     }
 
     /// Draws with `brush` in a pass of its own. `draws` is the number of corners and of copies.
@@ -487,7 +460,7 @@ impl Painter {
         groups: &[&BindGroup],
         draws: [u32; 2],
     ) {
-        let pipeline = self.pipeline(d, brush, canvas.formats);
+        let pipeline = self.pipeline(d, brush);
         let load = if canvas.keep {
             LoadOp::Load
         } else {
@@ -517,78 +490,10 @@ impl Painter {
         for (i, group) in groups.iter().enumerate() {
             pass.set_bind_group(i as u32, *group, &[]);
         }
-        if let Some([x, y, wide, high]) = canvas.part {
-            pass.set_scissor_rect(x, y, wide, high);
-        }
+        let [x, y, wide, high] = canvas.part;
+        pass.set_scissor_rect(x, y, wide, high);
         let [corners, copies] = draws;
         pass.draw(0..corners, 0..copies);
-    }
-
-    /// Turns the paint into finished maps of `n` texels.
-    fn finish(
-        &self,
-        d: &Device,
-        e: &mut CommandEncoder,
-        n: u32,
-        painted: &[TextureView; 2],
-    ) -> GpuMaps {
-        let usage = TextureUsages::RENDER_ATTACHMENT
-            | TextureUsages::TEXTURE_BINDING
-            | TextureUsages::COPY_SRC;
-        let levels = n.ilog2() + 1;
-        let [albedo, normal, orm, detail] = std::array::from_fn(|i| {
-            // The maps that a renderer draws with get smaller levels.
-            let levels = if i % 3 == 0 { levels } else { 1 };
-            texture(d, n, levels, FINISHED[i], usage)
-        });
-        let level = |map: &Texture, base_mip_level| {
-            map.create_view(&TextureViewDescriptor {
-                base_mip_level,
-                mip_level_count: Some(1),
-                ..Default::default()
-            })
-        };
-        let inputs = |brush, format: &[TextureFormat], entries: &[BindGroupEntry]| {
-            d.create_bind_group(&BindGroupDescriptor {
-                label: Some("Produce maps"),
-                layout: &self.pipeline(d, brush, format).get_bind_group_layout(0),
-                entries,
-            })
-        };
-
-        // The full size.
-        let views = [&albedo, &normal, &orm, &detail].map(|map| level(map, 0));
-        let entries = [view(0, &painted[0]), view(1, &painted[1])];
-        let group = inputs(LAST, &FINISHED, &entries);
-        let canvas = Canvas {
-            targets: &views.each_ref(),
-            formats: &FINISHED,
-            part: None,
-            keep: false,
-        };
-        self.draw(d, e, LAST, &canvas, &[&group], [3, 1]);
-
-        // Each smaller level from the one before.
-        for map in [&albedo, &detail] {
-            for i in 1..levels {
-                let formats = [map.format()];
-                let group = inputs(HALVE, &formats, &[view(0, &level(map, i - 1))]);
-                let canvas = Canvas {
-                    targets: &[&level(map, i)],
-                    formats: &formats,
-                    part: None,
-                    keep: false,
-                };
-                self.draw(d, e, HALVE, &canvas, &[&group], [3, 1]);
-            }
-        }
-        GpuMaps {
-            size: n,
-            albedo,
-            normal,
-            orm,
-            detail,
-        }
     }
 }
 
@@ -600,110 +505,4 @@ const ADD: BlendComponent = BlendComponent {
 
 fn srgb(hex: u32) -> Srgb {
     [16, 8, 0].map(|shift| f64::from(hex >> shift & 255) / 255.0)
-}
-
-fn view(binding: u32, view: &TextureView) -> BindGroupEntry<'_> {
-    BindGroupEntry {
-        binding,
-        resource: BindingResource::TextureView(view),
-    }
-}
-
-fn texture(
-    d: &Device,
-    n: u32,
-    mip_level_count: u32,
-    format: TextureFormat,
-    usage: TextureUsages,
-) -> Texture {
-    d.create_texture(&TextureDescriptor {
-        label: Some("Produce maps"),
-        dimension: TextureDimension::D2,
-        size: Extent3d {
-            width: n,
-            height: n,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count,
-        sample_count: 1,
-        format,
-        usage,
-        view_formats: &[],
-        texture_binding_view_dimension: None,
-    })
-}
-
-/// Submits `e` and reads `maps` back.
-fn download(d: &Device, q: &Queue, mut e: CommandEncoder, maps: &GpuMaps) -> Result<Maps, String> {
-    // Every level goes into one buffer.
-    let levels = (0..maps.albedo.mip_level_count()).map(|level| (&maps.albedo, level));
-    let mut copies = vec![];
-    let mut size = 0;
-    for (map, level) in levels.chain([(&maps.normal, 0), (&maps.orm, 0)]) {
-        let width = maps.size >> level;
-        let row = (width * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
-        copies.push((map, level, width, row, size));
-        size += u64::from(row) * u64::from(width);
-    }
-    let staging = d.create_buffer(&BufferDescriptor {
-        label: Some("Produce maps"),
-        size,
-        usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    for &(map, mip_level, width, row, offset) in &copies {
-        e.copy_texture_to_buffer(
-            TexelCopyTextureInfo {
-                mip_level,
-                ..map.as_image_copy()
-            },
-            TexelCopyBufferInfo {
-                buffer: &staging,
-                layout: TexelCopyBufferLayout {
-                    offset,
-                    bytes_per_row: Some(row),
-                    rows_per_image: None,
-                },
-            },
-            Extent3d {
-                width,
-                height: width,
-                depth_or_array_layers: 1,
-            },
-        );
-    }
-    q.submit([e.finish()]);
-
-    // Wait for the copies.
-    let (send, receive) = std::sync::mpsc::channel();
-    staging.map_async(MapMode::Read, .., move |result| {
-        let _ = send.send(result);
-    });
-    d.poll(PollType::wait_indefinitely())
-        .map_err(|e| e.to_string())?;
-    receive
-        .recv()
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
-    let bytes = staging.get_mapped_range(..).map_err(|e| e.to_string())?;
-
-    // Take the padding out of the rows.
-    let mut read = copies.iter().map(|&(_, _, width, row, offset)| {
-        bytes[offset as usize..]
-            .chunks_exact(row as usize)
-            .take(width as usize)
-            .flat_map(|line| line[..4 * width as usize].iter().copied())
-            .collect::<Vec<u8>>()
-    });
-    let albedo = read.next().unwrap_or_default();
-    let mips = read.by_ref().take(copies.len() - 3).collect();
-    let normal = read.next().unwrap_or_default();
-    let orm = read.next().unwrap_or_default();
-    Ok(Maps {
-        size: maps.size,
-        albedo,
-        normal,
-        orm,
-        mips,
-    })
 }

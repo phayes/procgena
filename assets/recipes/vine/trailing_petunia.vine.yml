@@ -1,0 +1,16 @@
+name: Trailing Petunia
+description: Matte leaves and wide magenta trumpets with a dark throat, as grown on balconies.
+group: Trailing
+tags:
+- vine
+- trailing
+- south-america
+- garden
+- annual
+- flowering
+- pink
+aliases:
+- Petunia × atkinsiana
+vine:
+  mix: {trailing_petunia: 1}
+  start: {edges: true}

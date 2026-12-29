@@ -20,6 +20,8 @@ use crate::patch::{MIN_CORNER_COS, MIN_QUALITY, Placement, border_stays_near, co
 use crate::shell::{layer_top, limit_tilt, lowered};
 use procgena_core::Rng;
 use procgena_core::hash::{pcg3d, unit_float};
+use procgena_specimen::gpu::scan::SCAN_BLOCK;
+use procgena_specimen::gpu::sort::{SORT_BLOCK, SORT_DIGITS};
 
 /// Compiles `root` with every shader module available. With `strip`, only
 /// declarations reachable from entry points are kept.
@@ -325,8 +327,8 @@ fn entry_modules_are_registered() {
 
 #[test]
 fn scan_and_sort_sizes_match_rust() {
-    let main = "import package::scan::SCAN_BLOCK;\n\
-                import package::sort::{SORT_BLOCK, SORT_DIGITS};\n\
+    let main = "import package::shared::scan::SCAN_BLOCK;\n\
+                import package::shared::sort::{SORT_BLOCK, SORT_DIGITS};\n\
                 @group(1) @binding(0) var<storage, read_write> out: array<u32>;\n\
                 @compute @workgroup_size(1) fn main() {\n\
                 out[0] = SCAN_BLOCK; out[1] = SORT_BLOCK; out[2] = SORT_DIGITS; }";

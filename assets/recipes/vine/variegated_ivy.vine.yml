@@ -1,0 +1,14 @@
+name: Variegated Ivy
+description: Small grey-green ivy leaves with ragged cream edges.
+group: Climber
+tags:
+- vine
+- climber
+- garden
+- evergreen
+- lobed
+aliases:
+- Hedera helix ‘Glacier’
+vine:
+  mix: {variegated_ivy: 1}
+  start: {foot: true}

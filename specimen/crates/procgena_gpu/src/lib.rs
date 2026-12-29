@@ -10,6 +10,7 @@ pub use flora::flora_limits;
 mod fruit;
 mod mulberry;
 mod mushroom;
+mod painting;
 mod plan;
 mod plant;
 mod produce;
@@ -26,6 +27,11 @@ mod shaders;
 pub use shaders::kind_shaders;
 mod sprigs;
 pub use sprigs::{PlacedSprig, Placement, Sprigs};
+mod vine;
+pub use vine::{
+    MAX_VINE_DISCS, MAX_VINE_ROOTS, Painter as VinePainter, VineDisc, VineHost, VineInput,
+    VineRoot, map_options as vine_map_options,
+};
 
 /// Three successive vertices make one triangle in metres. Part codes are
 /// family-local and instance is the ordinal within the original skeleton.
@@ -286,7 +292,12 @@ pub struct Generator(
     std::sync::OnceLock<wgpu::ComputePipeline>,
     std::sync::OnceLock<procgena_deadwood::gpu::Planner>,
     produce::Produce,
+    std::sync::OnceLock<vine::Vines>,
 );
+
+/// Why a vine can't be grown by itself.
+const WITHOUT_HOST: &str =
+    "A vine needs an object to grow on: grow it over one with Generator::grow_vine";
 
 /// Fails when the flora specimen `spec` names a bark texture, which only
 /// [`Generator::encode_flora`] can be given.
@@ -329,6 +340,7 @@ impl Generator {
             Default::default(),
             Default::default(),
             Default::default(),
+            Default::default(),
         )
     }
 
@@ -338,7 +350,9 @@ impl Generator {
     ///
     /// Fails when `spec`'s options are invalid or its kind is unknown, and
     /// for a flora specimen that names a bark texture: grow that with
-    /// [`encode_flora`](Self::encode_flora) and the texture.
+    /// [`encode_flora`](Self::encode_flora) and the texture. Fails for a vine
+    /// too, which needs an object to grow on: see
+    /// [`grow_vine`](Self::grow_vine).
     pub fn encode(
         &self,
         device: &wgpu::Device,
@@ -372,6 +386,7 @@ impl Generator {
             }
             "produce" => return self.7.encode(device, encoder, spec, false),
             "fruit" | "flower" => fruit::plan(spec, &mut plan, false)?,
+            "vine" => return Err(WITHOUT_HOST.into()),
             _ => return Err(format!("Unknown kind {}", spec.kind)),
         }
         self.encode_plan(device, encoder, plan)
@@ -406,13 +421,68 @@ impl Generator {
             .encode(device, encoder, spec, bark, lower)
     }
 
+    /// Grows the vine `options` over the host that `input` names, at its lower
+    /// level when `lower` is set. The vine is in the host's coordinates, and
+    /// grows from the seed in `options`.
+    ///
+    /// This submits its own commands to `queue`, and blocks until the GPU has
+    /// counted the vine's triangles. The mesh can be used at once.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `options` or `input` are invalid, when nothing says where
+    /// the vine starts, when nothing fits there, when the host is too large
+    /// for the device, and when the device is lost.
+    pub fn grow_vine(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        options: &procgena_flora::vine::VineOptions,
+        input: &VineInput,
+        lower: bool,
+    ) -> Result<GpuMesh, String> {
+        self.8
+            .get_or_init(|| vine::Vines::new(device))
+            .grow(device, queue, options, input, lower)
+    }
+
+    /// Grows a vine as [`grow_vine`](Self::grow_vine) does and returns it as a
+    /// specimen on the CPU, for other generators to read: full detail first,
+    /// then the lower level. The parts of each level are tagged
+    /// [`STEM`](procgena_specimen::tags::STEM),
+    /// [`LEAF`](procgena_specimen::tags::LEAF) and
+    /// [`FLOWER`](procgena_specimen::tags::FLOWER), and are in the host's
+    /// coordinates. A vine without flowers has no flower part.
+    ///
+    /// The specimen has shapes only. To draw a vine with its colours and
+    /// maps, use [`grow_vine`](Self::grow_vine).
+    ///
+    /// This submits its own commands to `queue`, and blocks until the GPU has
+    /// grown and copied both levels.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`grow_vine`](Self::grow_vine) does, and when the vine can't
+    /// be copied from the GPU.
+    pub fn grow_vine_specimen(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        options: &procgena_flora::vine::VineOptions,
+        input: &VineInput,
+    ) -> Result<procgena_specimen::Specimen, String> {
+        self.8
+            .get_or_init(|| vine::Vines::new(device))
+            .specimen(device, queue, options, input)
+    }
+
     /// Optional intermediate mesh for instanced scenes. Export and the
     /// individual specimen inspector always use the full resolution mesh.
     ///
     /// # Errors
     ///
     /// As for [`encode`](Self::encode), a flora specimen that names a bark
-    /// texture included.
+    /// texture and a vine included.
     pub fn encode_lower(
         &self,
         device: &wgpu::Device,
@@ -442,6 +512,7 @@ impl Generator {
                     .encode_flora(device, encoder, spec, None, true)
                     .map(Some);
             }
+            "vine" => return Err(WITHOUT_HOST.into()),
             _ => return Ok(None),
         }
         self.encode_plan(device, encoder, plan).map(Some)

@@ -1,0 +1,19 @@
+name: Ivy Geranium
+description: Glossy leaves with five points and round heads of pink flowers on long stalks.
+group: Trailing
+tags:
+- vine
+- trailing
+- africa
+- south-africa
+- garden
+- evergreen
+- flowering
+- pink
+- lobed
+- glossy
+aliases:
+- Pelargonium peltatum
+vine:
+  mix: {ivy_geranium: 1}
+  start: {edges: true}

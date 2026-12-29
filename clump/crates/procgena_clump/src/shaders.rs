@@ -28,12 +28,20 @@ pub const FIELD_WESL: &str = include_str!("../shaders/field.wesl");
 pub const COLLAPSE_WESL: &str = include_str!("../shaders/collapse.wesl");
 
 /// Exclusive prefix sums over regions of a `u32` arena. Declares bindings
-/// and entry points. Import as `package::scan`.
-pub const SCAN_WESL: &str = include_str!("../shaders/scan.wesl");
+/// and entry points. Import as `package::shared::scan`.
+pub use procgena_specimen::gpu::scan::SCAN_WESL;
 
 /// Stable radix sort of element indices by multi-word keys. Declares
-/// bindings and entry points. Import as `package::sort`.
-pub const SORT_WESL: &str = include_str!("../shaders/sort.wesl");
+/// bindings and entry points. Import as `package::shared::sort`.
+pub use procgena_specimen::gpu::sort::SORT_WESL;
+
+/// The search tree over triangles that [`BVH_WESL`] builds for each request.
+/// Import as `package::shared::triangle_tree`.
+pub use procgena_specimen::gpu::triangle_tree::TRIANGLE_TREE_WESL;
+
+/// Lets [`TRIANGLE_TREE_WESL`] keep its trees in the batch's arena. Import
+/// as `package::tree_words`.
+pub const TREE_WORDS_WESL: &str = include_str!("../shaders/tree_words.wesl");
 
 /// The generator's shared bindings over a batch of requests: the per-request
 /// settings, batch-wide region offsets, scratch arena and counters.
@@ -99,14 +107,16 @@ pub const CLOSE_WESL: &str = include_str!("../shaders/close.wesl");
 pub const STRICT_WESL: &str = include_str!("../shaders/strict.wesl");
 
 /// Every shader module as `(module path, source)`, for registering with a WESL resolver.
-pub const SHADER_MODULES: [(&str, &str); 22] = [
+pub const SHADER_MODULES: [(&str, &str); 24] = [
     ("package::hash", HASH_WESL),
     ("package::math", MATH_WESL),
     ("package::geometry", GEOMETRY_WESL),
     ("package::field", FIELD_WESL),
     ("package::collapse", COLLAPSE_WESL),
-    ("package::scan", SCAN_WESL),
-    ("package::sort", SORT_WESL),
+    ("package::shared::scan", SCAN_WESL),
+    ("package::shared::sort", SORT_WESL),
+    ("package::shared::triangle_tree", TRIANGLE_TREE_WESL),
+    ("package::tree_words", TREE_WORDS_WESL),
     ("package::batch", BATCH_WESL),
     ("package::ingest", INGEST_WESL),
     ("package::triangle_list", TRIANGLE_LIST_WESL),
@@ -127,9 +137,7 @@ pub const SHADER_MODULES: [(&str, &str); 22] = [
 /// Modules with entry points, compiled to WGSL by `build.rs`. Keep in step
 /// with `ENTRY_MODULES` there.
 #[cfg(test)]
-pub(crate) const ENTRY_MODULES: [&str; 16] = [
-    "scan",
-    "sort",
+pub(crate) const ENTRY_MODULES: [&str; 14] = [
     "ingest",
     "triangle_list",
     "weld",
@@ -147,9 +155,7 @@ pub(crate) const ENTRY_MODULES: [&str; 16] = [
 ];
 
 /// WGSL compiled at build time from [`ENTRY_MODULES`], as `(module name, source)`.
-pub(crate) const COMPILED_WGSL: [(&str, &str); 16] = [
-    ("scan", include_str!(concat!(env!("OUT_DIR"), "/scan.wgsl"))),
-    ("sort", include_str!(concat!(env!("OUT_DIR"), "/sort.wgsl"))),
+pub(crate) const COMPILED_WGSL: [(&str, &str); 14] = [
     (
         "ingest",
         include_str!(concat!(env!("OUT_DIR"), "/ingest.wgsl")),
@@ -201,14 +207,6 @@ pub(crate) const COMPILED_WGSL: [(&str, &str); 16] = [
         include_str!(concat!(env!("OUT_DIR"), "/strict.wgsl")),
     ),
 ];
-
-/// Entries per workgroup of the prefix sum (`SCAN_BLOCK` in `scan.wesl`).
-pub(crate) const SCAN_BLOCK: u32 = 256;
-
-/// Elements per workgroup, and values of one digit, of the radix sort
-/// (`SORT_BLOCK` and `SORT_DIGITS` in `sort.wesl`).
-pub(crate) const SORT_BLOCK: u32 = 256;
-pub(crate) const SORT_DIGITS: u32 = 16;
 
 #[cfg(test)]
 mod tests;

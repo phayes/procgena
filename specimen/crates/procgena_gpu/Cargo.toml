@@ -14,6 +14,7 @@ procgena_deadwood = { path = "../../../deadwood/crates/procgena_deadwood" }
 procgena_fruit = { path = "../../../fruit/crates/procgena_fruit" }
 procgena_mushroom = { path = "../../../mushroom/crates/procgena_mushroom" }
 procgena_plant = { path = "../../../plant/crates/procgena_plant", default-features = false }
+procgena_specimen = { path = "../procgena_specimen" }
 procgena_stone = { path = "../../../stone/crates/procgena_stone", features = ["gpu"] }
 procgena_flora = { path = "../../../flora/crates/procgena_flora" }
 procgena_texture = { path = "../../../texture/crates/procgena_texture" }
@@ -26,7 +27,6 @@ workgroup = "0.1"
 wesl = "0.6"
 
 [dev-dependencies]
-procgena_specimen = { path = "../procgena_specimen" }
 naga = { workspace = true, features = ["wgsl-in"] }
 wgpu = { workspace = true, default-features = true }
 futures-lite = "2"

@@ -5,7 +5,10 @@ use procgena_core::{
     recipe::{Recipe, from_value, to_value},
 };
 use procgena_deadwood::DeadwoodRecipe;
-use procgena_flora::FloraRecipe;
+use procgena_flora::{
+    FloraRecipe,
+    vine::{VINE_META, VineOptions, VineRecipe},
+};
 use procgena_fruit::{FlowerRecipe, FruitRecipe, ProduceRecipe};
 use procgena_mushroom::MushroomRecipe;
 use procgena_plant::PlantRecipe;
@@ -14,12 +17,14 @@ use procgena_texture::TextureRecipe;
 use serde_json::Value;
 use std::sync::{Arc, LazyLock};
 
-pub const KINDS: [&str; 9] = [
-    "flora", "mushroom", "plant", "flower", "fruit", "produce", "deadwood", "stone", "texture",
+pub const KINDS: [&str; 10] = [
+    "flora", "vine", "mushroom", "plant", "flower", "fruit", "produce", "deadwood", "stone",
+    "texture",
 ];
 pub fn family(kind: &str) -> &'static str {
     match kind {
         "flora" => "Flora",
+        "vine" => "Vines",
         "mushroom" => "Mushrooms",
         "plant" => "Plants",
         "flower" => "Flowers",
@@ -46,6 +51,7 @@ pub fn family(kind: &str) -> &'static str {
 pub fn asset_library() -> Library {
     let mut r = Library::new();
     r.register::<FloraRecipe>()
+        .register::<VineRecipe>()
         .register::<MushroomRecipe>()
         .register::<PlantRecipe>()
         .register::<FlowerRecipe>()
@@ -125,6 +131,7 @@ pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
     static META: LazyLock<Vec<(KindMeta, ChoiceLists)>> = LazyLock::new(|| {
         [
             (procgena_flora::FLORA_META, ChoiceLists::new()),
+            (VINE_META, ChoiceLists::new()),
             (procgena_texture::TEXTURE_META, ChoiceLists::new()),
             (
                 procgena_mushroom::MUSHROOM_META,
@@ -186,6 +193,7 @@ impl Specimen {
         }
         match kind {
             "flora" => read::<FloraRecipe>(r, key, layer),
+            "vine" => read::<VineRecipe>(r, key, layer),
             "texture" => read::<TextureRecipe>(r, key, layer),
             "mushroom" => read::<MushroomRecipe>(r, key, layer),
             "flower" => read::<FlowerRecipe>(r, key, layer),
@@ -197,6 +205,18 @@ impl Specimen {
             _ => Err(format!("Unknown kind {kind}")),
         }
     }
+    /// The settings of a vine.
+    ///
+    /// # Errors
+    ///
+    /// When this specimen isn't a vine, and when its settings can't be read
+    /// or are out of range.
+    pub fn vine(&self) -> Result<VineOptions, String> {
+        if self.kind != VineRecipe::KIND {
+            return Err(format!("Expected a vine, not {}", self.kind));
+        }
+        self.options::<VineRecipe>()
+    }
     pub(crate) fn options<P: Recipe>(&self) -> Result<P::Options, String> {
         let o = from_value((*self.value).clone(), self.kind).map_err(|e| e.to_string())?;
         P::check(&o)?;
@@ -206,6 +226,7 @@ impl Specimen {
         match self.kind {
             "mushroom" => self.options::<MushroomRecipe>().map(drop),
             "flora" => self.options::<FloraRecipe>().map(drop),
+            "vine" => self.options::<VineRecipe>().map(drop),
             "texture" => self.options::<TextureRecipe>().map(drop),
             "flower" => self.options::<FlowerRecipe>().map(drop),
             "fruit" => self.options::<FruitRecipe>().map(drop),
@@ -249,6 +270,7 @@ pub fn part(kind: &str, tag: u32) -> Option<&'static str> {
             6..=14 | 16..=17 => return Some("foliage"),
             _ => return None,
         },
+        "vine" => &["stems", "leaves", "flowers"],
         "flower" => &["cluster", "flower"],
         "fruit" => &["cluster", "fruit"],
         "produce" => &["piece", "stalk", "flesh"],

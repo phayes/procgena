@@ -13,6 +13,7 @@ pub struct Maps {
     project: Vec<LibraryRecipe>,
     flora: procgena_gpu::flora_maps::Painter,
     produce: procgena_gpu::ProducePainter,
+    vines: procgena_gpu::VinePainter,
     paint_error: Option<String>,
     textures: HashMap<String, Painted>,
     pending: Vec<(String, std::thread::JoinHandle<Result<RgbaImage, String>>)>,
@@ -35,6 +36,7 @@ impl Default for Maps {
             project: Vec::new(),
             flora: Default::default(),
             produce: Default::default(),
+            vines: Default::default(),
             paint_error: None,
             textures: HashMap::new(),
             pending: Vec::new(),
@@ -192,6 +194,8 @@ impl Maps {
         if !name.is_empty() {
             let result = if let Some(piece) = procgena_gpu::produce_map_options(name) {
                 self.produce.paint(d, q, &piece)
+            } else if let Some(vine) = procgena_gpu::vine_map_options(name) {
+                self.vines.paint(d, q, &vine)
             } else if !name.starts_with("flora/") {
                 self.options(name).and_then(|options| {
                     let mut encoder = d.create_command_encoder(&Default::default());

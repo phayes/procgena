@@ -170,6 +170,7 @@ impl Editor {
                     Ok(warp) => state.terrain.warp = warp,
                     Err(problem) => state.library.note = problem,
                 },
+                Some("--trunk") => state.view.host = crate::preview::SampleHost::Trunk,
                 Some("--figure") => {
                     state.view.figure = true;
                     state.terrain.figure = true;

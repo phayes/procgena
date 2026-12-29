@@ -3,8 +3,18 @@
 //! Use a renderer's existing device when available. Headless exporters and
 //! servers can share one compute device. Request a host copy only on a worker
 //! that needs geometry (collision, export, or a host mesh asset).
+//!
+//! The modules [`scan`], [`sort`] and [`triangle_tree`] are building blocks
+//! for generators that keep their working data in one buffer of `u32` words,
+//! called an arena.
 
+pub mod params;
 pub mod patches;
+pub mod scan;
+pub mod sort;
+#[cfg(test)]
+mod tests;
+pub mod triangle_tree;
 
 use std::any::{Any, TypeId};
 use std::collections::HashMap;

@@ -759,6 +759,68 @@ mod tests {
     }
 
     #[test]
+    fn the_toolbar_chooses_what_a_vine_grows_on() {
+        use crate::preview::SampleHost;
+        let mut editor = Editor::new(Library::open(None));
+        let ctx = Context::default();
+        theme(&ctx);
+        let preview = Preview::new(&mut Default::default(), &mut Default::default());
+        let frame = |editor: &mut Editor, events| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440., 900.))),
+                    events,
+                    ..Default::default()
+                },
+                |_| {
+                    editor.visible.clear();
+                    editor.show(&ctx, &preview);
+                },
+            );
+            output.textures_delta.clear();
+            // Where each text is.
+            let texts = output.shapes.into_iter().filter_map(|s| match &s.shape {
+                Shape::Text(t) => Some((
+                    t.galley.text().to_owned(),
+                    t.visual_bounding_rect().center(),
+                )),
+                _ => None,
+            });
+            texts.collect::<std::collections::HashMap<_, _>>()
+        };
+
+        // Trees grow by themselves.
+        for _ in 0..3 {
+            frame(&mut editor, vec![]);
+        }
+        assert!(!frame(&mut editor, vec![]).contains_key("Grows on"));
+
+        // A vine shows the choice, and a click changes the view but not the recipe.
+        let ivy = editor.library.find("vine", "english_ivy", true).unwrap();
+        editor.library.activate(ivy).unwrap();
+        for _ in 0..3 {
+            frame(&mut editor, vec![]);
+        }
+        let texts = frame(&mut editor, vec![]);
+        for text in ["Grows on", "Wall", "Growth", "Climb Height"] {
+            assert!(texts.contains_key(text), "{text} is missing: {texts:?}");
+        }
+        assert_eq!(editor.view.host, SampleHost::Wall);
+        let pos = texts["Trunk"];
+        for pressed in [true, false] {
+            let click = Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            frame(&mut editor, vec![Event::PointerMoved(pos), click]);
+        }
+        assert_eq!(editor.view.host, SampleHost::Trunk);
+        assert!(!editor.library.dirty());
+    }
+
+    #[test]
     fn shortcuts_respect_text_focus_and_view_settings_are_transient() {
         let mut editor = Editor::new(Library::open(None));
         let ctx = Context::default();

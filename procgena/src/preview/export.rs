@@ -1,7 +1,7 @@
 //! Export the generated triangles in metres with their linear vertex colours.
 use super::maps::PlantSurface;
 use procgena_core::library::Library;
-use procgena_gpu::{Materials, Vertex, flora_rig, produce_map_options};
+use procgena_gpu::{Materials, Vertex, flora_rig, produce_map_options, vine_map_options};
 use procgena_texture::TextureOptions;
 use serde_json::json;
 use std::{
@@ -78,7 +78,8 @@ fn glb(
     let mut joints = vec![];
     // Both materials may be authored overrides. The tangent-space flag
     // also identifies the rig when neither map has a generated flora key.
-    // Fruit and vegetables share the flag, but have no rig.
+    // Vines have the flag and the notice of flora, but no rig. Fruit and
+    // vegetables have the flag alone.
     let piece = maps.leaf.as_deref().and_then(produce_map_options);
     let flora = maps.projection[0] < 0. && piece.is_none();
     if flora && let (Some((d, q)), Some(draw)) = (gpu, draw) {
@@ -203,6 +204,8 @@ fn glb(
                         .ok_or_else(|| io::Error::other("Texture export needs a compute device"))?;
                     let generated = if let Some(piece) = &piece {
                         procgena_gpu::ProducePainter::default().readback(d, q, piece)
+                    } else if let Some(vine) = vine_map_options(path) {
+                        procgena_gpu::VinePainter::default().readback(d, q, &vine)
                     } else if !path.starts_with("flora/") {
                         let options = TextureOptions::find(
                             library,

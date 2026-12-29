@@ -1,0 +1,17 @@
+name: English Ivy
+description: Dark, glossy leaves with five points and pale veins. It climbs walls and trunks, and hangs where they end.
+group: Climber
+tags:
+- vine
+- climber
+- europe
+- garden
+- woodland
+- evergreen
+- lobed
+- glossy
+aliases:
+- Hedera helix
+vine:
+  mix: {english_ivy: 1}
+  start: {foot: true}

@@ -2,6 +2,7 @@ use super::{
     atlas::{self, Atlas},
     biome::Survey,
     eye::Eye,
+    hosts::SampleHost,
     lodlets::{self, Viewer},
     terrain,
 };
@@ -84,6 +85,8 @@ pub struct View {
     /// specimen or Ecotope, on the camera's right, or in a Biome on the
     /// ground at the centre of the view.
     pub figure_at: Option<[f32; 2]>,
+    /// What a vine grows on. Other specimens ignore it.
+    pub host: SampleHost,
 }
 
 impl Default for View {
@@ -108,6 +111,7 @@ impl Default for View {
             paint: false,
             figure: false,
             figure_at: None,
+            host: SampleHost::default(),
         }
     }
 }
