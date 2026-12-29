@@ -258,6 +258,18 @@ pub(super) fn hash(recipe: &Recipe, h: &mut ContentHasher) {
                 | "shoots"
                 | "leafCard"
                 | "branching"
+                | "cutHeight"
+                | "cutAngle"
+                | "cutBranches"
+                | "cutColour"
+                | "cutWeathering"
+                | "regrowthYears"
+                | "heightCap"
+                | "widthCap"
+                | "depthCap"
+                | "vigour"
+                | "leafLow"
+                | "leafHigh"
         ) && (v == &DATA["profiles"][&recipe.species]["settings"][key]
             || (v.is_number()
                 && v.as_f64() == DATA["profiles"][&recipe.species]["settings"][key].as_f64()))

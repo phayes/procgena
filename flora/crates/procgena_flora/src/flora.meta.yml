@@ -11,6 +11,9 @@ sections:
   - title: Leaves
     part: foliage
     settings: [recipe.density, recipe.leafCard, recipe.leafSize, recipe.droop, recipe.newGrowth, recipe.veins, recipe.variation]
+  - title: Cut and prune
+    part: wood
+    settings: [recipe.cutHeight, recipe.cutAngle, recipe.cutBranches, recipe.regrowthYears, recipe.cutColour, recipe.cutWeathering, recipe.heightCap, recipe.widthCap, recipe.depthCap, recipe.vigour, recipe.leafLow, recipe.leafHigh]
 settings:
   default_seed: {label: Seed, description: The TreeGen specimen seed., hidden: true}
   game_level: {label: Game level, description: Highest detail to draw., choices: [{label: Full, value: full}, {label: Game, value: game}, {label: Mobile, value: mobile}]}
@@ -34,3 +37,15 @@ settings:
   recipe.droop: {label: Droop, description: How far the foliage hangs., range: [0, 2], step: 0.01}
   recipe.veins: {label: Veins, description: Relief of the leaf veins., range: [0, 1], step: 0.01}
   recipe.variation: {label: Variation, description: Variation across the crown., range: [0, 1], step: 0.01}
+  recipe.cutHeight: {label: Cut height, description: Height in metres at which the stems are sawn off. Zero leaves them whole., range: [0, 100], step: 0.01}
+  recipe.cutAngle: {label: Cut angle, description: Slope of the cut in degrees from level., range: [0, 45], step: 1}
+  recipe.cutBranches: {label: Side branches, description: What happens to the branches below the cut., choices: [{label: Keep, value: keep}, {label: Clear, value: clear}]}
+  recipe.regrowthYears: {label: Regrowth, description: Years of new shoots since the cut., range: [0, 20], step: 0.1}
+  recipe.cutColour: {label: Cut wood colour, description: Colour of the heartwood that a cut shows.}
+  recipe.cutWeathering: {label: Cut weathering, description: How grey and cracked the cut wood is., range: [0, 1], step: 0.01}
+  recipe.heightCap: {label: Prune to height, description: Height in metres that the plant is pruned to. Zero leaves it free., range: [0, 35], step: 0.01}
+  recipe.widthCap: {label: Prune to width, description: Width in metres that the plant is pruned to along x. Zero leaves it free., range: [0, 35], step: 0.01}
+  recipe.depthCap: {label: Prune to depth, description: Width in metres that the plant is pruned to along z. Zero leaves it free., range: [0, 35], step: 0.01}
+  recipe.vigour: {label: Vigour, description: How well the plant grows. Weak plants are smaller and thinner., range: [0.2, 1.5], step: 0.01}
+  recipe.leafLow: {label: Leaves from, description: Share of the height below which the plant has no leaves., range: [0, 1], step: 0.01}
+  recipe.leafHigh: {label: Leaves up to, description: Share of the height above which the plant has no leaves., range: [0, 1], step: 0.01}

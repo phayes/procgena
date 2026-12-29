@@ -78,6 +78,7 @@ const { countryDraw } = await load('plants/countries/index.js')
 const { flowerOrgans, treeFlower } = await load('tree-flowers.js')
 const { flowerSpan } = await load('tree-flower-geometry.js')
 const { treeFruit } = await load('plants/tree-fruit.js')
+const { timberFor } = await load('cut-wood.js')
 
 // Settings of ProcThreeTree's leaf and branch cards. Flora models leaves instead, so an
 // import ignores these.
@@ -211,6 +212,8 @@ for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
             bloom: bloom(name, settings),
             // Clusters of fruit that hang from the shoots or grow on old wood.
             fruit: treeFruit(settings) ?? undefined,
+            // The kind of wood that shows where a stem is cut.
+            timber: timberFor(name),
         }
     } else {
         const s = cover[name]

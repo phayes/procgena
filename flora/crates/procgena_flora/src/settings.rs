@@ -240,6 +240,16 @@ impl Settings {
                 _ => 1.,
             };
         }
+        if p.vigour != 1. {
+            p.height *= p.vigour;
+            p.radius *= p.vigour;
+            p.leaf_size /= p.vigour.sqrt();
+        }
+        p.leaf_high = p.leaf_high.max(p.leaf_low);
+        if p.habit == "uprooted" {
+            p.cut_height = 0.;
+        }
+        p.cut_height = p.cut_height.min(p.height);
         if palm && (p.shape == "frond" || host["frond"].is_object() || name == "Quindío Wax Palm")
         {
             p.density *= spacing;

@@ -125,4 +125,44 @@ pub struct Recipe {
     pub frond_arch: f64,
     pub unfurl: f64,
     pub planes: String,
+    /// Height in metres at which the stems of a tree or shrub are sawn off, or 0 to leave them
+    /// whole. An uprooted tree is never sawn.
+    pub cut_height: f64,
+    /// Slope of the cut, in degrees from level.
+    pub cut_angle: f64,
+    /// `keep` leaves the side branches that grow below the cut, and `clear` takes them away
+    /// too, with all leaves and fruit.
+    pub cut_branches: String,
+    /// Colour of the heartwood that cuts show, as `#rrggbb`.
+    pub cut_colour: String,
+    /// How grey and cracked the cut wood is, from 0 for a fresh cut to 1.
+    pub cut_weathering: f64,
+    /// Years since the cut. New shoots break from below it and grow longer every year. At 0
+    /// there are none.
+    pub regrowth_years: f64,
+    /// Sizes in metres of the box that the plant is pruned to: its height, and its whole
+    /// widths along x and z. 0 leaves that side free. Palms are never pruned to a box.
+    pub height_cap: f64,
+    pub width_cap: f64,
+    pub depth_cap: f64,
+    /// How well the plant grows. 1 is usual. A lower value gives a smaller, thinner plant with
+    /// leaves that are larger for its size.
+    #[serde(default = "whole")]
+    pub vigour: f64,
+    /// The plant has leaves and fruit only between these two shares of its height.
+    pub leaf_low: f64,
+    #[serde(default = "whole")]
+    pub leaf_high: f64,
+}
+
+impl Recipe {
+    /// Whether the plant's stems are sawn off, which leaves ends that show bare wood.
+    #[must_use]
+    pub fn is_cut(&self) -> bool {
+        self.cut_height > 0. && self.habit != "uprooted"
+    }
+}
+
+fn whole() -> f64 {
+    1.
 }
