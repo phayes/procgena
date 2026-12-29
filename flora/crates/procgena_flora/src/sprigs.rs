@@ -11,21 +11,12 @@ pub(crate) const DETAIL: &str = "sprigs";
 /// such as `English Oak`. Use [`FloraOptions::validate`] to check the other settings.
 #[must_use]
 pub fn has_sprigs(species: &str) -> bool {
-    profile(species).is_some_and(|p| suits(species, p))
+    profile(species).is_some_and(suits)
 }
 
-/// As [`has_sprigs`], for the profile of `species`.
-pub(crate) fn suits(species: &str, profile: &Value) -> bool {
-    // Each leaf of these trees has hundreds of small leaflets, too many for the whole
-    // tree to fit in memory.
-    let vast = matches!(
-        species,
-        "Royal Poinciana" | "Guanacaste" | "African Locust Bean"
-    );
-    // With sprigs this low mat grows wider or narrower by a seventh of its height.
-    let resized = species == "Bearberry";
-    let woody = profile["plantKind"] == "tree" || profile["plantKind"] == "shrub";
-    woody && !vast && !resized
+/// As [`has_sprigs`], for a species' profile.
+pub(crate) fn suits(profile: &Value) -> bool {
+    profile["plantKind"] == "tree" || profile["plantKind"] == "shrub"
 }
 
 /// Returns whether the recipe's settings are compatible with sprigs, or it doesn't use

@@ -84,7 +84,7 @@ fn check_sprigs(
         Ok::<_, String>((mesh, size))
     };
     let (mesh, size) = grow(recipe)?;
-    let (card_mesh, card_size) = grow(&cards)?;
+    let (card_mesh, card_size) = grow(&cards).map_err(|e| format!("with cards: {e}"))?;
     let (wood, sprigs) = mesh.read_parts(d, q).map_err(|e| e.to_string())?;
     report.triangles = [card_size.triangles, size.triangles];
     report.models = sprigs.len();
@@ -123,9 +123,15 @@ fn check_sprigs(
         joint.is_some_and(|joint| place.joint == 0 || joint.kind != 0)
     };
     let places = sprigs.iter().flat_map(|s| &s.placements);
-    let loose = places.filter(|place| !moved(place)).count();
-    if loose > 0 {
-        fault(format!("{loose} copies have no joint"));
+    let loose: Vec<_> = places
+        .filter(|place| !moved(place))
+        .map(|place| place.joint)
+        .collect();
+    if !loose.is_empty() {
+        let [count, joints] = [loose.len(), joints.len()];
+        fault(format!(
+            "{count} copies have no joint: {loose:?} of {joints}"
+        ));
     }
 
     // The plant is about as large as with cards.
@@ -136,8 +142,10 @@ fn check_sprigs(
         let change = (size.size()[i] - shown[i]).abs() / shown[1];
         if change > 0.08 {
             let whole = (size.size()[i] - card_size.size()[i]).abs() / card_size.size()[1];
+            let [now, before] = [size.size()[i], shown[i]];
             fault(format!(
-                "axis {i} changed by {change:.3}, or {whole:.3} with the clear edges of cards"
+                "axis {i} changed by {change:.3}, or {whole:.3} with the clear edges of cards: \
+                 {before:.3} m with cards, {now:.3} m now"
             ));
         }
     }

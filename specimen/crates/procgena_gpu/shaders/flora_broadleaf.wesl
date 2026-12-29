@@ -24,6 +24,15 @@ const UNSET: f32 = -1.0;
 
 const RUST_COLOUR: vec3f = vec3f(0.47, 0.25, 0.106);
 
+// Bits of `p.traits`, numbered in `src/flora_maps/profile.rs`: heart-shaped leaves with
+// two shallow corners, and leaves with ribs from the base to the tip.
+const ANGLED: u32 = 536870912u;
+const BASAL_RIBS: u32 = 1073741824u;
+
+// Distance from the central vein to the middle of each lobe of a leaf with two round
+// lobes, and half the width of a lobe.
+const CLEFT_LOBE: vec2f = vec2f(0.43, 0.53);
+
 // A texel's position on its leaf.
 struct Point {
     // Quadrant, 0 to 3, which also varies the leaf's shape.
@@ -154,10 +163,22 @@ fn paint_leaves(pixel: vec2u) -> Texel {
             cover.vein=max(cover.vein,0.93*exp(-abs(f-basal)*86.0));
         }
         if p.form==21u && f>0.965-0.093*exp(-x*11.0) {cover.inside=false;}
-        let split=select(p.split_tip,0.27,p.form==18u && p.split_tip==0.0);
-        if (!stem && f<p.basal_notch*exp(-x*5.0)) || f>1.0-split*exp(-x*5.0) {cover.inside=false;}
+        if !stem && f<p.basal_notch*exp(-x*5.0) {cover.inside=false;}
+        if p.cleft>0.0 {
+            // One blade with two round lobes. Its ribs spread from the stalk.
+            let edges=cleft_edges(x);
+            cover.inside=(stem && f<0.3) || (f>edges.x && f<edges.y);
+            cover.vein=exp(-abs(sin(10.0*atan2(x,(f-0.16)*1.8)))*14.0);
+        }
+        if f>1.0-tip_split()*exp(-x*5.0) {cover.inside=false;}
         if p.venation!=0u {
             cover.vein=vein_pattern(across,f,outline,ribs,speck);
+        } else if (p.traits&BASAL_RIBS)!=0u {
+            // Strong ribs on both sides of the central vein, from the base to the tip.
+            let arch=positive_pow(sin(PI*f),0.78);
+            let inner=exp(-abs(x-0.39*arch)*69.0);
+            let outer=exp(-abs(x-0.73*arch)*54.0);
+            cover.vein=(0.36*cover.vein+rib+inner+0.81*outer)*p.vein_width;
         } else if p.vein_width != 1.0 {
             cover.vein = positive_pow(cover.vein, 1.0 / p.vein_width);
         }
@@ -259,10 +280,25 @@ fn heart_rim(a: f32, x: f32, pointed: bool) -> f32 {
     if (p.traits&32768u)!=0u {
         return 0.69+0.13*cos(a)+0.25*exp(-x*7.0)+0.195*exp(-abs(abs(a)-1.1)*4.3)+margin;
     }
+    // Two shallow corners at the shoulders of the leaf.
+    let corners=select(0.0,0.085*exp(-abs(abs(a)-0.95)*7.0),(p.traits&ANGLED)!=0u);
     if pointed {
-        return 0.68+0.32*cos(a)-0.121*cos(3.0*a)+0.214*exp(-x*5.0)+margin*(1.0-exp(-x*8.0));
+        return 0.68+0.32*cos(a)-0.121*cos(3.0*a)+0.214*exp(-x*5.0)+margin*(1.0-exp(-x*8.0))+corners;
     }
-    return 0.68+0.38*cos(a)-0.19*cos(3.0*a)+0.077*exp(-x*16.0)+margin;
+    return 0.68+0.38*cos(a)-0.19*cos(3.0*a)+0.077*exp(-x*16.0)+margin+corners;
+}
+
+// Lowest and highest points of a leaf with two round lobes, as fractions along the leaf,
+// at distance `x` from its central vein.
+fn cleft_edges(x: f32) -> vec2f {
+    let lobe=(x-CLEFT_LOBE.x)/CLEFT_LOBE.y;
+    let round=sqrt(max(0.0,1.0-lobe*lobe));
+    return vec2f(0.51-0.5*round,min(0.51+0.48*round,1.0-p.cleft*exp(-x*6.0)));
+}
+
+// Depth of the notch at the tip of the leaf, from 0 to 1.
+fn tip_split() -> f32 {
+    return select(p.split_tip,0.27,p.form==18u && p.split_tip==0.0 && p.cleft==0.0);
 }
 
 // Half-width of a heart-shaped leaf that narrows to a long tip, at fraction `f`.

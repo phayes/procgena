@@ -1,7 +1,8 @@
 import package::flora_continuation::{slot_order,rotation,turn,BRANCH_SALT};
+import package::flora_paint_common::p as paint;
 import package::noise::derive;
 import package::streams::{axis_angle,qmul,reset,counter,rand,ranged};
-import package::flora_limb::axis_at;
+import package::flora_limb::{axis_at,wooded};
 import package::flora_wood::shoot_anchor;
 import package::flora_common::{p,axes,rng,signed,UP,PI,unit,SHOOT_SPRIGS};
 import package::flora_buds::{flat_angle,group_size,FLAT_RANK,FLAT_ROLL,FLAT_TILT};
@@ -69,9 +70,9 @@ fn continuation_leaves(id:u32){
 }
 fn leaves(id: u32) {
     if id >= p.axis_count || axes[id].spray <= 0.0 { return; }
-    // Shoots without wood of their own have no joint, so their parent carries the leaves.
+    // Shoots without wood of their own have no joint, so a thicker limb carries the leaves.
     let bare=p.factor<0.03 || p.sprigs==SHOOT_SPRIGS;
-    carrier=1u+select(id,axes[id].parent,bare && axes[id].level==3u);
+    carrier=1u+select(id,wooded(id),bare);
     if p.s.continuation!=0u {continuation_leaves(id);return;}
     let count = axes[id].leaf_count;
     let first = axes[id].leaf_base;
@@ -109,8 +110,8 @@ fn leaves(id: u32) {
         if w.wand != 0u { along = f32(i)+FLAT_RANK; }
         let leader = (sprig || w.authored_card!=0u) && i+1u == count;
         var begin=select(0.045,0.18,p.s.gum_leaf!=0u);
-        if sprig && p.s.pine!=0u {begin=0.24;}
-        if w.gum_crown!=0u {begin=select(0.61,0.24,w.gum_scale>0.0);}
+        if sprig && w.burst!=0u {begin=0.5-0.35*w.shoot_weep;}
+        if w.gum_crown!=0u {begin=select(0.61,0.24,w.twig_style!=0u);}
         if p.s.tip_spray!=0u {begin=0.86;}
         begin=max(begin,axes[id].leaf_start);
         let t = select(begin+(1.0-begin)*along/f32(count),1.0,leader);
@@ -123,7 +124,22 @@ fn leaves(id: u32) {
         var side: vec3f;
         var size: f32;
         var light = tint;
-        if sprig {
+        if sprig && w.burst!=0u {
+            // Needles in brushes at the ends of the twigs. The shoots turn right round the
+            // tip, so that a brush looks full from every side.
+            let tangent = unit(mix(unit(b-a),chord,0.36));
+            let turn = phase+f32(i)*2.39996+0.3*signed(&state);
+            let open = select(1.42-0.72*t,0.0,leader)+select(0.42,0.08,leader)*signed(&state);
+            dir = tangent*cos(open)+(flank*cos(turn)+normal*sin(turn))*sin(open);
+            // Young shoots turn towards the light. Long lax needles hang down instead.
+            dir.y += 0.3-0.75*p.droop-1.25*w.shoot_weep;
+            dir = unit(dir);
+            side = unit(cross(dir,select(flank,normal,abs(dot(dir,normal))<0.9)));
+            side = roll_about(side,dir,1.1*f32(i)+0.4*signed(&state));
+            if side.z*dir.x<side.x*dir.z {side=-side;}
+            size = base_size*(0.8+0.12*t)*(1.0+0.21*signed(&state))*axes[id].leaf_scale;
+            light *= 0.91+0.16*t;
+        } else if sprig {
             let tangent = unit(mix(unit(b-a),chord,0.36));
             let bank = select(1.0,-1.0,(i%2u == 1u) != (cos(phase) < 0.0));
             let jitter = signed(&state);
@@ -149,10 +165,12 @@ fn leaves(id: u32) {
                 let flat = w.wand!=0u;
                 if flat {angle=atan2(chord.z,chord.x)+flat_angle(i,count);}
                 let tilt=signed(&state)*select(0.74,FLAT_TILT,flat)+select(0.39,0.08,flat)-p.droop;
-                dir = unit(vec3f(cos(angle),tilt,sin(angle))+chord*select(0.47,1.15,p.s.willow!=0u));
-                side = roll_about(vec3f(-sin(angle),0,cos(angle)),dir,signed(&state)*select(0.97,FLAT_ROLL,flat));
+                let plates = w.plates>0.0;
+                dir = unit(vec3f(cos(angle),tilt,sin(angle))+chord*select(0.47,1.15,p.s.willow!=0u)+UP*w.upright);
+                if plates {dir=unit(dir*vec3f(1.0,0.45,1.0));}
+                side = roll_about(vec3f(-sin(angle),0,cos(angle)),dir,signed(&state)*select(select(0.97,0.6,plates),FLAT_ROLL,flat));
                 if p.s.gum_leaf!=0u {
-                    dir=unit(dir-UP*(0.64+0.24*p.droop-0.34*t));
+                    dir=unit(dir-UP*(0.94+0.3*p.droop-0.34*t)*(1.0-0.73*max(0.0,paint.juvenile)));
                     side=roll_about(unit(cross(dir,UP)),dir,signed(&state)*1.34);
                 }
                 if p.s.authored_card!=0u {

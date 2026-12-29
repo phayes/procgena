@@ -12,7 +12,7 @@ struct Wood {
     reach:f32, drop:f32, bend:f32, exposure:f32, wind:f32,
     low:f32, high:f32, rachis_arch:f32, pinna_start:f32,
     pitch:f32, scatter:f32, stalk:f32, fingers:f32, split:f32,
-    blade_length:f32, aspect:f32, spray:f32, gum_scale:f32,
+    blade_length:f32, aspect:f32, spray:f32,
     bloom:f32, bloom_scale:f32, organ_size:f32, organ_density:f32,
     flower_scale:f32, frequency:f32, fruit_scale:f32,
     flower_drop:f32, tube:f32, funnel:f32,
@@ -53,6 +53,17 @@ struct Wood {
     girth:f32, girth_reach:f32, bole_girth:f32, bark_tile:f32,
     mottled:u32, girdled:u32, tight:u32, sleek:u32, paper:u32,
     lobes:f32, iriartea:u32, eucalypt:u32,
+    // How needle shoots sit on the twigs: in brushes around each tip if `burst` is set,
+    // hanging by `shoot_weep`.
+    burst:u32, shoot_weep:f32,
+    // How strongly leaves reach up instead of out.
+    upright:f32,
+    // Twiglets: `Twiglet` in `src/flora/twiglets.rs`.
+    twig_style:u32, twig_chance:f32, twig_span:f32, twig_leaf:f32, twig_width:f32, twig_forks:u32,
+    twig_angle:f32, twig_gap:f32, twig_turn:f32, twig_paired:u32,
+    twig_leaves:u32, twig_stems:u32,
+    // Rows of points along their leaves, or 0 for leaves like all others.
+    twig_detail:u32,
 }
 
 fn curve(stations:array<f32,5>, t:f32) -> f32 {

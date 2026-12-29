@@ -115,8 +115,8 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
         if profile["settings"]["planes"].is_string() {
             profile["settings"]["detail"] = json!("closeup");
         }
-        // Trees and shrubs have shaped leaves too, wherever sprigs can model them.
-        if crate::sprigs::suits(species, profile) {
+        // Trees and shrubs have shaped leaves too.
+        if crate::sprigs::suits(profile) {
             profile["settings"]["detail"] = json!(crate::sprigs::DETAIL);
         }
         let family = profile["settings"]["asset"]

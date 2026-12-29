@@ -106,7 +106,20 @@ pub(crate) fn blossom(r: &Recipe) -> Option<Blossom> {
     }
 }
 
-pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
+/// How deeply the plant's leaves are parted into two round lobes, from 0 to 1, or `None` if
+/// they have another shape.
+pub(crate) fn cleft(r: &Recipe) -> Option<f64> {
+    let foliage = &profile(leaf_donor(r)).or_else(|| profile(&r.species))?["foliage"];
+    let form = match r.leaf_form.as_str() {
+        "" | "native" => foliage["form"].as_str().unwrap_or(""),
+        form => form,
+    };
+    foliage["cleft"].as_f64().filter(|_| form == "bilobed")
+}
+
+/// Adds the settings that come from the species. `joined` joins the small leaflets along
+/// each side stalk of a leaf that is divided twice.
+pub(super) fn pack(r: &Recipe, joined: bool, words: &mut Vec<u32>) {
     let host = profile(&r.species).unwrap_or(&Value::Null);
     let donor = profile(leaf_donor(r)).unwrap_or(host);
     let f = &donor["foliage"];
@@ -207,6 +220,9 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
         toothed.is_some(),
         lobes.is_some(),
         host["nature"]["foldedLeaves"] == true,
+        joined,
+        b("angled"),
+        b("basalRibs"),
     ]
     .iter()
     .enumerate()
@@ -424,10 +440,9 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
     } else if f["spruce"].is_object() {
         ("spruce", &f["spruce"])
     } else {
-        (
-            f["branchlet"]["layout"].as_str().unwrap_or(""),
-            &f["branchlet"],
-        )
+        let branchlet = &f["branchlet"];
+        let arrangement = branchlet["plan"].as_str().or(branchlet["layout"].as_str());
+        (arrangement.unwrap_or(""), branchlet)
     };
     let q = |key: &str, default: f64| shoot[key].as_f64().unwrap_or(default);
     let length = q("length", 0.57);
@@ -460,6 +475,8 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
                 "cypress",
                 "trimerous",
                 "yew",
+                "cord",
+                "fern",
             ],
         ),
         forks.round() as u32,
@@ -551,6 +568,14 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
     words.extend(super::flower(r).map_or([0; 15], |flower| flower.words()));
     words.extend(toothed.map_or([0; 25], |leaflets| leaflets.words(n("width", 0.4))));
     words.extend(lobes.map_or([0; 16], |lobes| lobes.words(n("width", 0.4))));
+    words.extend([
+        bits(q("angle", 0.)),
+        bits(q("fingers", 0.)),
+        bits(q("tilt", 0.)),
+        bits(0.001 * q("gap", 3.)),
+        u32::from(shoot["square"] == true),
+        bits(cleft(r).unwrap_or(0.)),
+    ]);
     if !layout.is_empty() {
         words[20] = bits(r.leaf_bend.unwrap_or_else(|| n("bend", 0.)));
         words[82] = bits(r.leaf_pairs.unwrap_or_else(|| n("pairs", 10.)));

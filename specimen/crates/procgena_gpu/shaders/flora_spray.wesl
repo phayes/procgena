@@ -183,6 +183,10 @@ fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f
     var normal = unit(unit(base + dir * (size * 0.58) - cluster) + UP * 0.65 + dir * 0.32);
     if twig {
         normal = unit(unit(cross(side,dir))*0.43 + UP*0.77 + dir*0.29);
+        if p.s.burst!=0u {
+            // Shade the tufts of one bough together, as a rounded cushion.
+            normal = unit(normal*0.45 + unit(base+dir*(size*0.58)-cluster)*0.5 + UP*0.3);
+        }
     }
     let shade = (0.945 + signed(state) * select(0.22,0.074,twig))*tint;
     let ratio = (select(0.06,0.25,twig) + rng(state)*select(0.63,0.23,twig))*p.variation;
@@ -190,6 +194,11 @@ fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f
     let mean = max(vec3f(0.012), mix(p.leaf_colour,p.tip_colour,0.3));
     var colour = min(vec3f(4.2),mix(p.leaf_colour,p.tip_colour,ratio)/mean)*shade;
     if bloom { colour = vec3f(shade*(1.0+(ratio-0.3)*0.45)); }
+    else if twig {
+        // Needles on one tree share a hue. A full mix with the tip colour would turn
+        // half of a blue conifer brown.
+        colour=mix(vec3f(dot(colour,vec3f(0.2126,0.7152,0.0722))),colour,0.22);
+    }
     if !blossom { colour *= leaf_tint; }
     let roll = rng(state);
     let curl = (roll * 2.0 - 1.0) * 0.12 + 0.085;
@@ -212,10 +221,21 @@ fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f
         if rng(state)<chance {tile=2u+id%2u; size*=select(0.83,1.23,magnolia);}
     }
     if twig { tile = min(3u,u32(roll*select(4.0,2.0,p.organ_none != 0u || p.s.organ==10u))); }
-    if p.s.gum_scale>0.0 && !blossom {
-        var spray=p.seed+93133u+0x6d2b79f5u*(id-1u);
-        tile=0u;
-        if id>0u && rng(&spray)<min(0.65,p.height/45.0){tile=1u;size*=p.s.gum_scale;w=0.42;}
+    if p.s.twig_style!=0u && tile<2u && !blossom {
+        size*=p.s.twig_span*p.s.twig_leaf;
+        if p.sprigs==0u {
+            // Cards have no twiglets. Fill the crown with larger leaves instead.
+            size*=sqrt(p.s.twig_span);
+        }else{
+            // The first picture is a single leaf, and the others are twiglets.
+            var twiglet=p.seed+93133u+0x6d2b79f5u*(id-1u);
+            tile=0u;
+            if id>0u && rng(&twiglet)<p.s.twig_chance {
+                tile=1u+id%select(3u,1u,bloom || p.organ_none!=0u);
+                size/=p.s.twig_leaf;
+                w=0.42;
+            }
+        }
     }
     if p.s.authored_card!=0u {
         // The painted card already carries leaf and twig colour. Use the

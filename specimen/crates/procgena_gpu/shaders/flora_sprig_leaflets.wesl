@@ -3,7 +3,7 @@
 
 import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI};
-import package::flora_compound::arc;
+import package::flora_compound::{arc, joined_row, joined_width, JOINED_ROWS};
 import package::flora_spray::Blade;
 import package::flora_sprig_leaves::{above_petiole, leaf_triangle, petiole, raised_point, STALK_FOOT};
 import package::flora_toothed::{teeth_per_vein, toothed_leaflet, toothed_width, tooth_shift, vein_count, worn_width, Toothed, TOOTHED};
@@ -15,8 +15,13 @@ const FINGER_STEPS = 8u;
 const LEAFLET_STEPS = 7u;
 const STEPS = array<f32, LEAFLET_STEPS>(0.0, 0.1, 0.28, 0.5, 0.72, 0.9, 1.0);
 
+// Rows of points between the ends of a plain leaflet, or 0 for the full `LEAFLET_STEPS`.
+// Twiglets with very many leaves set this before they build them.
+var<private> plain_rows: u32 = 0u;
+
 // How far along each small leaflet of a divided leaf its rows of points are. Trees with
-// very many leaves have three rows, or two. `p.pinnule_rows` is the count.
+// very many leaves have three rows, or two. `p.pinnule_rows` is the count, or 0 where those
+// along each side stalk join into one strip.
 fn pinnule_row(j: u32) -> f32 {
     if p.pinnule_rows == 2u {
         return array<f32, 2>(0.1, 0.9)[j];
@@ -140,8 +145,13 @@ fn begin_strip(blade: Blade, a: vec2f, b: vec2f) {
 // Continues the strip to a new edge.
 fn extend_strip(blade: Blade, a: vec2f, b: vec2f, leaf: u32) {
     let next = array<Point, 2>(posed_point(blade, a), posed_point(blade, b));
-    leaf_triangle(strip[0], strip[1], next[1], leaf);
-    leaf_triangle(strip[0], next[1], next[0], leaf);
+    // An edge that is a single point needs only one triangle.
+    if any(strip[0].uv != strip[1].uv) {
+        leaf_triangle(strip[0], strip[1], next[1], leaf);
+    }
+    if any(a != b) {
+        leaf_triangle(strip[0], next[1], next[0], leaf);
+    }
     strip = next;
 }
 
@@ -221,7 +231,7 @@ fn toothed_leaf(blade: Blade, leaf: u32) {
 // the half of a side leaflet that faces the twig.
 fn half_leaflet(blade: Blade, l: Toothed, long: vec2f, aside: vec2f, lower: bool, leaf: u32) {
     let foot = vec2f(0.0, l.foot);
-    let plain = p.pinnule_rows == 2u;
+    let plain = p.pinnule_rows <= 2u;
     let teeth = teeth_per_vein() * vein_count();
     let count = select(2u * teeth, LEAFLET_STEPS - 1u, plain);
     let per_rib = select(2u * teeth_per_vein() * select(3u, 1u, p.pinnule_rows == 5u), 2u, plain);
@@ -279,7 +289,9 @@ fn plain_leaflets(blade: Blade, leaf: u32) {
     // Rows for each part of a divided leaflet: one in the gap before it, then one or two
     // beside it, depending on the number of leaves.
     let each = clamp(p.pinnule_rows, 2u, 3u);
-    let rows = select(LEAFLET_STEPS, each * u32(ceil(paint.pinnae)) + each + 1u, divided);
+    let joined = divided && p.pinnule_rows == 0u;
+    let whole = select(plain_rows + 2u, LEAFLET_STEPS, plain_rows == 0u);
+    let rows = select(select(whole, each * u32(ceil(paint.pinnae)) + each + 1u, divided), JOINED_ROWS, joined);
     for (var i = 0u; i < 2u * u32(pairs); i++) {
         let pair = f32(i / 2u);
         let side = f32(i % 2u) * 2.0 - 1.0;
@@ -291,14 +303,18 @@ fn plain_leaflets(blade: Blade, leaf: u32) {
         for (var j = 0u; j < rows; j++) {
             var t = 0.0;
             var cut = 1.0;
-            if divided {
+            if joined {
+                t = joined_row(j);
+            } else if divided {
                 let within = select(array<f32, 3>(0.0, 0.3, 0.7)[j % each], 0.5 * f32(j % each), each == 2u);
                 t = saturate((f32(j / each) - 0.5 + within - 0.14 * side) / paint.pinnae);
                 cut = 1.0 - 0.67 * pow(abs(sin(PI * (t * paint.pinnae + 0.14 * side))), 6.0);
+            } else if plain_rows > 0u {
+                t = saturate((f32(j) - 0.45) / (f32(plain_rows) + 0.1));
             } else {
                 t = STEPS[j];
             }
-            let width = widest * arc(t, select(0.61, 0.34, divided)) * cut;
+            let width = select(widest * arc(t, select(0.61, 0.34, divided)) * cut, joined_width(t), joined);
             let x = 0.01 + t * reach;
             let middle = foot + x * select(0.141, 0.28, single) + 0.015 * x * x;
             let a = vec2f(side * x, middle - pitch * width);
@@ -458,6 +474,18 @@ fn divided_leaflet(blade: Blade, l: Leaflet, pairs: u32, leaf: u32) {
     let fine = has_trait(FINE_PINNULES);
     let alternate = has_trait(ALTERNATE_PINNULES);
     let long_form = (pairs == 3u && paint.pinnae >= 10.0) || fine;
+    if p.pinnule_rows == 0u {
+        for (var j = 0u; j < JOINED_ROWS; j++) {
+            let t = joined_row(j);
+            let width = joined_width(t);
+            if j == 0u {
+                begin_strip(blade, on_leaflet(l, t, -width), on_leaflet(l, t, width));
+            } else {
+                extend_strip(blade, on_leaflet(l, t, -width), on_leaflet(l, t, width), leaf);
+            }
+        }
+        return;
+    }
     let wire = select(0.046, 0.02, long_form);
     let end = 1.0 - select(0.65, 0.43, alternate) / paint.pinnae;
     begin_strip(blade, on_leaflet(l, 0.0, -wire), on_leaflet(l, 0.0, wire));

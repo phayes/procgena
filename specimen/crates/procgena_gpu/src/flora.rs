@@ -8,7 +8,10 @@ use wgpu::{util::DeviceExt, *};
 
 mod plants;
 mod sprigs;
+mod twiglets;
 mod woody;
+
+pub(crate) use sprigs::joins_leaflets;
 
 pub(crate) const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
 pub(crate) const BOTANICAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_plants.wgsl"));
@@ -248,6 +251,10 @@ impl Request {
         debug_assert_eq!(data.len(), GRID_WORD);
         data.extend((0..GRID_SIZES).flat_map(|n| grid_counts(p.ring_res, p.curve_res, n)));
         woody::pack(p, &mut data);
+        data.push(
+            self.sprigs
+                .map_or(0, |kind| sprigs::Detail::of(self, kind).twiglet_rows),
+        );
         data.resize(data.len().next_multiple_of(4), 0);
         data
     }
@@ -756,7 +763,7 @@ impl Flora {
                     let grow = |pass: &mut ComputePass<'_>, step| {
                         kernels.run(d, module, pass, &tree, sprigs, scratch, step);
                     };
-                    for &step in scratch.models() {
+                    for step in scratch.models() {
                         grow(&mut pass, step);
                     }
 

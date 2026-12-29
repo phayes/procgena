@@ -172,6 +172,16 @@ fn axis_at(id: u32, t: f32) -> vec3f {
     return mix(axes[id].points[i].xyz, axes[id].points[i + 1u].xyz, x - f32(i));
 }
 
+// The nearest axis with wood, from `id` down to the trunk. Leafy shoots may have none, and
+// then hang from the joint of the axis that this returns.
+fn wooded(id: u32) -> u32 {
+    var at = id;
+    while at != 0u && axes[at].level == 3u {
+        at = axes[at].parent;
+    }
+    return at;
+}
+
 // Number of segments in the trunk's resampled path, at most 144.
 fn trunk_segments() -> u32 {
     if p.bush != 0u {

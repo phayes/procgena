@@ -1,5 +1,6 @@
 //! TreeGen's growth profile. All sampling, attachment, path construction
 //! and tessellation take place in the growth kernels. See flora/LICENSE-TreeGen.
+use super::twiglets::Twiglet;
 use procgena_flora::Settings;
 use serde_json::Value;
 
@@ -69,7 +70,7 @@ pub(super) fn density(p: &Settings) -> f64 {
         "English Oak" | "Northern Red Oak" => 19.,
         _ => 17.,
     };
-    p.density / p.leaf_spacing * p.spacing * n
+    p.density / p.leaf_spacing * p.spacing * n * number(&p.foliage["dense"], 1.)
 }
 
 // How far the shoots of a tree hang like a curtain, as a share of a weeping willow's, or 0
@@ -741,13 +742,6 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
             || larch
             || matches!(name, "Coast Redwood" | "Bald Cypress"))
         && !c["tiers"].is_number();
-    let gum_scale = if p.donor() == name && p.leaf_form == "native" && l["adultLength"].is_number()
-    {
-        (0.29 * (number(&p.host["settings"]["height"], 1.) / number(&l["adultLength"], 1.)).sqrt())
-            .clamp(1.8, 6.)
-    } else {
-        0.
-    };
     data.extend([
         10 + basal(p),
         habit,
@@ -803,7 +797,6 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
             p.blade_length,
             number(&p.shoot["aspect"], 1.),
             spray(p),
-            gum_scale,
             number(&l["bloom"], 0.7),
             number(&l["bloomScale"], 1.),
             p.organ_size,
@@ -935,7 +928,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
             g["fill"] == true,                                  // fill
             g["adultLength"].is_number() && p.habit != "pollarded", // gum_crown
             l["adultLength"].is_number() && p.leaf_form == "native", // gum_leaf
-            p.donor() == "Sydney Red Gum",                      // opposite
+            p.donor() == "Sydney Red Gum" || number(&l["gumJuvenile"], 0.) > 0.45, // opposite
             l["pine"].is_object(),                              // pine
             l["tipSpray"] == true,                              // tip_spray
             l["axillary"].is_string(),                          // axillary
@@ -1090,4 +1083,12 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         u32::from(name == "Iriartea deltoidea"),
         u32::from(gum),
     ]);
+
+    // How the leaves sit on the twigs.
+    data.extend([
+        u32::from(p.shoot["burst"] == true),
+        bits(number(&p.shoot["weep"], 0.)),
+        bits(number(&l["upright"], 0.)),
+    ]);
+    data.extend(Twiglet::words(Twiglet::of(p)));
 }

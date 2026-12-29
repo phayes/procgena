@@ -1,8 +1,36 @@
 // Cutouts from TreeGen foliage.js and maps.js. Evaluate the nearest row or
 // finger for this texel. All measurements are in the card's own coordinates.
 import package::flora_paint_common::{p,PI};
+// `vein` is 1 on a pale, raised vein, and below 0 in a dark groove.
 struct Sample {inside:bool, vein:f32}
 fn arc(t:f32, power:f32)->f32 {return pow(max(0.0,sin(PI*saturate(t))),power);}
+
+// The bit of `p.traits` for leaves with very many small leaflets. Those along each side
+// stalk join into one strip, with grooves in place of the gaps between them.
+const JOINED: u32 = 268435456u;
+const GROOVE: f32 = -1.6;
+
+// Where on its side stalk a strip starts and ends, as fractions of the stalk's length, and
+// how many rows of points it has. Keep the count in step with `src/flora/sprigs.rs`.
+const JOINED_ENDS = vec2f(0.03, 0.98);
+const JOINED_ROWS = 3u;
+
+fn joined_row(j: u32) -> f32 {
+    return mix(JOINED_ENDS.x, JOINED_ENDS.y, f32(j) / f32(JOINED_ROWS - 1u));
+}
+
+// Half the width of a strip at fraction `t` of its side stalk, in distances between pairs.
+fn joined_width(t: f32) -> f32 {
+    var wide = 0.35;
+    if (p.traits & 65536u) != 0u && p.pairs == 2.0 {
+        wide = 0.2;
+    }
+    return wide * (1.0 - 0.6 * t);
+}
+
+fn on_strip(t: f32, d: f32) -> bool {
+    return t > JOINED_ENDS.x && t < JOINED_ENDS.y && d < joined_width(t);
+}
 
 fn leaflet(x:f32,v:f32,side:f32,variant:f32)->Sample{
     let pairs=max(1.0,p.pairs);
@@ -27,6 +55,10 @@ fn leaflet(x:f32,v:f32,side:f32,variant:f32)->Sample{
         let mid=terminal && x<select(0.156,0.374,single)*arc((v-base)/(0.97-base),0.65);
         let stalk=x<0.028 && v>0.0 && v<select(select(last+0.026,0.82,terminal),start+0.02,bifoliate);
         let vein=0.78*exp(-d*24.0)+0.35*exp(-abs(sin(PI*sec+3.0*d))*8.0);
+        if divided && (p.traits&JOINED)!=0u && !mid && !stalk {
+            let groove=pow(abs(sin(PI*sec)),6.0)*smoothstep(0.03,0.08,d);
+            return Sample(x>0.01 && on_strip(t,d),mix(vein,GROOVE,groove));
+        }
         return Sample(stalk||mid||(x<reach && d<width*serration),select(vein,exp(-x*47.0),mid||stalk));
     }
     if (p.traits&131072u)!=0u {
@@ -79,7 +111,12 @@ fn leaflet(x:f32,v:f32,side:f32,variant:f32)->Sample{
         let fraction=d/(width*(1.0-0.37*t*t));
         let w=(0.35+0.042*sin(4.0*cell+i+variant))*arc(fraction,0.53);
         let rib=d<select(0.048,0.021,long_form) && t*p.pinnae<p.pinnae-select(0.65,0.43,alternate);
-        return Sample(rib||(cell> -0.48 && cell<p.pinnae-0.5 && fraction<1.0 && dist<w),0.71*exp(-d*26.0)+0.52*exp(-dist*19.0));
+        let vein=0.71*exp(-d*26.0)+0.52*exp(-dist*19.0);
+        if (p.traits&JOINED)!=0u {
+            let groove=smoothstep(0.3,0.42,dist)*smoothstep(0.02,0.06,d);
+            return Sample(on_strip(t,d),mix(vein,GROOVE,groove));
+        }
+        return Sample(rib||(cell> -0.48 && cell<p.pinnae-0.5 && fraction<1.0 && dist<w),vein);
     }
     let edge=1.0-p.tooth*(1.0-fract(8.0*t+0.22*variant));
     let blade=max(0.0,t-p.petiolule)/(1.0-p.petiolule);

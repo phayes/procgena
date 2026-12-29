@@ -32,11 +32,12 @@ fn finish(){
     draws[tile]=vec4u(6u*count,1u,tile*CAPACITY*6u,0u);
     let pine=p.shoot_type==1u;
     let limit=vec2f(p.span,p.shoot_length)*select(vec2f(0.953,0.98),vec2f(0.96,0.99),pine);
-    bounds[tile]=select(limit/max(limit,extent),vec2f(1),p.shoot_type==2u);
+    // Spruces and cords already keep inside their picture.
+    bounds[tile]=select(limit/max(limit,extent),vec2f(1),p.shoot_type==2u||p.shoot_type>=18u);
 }
 // Negative radius marks wood. The extra light offset identifies tapered ends.
 fn emit(a:vec3f,b:vec3f,r:f32,light:f32,wood:bool,taper:bool){
-    if count>=CAPACITY {return;}
+    if counting||count>=CAPACITY {return;}
     strokes[tile*CAPACITY+count]=Stroke(a,select(r,-r,wood),b,light+select(0.0,4.0,taper));
     count+=1u;
     if !wood || p.shoot_type>2u {extent=max(extent,max(abs(a.xy),abs(b.xy)));}
@@ -45,7 +46,72 @@ fn emit(a:vec3f,b:vec3f,r:f32,light:f32,wood:bool,taper:bool){
 const STEM_LIGHT=0.38;
 fn stem(a:vec3f,b:vec3f,r:f32,green:bool){emit(a,b,r,STEM_LIGHT,!green,false);}
 fn bud(b:vec3f,axis:vec3f,r:f32){emit(b,b+axis*2.2*r,r,0.74,true,true);}
+// Needles laid out so far, and in the whole shoot once `recount` has run.
+var<private> needles:u32;
+var<private> total:u32;
+// Set while a shoot is only being counted. Nothing is drawn then.
+var<private> counting:bool;
+
+// Lay out the shoot once between `count_first` and `recount`, to learn how many needles
+// it has, and then again to draw it.
+fn count_first(){counting=true;}
+fn recount(){
+    total=needles;
+    needles=0u;
+    cursor=0u;
+    count=0u;
+    counting=false;
+}
+// Needles that share a socket, and are kept or left out together.
+fn bundle_size()->u32 {
+    switch p.shoot_type {
+        case 1u: {return max(1u,u32(p.tuft));}
+        case 16u: {return 3u;}
+        case 11u,14u,15u,18u,19u: {return 2u;}
+        default: {return 1u;}
+    }
+}
+// The most needles to keep on one shoot. Bent ones cost twice as much.
+fn most_needles()->u32 {
+    switch p.shoot_type {
+        case 1u: {return select(12000u,4200u,p.weep>0.0&&p.blade_length>0.03);}
+        case 2u,8u,9u: {return 12000u;}
+        case 16u: {return 4299u;}
+        case 19u: {return 4000u;}
+        default: {return 4300u;}
+    }
+}
+// The place of item `i` among the `most` that are kept of `n`, or -1 if it is left out.
+fn thinned(i:u32,n:u32,most:u32)->i32 {
+    if n<=most {return i32(i);}
+    let place=(i*most+n-1u)/n;
+    return select(-1,i32(place),place<most&&(place*n)/most==i);
+}
+// Share of the needles to keep. A stroke is wider than a real needle, so a shoot with
+// all of them would close into one solid blade.
+fn sparseness()->f32 {
+    let size=p.blade_length;
+    switch p.shoot_type {
+        case 1u: {return select(max(0.5,0.95-1.4*size/p.shoot_length),0.62,size<=0.03);}
+        case 2u: {return clamp(1.75-50.0*size,0.5,1.0);}
+        case 3u: {return 0.72;}
+        case 8u,12u: {return 0.6;}
+        case 9u: {return 0.4;}
+        default: {return 1.0;}
+    }
+}
 fn needle(a:vec3f,mid:vec3f,b:vec3f,r:f32,light:f32,bent:bool){
+    // Leave out whole bundles, spread evenly.
+    let index=needles;
+    needles+=1u;
+    if counting {return;}
+    extent=max(extent,max(abs(a.xy),abs(b.xy)));
+    if bent {extent=max(extent,abs(mid.xy));}
+    let bundle=bundle_size();
+    let kept=thinned(index/bundle,total/bundle,most_needles()/bundle);
+    if kept<0 {return;}
+    let place=select(u32(kept)*bundle+index%bundle,u32(kept),p.shoot_type==1u);
+    if fract(f32(place)*0.754877666)>sparseness() {return;}
     if bent {emit(a,mid,r,light-0.09,false,false);}
     emit(select(a,mid,bent),b,r,light,false,(p.traits & 32u)==0u);
 }

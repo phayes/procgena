@@ -85,16 +85,7 @@ fn plants_default_to_modelled_leaves() {
         }
     }
     assert_eq!(modelled, 309);
-    cards.sort_unstable();
-    assert_eq!(
-        cards,
-        [
-            "African Locust Bean",
-            "Bearberry",
-            "Guanacaste",
-            "Royal Poinciana"
-        ]
-    );
+    assert!(cards.is_empty(), "{cards:?} still use cards");
 
     // An explicit `balanced` setting overrides the default and keeps leaf cards.
     let cards = import_treegen(r#"{"species":"Lady Fern","detail":"balanced"}"#).unwrap();

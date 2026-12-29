@@ -2,18 +2,29 @@
 // in order. Each stroke is then a rectangle with analytically clipped ends.
 // Depth testing resolves overlap without iterating every needle per texel.
 import package::flora_paint_common::p;
-import package::flora_shoot::{CAPACITY,Stroke,begin,finish};
+import package::flora_shoot::{CAPACITY,Stroke,begin,count_first,recount,finish};
 import package::flora_pine::{pine,spruce};
+import package::flora_cords::{whipcord,fern_spray};
 import package::flora_branchlet::branchlet;
 
 @compute @workgroup_size(1)
 fn grow_shoot(@builtin(global_invocation_id) gid:vec3u) {
     begin(gid.x);
     if (p.blooms!=0u && gid.x>=2u)||(p.close!=0u && gid.x==3u) {finish();return;}
-    if p.shoot_type==1u {pine();}
-    else if p.shoot_type==2u {spruce(gid.x);}
-    else {branchlet(gid.x);}
+    count_first();
+    grow(gid.x);
+    recount();
+    grow(gid.x);
     finish();
+}
+fn grow(tile:u32){
+    switch p.shoot_type {
+        case 1u: {pine(tile);}
+        case 2u: {spruce(tile);}
+        case 18u: {whipcord(tile);}
+        case 19u: {fern_spray(tile);}
+        default: {branchlet(tile);}
+    }
 }
 @group(0) @binding(3) var<storage,read> lines:array<Stroke>;
 @group(0) @binding(4) var<storage,read> fit:array<vec2f>;
@@ -35,7 +46,8 @@ fn project(@builtin(vertex_index) i:u32)->Varying{
     let wood=segment.radius<0.0;
     var width=0.0025;
     if k==16u {width=0.007;}
-    else if k>=13u && k<=15u {width=0.0048;}
+    else if k==4u {width=select(0.0052,0.0068,p.blade_length<0.00699);}
+    else if (k>=13u && k<=15u)||k>=18u {width=0.0048;}
     else if k==11u || k==12u {width=0.00148;}
     let sy=side*0.99/p.shoot_length;
     let size=max(max(select(0.78,1.26,wood),abs(segment.radius)*sy),side*select(width,0.0037,wood));
@@ -75,7 +87,10 @@ fn frond(in:Varying)->Pixel {
     let side=in.params.w;
     let place=fract(floor(in.position.xy)/side);
     let exposure=clamp(place.y+0.8*abs(place.x-0.5),0.0,1.0);
-    let value=0.57+0.32*light+0.13*ridge*p.veins+0.18*t+0.22*exposure-0.12*p.spots*(1.0-light);
+    // Needles shade each other inside a shoot, so darken their bases more than their tips.
+    let shade=select(select(0.16,0.3,p.shoot_type<=2u),0.0,wood);
+    let value=select(0.62,0.57,wood)-shade+(0.32+shade)*light+0.13*ridge*p.veins
+        +(0.18+0.9*shade)*t+0.22*exposure-0.12*p.spots*(1.0-light);
     let colour=select(mix(p.leaf,p.tips,clamp(light*0.59,0.0,0.78)),vec3f(0.46,0.3,0.18),wood)*value;
     let ao=min(1.0,0.67+0.21*light+0.18*exposure);
     let rough=select(sqrt(p.leaf_roughness)+0.06-0.08*ridge,0.84,wood);

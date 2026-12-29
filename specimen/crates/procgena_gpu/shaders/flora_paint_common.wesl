@@ -51,6 +51,11 @@ struct Paint {
     // The shape of leaves with blunt lobes, packed by flora_maps/lobes.rs.
     lobes:Lobes,
     lobe_crease:f32, lobe_veins:f32, lobe_base:f32, lobe_pleat:f32, lobe_aspect:f32,
+    // The cords of `flora_cords.wesl`: the angle between them, how many leave each side
+    // shoot, how steeply their scales point forward and the distance between those.
+    cord_angle:f32, cord_fingers:f32, cord_tilt:f32, cord_gap:f32, square_cords:u32,
+    // How deeply a leaf with two round lobes is parted, from 0 (not such a leaf) to 1.
+    cleft:f32,
 }
 @group(0) @binding(6) var<storage,read> p:Paint;
 struct Texel {albedo:vec4f, orm:vec3f, height:f32}

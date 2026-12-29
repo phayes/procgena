@@ -14,13 +14,14 @@ import package::flora_paint_common::p as paint;
 import package::flora_common::{p, axes, bounds, density, vertices, UP, PI, unit, rng, signed, voxel, deposit_leaf, CARD_SPRIGS, LEAF_SPRIGS, SHOOT_SPRIGS, SNOW};
 import package::flora_sprig_fans::{grow_fan, has_fans};
 import package::flora_buds::{cane_share, flat_angle, group_size, shoot_radius, FLAT_BRANCHES, FLAT_RANK, FLAT_ROLL, FLAT_TILT};
-import package::flora_limb::axis_at;
+import package::flora_limb::{axis_at, wooded};
 import package::flora_spray::{Blade, fresh_tint, model_length, organ_tile, roll_about, autumn_tint};
 import package::flora_sprig_leaves::unfold_leaf;
 import package::flora_sprig_mesh::{begin_model, finish_model, kinds, resume_model, sprig_draws, sprig_vertices, triangle, SHOOT};
 import package::flora_organ::PETALS;
 import package::flora_sprig_organs::{grow_organ, organ_length};
 import package::flora_sprig_petals::{grow_truss, grow_trussless, trussless};
+import package::flora_sprig_twiglets::grow_twiglet;
 import package::flora_sprig_twigs::{grow_spray, SPRAY_LEAVES};
 import package::streams::{qmul, axis_angle};
 import package::surface::{Point, rotate};
@@ -211,14 +212,42 @@ fn grow_single_leaf(tile: u32) {
         grow_fan(tile);
         return;
     }
-    // Tall gums draw a whole twig in the second picture, wider than a leaf.
-    let width = select(p.leaf_width, 0.42, p.s.gum_scale > 0.0 && tile == 1u);
     // Light the leaves as part of the rounded tuft that they grow in.
     let normal = unit(vec3f(1.3, 0.65, 0));
-    unfold_leaf(
-        Blade(vec3f(0), vec3f(1, 0, 0), vec3f(0, 0, 1), model_length(tile), width, normal, 0.085, tile, vec3f(1), false, false),
-        0u,
+    let blade = Blade(
+        vec3f(0), vec3f(1, 0, 0), vec3f(0, 0, 1), model_length(tile), p.leaf_width, normal, 0.085, tile, vec3f(1), false, false,
     );
+    // `grow_twiglets` builds the ones that hold twiglets.
+    if p.s.twig_style == 0u || tile == 0u {
+        unfold_leaf(blade, 0u);
+    }
+}
+
+// Adds the twiglets of model `id` once `grow_sprig` has built the rest of it.
+fn grow_twiglets(id: u32) {
+    if id >= kinds() || is_organ(id) || (!is_shoot(id) && id == 0u) {
+        return;
+    }
+    resume_model(id);
+
+    // A leafy shoot has a twiglet in place of some leaves. Other models are a single one.
+    let shoot = is_shoot(id);
+    var state = shoot_seed(id);
+    let twig = shoot_twig(id, &state);
+    let count = select(1u, leaves_in(id % VERSIONS), shoot);
+    let turn = signed(&state) * PI;
+    for (var i = 0u; i < count; i++) {
+        var blade = Blade(
+            vec3f(0), vec3f(1, 0, 0), vec3f(0, 0, 1), model_length(id), 0.0, unit(vec3f(1.3, 0.65, 0)), 0.0, id, vec3f(1), true, false,
+        );
+        if shoot {
+            blade = leaf_on(twig, i, count, turn, &state);
+        }
+        if blade.twig {
+            grow_twiglet(blade, i);
+        }
+    }
+    finish_model(id);
 }
 
 // Seed each sprig model by its index so changing the tree seed preserves its shape.
@@ -236,8 +265,8 @@ fn shoot_twig(id: u32, state: ptr<function, u32>) -> Twig {
     );
 }
 
-// Adds the twig and leaves of leafy shoot `id`. `grow_petal_model` adds the flowers that
-// open in place of some leaves.
+// Adds the twig and leaves of leafy shoot `id`. `grow_petal_model` adds the flowers and
+// `grow_twiglets` the twiglets that take the place of some leaves.
 fn grow_leafy_shoot(id: u32) {
     var state = shoot_seed(id);
     let twig = shoot_twig(id, &state);
@@ -247,7 +276,7 @@ fn grow_leafy_shoot(id: u32) {
     let turn = signed(&state) * PI;
     for (var i = 0u; i < count; i++) {
         let blade = leaf_on(twig, i, count, turn, &state);
-        if blade.tile < 2u || !opens() {
+        if !blade.twig && (blade.tile < 2u || !opens()) {
             unfold_leaf(blade, i);
         }
     }
@@ -288,7 +317,7 @@ fn grow_twig(twig: Twig) {
 
 // Returns the place of leaf `i` on the twig. As with leaf cards, measure its angle around
 // the vertical axis even when the shoot slopes. Where `opens` holds, a truss of flowers
-// takes the leaf's place if its picture is 2 or 3.
+// takes the leaf's place if its picture is 2 or 3. A twiglet takes it if `twig` is set.
 fn leaf_on(twig: Twig, i: u32, count: u32, turn: f32, state: ptr<function, u32>) -> Blade {
     let group = group_size();
     var rank = f32(i) + rng(state);
@@ -305,8 +334,14 @@ fn leaf_on(twig: Twig, i: u32, count: u32, turn: f32, state: ptr<function, u32>)
         angle = flat_angle(i, count) + signed(state) * 0.2;
     }
     let tilt = signed(state) * select(0.74, FLAT_TILT, flat) + select(0.39, 0.08, flat) - p.droop;
-    let dir = unit(vec3f(cos(angle), tilt, sin(angle)) + twig.chord * 0.47);
-    let side = roll_about(vec3f(-sin(angle), 0, cos(angle)), dir, signed(state) * select(0.97, FLAT_ROLL, flat));
+    var dir = unit(vec3f(cos(angle), tilt, sin(angle)) + twig.chord * 0.47 + UP * p.s.upright);
+    var roll = select(0.97, FLAT_ROLL, flat);
+    if p.s.plates > 0.0 {
+        // The leaves of flat-topped trees lie almost level.
+        dir = unit(dir * vec3f(1, 0.45, 1));
+        roll = 0.6;
+    }
+    let side = roll_about(vec3f(-sin(angle), 0, cos(angle)), dir, signed(state) * roll);
     let size = p.s.blade_length * (1.0 + signed(state) * 0.31);
     let normal = unit(twig.chord * 0.7 + UP * 0.65 + dir * 0.32);
     let base = on_twig(twig, 0.045 + 0.955 * rank / f32(count));
@@ -333,6 +368,11 @@ fn leaf_on(twig: Twig, i: u32, count: u32, turn: f32, state: ptr<function, u32>)
     if opens() && rng(state) < p.s.bloom {
         blade.tile = 2u + tile;
         blade.size *= p.s.bloom_scale;
+    } else if p.s.twig_style != 0u {
+        // Spread the twiglets evenly along the shoot.
+        let rank = f32(i) + fract(turn);
+        blade.twig = floor((rank + 1.0) * p.s.twig_chance) > floor(rank * p.s.twig_chance);
+        blade.size *= p.s.twig_span * select(p.s.twig_leaf, 1.0, blade.twig);
     }
     return blade;
 }
@@ -385,7 +425,7 @@ fn place_sprigs() {
         let slot = kind * placement_capacity() + counts[kind];
         placements[slot] = Placement(
             origin, scale, qmul(heading, pitch), tint, 1.0,
-            leaves, 1u + axes[id].parent, id, 0u,
+            leaves, 1u + wooded(axes[id].parent), id, 0u,
         );
         counts[kind]++;
         leaves += leaves_in(version);

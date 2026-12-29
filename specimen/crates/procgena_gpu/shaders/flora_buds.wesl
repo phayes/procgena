@@ -55,7 +55,7 @@ fn spray_count(id:u32,multiple:f32,word:u32) -> u32 {
         let part=shrub_part(id);
         let k=p.s.flower;
         if part==FORK {density=vec2f(p.fork_hi,p.fork_lo);}
-        else if part==SHOOT && k!=8u && k!=20u && k!=21u && k!=22u && p.s.gugal==0u {
+        else if part==SHOOT && k!=8u && k!=19u && k!=20u && k!=21u && k!=22u && p.s.gugal==0u {
             density=vec2f(p.shrub_hi,p.shrub_lo);
         }
     }

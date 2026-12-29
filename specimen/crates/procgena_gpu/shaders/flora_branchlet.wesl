@@ -5,6 +5,7 @@ import package::flora_paint_common::{p,PI};
 import package::flora_shoot::{rnd,jitter,stem,bud,needle,side_of,radial};
 const FIR=3u;
 const AWL=4u;
+const LANCE=5u;
 const RANKS=6u;
 const WHORL=7u;
 const SPUR=8u;
@@ -27,6 +28,8 @@ var<private> cypress:bool;
 var<private> spur:bool;
 var<private> awl:bool;
 var<private> feather:bool;
+// Long shoots without side twigs that hang next to each other, as a bunya pine's do.
+var<private> ropes:bool;
 var<private> axis:vec3f;
 var<private> side:vec3f;
 var<private> face:vec3f;
@@ -50,8 +53,11 @@ fn twig(a:vec3f,b:vec3f,main:bool,start:f32,end:f32){
     axis=normalize(b-a);
     side=side_of(axis);
     face=cross(side,axis);
-    let r=select(0.0024,0.0037,main)*(1.0-0.46*end)*select(1.0,0.48,fan);
-    stem(a,b,r,(fan||k==SEQUOIA||(awl && (p.traits&8192u)!=0u))&&(!main||end>0.46));
+    // The shoots of a low shrub are thinner in proportion, and still green.
+    let girth=min(1.0,p.shoot_length/0.3);
+    let r=select(0.0024,0.0037,main)*(1.0-0.46*end)*select(1.0,0.48,fan)*girth;
+    let green=fan||k==SEQUOIA||(awl && (p.traits&8192u)!=0u)||girth<1.0;
+    stem(a,b,r,green&&(!main||end>0.46));
     if end==1.0 && (k==WHORL||spur||k==FIR||k==YEW) {bud(b,axis,r*1.6);}
     let density=p.pairs/select(14.0,6.0,k==WHORL||spur);
     let angle=phase+start*19.0;
@@ -116,7 +122,7 @@ fn twig(a:vec3f,b:vec3f,main:bool,start:f32,end:f32){
         if k==WHORL {return;}
     }
     var spacing=p.radius*1.07;
-    if k==RANKS {spacing=0.006;}else if awl {spacing=0.0033;}else if spur {spacing=0.008;}else if k==FIR {spacing=0.00265;}
+    if k==RANKS {spacing=0.006;}else if ropes {spacing=0.0075;}else if awl {spacing=0.0033;}else if spur {spacing=0.008;}else if k==FIR {spacing=0.00265;}
     let sites=max(1.0,round(run*min(density,1.6)/spacing));
     for(var i=0.0;i<sites;i+=1.0){
         let t=(i+0.55+0.23*jitter())/sites;
@@ -149,7 +155,9 @@ fn twig(a:vec3f,b:vec3f,main:bool,start:f32,end:f32){
 }
 
 fn lateral(fork:vec3f,end:vec3f,k:u32){
-    if !fan && p.shoot_type!=SEQUOIA {twig(fork,end,false,0.0,1.0); return;}
+    // Tiny pressed leaves need more, shorter twigs to show.
+    let short_scales=awl&&p.blade_length<0.00699;
+    if !fan && p.shoot_type!=SEQUOIA && !short_scales {twig(fork,end,false,0.0,1.0); return;}
     var base=fork;
     let n=select(3u,2u,fan&&k>=4u);
     for(var m=0u;m<n;m++){
@@ -182,23 +190,26 @@ fn branchlet(tile:u32){
     spur=k==SPUR||k==LARCH;
     awl=k==AWL||k==SEQUOIA;
     feather=(k>=COASTAL&&k<=ALTERNATE)||k==YEW;
+    ropes=k==LANCE&&p.laterals==0u;
     bend=p.leaf_bend+jitter()*select(0.16,0.085,k==RANKS);
     peak=0.96*p.shoot_length-size*select(select(1.0,0.4,k==RANKS),1.05,k==WHORL);
     phase=rnd()*PI*2.0;
-    if k==RANKS {
-        for(var row=-1;row<=1;row++){
+    if k==RANKS||ropes {
+        const ROWS=array<f32,5>(-1.0,0.0,1.0,-0.45,0.5);
+        for(var strand=0u;strand<select(3u,5u,ropes);strand++){
+            let row=ROWS[strand];
             var last=vec3f(0);
             var extent=1.0;
-            if row!=0 {extent=0.67+0.19*rnd();}
+            if row!=0.0 {extent=0.67+0.19*rnd();}
             let spread=0.64+0.08*jitter();
             let pitch=0.19*jitter();
             for(var i=1;i<=4;i++){
                 let t=f32(i)/4.0;
                 var node=leader(t);
                 node.y*=extent;
-                node.x+=f32(row)*s*spread*t*(1.5-0.5*t);
+                node.x+=row*s*spread*t*(1.5-0.5*t);
                 node.z+=s*t*(pitch-0.37*t);
-                twig(last,node,row==0,t-0.25,t);
+                twig(last,node,row==0.0,t-0.25,t);
                 last=node;
             }
         }
@@ -219,7 +230,7 @@ fn branchlet(tile:u32){
         let bank=select(1.0,-1.0,(i+tile)%2u==1u);
         let sideways=max(s*0.12,s*0.93-size*select(0.75,0.88,k==WHORL));
         let x=node.x*0.62+bank*sideways*(0.74+0.24*rnd())*(1.0-0.31*t*t);
-        let y=node.y+(peak-node.y)*(0.25+0.32*rnd());
+        let y=node.y+(peak-node.y)*(select(0.25,0.42,cypress)+0.32*rnd());
         let dz=jitter();
         var tip=vec3f(x,y,node.z+s*select(0.36*dz+0.08,0.09*dz-0.14,fan));
         if cypress {tip.z+=(f32(i%3u)-1.0)*0.56*s;}

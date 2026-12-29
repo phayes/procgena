@@ -58,7 +58,8 @@ fn is_stem(s: Stroke) -> bool {
 
 // Whether the green stems lie in flat fans, wrapped in scales, as a cedar's do.
 fn fans() -> bool {
-    return paint.shoot_type >= FAN && paint.shoot_type <= THREE;
+    // The last two are the whipcords and sprays of `flora_cords.wesl`.
+    return (paint.shoot_type >= FAN && paint.shoot_type <= THREE) || paint.shoot_type >= 18u;
 }
 
 // Triangles that stroke `i` asks for, before thinning. In a fan the stems stand for

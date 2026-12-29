@@ -1,8 +1,9 @@
 //! GPU buffers and commands for building sprigs and placing them on a plant.
 use super::Request;
+use super::twiglets::Twiglet;
 use crate::flora_maps::Blossom;
 use crate::{Placement, Sprigs, Vertex};
-use procgena_flora::Settings;
+use procgena_flora::{FloraOptions, Settings};
 use std::sync::OnceLock;
 use wgpu::*;
 
@@ -29,7 +30,8 @@ const LOBE_ROWS: u32 = 5;
 // The same for leaves without lobes: `SMOOTH_ROWS` and `ROWS_PER_RIB`.
 const SMOOTH_ROWS: u32 = 14;
 const ROWS_PER_RIB: u32 = 4;
-// `PALM_STEPS`, `RAGGED_STEPS` and `NOTCH_STEPS` in the same file.
+// `PALM_STEPS`, `RAGGED_STEPS`, `NOTCH_STEPS` and `CLEFT_STEPS` in the same file.
+const CLEFT_STEPS: u32 = 12;
 const PALM_STEPS: u32 = 60;
 const RAGGED_STEPS: u32 = 135;
 const NOTCH_STEPS: u32 = 4;
@@ -45,6 +47,11 @@ const FAN_ROWS: u32 = 4;
 const CANE_SHOOTS: u64 = 7;
 // The most rows along the small leaflets of a divided leaf.
 const PINNULE_STEPS: u32 = 5;
+// The rows along each strip of joined leaflets. Keep in step with `flora_compound.wesl`.
+const JOINED_ROWS: u32 = 3;
+// `Detail::twiglet_rows` for twiglets whose leaves are as fine as all others. Keep in step
+// with `flora_sprig_twiglets.wesl`.
+const FULL_LEAF: u32 = 0;
 // Leaves and stem triangles of a forked twig in `flora_sprig_twigs.wesl`: a main stem
 // of four sections and six side twigs of two, each with four pairs of leaves and one
 // at the tip.
@@ -113,14 +120,37 @@ impl Kind {
 }
 
 impl Request {
+    // Whether the species sets the outline of its leaflets. `unfold_leaflets` in
+    // `flora_sprig_leaflets.wesl` makes the same choice.
+    fn own_leaflets(&self) -> bool {
+        let f = self.p.foliage;
+        let own = !f["blade"].is_null() || !f["slender"].is_null() || f["divided"] == true;
+        !f["pairs"].is_null() && own
+    }
+
     // Whether the leaf is divided twice, into small leaflets with stalks of their own.
-    // `unfold_leaflets` in `flora_sprig_leaflets.wesl` makes the same choice.
     fn divided(&self) -> bool {
         let f = self.p.foliage;
-        let set = |key: &str| f[key] == true;
-        let own = !f["blade"].is_null() || !f["slender"].is_null() || set("divided");
-        !f["pairs"].is_null() && own && !set("lobedPinnae") && !set("equalPairs")
+        self.own_leaflets() && f["lobedPinnae"] != true && f["equalPairs"] != true
     }
+
+    // Whether the small leaflets along each side stalk of a leaf can join into one strip.
+    fn joinable(&self) -> bool {
+        let f = self.p.foliage;
+        let pinnae = self.p.pinnae.or(f["pinnae"].as_f64()).unwrap_or(0.);
+        let toothed = crate::flora_maps::toothed(&self.p).is_some();
+        pinnae > 0. && !toothed && f["lobedPinnae"] != true && f["equalPairs"] != true
+    }
+}
+
+/// Whether a plant has so many small leaflets that those along each side stalk of a leaf
+/// are modelled, and must be painted, as one strip.
+pub(crate) fn joins_leaflets(o: &FloraOptions) -> bool {
+    Request::new(o, false).is_ok_and(|r| {
+        r.joinable()
+            && r.sprigs
+                .is_some_and(|kind| Detail::of(&r, kind).pinnule_rows == 0)
+    })
 }
 
 // Whether the plant's cards show needles or scales, which are painted stroke by stroke.
@@ -134,6 +164,9 @@ pub(super) enum Pass {
     Strokes,
     /// Builds the shared meshes of leafy shoots, forked twigs and single leaves.
     Model,
+    /// Adds the small leafy twigs that take the place of some leaves. Run it right after
+    /// `Model`.
+    Twiglets,
     /// Builds the shared meshes of fruit, cones and flowers without petals.
     Organs,
     /// Builds the shared meshes of flowers with petals, and adds those that open on leafy
@@ -152,9 +185,10 @@ pub(super) enum Pass {
 }
 
 // The entry point of each pass and the buffer binding numbers that it uses.
-const STEPS: [(&str, &[u32]); 8] = [
+const STEPS: [(&str, &[u32]); 9] = [
     ("grow_shoot", &[0, 1, 2, 6]),
     ("model_sprigs", &[0, 6, 8, 10]),
+    ("model_twiglets", &[0, 6, 8, 10]),
     ("model_organs", &[0, 6, 8, 10]),
     ("model_petals", &[0, 6, 8, 10]),
     ("model_needles", &[0, 6, 8, 10, 11, 12, 13]),
@@ -182,6 +216,8 @@ pub(super) struct Tree<'a> {
 /// Buffers that are only needed while the sprigs are built.
 pub(super) struct Scratch {
     kind: Kind,
+    // Whether twiglets take the place of some leaves.
+    twiglets: bool,
     /// One entry for every leaf card, flower and fruit. Bind it in place of the
     /// plant's vertices when running `unfold`. `None` if the plant has nothing that
     /// needs it.
@@ -262,6 +298,7 @@ impl Kernels {
             Pass::Strokes
             | Pass::Needles
             | Pass::Model
+            | Pass::Twiglets
             | Pass::Organs
             | Pass::Petals
             | Pass::Gather => sprigs.kinds(),
@@ -275,8 +312,9 @@ impl Kernels {
 }
 
 // Upper bound on the triangles of one leaf.
-// `rows` is the number of rows of points along each part of a divided leaf.
-fn leaf_triangles(r: &Request, rows: u32) -> u32 {
+// `rows` is the number of rows of points along each part of a divided leaf, and `plain` the
+// number along a leaflet that isn't divided or shaped by its species, or `FULL_LEAF`.
+fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
     // Defaults must match the ones that `flora_maps/profile.rs` paints with.
     let native = |key: &str, default| r.p.foliage[key].as_f64().unwrap_or(default);
 
@@ -306,24 +344,28 @@ fn leaf_triangles(r: &Request, rows: u32) -> u32 {
             // each step along its middle, and one for the tip.
             let teeth = toothed.veins * toothed.teeth;
             let half = match rows {
-                2 => LEAFLET_STEPS - 1 + LEAFLET_STEPS / 2 + 1,
+                0..=2 => LEAFLET_STEPS - 1 + LEAFLET_STEPS / 2 + 1,
                 PINNULE_STEPS => 2 * teeth + toothed.veins + 1,
                 _ => 2 * teeth + toothed.veins / 3 + 1,
             };
             return 2 + 2 * (STALK_STEPS - 1) + (2 * pairs + u32::from(terminal)) * 2 * half;
         }
         let end = if terminal { 2 * LEAFLET_STEPS } else { 0 };
-        let leaflet = if pinnae == 0 {
+        let leaflet = if pinnae == 0 && plain != FULL_LEAF && !r.own_leaflets() {
+            2 * plain
+        } else if pinnae == 0 {
             2 * (LEAFLET_STEPS + 1)
+        } else if rows == 0 && r.joinable() {
+            2 * (JOINED_ROWS - 1)
         } else if r.divided() {
             // A thin stalk with small leaflets on both sides.
-            4 + 2 * 2 * (rows - 1) * pinnae
+            4 + 2 * 2 * (rows.max(2) - 1) * pinnae
         } else if r.p.foliage["lobedPinnae"] == true {
             // A strip along its middle with lobes on both sides.
             2 * RIB_STEPS + 2 * 2 * (rows.clamp(3, 4) - 1) * pinnae
         } else {
             // Two or three rows of points for each of its parts.
-            2 * (rows.min(3) * (pinnae + 1) + 1)
+            2 * (rows.clamp(2, 3) * (pinnae + 1) + 1)
         };
         2 * (STALK_STEPS - 1) + end + 2 * pairs * leaflet
     } else if fingers {
@@ -331,6 +373,8 @@ fn leaf_triangles(r: &Request, rows: u32) -> u32 {
         2 * FINGER_STEPS * (fingers.ceil() as u32 + 1)
     } else if let Some(lobes) = crate::flora_maps::lobes(&r.p) {
         lobes.triangles()
+    } else if crate::flora_maps::cleft(&r.p).is_some() {
+        2 * 2 * CLEFT_STEPS
     } else if shape == "oak" || r.p.leaf_form == "lobed" || r.p.foliage["form"] == "lobed" {
         // On each side of the central vein, allow one triangle per pair of adjacent
         // edge points, one per point on the vein and one for the tip. The four pictures
@@ -363,6 +407,25 @@ fn leaf_triangles(r: &Request, rows: u32) -> u32 {
             .max(ragged)
     };
     2 + blade
+}
+
+// Upper bound on the triangles of one twiglet, or `None` if the plant has none.
+fn twiglet_triangles(r: &Request, detail: Detail) -> Option<(Twiglet, u32)> {
+    let twiglet = Twiglet::of(&r.p)?;
+    let shape = r.p.shape.as_str();
+    let set = |key: &str| !r.p.foliage[key].is_null();
+    let parts = shape == "compound" || shape == "palmate" || set("pinnae") || set("fingers");
+    let leaf = if detail.twiglet_rows == FULL_LEAF || parts {
+        leaf_triangles(r, detail.pinnule_rows, detail.twiglet_rows)
+    } else if matches!(shape, "maple" | "star") {
+        // `unfold_plainly` gives each lobe two.
+        let lobes = r.p.leaf_lobes.or(r.p.foliage["lobes"].as_f64());
+        2 * lobes.unwrap_or(5.).max(1.).ceil() as u32 + 2
+    } else {
+        2 * detail.twiglet_rows
+    };
+    // Each stem has three sides.
+    Some((twiglet, 6 * twiglet.stems + twiglet.leaves * leaf))
 }
 
 // Upper bound on the triangles of one flower, fruit or cone at each level of detail, or
@@ -413,9 +476,12 @@ struct Size {
 /// ones.
 #[derive(Clone, Copy)]
 pub(super) struct Detail {
-    /// Rows of points along each part of a divided leaf, such as a mimosa's. Toothed
-    /// leaflets have all their folds at 5, fewer at 3, and lose their teeth at 2.
+    /// Rows of points along each part of a divided leaf, such as a mimosa's, or 0 to join
+    /// the parts along each side stalk into one strip. Toothed leaflets have all their folds at 5, fewer at 3, and lose their teeth at 2.
     pub pinnule_rows: u32,
+    /// Rows of points along a leaf on a twiglet, or [`FULL_LEAF`] for leaves as fine as
+    /// all others.
+    pub twiglet_rows: u32,
     /// 0 for the finest flowers, fruit and cones, 1 or 2.
     pub organs: u32,
 }
@@ -424,7 +490,8 @@ impl Detail {
     /// The finest detail that keeps the plant within its triangle budgets.
     pub fn of(r: &Request, kind: Kind) -> Self {
         let mut detail = Self {
-            pinnule_rows: 2,
+            pinnule_rows: 0,
+            twiglet_rows: 1,
             organs: 0,
         };
         let opens = super::woody::opened(&r.p) > 0.;
@@ -437,9 +504,19 @@ impl Detail {
             }
             detail.organs += 1;
         }
-        for pinnule_rows in [PINNULE_STEPS, 3] {
+        let steps = [
+            (PINNULE_STEPS, FULL_LEAF),
+            (3, 6),
+            (3, 4),
+            (3, 3),
+            (3, 2),
+            (3, 1),
+            (2, 1),
+        ];
+        for (pinnule_rows, twiglet_rows) in steps {
             let finer = Self {
                 pinnule_rows,
+                twiglet_rows,
                 ..detail
             };
             let size = measure(r, kind, finer);
@@ -462,7 +539,13 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
     let p = &r.p;
     let cards = r.cards().max(1);
     let forks = p.branches as u64 * p.forks as u64;
-    let leaf = leaf_triangles(r, detail.pinnule_rows);
+    let leaf = u64::from(leaf_triangles(r, detail.pinnule_rows, FULL_LEAF));
+    // Twiglets take the place of an even share of the leaves along each shoot.
+    let (twiglet, share) = twiglet_triangles(r, detail)
+        .map_or((leaf, 0.), |(twiglet, triangles)| {
+            (triangles.into(), twiglet.chance)
+        });
+    let mean_leaf = leaf as f64 * (1. - share) + twiglet as f64 * share;
     let organ = organ_triangles(r)[detail.organs as usize];
     let blossom = crate::flora_maps::blossom(p);
     let more = match blossom {
@@ -490,17 +573,20 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
 
             // Allow for the fuller sprig, which has 12.5% more leaves before rounding.
             let leaves = u64::from((1.125 * r.density() * spray).ceil() as u32 + 1);
-            let [twig, leaf] = [TWIG, leaf].map(u64::from);
+            let twig = u64::from(TWIG);
             let kinds = SHOOT_KINDS + if organs > 0 { ORGAN_KINDS + more } else { 0 };
 
-            // Trusses may take the place of any of the leaves, so leave room in a model for
-            // the larger of the two. Across the whole tree, count the share that open.
+            // Trusses may take the place of any leaf or twiglet, so leave room in a model
+            // for the larger one. Across the whole tree, count the share that open.
             let open = super::woody::opened(p);
-            let place = if open > 0. { leaf.max(organ) } else { leaf };
+            let truss = if open > 0. { organ } else { 0 };
+            let twiglets = (leaves as f64 * share).ceil() as u64;
+            let places = (leaves - twiglets) * leaf.max(truss) + twiglets * twiglet.max(truss);
             let trusses = ((shoots * leaves) as f64 * open).ceil() as u64;
             let flowers = (organs + trusses) * organ;
-            let total = shoots * twig + (shoots * leaves - trusses) * leaf + flowers;
-            let largest = (twig + leaves * place).max(organ);
+            let foliage = (shoots * leaves - trusses) as f64 * mean_leaf;
+            let total = shoots * twig + foliage.ceil() as u64 + flowers;
+            let largest = (twig + places).max(organ);
             (kinds, largest, shoots.max(organs), total, flowers)
         }
         Kind::Cards => {
@@ -508,7 +594,7 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
             let branch = if needles(p) {
                 (CONIFER_TRIANGLES / cards).clamp(least, most)
             } else {
-                (SPRAY_STEMS + SPRAY_LEAVES * leaf).into()
+                u64::from(SPRAY_STEMS) + u64::from(SPRAY_LEAVES) * leaf
             };
             // Cones stand in for some of the branches.
             let branch = branch.max(organ);
@@ -521,14 +607,14 @@ fn measure(r: &Request, kind: Kind, detail: Detail) -> Size {
                 && super::woody::cane(p) =>
         {
             let heads = p.branches as u64 * (1 + p.forks as u64 * (1 + CANE_SHOOTS));
-            let leaf = u64::from(leaf);
             let total = cards * leaf + heads * organ;
             let kinds = LEAF_KINDS + more;
             (kinds, leaf.max(organ), cards, total, heads * organ)
         }
         Kind::Leaves => {
-            let leaf = u64::from(leaf).max(organ);
-            (LEAF_KINDS + more, leaf, cards, cards * leaf, cards * organ)
+            let total = (cards as f64 * mean_leaf.max(organ as f64)).ceil() as u64;
+            let largest = leaf.max(twiglet).max(organ);
+            (LEAF_KINDS + more, largest, cards, total, cards * organ)
         }
     };
     Size {
@@ -592,6 +678,7 @@ pub(super) fn buffers(d: &Device, r: &Request, kind: Kind) -> Result<(Sprigs, Sc
     let list = r.cards().max(1) * size_of::<Vertex>() as u64;
     let scratch = Scratch {
         kind,
+        twiglets: kind != Kind::Cards && Twiglet::of(p).is_some(),
         cards: listed.then(|| buffer("Sprig cards", list, U::empty())),
         strokes: (kind == Kind::Cards && needles(p)).then(|| {
             // Each stroke has two vec4s, each count one and each fit half of one.
@@ -603,13 +690,19 @@ pub(super) fn buffers(d: &Device, r: &Request, kind: Kind) -> Result<(Sprigs, Sc
 
 impl Scratch {
     /// The passes that build the models, to run before anything is placed.
-    pub fn models(&self) -> &'static [Pass] {
-        match self.kind {
-            Kind::Shoots => &[Pass::Model, Pass::Organs, Pass::Petals, Pass::Arrange],
-            Kind::Cards if self.strokes.is_some() => {
-                &[Pass::Strokes, Pass::Needles, Pass::Organs, Pass::Petals]
-            }
-            Kind::Cards | Kind::Leaves => &[Pass::Model, Pass::Organs, Pass::Petals],
+    pub fn models(&self) -> Vec<Pass> {
+        let mut passes = if self.strokes.is_some() {
+            vec![Pass::Strokes, Pass::Needles]
+        } else {
+            vec![Pass::Model]
+        };
+        if self.twiglets {
+            passes.push(Pass::Twiglets);
         }
+        passes.extend([Pass::Organs, Pass::Petals]);
+        if self.kind == Kind::Shoots {
+            passes.push(Pass::Arrange);
+        }
+        passes
     }
 }
