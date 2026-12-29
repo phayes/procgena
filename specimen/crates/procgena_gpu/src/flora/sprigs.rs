@@ -30,10 +30,12 @@ const LOBE_ROWS: u32 = 5;
 // The same for leaves without lobes: `SMOOTH_ROWS` and `ROWS_PER_RIB`.
 const SMOOTH_ROWS: u32 = 14;
 const ROWS_PER_RIB: u32 = 4;
-// `PALM_STEPS`, `RAGGED_STEPS`, `NOTCH_STEPS` and `CLEFT_STEPS` in the same file.
+// `PALM_STEPS`, `RAGGED_STEPS`, `RAGGED_TOOTH`, `NOTCH_STEPS` and `CLEFT_STEPS` in the same
+// file.
 const CLEFT_STEPS: u32 = 12;
 const PALM_STEPS: u32 = 60;
 const RAGGED_STEPS: u32 = 135;
+const RAGGED_TOOTH: f64 = 0.0395;
 const NOTCH_STEPS: u32 = 4;
 // Rows of points along leaflets and the smaller parts of divided ones: the constants
 // with the same names in `flora_sprig_leaflets.wesl`.
@@ -48,7 +50,7 @@ const CANE_SHOOTS: u64 = 7;
 // The most rows along the small leaflets of a divided leaf.
 const PINNULE_STEPS: u32 = 5;
 // The rows along each strip of joined leaflets. Keep in step with `flora_compound.wesl`.
-const JOINED_ROWS: u32 = 3;
+const JOINED_ROWS: u32 = 2;
 // `Detail::twiglet_rows` for twiglets whose leaves are as fine as all others. Keep in step
 // with `flora_sprig_twiglets.wesl`.
 const FULL_LEAF: u32 = 0;
@@ -326,6 +328,9 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
     let leaflets = shape == "compound" || matches!(organ, 5 | 13) || pinnae > 0 || compound;
     let open = shape == "bloom" || native("petiolule", 0.) > 0.;
     let fingers = shape == "palmate" || organ == 15 || (!r.p.foliage["fingers"].is_null() && open);
+    let lobed = r.p.leaf_form == "lobed" || r.p.foliage["form"] == "lobed";
+    let toothed = !matches!(r.p.margin.as_str(), "native" | "entire")
+        && r.p.leaf_teeth.unwrap_or(native("teeth", 0.)) >= 1.;
 
     // Every leaf has two triangles for its stalk.
     let blade = if shape == "pleated" {
@@ -375,7 +380,7 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
         lobes.triangles()
     } else if crate::flora_maps::cleft(&r.p).is_some() {
         2 * 2 * CLEFT_STEPS
-    } else if shape == "oak" || r.p.leaf_form == "lobed" || r.p.foliage["form"] == "lobed" {
+    } else if shape == "oak" || (lobed && !toothed) {
         // On each side of the central vein, allow one triangle per pair of adjacent
         // edge points, one per point on the vein and one for the tip. The four pictures
         // of a scalloped leaf differ by up to one lobe.
@@ -387,7 +392,7 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
         // Lobes that spread from the stalk.
         let lobes = r.p.leaf_lobes.unwrap_or(native("lobes", 5.)).max(5.).ceil() as u32;
         let teeth = r.p.leaf_teeth.unwrap_or(native("teeth", 0.)).max(0.);
-        let ragged = native("tooth", 0.) > 0.05;
+        let ragged = native("tooth", 0.) > RAGGED_TOOTH;
         (PALM_STEPS / 5 * lobes)
             .max((4. * teeth).ceil() as u32)
             .max(if ragged { RAGGED_STEPS } else { 0 })
@@ -397,7 +402,7 @@ fn leaf_triangles(r: &Request, rows: u32, plain: u32) -> u32 {
         let per_tooth = ((f64::from(SMOOTH_ROWS) / teeth).ceil() as u32).max(2);
         let rows = (teeth.ceil() as u32 + 1) * per_tooth;
         let lobes = r.p.leaf_lobes.unwrap_or(native("lobes", 5.)).max(5.).ceil() as u32;
-        let ragged = if native("tooth", 0.) > 0.05 {
+        let ragged = if native("tooth", 0.) > RAGGED_TOOTH {
             RAGGED_STEPS
         } else {
             0

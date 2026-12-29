@@ -28,6 +28,8 @@ const ROWS_PER_RIB = 4u;
 const PALM_STEPS = 60u;
 // The same for a leaf whose species has coarse teeth, of which `maple` cuts 45.
 const RAGGED_STEPS = 135u;
+// The size of the smallest teeth that count as coarse.
+const RAGGED_TOOTH = 0.0395;
 
 // Points along the edge of a notch. Keep in step with `src/flora/sprigs.rs`.
 const NOTCH_STEPS = 4u;
@@ -95,7 +97,7 @@ fn unfold_leaf(blade: Blade, leaf: u32) {
         unfold_heart(blade, leaf);
     } else if paint.shape == MAPLE || paint.shape == STAR || (paint.shape == BLOOM && paint.leaf_lobes > 0.0) {
         unfold_palmate(blade, leaf);
-    } else if paint.oak != 0u || paint.shape == OAK || paint.form == LOBED {
+    } else if paint.oak != 0u || paint.shape == OAK || (paint.form == LOBED && !has_teeth()) {
         unfold_lobed(blade, leaf);
     } else {
         unfold_simple(blade, leaf);
@@ -223,7 +225,7 @@ fn unfold_palmate(blade: Blade, leaf: u32) {
     var steps = PALM_STEPS / 5u * max(5u, u32(ceil(max(0.0, paint.leaf_lobes))));
     if paint.margin != 0u {
         steps = max(steps, u32(4.0 * max(0.0, paint.leaf_teeth)));
-    } else if paint.tooth > 0.05 {
+    } else if paint.tooth > RAGGED_TOOTH {
         steps = RAGGED_STEPS;
     }
     for (var i = 0u; i <= steps; i++) {
@@ -370,10 +372,18 @@ fn petiole(blade: Blade, join: f32, leaf: u32) {
     leaf_triangle(stalk[0], stalk[2], stalk[3], leaf);
 }
 
-// Distance from the central vein to the painted edge of a leaf without lobes.
+// Whether the recipe or the species gives the leaf's edge teeth of a chosen shape.
+fn has_teeth() -> bool {
+    return paint.leaf_teeth >= 1.0 && paint.margin >= 2u;
+}
+
+// Distance from the central vein to the painted edge of a leaf that `unfold_simple` traces.
 fn simple_width(variant: f32, side: f32, f: f32) -> f32 {
     if paint.form == CORDATE {
         return max(0.0, tailed_width(f));
+    }
+    if paint.form == LOBED {
+        return max(0.0, lobed_width(variant, side, f));
     }
     let bend = setting(paint.leaf_bend, 0.0);
     let width = outline_width(f, above_petiole(f), 0.4, side, variant, bend, 0.5).x;
@@ -396,7 +406,7 @@ fn tip_notch(x: f32) -> f32 {
     return select(top, min(top, 0.965 - 0.093 * exp(-x * 11.0)), paint.form == NOTCHED);
 }
 
-// Trace a leaf without lobes. Edge points fall on the tip and foot of every tooth,
+// Trace a leaf without lobes, or a lobed one whose edge has teeth. Edge points fall on the tip and foot of every tooth,
 // or are spread evenly where the edge is smooth.
 fn unfold_simple(blade: Blade, leaf: u32) {
     let variant = f32(blade.tile);

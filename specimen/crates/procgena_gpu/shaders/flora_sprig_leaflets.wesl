@@ -554,7 +554,7 @@ fn unfold_fingers(blade: Blade, leaf: u32) {
             // Each finger may start with a short stalk of its own.
             let t = select(0.0, mix(paint.petiolule, 1.0, steps[max(j, 1u) - 1u]), j > 0u);
             let length = t * reach;
-            var width = 0.203 * paint.finger_width * pow(2.0 / half_count, 0.65) * arc(t, 0.89) * (0.86 + t * 0.22);
+            var width = 0.18 * paint.finger_width * pow(2.0 / half_count, 0.65) * arc(t, 0.89) * (0.86 + t * 0.22);
             // Cut through the middle of the teeth.
             if has_trait(SAW_FINGERS) {
                 width *= 1.0 - 0.22 * paint.tooth;

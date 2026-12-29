@@ -13,7 +13,7 @@ const GROOVE: f32 = -1.6;
 // Where on its side stalk a strip starts and ends, as fractions of the stalk's length, and
 // how many rows of points it has. Keep the count in step with `src/flora/sprigs.rs`.
 const JOINED_ENDS = vec2f(0.03, 0.98);
-const JOINED_ROWS = 3u;
+const JOINED_ROWS = 2u;
 
 fn joined_row(j: u32) -> f32 {
     return mix(JOINED_ENDS.x, JOINED_ENDS.y, f32(j) / f32(JOINED_ROWS - 1u));
