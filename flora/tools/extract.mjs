@@ -42,6 +42,8 @@ import { lilies } from './plan-nz-lilies.mjs'
 import { berries } from './plan-berries.mjs'
 import { kitchen } from './plan-kitchen.mjs'
 import { wayside } from './plan-wayside.mjs'
+import { garden } from './plan-garden.mjs'
+import { plantation } from './plan-plantation.mjs'
 import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
@@ -103,7 +105,7 @@ const families = [
         vines, mustards, chicories, greens, beds, hedges, mists, sunnies, campions, allotments, pastures,
         meadowGrasses, wetlands, tussocks, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
     ].map((family) => family(cover)),
-    ...[lilies, berries, kitchen, wayside].map((family) => family(nature)),
+    ...[lilies, berries, kitchen, wayside, garden, plantation].map((family) => family(nature)),
 ]
 for (const [name, plan] of families.flatMap(Object.entries)) {
     if (plans[name]) throw Error('Two plans for ' + name)

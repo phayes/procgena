@@ -13,7 +13,7 @@ import package::flora_plan_data::{rand, vary, around, state, word, number, colou
 import package::flora_plants_plan::{put, next, limb, BLADE, TAU, TURN};
 import package::flora_plan_brush::{turned, power};
 import package::flora_plan_herb::{polar, either_way, varied, herb, closed_herb, Herb, Spot, spot, next_hoop, on_hoop,
-    sheet_point, sheet_light, HAIR, BARK, LEAF, PETAL, FRUIT};
+    sheet_point, sheet_light, ball, HAIR, BARK, LEAF, PETAL, FRUIT};
 import package::flora_plan_herb_shapes::Shape;
 import package::flora_plan_looks::{look_paint, look_radius, look_skin, PLAIN};
 
@@ -29,7 +29,11 @@ const SPECK=22u;
 const NET=23u;
 const FUNNEL=24u;
 const MOUND=25u;
-const LAST_GROWTH=25u;
+const STRAP=26u;
+const NEEDLE=27u;
+const THREAD=28u;
+const COROLLA_PETAL=29u;
+const LAST_GROWTH=29u;
 
 fn base() -> vec3f {return p.leaf_colour;}
 fn accent() -> vec3f {return p.tip_colour;}
@@ -105,6 +109,73 @@ fn fan_sample(q:Piece,at:Spot) -> Sample {
     let vein=select(0.0,0.09,wave>0.97);
     let light=mix(number(table+10u),number(table+11u),t)+vein*(1.0-t);
     return Sample(pos,vec2f(at.u,t),q.colour*light);
+}
+
+// A blade whose midrib curves on its own: along `dir` by `length`, up `axis` by `rise`, and
+// raised in the middle by `arch`. `shape` is a table from `strap`.
+struct Sway {curve:f32, twist:f32, mark:vec3f}
+const STILL=Sway(0.0,0.0,vec3f(0.0));
+fn strap(at:vec3f,dir:vec3f,axis:vec3f,length:f32,rise:f32,width:f32,colour:vec3f,arch:f32,shape:u32,o:Sway) {
+    herb(STRAP,u32(number(shape)),u32(number(shape+1u)),u32(number(shape+2u)),Herb(vec4f(at,length),vec4f(dir,width),
+        vec4f(axis,rise),vec4f(arch,o.curve,o.twist,0.0),varied(colour,0.2),o.mark,f32(shape)));
+}
+// The same around the upright axis at the angle `a`, with its length along the slope `pitch`.
+fn ray(at:vec3f,a:f32,length:f32,pitch:f32,width:f32,colour:vec3f,arch:f32,shape:u32,o:Sway) {
+    let level=length/sqrt(1.0+pitch*pitch);
+    strap(at,polar(a,1.0,0.0),UP,level,level*pitch,width,colour,arch,shape,o);
+}
+fn strap_sample(q:Piece,at:Spot) -> Sample {
+    let table=u32(q.extra);
+    let t=at.t;
+    let x=2.0*at.u-1.0;
+    let edge=abs(x);
+    let side=unit(cross(q.b.xyz,q.c.xyz));
+    let over=unit(cross(side,q.b.xyz));
+
+    let w=q.b.w*(0.012+power(sin(PI*t),number(table+4u))*(1.0+number(table+5u)*(t-0.5)));
+    let turn=t*q.d.z;
+    let lift=number(table+3u)*x*x+x*sin(turn)+number(table+6u)*sin(17.0*t+5.0*x)*edge;
+    let pos=q.a.xyz+q.b.xyz*(q.a.w*t)+q.c.xyz*(q.c.w*t+4.0*q.d.x*t*(1.0-t))+side*(q.d.y*t*t+x*w*cos(turn))+over*(w*lift);
+
+    var ridge=0.0;
+    if u32(number(table+2u))==LEAF && number(table+1u)>=6.0 {ridge=0.11*power(1.0-edge,12.0);}
+    let light=(0.59+0.54*sqrt(t))*(1.0-0.095*edge+ridge+0.05*cos(7.0*x+6.0*t));
+    return Sample(pos,vec2f(at.u,t),look_paint(u32(number(table+7u)),t,x,q.colour*light,q.tip));
+}
+
+// A leaf on a thin arching stalk, with `pairs` leaflets and one at the end. `size` is the length
+// of a leaflet and `width` half its width. `shape` is a table from `strap`.
+struct Pinnate {pairs:u32, sag:f32, splay:f32, stalk:vec3f}
+fn pinnate_at(at:vec3f,lift:vec3f,length:f32,sag:f32,t:f32) -> vec3f {return at+lift*(length*t)-UP*(sag*length*t*t);}
+fn pinnate(at:vec3f,a:f32,length:f32,pitch:f32,size:f32,width:f32,colour:vec3f,shape:u32,o:Pinnate) {
+    let level=1.0/sqrt(1.0+pitch*pitch);
+    let lift=polar(a,level,level*pitch);
+    begin_tube(3u,3u,o.stalk,FRUIT);
+    for(var j=0u;j<=3u;j++) {
+        let t=f32(j)/3.0;
+        let ahead=pinnate_at(at,lift,length,o.sag,min(1.0,t+REACH))-pinnate_at(at,lift,length,o.sag,max(0.0,t-REACH));
+        mark(j,pinnate_at(at,lift,length,o.sag,t),ahead,0.04*size*(1.0-0.6*t));
+    }
+    for(var i=0u;i<o.pairs;i++) {
+        let foot=pinnate_at(at,lift,length,o.sag,0.32+0.6*f32(i)/max(1.0,f32(o.pairs)-0.5));
+        for(var s=-1.0;s<=1.0;s+=2.0) {
+            let long=size*(0.85+0.2*rand());
+            let slope=0.4*pitch+0.15*either_way();
+            leaflet(foot,a+s*o.splay,long,slope,width,varied(colour,0.3),shape,s);
+        }
+    }
+    leaflet(pinnate_at(at,lift,length,o.sag,0.97),a,size,0.4*pitch-0.1,width,varied(colour,0.3),shape,0.0);
+}
+// The table is from `strap`, or from `toothed` for a leaflet of our own. Those start with 0
+// instead of a number of rows. For `outer`, see `toothed_half`.
+fn leaflet(at:vec3f,a:f32,length:f32,pitch:f32,width:f32,colour:vec3f,shape:u32,outer:f32) {
+    // A blade arches by a tenth of the length that it covers from above.
+    let level=length/sqrt(1.0+pitch*pitch);
+    if number(shape)>0.0 {ray(at,a,length,pitch,width,colour,0.1*level,shape,STILL); return;}
+    let dir=normalize(polar(a,1.0,pitch+0.4));
+    let chord=polar(a,1.0,pitch);
+    let bend=acos(clamp(dot(dir,normalize(chord)),-1.0,1.0));
+    own_leaf(at,dir,length*cos(bend),2.0*bend,outer,varied(colour,0.2),shape);
 }
 
 // Our own leaves ----------------------------------------------------------------------------
@@ -200,6 +271,31 @@ fn ribbon_side(first:vec3f,last:vec3f,tilt:f32) -> vec3f {
 fn tilted_hair(a:vec3f,m:vec3f,b:vec3f,width:f32,colour:vec3f,rows:u32,taper:f32,material:u32,tilt:f32) {
     herb(HAIR,rows,1u,material,Herb(vec4f(a,width),vec4f(b,taper),vec4f(m,0.0),vec4f(ribbon_side(a,b,tilt),0.0),
         colour,vec3f(0.0),0.0));
+}
+
+// A spine: one flat, straight ribbon that narrows almost to a point.
+fn needle(at:vec3f,dir:vec3f,length:f32,width:f32,colour:vec3f) {needle_across(at,dir,length,width,colour,cross(dir,UP));}
+// The same with the direction of its width, which can have any length.
+fn needle_across(at:vec3f,dir:vec3f,length:f32,width:f32,colour:vec3f,across:vec3f) {
+    var side=across;
+    if dot(side,side)<1e-6 {side=vec3f(1.0,0.0,0.0);}
+    herb(NEEDLE,1u,1u,BARK,Herb(vec4f(at,width),vec4f(at+dir*length,0.0),vec4f(normalize(side),0.0),vec4f(0.0),colour,
+        vec3f(0.0),0.0));
+}
+fn needle_sample(q:Piece,at:Spot) -> Sample {
+    let pos=mix(q.a.xyz,q.b.xyz,at.t)+q.c.xyz*((at.u-0.5)*q.a.w*(1.0-0.92*at.t));
+    return Sample(pos,vec2f(at.u,at.t),q.colour*(0.86+0.3*at.t));
+}
+
+// Begins a soft thread of `rows` squares. Call `mark` for each row, with any direction. `side` is
+// the direction of its width, and can have any length.
+fn begin_thread(rows:u32,width:f32,colour:vec3f,side:vec3f) {
+    herb(THREAD,rows,1u,FRUIT,Herb(vec4f(normalize(side),width),vec4f(0.0),vec4f(0.0),vec4f(0.0),colour,vec3f(0.0),0.0));
+    link_marks(rows);
+}
+fn thread_sample(q:Piece,at:Spot) -> Sample {
+    let m=mark_of(q,at.row);
+    return Sample(m.middle+q.a.xyz*((at.u-0.5)*q.a.w*(1.0-0.75*at.t)),vec2f(at.u,at.t),q.colour*(0.86+0.22*at.t));
 }
 
 // Surfaces given point by point -------------------------------------------------------------
@@ -347,6 +443,89 @@ fn petals(at:vec3f,axis:vec3f,r:f32,colour:vec3f,spin:f32,o:Ring,shape:u32) {
         shaped(at+axis*(0.012*r*f32(o.ring))+dir*(0.02*r),dir,axis,length,r*o.width,colour,o.foot,tip,shape);
     }
 }
+// A smooth flower of `layers` whorls with up to `petals` petals each, whose inner ones stand
+// steeper. `inner` is the size of the innermost whorl, and `dome` how far it is raised, as shares
+// of `r`. `shape` is a table from `corolla`.
+struct Corolla {petals:f32, layers:u32, cup:f32, inner:f32, dome:f32, throat:vec3f, spin:f32}
+fn corolla(at:vec3f,axis:vec3f,r:f32,colour:vec3f,o:Corolla,shape:u32) {
+    for(var l=0u;l<o.layers;l++) {
+        let k=f32(l)/f32(max(1u,o.layers-1u));
+        let n=u32(max(3.0,floor(o.petals*(1.0-0.35*k)+0.5)));
+        let size=r*(1.0-(1.0-o.inner)*k);
+        for(var i=0u;i<n;i++) {
+            let a=o.spin+(f32(i)+0.5*f32(l%2u)+0.06*either_way())*TAU/f32(n)+0.13*f32(l);
+            herb(COROLLA_PETAL,u32(number(shape)),u32(number(shape+1u)),PETAL,Herb(vec4f(at,r),vec4f(around(axis,a),size),
+                vec4f(axis,o.cup+k*(1.25-0.55*o.cup)),vec4f(o.throat,(0.015*f32(l)+o.dome*k)*r),varied(colour,0.14),
+                vec3f(f32(i),0.0,0.0),f32(shape)));
+        }
+    }
+}
+fn corolla_petal(q:Piece,at:Spot) -> Sample {
+    let table=u32(q.extra);
+    let t=at.t;
+    let x=2.0*at.u-1.0;
+    let size=q.b.w;
+    let lift=q.c.w;
+    let bowl=number(table+10u);
+    let reach=size/sqrt(1.0+0.55*lift*lift);
+
+    let blunt=max(number(table+9u),sqrt(max(0.0,1.0-power(t,number(table+3u)))));
+    let w=size*number(table+2u)*(0.06+1.12*power(t,number(table+4u))*blunt);
+    let rise=size*(lift*(power(t,0.75+bowl)-1.6*number(table+5u)*t*t*t)+number(table+6u)*x*x*(0.4+w/size));
+    let wave=number(table+8u)*size*t*t*sin(9.0*x+7.0*t+2.1*q.tip.x)*abs(x);
+    let out=number(table+7u)*q.a.w
+        +reach*(t+(sin(0.6*PI*t)-t)*min(1.0,bowl))*(1.0-(0.1+0.12*bowl)*x*x*t);
+    let pos=q.a.xyz+q.b.xyz*out+cross(q.c.xyz,q.b.xyz)*(x*w)+q.c.xyz*(rise+wave+q.d.w);
+    return Sample(pos,vec2f(at.u,t),mix(q.d.xyz,q.colour,saturate(3.2*t-0.12))*(0.94+0.12*t-0.05*x*x));
+}
+
+// A flower with a tube that sags by `sag` and opens into `lobes` short lobes, whose length is
+// `cut`. `r` is about its radius, `flare` how wide it opens, and `tip` the colour there.
+struct Trumpet {flare:f32, lobes:f32, sag:f32, rows:u32, cols:u32, cut:f32, tip:vec3f}
+fn trumpet(at:vec3f,dir:vec3f,length:f32,r:f32,colour:vec3f,o:Trumpet) {
+    begin_net(o.rows,o.cols,PETAL,true);
+    for(var j=0u;j<=o.rows;j++) {
+        let t=f32(j)/f32(o.rows);
+        let ahead=min(1.0,t+REACH);
+        let behind=max(0.0,t-REACH);
+        next_hoop(j,at+dir*(length*t)-UP*(o.sag*length*t*t),
+            dir*(ahead-behind)-UP*(o.sag*(ahead*ahead-behind*behind)));
+        let mouth=saturate((t-0.7)/0.3);
+        let width=r*(0.3+0.62*sin(0.5*PI*min(1.0,1.7*t))+(o.flare-0.9)*power(mouth,1.6));
+        let c=mix(colour,o.tip,saturate(3.0*t-1.6))*(0.86+0.2*t);
+        for(var i=0u;i<o.cols;i++) {
+            let a=TAU*f32(i)/f32(o.cols);
+            knot(on_hoop(a,width)+dir*(o.cut*r*cos(o.lobes*a)*mouth),c);
+        }
+    }
+}
+
+// A simple open flower with a round heart. Its petals are straps, with a table for `shape`, and
+// stand up by `cup`. Every one of its `layers` is smaller and steeper than the one below. With
+// `filled`, stamens stand around the heart.
+struct Bloom {petals:f32, layers:u32, cup:f32, spread:f32, heart:vec3f, phase:f32, filled:bool}
+fn bloom(at:vec3f,axis:vec3f,r:f32,colour:vec3f,o:Bloom,shape:u32) {
+    for(var l=0u;l<o.layers;l++) {
+        let k=f32(l)/f32(o.layers);
+        let n=max(3.0,floor(o.petals*(1.0-0.35*k)+0.5));
+        for(var i=0u;i<u32(n);i++) {
+            let a=o.phase+(f32(i)+0.04*either_way())*TAU/n+f32(l)*TURN;
+            let reach=r*(1.0-0.73*k)*(0.97+0.055*either_way());
+            let rise=(o.cup+0.74*k+0.065*either_way())*r;
+            let twist=0.28*either_way();
+            strap(at+axis*(0.13*k*r),around(axis,a),axis,reach*o.spread,rise,reach*min(0.67,4.25/n),colour*(1.0-0.28*k),
+                r*(0.095-0.32*k),shape,Sway(0.0,twist,vec3f(0.0)));
+        }
+    }
+    ball(at+axis*(r*(0.18+0.16*o.cup)),axis,0.235*r/(1.0+0.55*o.cup),0.18*r,o.heart,4u,8u,FRUIT);
+    ball(at,axis,0.09*r,0.09*r,base(),3u,5u,BARK);
+    if !o.filled {return;}
+    for(var i=0u;i<16u;i++) {
+        let foot=at+around(axis,f32(i)*TURN)*(0.22*r*sqrt(f32(i)/16.0))+axis*(r*(0.34+0.1*rand()));
+        ball(foot,UP,0.043*r,0.061*r,varied(o.heart,0.28),3u,4u,FRUIT);
+    }
+}
+
 // The small ball on which a flower sits. `size` is its radius as a share of `r`.
 fn receptacle(at:vec3f,axis:vec3f,r:f32,size:f32,colour:vec3f) {
     bulb(at-axis*(0.35*size*r),axis,r*size,r*size,colour,3u,6u,BARK,PLAIN,vec3f(0.0));
@@ -366,6 +545,10 @@ fn growth_sample(q:Piece,row:u32,column:u32) -> Sample {
         case NET:{return net_sample(q,at);}
         case FUNNEL:{return funnel_sample(q,at);}
         case MOUND:{return mound_sample(q,at);}
+        case STRAP:{return strap_sample(q,at);}
+        case NEEDLE:{return needle_sample(q,at);}
+        case THREAD:{return thread_sample(q,at);}
+        case COROLLA_PETAL:{return corolla_petal(q,at);}
         default:{return speck_sample(q,at);}
     }
 }

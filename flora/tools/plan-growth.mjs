@@ -5,7 +5,7 @@
 import { all, grid, times } from './plan-layout.mjs'
 
 /** The numbers of markings and lobes, as in `flora_plan_looks.wesl`. */
-export const looks = { plain: 0, paleVeins: 1, domed: 2, pebbled: 3, chevron: 4, spiny: 5 }
+export const looks = { plain: 0, paleVeins: 1, domed: 2, pebbled: 3, chevron: 4, spiny: 5, even: 6, deep: 7 }
 
 /** The shape of a leaf or petal whose middle bends along an arc. */
 export function sheet(options = {}) {
@@ -25,6 +25,23 @@ export function fan(options = {}) {
     } = options
     return [rows, lobes * seg, lobes, depth, teeth, tooth, span, droop, pleat, basal, ...light, round]
 }
+
+/** The shape of a blade whose midrib curves on its own, with the options of `blade` in brush.js. */
+export function strap({ rows, cols, tile = 1, fold = 0.18, power = 0.72, flare = 0, ripple = 0, look = 'plain' }) {
+    return [rows, cols, tile, fold, power, flare, ripple, looks[look]]
+}
+
+/** The shape of the petals of a smooth flower, with the options of `corolla` in organs.js. */
+export function corolla(options = {}) {
+    const {
+        rows = 6, cols = 4, width = 0.42, round = 5, waist = 0.62, curl = 0.12, fold = 0.12, start = 0.02,
+        ruffle = 0, square = 0, bowl = 0,
+    } = options
+    return [rows, cols, width, round, waist, curl, fold, start, ruffle, square, bowl]
+}
+/** The number of petals of such a flower. */
+export const petalsOf = (petals, layers) => Array.from({ length: layers }, (_, l) =>
+    Math.max(3, Math.round(petals * (1 - 0.35 * (layers > 1 ? l / (layers - 1) : 0))))).reduce((a, b) => a + b)
 
 /** The space for a leaf of one of these shapes. */
 export const leaf = ([rows, cols]) => grid(rows, cols)
@@ -64,6 +81,12 @@ export function toothed({ half, veins, teeth, large, small, bare, foot, tip, cre
 export function lobed({ rows, crease, pleat, count, spread, depth, blunt, outer, heel, teeth, finer, tooth, small, round }) {
     return [1, rows, crease, pleat, count, spread, depth, blunt, outer, heel, teeth, finer, tooth, small, round]
 }
+/** The space for a simple open flower with `n` petals of the shape `petal`. */
+export const bloom = (n, petal, filled = false) => all(times(n, leaf(petal)), ball(4, 8), ball(3, 5), times(filled ? 16 : 0, ball(3, 4)))
+/** The space for a flower with a tube. */
+export const trumpet = (rows, cols) => net(rows, cols, (rows + 1) * cols)
+/** The space for a leaf with `leaflets` leaflets of the space `one` on an arching stalk. */
+export const pinnate = (leaflets, one) => all(traced(3, 3), times(leaflets, one))
 /** The space for a leaf of one of these two shapes. */
 export function ownLeaf([kind, ...shape]) {
     if (kind === 0) {
