@@ -1,0 +1,17 @@
+name: Creeping Jenny
+description: Curtains of small, round, yellow-green leaves with a few yellow flowers.
+group: Trailing
+tags:
+- vine
+- trailing
+- europe
+- garden
+- evergreen
+- flowering
+- yellow
+- rounded
+aliases:
+- Lysimachia nummularia
+vine:
+  mix: {creeping_jenny: 1}
+  start: {edges: true}

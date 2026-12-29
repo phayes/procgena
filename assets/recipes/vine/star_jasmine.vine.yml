@@ -1,0 +1,19 @@
+name: Star Jasmine
+description: Pairs of dark, glossy leaves with clusters of small white flowers.
+group: Climber
+tags:
+- vine
+- climber
+- asia
+- china
+- japan
+- garden
+- evergreen
+- flowering
+- glossy
+- white
+aliases:
+- Trachelospermum jasminoides
+vine:
+  mix: {star_jasmine: 1}
+  start: {foot: true}

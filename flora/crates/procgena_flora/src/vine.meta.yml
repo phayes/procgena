@@ -1,0 +1,197 @@
+# What tools that edit vine recipes show for each setting. Kept in step with
+# VineOptions by tests/vines.rs.
+kind: vine
+name: Vine
+description: "Hanging and climbing plants that grow over a wall, a ledge, a tree or a rock."
+parts:
+  stems:
+    name: Stems
+    description: "The woody stems and the shoots that hang from them."
+  leaves:
+    name: Leaves
+    description: "The leaves, with their stalks."
+  flowers:
+    name: Flowers
+    description: "The flowers."
+conditions:
+  hangs: "style != climb"
+  climbs: "style != hang"
+  flowering: "mix.creeping_jenny > 0 || mix.star_jasmine > 0 || mix.bougainvillea > 0 || mix.trailing_petunia > 0 || mix.ivy_geranium > 0"
+sections:
+  - title: Growth
+    part: stems
+    settings: [game_level, style, thickness]
+    groups:
+      - title: Strands
+        shown_if: "@hangs"
+        settings: [length, uneven]
+      - title: Climbing
+        shown_if: "@climbs"
+        settings: [climb_height, climb_width]
+      - title: Where it starts
+        settings: [start.foot, start.edges]
+  - title: Leaves
+    part: leaves
+    settings: [leaf_size]
+    groups:
+      - title: Plants
+        settings:
+          - mix.english_ivy
+          - mix.variegated_ivy
+          - mix.boston_ivy
+          - mix.virginia_creeper
+          - mix.creeping_jenny
+          - mix.golden_pothos
+          - mix.star_jasmine
+          - mix.bougainvillea
+          - mix.trailing_petunia
+          - mix.ivy_geranium
+  - title: Flowers
+    part: flowers
+    shown_if: "@flowering"
+    settings:
+      - flowers
+      - flower_colors.creeping_jenny
+      - flower_colors.star_jasmine
+      - flower_colors.bougainvillea
+      - flower_colors.trailing_petunia
+      - flower_colors.ivy_geranium
+settings:
+  default_seed:
+    label: Seed
+    description: "Decides the shape of a vine built on its own."
+    hidden: true
+  game_level:
+    label: Game Level
+    description: "The detail the vine is drawn at up close."
+    choices:
+      - { value: full, label: Full }
+      - { value: game, label: Game }
+      - { value: mobile, label: Mobile }
+  style:
+    label: Growth Style
+    description: "Whether the plants hang down, climb or do both."
+    choices:
+      - { value: automatic, label: Automatic }
+      - { value: hang, label: Hang }
+      - { value: climb, label: Climb }
+      - { value: both, label: Climb and hang }
+  thickness:
+    label: Thickness
+    description: "How densely the plants cover the surface."
+    range: [0.25, 2]
+    step: 0.05
+  length:
+    label: Strand Length
+    description: "Length of the longest hanging strands."
+    unit: m
+    range: [0.1, 12]
+    scale: exponential
+  uneven:
+    label: Uneven Ends
+    description: "How much the strands of a curtain differ in length."
+    range: [0, 1]
+    step: 0.05
+  climb_height:
+    label: Climb Height
+    description: "How high a vine climbs from its root."
+    unit: m
+    range: [0.5, 15]
+    scale: exponential
+  climb_width:
+    label: Climb Width
+    description: "How far a vine spreads to each side of its root."
+    unit: m
+    range: [0.3, 6]
+    scale: exponential
+  start.foot:
+    label: From the Foot
+    description: "Vines climb from the foot of the object, unless you choose where they grow."
+  start.edges:
+    label: From the Edges
+    description: "Plants grow along the upper edges of the object, unless you choose where they grow."
+  leaf_size:
+    label: Leaf Size
+    description: "Size of the leaves, compared with the usual size of each plant."
+    range: [0.5, 2]
+    step: 0.05
+  flowers:
+    label: Flowers
+    description: "Number of flowers. 0 grows none."
+    range: [0, 2]
+    step: 0.05
+  mix.english_ivy:
+    label: English Ivy
+    description: "Share of English ivy. Up to six plants can grow together."
+    range: [0, 1]
+    step: 0.05
+  mix.variegated_ivy:
+    label: Variegated Ivy
+    description: "Share of ivy with cream edges."
+    range: [0, 1]
+    step: 0.05
+  mix.boston_ivy:
+    label: Boston Ivy
+    description: "Share of Boston ivy, which has large leaves with three points."
+    range: [0, 1]
+    step: 0.05
+  mix.virginia_creeper:
+    label: Virginia Creeper
+    description: "Share of Virginia creeper, whose leaves have five fingers."
+    range: [0, 1]
+    step: 0.05
+  mix.creeping_jenny:
+    label: Creeping Jenny
+    description: "Share of creeping Jenny, which has small, round, yellow-green leaves."
+    range: [0, 1]
+    step: 0.05
+  mix.golden_pothos:
+    label: Golden Pothos
+    description: "Share of golden pothos, which has large heart-shaped leaves with yellow streaks."
+    range: [0, 1]
+    step: 0.05
+  mix.star_jasmine:
+    label: Star Jasmine
+    description: "Share of star jasmine, which has glossy leaves and small white flowers."
+    range: [0, 1]
+    step: 0.05
+  mix.bougainvillea:
+    label: Bougainvillea
+    description: "Share of bougainvillea, which arches and is covered in papery flowers."
+    range: [0, 1]
+    step: 0.05
+  mix.trailing_petunia:
+    label: Trailing Petunia
+    description: "Share of trailing petunia, which has wide trumpet flowers."
+    range: [0, 1]
+    step: 0.05
+  mix.ivy_geranium:
+    label: Ivy Geranium
+    description: "Share of ivy geranium, which has round flower heads."
+    range: [0, 1]
+    step: 0.05
+  flower_colors.creeping_jenny:
+    label: Creeping Jenny Colour
+    description: "Colour of the creeping Jenny flowers."
+    color: true
+    shown_if: "mix.creeping_jenny > 0"
+  flower_colors.star_jasmine:
+    label: Star Jasmine Colour
+    description: "Colour of the star jasmine flowers."
+    color: true
+    shown_if: "mix.star_jasmine > 0"
+  flower_colors.bougainvillea:
+    label: Bougainvillea Colour
+    description: "Colour of the bougainvillea flowers."
+    color: true
+    shown_if: "mix.bougainvillea > 0"
+  flower_colors.trailing_petunia:
+    label: Petunia Colour
+    description: "Colour of the petunias."
+    color: true
+    shown_if: "mix.trailing_petunia > 0"
+  flower_colors.ivy_geranium:
+    label: Geranium Colour
+    description: "Colour of the geraniums."
+    color: true
+    shown_if: "mix.ivy_geranium > 0"

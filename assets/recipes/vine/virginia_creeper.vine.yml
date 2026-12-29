@@ -1,0 +1,19 @@
+name: Virginia Creeper
+description: Toothed leaves with five fingers on reddish stems.
+group: Climber
+tags:
+- vine
+- climber
+- north-america
+- canada
+- usa
+- mexico
+- garden
+- woodland
+- deciduous
+- compound
+aliases:
+- Parthenocissus quinquefolia
+vine:
+  mix: {virginia_creeper: 1}
+  start: {foot: true}
