@@ -217,14 +217,10 @@ fn serration(t:f32,n:f32) -> f32 {
 fn edge_factor(t:f32,x:f32) -> f32 {
     let g=form();
     switch g {
-        case f::IVY,f::GRAPE:{return 0.82+0.21*cos(14.0*t+0.38*x);}
-        case f::REDCURRANT,f::BLACKCURRANT,f::GOOSEBERRY,f::CLOUDBERRY:{
-            return (1.0+0.21*sin(t*5.0*PI+0.7))*(1.0+0.18*abs(x))*serration(t,7.0);
-        }
-        case f::RASPBERRY,f::BLACKBERRY,f::WOODBERRY:{return serration(t,9.0);}
+        case f::IVY:{return 0.82+0.21*cos(14.0*t+0.38*x);}
         case f::MINT:{return serration(t,8.0);}
-        case f::THISTLE,f::MARIGOLD,f::NETTLE,f::ROSE,f::DANDELION:{
-            return 0.83+select(0.32,0.12,g==f::NETTLE || g==f::ROSE)*cos(select(29.0,46.0,g==f::NETTLE)*t+x);
+        case f::THISTLE,f::MARIGOLD,f::NETTLE,f::DANDELION:{
+            return 0.83+select(0.32,0.12,g==f::NETTLE)*cos(select(29.0,46.0,g==f::NETTLE)*t+x);
         }
         case f::ERYNGIUM:{return 0.81+0.58*pow(abs(cos(t*PI*5.0)),8.0);}
         case f::COTTON:{return 0.83+0.17*sin(15.0*t);}

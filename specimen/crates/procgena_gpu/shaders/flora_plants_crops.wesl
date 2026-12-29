@@ -2,6 +2,7 @@
 // See flora/LICENSE-TreeGen. Distances here are in units of mature height.
 import package::flora_common::{p, UP, PI, unit, radial, reserve};
 import package::flora_plants_forms as f;
+import package::flora_plants_leaves::{spray, Serrate};
 import package::flora_plants_surfaces::{attach, base, accent, STEP, TURN, TAU, phase, state, rand, jitter, vary, form, count, variant, spread, tube, part, sample_at, Sample, quad, lamina, ribbon, bead, ring, bloom};
 
 const ZERO=vec3f(0.0);
@@ -112,7 +113,6 @@ fn broad(at:vec3f,d:vec3f,l:f32,r:f32,h:f32,bow:f32,c:vec3f) {
     b.power=0.71;
     switch form() {
         case f::CABBAGE,f::LETTUCE:{b.ripple=0.25;b.fold=0.51;b.flare=0.82;b.power=0.45;}
-        case f::STRAWBERRY:{b.flare=0.51;b.power=0.56;}
         case f::PUMPKIN,f::COURGETTE,f::CUCUMBER,f::WATERMELON:{
             let melon=form()==f::WATERMELON;
             let lobes=select(5u,7u,melon);
@@ -282,12 +282,9 @@ fn strawberry(i:u32,n:u32,a:f32,d:vec3f) {
     petiole.y+=(0.652-0.453*t)*vary(0.16);
     attach(3u,root,petiole);
     stem(root,petiole,0.012,0.006,base,UP*0.07,5u);
-    for(var k=0u;k<3u;k++){
-        let side=radial(a+1.26*(f32(k)-1.0));
-        let node=petiole+side*0.035+UP*0.018;
-        tube(petiole,node,0.006,0.004,base,6u);
-        broad(node,side,select(0.304,0.365,k==1u)*vary(0.24),0.16,0.122-0.211*t,0.08,base);
-    }
+    // Three broad leaflets that widen from a smooth foot to a blunt, toothed end.
+    let leaflets=Serrate(11u,1u,0.17,0.0,0.32,1.0,0.72,0.8,0.32,0.8,0.7,0.15);
+    spray(petiole,d+UP*(0.3-0.55*t),0.34*vary(0.24),0.36,3u,0.05,leaflets,base);
     if young() || i%3u!=0u {return;}
     let stalk=root+d*0.35+UP*0.28*vary(0.24);
     stem(root,stalk,0.01,0.006,base*1.22,UP*0.11,5u);

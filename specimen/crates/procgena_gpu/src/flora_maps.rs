@@ -1,10 +1,14 @@
 //! Procedural material generation for TreeGen specimens.
 mod flowers;
+mod leaflets;
+mod lobes;
 mod profile;
 use procgena_flora::{FloraOptions, Maps, card_leaf_colours, srgb};
 use procgena_texture::Pattern;
 pub use procgena_texture::TextureOptions;
 pub(crate) use flowers::flower;
+pub(crate) use leaflets::toothed;
+pub(crate) use lobes::lobes;
 pub(crate) use profile::{Blossom, blossom};
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
@@ -172,6 +176,8 @@ fn paint_buffer(
     }
     words.resize(68, 0);
     profile::pack(host, &mut words);
+    // `Paint` holds vectors, so its size is a multiple of four words.
+    words.resize(words.len().next_multiple_of(4), 0);
     d.create_buffer_init(&util::BufferInitDescriptor {
         label: Some("Flora painter settings"),
         contents: bytemuck::cast_slice(&words),

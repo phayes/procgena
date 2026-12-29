@@ -1,6 +1,8 @@
 // TreeGen 2.17.2 nature/edible.js. See flora/LICENSE-TreeGen.
 import package::flora_common::{UP, PI, radial, unit};
+import package::flora_lobes::Lobes;
 import package::flora_plants_forms as f;
+import package::flora_plants_leaves::{lobed, spray, Serrate};
 import package::flora_plants_surfaces::{attach, base, accent, TURN, TAU, phase, rand, jitter, vary, form, count, width, detail, tube, bead, bloom, blade, lamina, ribbon};
 
 fn berry(at:vec3f,r:f32) {
@@ -12,22 +14,24 @@ fn berry(at:vec3f,r:f32) {
     let h=r*select(select(select(1.04,0.81,raised),1.29,g==f::BLACKBERRY),1.21,strawberry);
     let dir=select(-1.0,1.0,raised);
     let centre=at+UP*h*dir;
-    let cols=select(select(9u,14u,detail()),select(24u,48u,detail()),g==f::GOOSEBERRY);
-    bead(centre,UP,r*select(1.0,0.86,compound),h,1.0,c,3u,cols,select(6u,9u,detail()));
+    // Currants are tiny, and there are hundreds.
+    let tiny=g==f::REDCURRANT || g==f::BLACKCURRANT;
+    let cols=select(select(select(9u,14u,detail()),select(14u,32u,detail()),g==f::GOOSEBERRY),select(7u,10u,detail()),tiny);
+    bead(centre,UP,r*select(1.0,0.86,compound),h,1.0,c,3u,cols,select(select(6u,9u,detail()),select(4u,6u,detail()),tiny));
     let n=select(select(0u,37u,strawberry),select(30u,14u,raised),compound);
     for(var j=0u;j<n;j++){
         let z=(f32(j)+0.5)*2.0/f32(n)-1.0;
         let shape=select(0.92-0.12*dir*z,0.95+0.39*z,strawberry);
         let pt=centre+radial(f32(j)*TURN+phase)*r*sqrt(1.0-z*z)*shape*select(1.0,0.78,compound)+UP*h*z;
         let size=r*select(select(0.34,0.058,strawberry),0.466,raised);
-        bead(pt,UP,size,size*select(1.08,1.38,strawberry),1.0,select(c*vary(0.64),vec3f(0.864,0.54,0.165),strawberry),3u,select(5u,7u,detail()),select(3u,5u,detail()));
+        bead(pt,UP,size,size*select(1.08,1.38,strawberry),1.0,select(c*vary(0.64),vec3f(0.864,0.54,0.165),strawberry),3u,select(4u,5u,detail()),select(2u,3u,detail()));
     }
     if strawberry || compound {
         for(var j=0u;j<5u;j++){
             let d=radial(f32(j)*TAU/5.0+phase);
             ribbon(lamina(at,d,UP,0.81*r,dir*r*0.32,0.225*r,r*0.19,base),4u,2u);
         }
-    } else {bead(centre-UP*h,UP,r*0.17,r*0.12,1.0,vec3f(0.1,0.033,0.021),3u,5u,3u);}
+    } else {bead(centre-UP*h,UP,r*0.17,r*0.12,1.0,vec3f(0.1,0.033,0.021),3u,select(5u,4u,tiny),select(3u,2u,tiny));}
 }
 
 struct Spray {i:f32,a:f32,q:f32,h:f32,low:bool,cane:bool,cranberry:bool}
@@ -38,6 +42,42 @@ fn path(b:Spray,t:f32) -> vec3f {
     let reach=select(0.093+pow(t,1.37)*select(0.78,1.33,black),0.49+0.68*t,b.low);
     let rise=b.h*t*(1.0-select(0.22*b.q,b.q*b.q*t*select(0.53,0.88,black),b.cane));
     return d*b.q*reach+UP*rise;
+}
+
+// One leaf from `at`, at the end of its stalk, in the direction `heading`. Cranberries have
+// simple ones of their own.
+fn berry_leaf(at:vec3f,heading:f32) {
+    let g=form();
+    let size=width()*(0.85+0.3*rand());
+    let dir=radial(heading)+UP*(0.12+0.4*jitter());
+    switch g {
+        case f::RASPBERRY:{
+            spray(at,dir,size,0.34,3u,0.3,Serrate(8u,2u,0.13,0.09,0.0,0.45,0.85,0.8,0.26,0.8,0.0,0.18),base);
+        }
+        case f::BLACKBERRY:{
+            spray(at,dir,size,0.36,5u,0.26,Serrate(8u,2u,0.07,0.07,0.05,0.55,0.62,0.6,0.26,0.6,0.0,0.1),base);
+        }
+        case f::WOODBERRY:{
+            let leaflets=Serrate(9u,1u,0.22,0.0,0.3,0.95,0.66,0.75,0.32,0.8,0.6,0.15);
+            spray(at,dir,size,0.35,3u,0.0,leaflets,base);
+        }
+        case f::BLACKCURRANT:{
+            let lobes=Lobes(5.0,1.8,0.27,1.25,0.6,0.22,3.0,2.0,0.08,0.05,1.2);
+            lobed(at,dir,UP,size,lobes,3u,0.7,0.07,base);
+        }
+        case f::REDCURRANT:{
+            let lobes=Lobes(5.0,1.85,0.24,1.7,0.66,0.2,3.0,2.0,0.075,0.04,1.8);
+            lobed(at,dir,UP,size,lobes,3u,0.6,0.07,base);
+        }
+        case f::GOOSEBERRY:{
+            let lobes=Lobes(5.0,1.7,0.42,1.9,0.7,0.24,2.0,2.0,0.14,0.05,1.9);
+            lobed(at,dir,UP,size,lobes,4u,0.45,0.08,base);
+        }
+        default:{
+            let lobes=Lobes(5.0,2.0,0.2,1.8,0.8,0.24,4.0,1.0,0.075,0.0,1.5);
+            lobed(at,dir,UP,size,lobes,4u,0.75,0.16,base);
+        }
+    }
 }
 fn berries(i:u32) {
     let g=form();
@@ -52,55 +92,68 @@ fn berries(i:u32) {
     var prev=path(b,0.0);
     attach(3u,prev,path(b,1.0));
     let rows=select(11u,17u,detail());
-    let r=select(select(0.013,0.012,cranberry),0.021,low);
+    let r=select(select(0.0085,0.012,cranberry),0.015,low);
     for(var k=1u;k<=rows;k++){
         let t=f32(k)/f32(rows);
         let tip=path(b,t);
         tube(prev,tip,r*(1.0-0.58*(t-1.0/f32(rows))),r*(1.0-0.58*t),wood,6u);
         prev=tip;
     }
-    let nodes=select(select(select(8u,10u,cane),16u,cranberry),1u,low);
+    // Currants and gooseberries bunch their leaves.
+    let bushy=currant || g==f::GOOSEBERRY;
+    let bunch=select(1u,2u,bushy);
+    let nodes=select(select(select(18u,20u,bushy),16u,cranberry),1u,low);
     for(var j=0u;j<nodes;j++){
         let t=select(0.085+0.89*(f32(j)+0.4)/f32(nodes),1.0,low);
         let dir=a+TURN*f32(j)+f32(i)*0.74;
         let node=path(b,t);
-        let pt=node+radial(dir)*select(select(w*0.83,0.017,cranberry),0.046,low)+UP*0.033;
-        tube(node,pt,0.0048,0.0036,base,7u);
-        let three=cane || g==f::WOODBERRY;
-        for(var k=0u;k<select(1u,3u,three);k++){
-            let offset=select(0.0,f32(k)-1.0,three);
-            let lobed=currant || g==f::GOOSEBERRY || g==f::CLOUDBERRY;
-            let size=w*select(select(1.0,1.41,cranberry),0.76,cane)*(1.0-0.15*abs(offset))*(0.81+0.33*rand());
-            let len=size*select(select(2.45,3.3,cranberry),2.03,lobed);
-            var leaf=lamina(pt,radial(dir+offset*1.11),UP,len,size*(0.42+0.96*jitter()),size,0.44*size,base);
-            leaf.power=select(0.68,0.49,lobed);leaf.flare=select(0.0,0.64,g==f::WOODBERRY);
-            leaf.fold=0.21;leaf.twist=jitter()*0.46;leaf.ripple=select(0.06,0.0,cranberry);
-            ribbon(leaf,select(10u,18u,detail()),select(4u,6u,detail()));
+        for(var k=0u;k<bunch;k++){
+            let heading=dir+1.9*f32(k);
+            let pt=node+radial(heading)*select(select(w*0.75,0.017,cranberry),0.046,low)+UP*0.033;
+            tube(node,pt,select(0.0032,0.0048,low),select(0.0022,0.0036,low),base,5u);
+            if cranberry {
+                let size=w*1.41*(0.81+0.33*rand());
+                var leaf=lamina(pt,radial(heading),UP,size*3.3,size*(0.42+0.96*jitter()),size,0.44*size,base);
+                leaf.fold=0.21;leaf.twist=jitter()*0.46;
+                ribbon(leaf,select(10u,18u,detail()),select(4u,6u,detail()));
+            } else {berry_leaf(pt,heading);}
         }
-        if (g==f::BLACKBERRY || g==f::GOOSEBERRY) && j>0u {tube(node,node-radial(dir)*0.028-UP*0.019,0.007,0.0004,wood,4u);}
+        if (g==f::BLACKBERRY || g==f::GOOSEBERRY) && j>0u {tube(node,node-radial(dir)*0.022-UP*0.014,0.005,0.0004,wood,4u);}
         if low || j<2u || j%select(3u,5u,cranberry)!=0u {continue;}
-        let tip=node+radial(dir+1.8)*select(select(0.189,0.281,cane),0.124,cranberry)+UP*select(-0.047,0.115,cranberry);
-        tube(node,tip,0.0044,0.0027,base,7u);
+        let tip=node+radial(dir+1.8)*select(select(0.05,0.09,cane),0.124,cranberry)+UP*select(-0.02,0.115,cranberry);
+        tube(node,tip,select(0.0028,0.0044,cranberry),select(0.0018,0.0027,cranberry),base,5u);
         if currant {
-            let many=select(6u,9u,g==f::REDCURRANT);
-            let end=tip-UP*0.026*f32(many);
-            tube(tip,end,0.003,0.0015,base,7u);
+            // A string of small round berries.
+            let many=select(7u,11u,g==f::REDCURRANT);
+            let end=tip-UP*0.0095*f32(many);
+            tube(tip,end,0.0018,0.0009,base,5u);
             for(var k=0u;k<many;k++){
                 let root=mix(tip,end,f32(k)/f32(many));
-                let at=root+radial(f32(k)*TURN)*0.033;
-                tube(root,at,0.0022,0.0015,base,6u);
-                berry(at,0.03-0.00076*f32(k));
+                let at=root+radial(f32(k)*TURN)*0.011;
+                tube(root,at,0.0012,0.0009,base,4u);
+                berry(at,0.0085-0.0002*f32(k));
             }
-        } else {berry(tip,select(select(0.042,0.058,cane),0.077,cranberry));}
+        } else if cane {
+            for(var k=0u;k<3u;k++){
+                let at=tip+radial(dir+TURN*f32(k))*0.032*sqrt(f32(k))-UP*0.012*f32(k);
+                tube(tip,at,0.0016,0.0012,base,4u);
+                berry(at,0.0135);
+            }
+        } else {berry(tip,select(0.0155,0.077,cranberry));}
     }
     if low {
         let cloud=g==f::CLOUDBERRY;
-        if cloud {blade(path(b,0.43),a-1.09,0.39,0.2,0.205,0.039,base);}
+        if cloud {
+            let hub=path(b,0.43);
+            let pt=hub+radial(a-1.09)*0.13+UP*0.09;
+            tube(hub,pt,0.012,0.008,base,5u);
+            berry_leaf(pt,a-1.09);
+        }
         let node=path(b,0.57);
         let tip=node+radial(a+0.87)*0.365+UP*select(0.056,0.398,cloud);
-        tube(node,tip,0.016,0.009,base,7u);
-        if i%4u==1u {bloom(tip,UP,0.156,vec3f(1,0.93,0.725),5u,1u,0.18,vec3f(0.815,0.429,0.032));}
-        else {berry(tip,select(0.127,0.134,cloud));}
+        tube(node,tip,0.012,0.007,base,7u);
+        if i%4u==1u {bloom(tip,UP,select(0.062,0.085,cloud),vec3f(1,0.93,0.725),5u,1u,0.18,vec3f(0.815,0.429,0.032));}
+        else {berry(tip,select(0.052,0.062,cloud));}
     }
 }
 fn umbel(at:vec3f,r:f32,ball:bool,n:u32) {

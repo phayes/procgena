@@ -1445,8 +1445,8 @@ fn unnamed(r: &Recipe, host: &serde_json::Value) -> Option<Flower> {
 
 impl Flower {
     /// The words that describe the flower to the shaders, in the order of `Paint` in
-    /// `flora_paint_common.wesl`. The last two are empty, to fill up the structure.
-    pub fn words(&self) -> [u32; 17] {
+    /// `flora_paint_common.wesl`.
+    pub fn words(&self) -> [u32; 15] {
         let stamens = self.stamens | u32::from(self.long_stamens) << 7;
         let shape = self.form as u32
             | (self.truss as u32) << 4
@@ -1470,8 +1470,6 @@ impl Flower {
             bits(self.raceme),
             bits(self.barrel),
             bits(self.sepals),
-            0,
-            0,
         ]
     }
 

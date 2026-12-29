@@ -2,6 +2,9 @@
 // Their colours come from the mesh and the maps supply relief and grain.
 import package::flora_paint_common::{p, Texel, PI, noise, cells};
 
+// The bit of `p.traits` for plants whose leaves `flora_plants_leaves.wesl` builds.
+const FOLDED_LEAVES: u32 = 134217728u;
+
 fn nature_pixel(pixel:vec2u)->Texel {
     let tile=u32(pixel.x>=p.size/2u)+2u*u32(pixel.y>=p.size/2u);
     let uv=fract((vec2f(pixel)+0.5)*2.0/f32(p.size));
@@ -21,10 +24,13 @@ fn nature_pixel(pixel:vec2u)->Texel {
         case 1u:{
             let ribs=f32(6u+p.seed%8u);
             let coord=select(uv.y*ribs-q*0.98-q*q*0.42,uv.x*18.0+0.13*sin(7.0*uv.y),p.parallel_ribs!=0u);
-            let rib=exp(-q*58.0)+pow(max(0.0,cos(2.0*PI*coord)),12.0)*0.54;
+            var rib=exp(-q*58.0)+pow(max(0.0,cos(2.0*PI*coord)),12.0)*0.54;
+            // Leaves that fold at their veins have them in their mesh.
+            if (p.traits&FOLDED_LEAVES)!=0u {rib=0.0;}
             let network=exp(-cells(uv,27u,33u)*16.0);
             elevation+=0.74*(0.26*rib+0.108*network);
             shade+=p.veins*(0.124*rib+0.047*network-0.032);
+            if (p.traits&FOLDED_LEAVES)!=0u {elevation=mix(0.5,elevation,0.4);}
         }
         case 2u:{
             let pleat=sin(uv.x*95.0+5.0*uv.y+warp);

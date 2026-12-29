@@ -176,6 +176,8 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
     let pairs = r.leaf_pairs.unwrap_or_else(|| n("pairs", 6.));
     let divided = f.get("pairs").is_some()
         && (f.get("blade").is_some() || f.get("slender").is_some() || b("divided"));
+    let toothed = super::toothed(r);
+    let lobes = super::lobes(r);
     let profile_flags = [
         b("gumBlade"),
         b("waist"),
@@ -202,7 +204,9 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
         b("butterfly"),
         b("obovate"),
         f.get("fingers").is_some(),
-        b("bramble"),
+        toothed.is_some(),
+        lobes.is_some(),
+        host["nature"]["foldedLeaves"] == true,
     ]
     .iter()
     .enumerate()
@@ -544,7 +548,9 @@ pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
             .filter(|_| r.uses_sprigs())
             .map_or(0, |b| b as u32),
     ]);
-    words.extend(super::flower(r).map_or([0; 17], |flower| flower.words()));
+    words.extend(super::flower(r).map_or([0; 15], |flower| flower.words()));
+    words.extend(toothed.map_or([0; 25], |leaflets| leaflets.words(n("width", 0.4))));
+    words.extend(lobes.map_or([0; 16], |lobes| lobes.words(n("width", 0.4))));
     if !layout.is_empty() {
         words[20] = bits(r.leaf_bend.unwrap_or_else(|| n("bend", 0.)));
         words[82] = bits(r.leaf_pairs.unwrap_or_else(|| n("pairs", 10.)));

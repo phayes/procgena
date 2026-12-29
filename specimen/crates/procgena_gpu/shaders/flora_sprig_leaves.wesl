@@ -4,6 +4,7 @@ import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI, unit, LEAF_SPRIGS};
 import package::flora_blade::{dip_count, dip_phase, dip_width, maple, outline_width, scallop_phase, scallop_width, scallops};
 import package::flora_broadleaf::{Point as Spot, heart_notch, heart_rim, midrib_shift, oak_lobes, oak_phase, oak_width, setting, tailed_width, trimmed};
+import package::flora_lobes::{lobed_angle, lobed_points, lobed_rim, nearest_lobe, BLUNT_LOBES, LOBE_TOP};
 import package::flora_sprig_leaflets::{unfold_fingers, unfold_leaflets};
 import package::flora_spray::{Blade, position};
 import package::flora_sprig_mesh::{add_triangle, LEAF};
@@ -83,6 +84,8 @@ fn unfold_leaf(blade: Blade, leaf: u32) {
         unfold_leaflets(blade, leaf);
     } else if has_fingers() {
         unfold_fingers(blade, leaf);
+    } else if (paint.traits & BLUNT_LOBES) != 0u {
+        unfold_blunt_lobes(blade, leaf);
     } else if (paint.form == CORDATE && paint.apex <= 0.0) || paint.organ == REDBUD {
         unfold_heart(blade, leaf);
     } else if paint.shape == MAPLE || paint.shape == STAR || (paint.shape == BLOOM && paint.leaf_lobes > 0.0) {
@@ -141,6 +144,31 @@ fn unfold_palmate(blade: Blade, leaf: u32) {
         let next = vec2f(rim * sin(angle), clamp(base + rim * cos(angle) / tall, 0.002, 0.998));
         if i > 0u {
             fan(blade, vec2f(0, base), last, next, leaf);
+        }
+        last = next;
+    }
+}
+
+// A leaf like a currant's, whose lobes spread from the top of the stalk. It folds down at
+// the main vein of each lobe and up at the gaps between them.
+fn unfold_blunt_lobes(blade: Blade, leaf: u32) {
+    let base = paint.lobe_base;
+    petiole(blade, base, leaf);
+    let centre = leaf_point(blade, base, 0.0);
+    var last: Point;
+    for (var i = 0u; i < lobed_points(paint.lobes); i++) {
+        let angle = lobed_angle(paint.lobes, i);
+        let dir = vec2f(sin(angle), cos(angle));
+        let rim = (LOBE_TOP - base) * lobed_rim(paint.lobes, angle, f32(blade.tile));
+
+        // Slope up from the vein of this lobe.
+        let lobe = nearest_lobe(paint.lobes, angle);
+        let rise = 4.0 * paint.lobe_pleat * sign(angle - lobe.angle);
+        let lift = rim * paint.lobe_pleat * lobe.off * lobe.off;
+        let slope = rise * lobe.off * vec2f(dir.y, -dir.x);
+        let next = raised_point(blade, base + rim * dir.y, rim * dir.x / paint.lobe_aspect, lift, slope);
+        if i > 0u {
+            leaf_triangle(centre, last, next, leaf);
         }
         last = next;
     }

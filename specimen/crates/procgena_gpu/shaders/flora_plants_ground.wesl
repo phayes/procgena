@@ -5,6 +5,7 @@ import package::flora_plants_forms as f;
 import package::flora_plants_surfaces::{attach, base, accent, TURN, TAU, phase, rand, jitter, vary, form, count, width, detail, tube, bead, fruit, bloom, blade, lamina, ribbon};
 import package::flora_plants_epiphytes::{fern, spray};
 import package::flora_plants_edible::kitchen;
+import package::flora_plants_leaves::{toothed, Serrate};
 
 const ZERO=vec3f(0);
 const GOLD=vec3f(0.815,0.429,0.032);
@@ -244,7 +245,7 @@ fn garden(i:u32) {
         return;
     }
     let n=select(select(select(9u,11u,g==f::LAVENDER),22u,shrubby),select(6u,3u,g==f::TULIP),rosette);
-    let serrated=g==f::THISTLE || g==f::NETTLE || g==f::DANDELION || g==f::ROSE || g==f::MARIGOLD;
+    let serrated=g==f::THISTLE || g==f::NETTLE || g==f::DANDELION || g==f::MARIGOLD;
     for(var k=0u;k<n;k++){
         let t=(f32(k)+0.5)/f32(n);
         let dir=f32(k)*TURN+a;
@@ -256,6 +257,19 @@ fn garden(i:u32) {
             for(var j=0u;j<7u;j++){
                 let side=radial(dir+select(1.0,-1.0,j%2u==1u));
                 ribbon(lamina(mix(pt,end,f32(j)/7.0),side,UP,0.075,0.029,0.023,0.0075,base),4u,2u);
+            }
+        } else if g==f::ROSE {
+            // Two pairs of toothed leaflets along a stalk, and one at its end.
+            let along=unit(radial(dir)+UP*(0.35+0.25*jitter()));
+            let side=radial(dir+0.5*PI);
+            let reach=0.135*(0.85+0.3*rand());
+            tube(pt,pt+along*reach,0.0032,0.002,base,5u);
+            for(var j=0u;j<5u;j++){
+                let pair=f32((j+1u)/2u);
+                let way=select(-1.0,1.0,j%2u==1u);
+                let out=select(along*0.42+side*way,along,j==0u);
+                let at=pt+along*reach*(1.0-0.33*pair);
+                toothed(at,out,cross(side,along),reach*(0.52-0.05*pair),0.37,select(way,0.0,j==0u),Serrate(7u,2u,0.03,0.11,0.05,0.5,0.62,0.35,0.24,0.9,0.0,0.05),base);
             }
         } else {
             let twist=0.42*jitter();

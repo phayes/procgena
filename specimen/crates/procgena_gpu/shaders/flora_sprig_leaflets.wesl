@@ -3,10 +3,10 @@
 
 import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI};
-import package::flora_bramble::{bramble_leaflet, bramble_width, BRAMBLE, BRAMBLE_ASPECT, BRAMBLE_TEETH, BRAMBLE_VEINS};
 import package::flora_compound::arc;
 import package::flora_spray::Blade;
 import package::flora_sprig_leaves::{above_petiole, leaf_triangle, petiole, raised_point, STALK_FOOT};
+import package::flora_toothed::{teeth_per_vein, toothed_leaflet, toothed_width, tooth_shift, vein_count, worn_width, Toothed, TOOTHED};
 import package::surface::Point;
 
 // Rows of points along a leaflet and a finger, and how far along a leaflet each one is.
@@ -175,8 +175,8 @@ fn end_leaflet(blade: Blade, base: f32, tip: f32, width: f32, power: f32, swell:
 
 // Adds a leaf made of pairs of leaflets along a stalk.
 fn unfold_leaflets(blade: Blade, leaf: u32) {
-    if has_trait(BRAMBLE) {
-        bramble_leaf(blade, leaf);
+    if has_trait(TOOTHED) {
+        toothed_leaf(blade, leaf);
     } else if !has_trait(OWN_OUTLINE) {
         plain_leaflets(blade, leaf);
     } else if has_trait(EQUAL_PAIRS) {
@@ -186,52 +186,76 @@ fn unfold_leaflets(blade: Blade, leaf: u32) {
     }
 }
 
-// Three toothed leaflets, as on brambles: one at the end of the stalk, then one on each
-// side. Each is folded along its middle.
-fn bramble_leaf(blade: Blade, leaf: u32) {
-    stalk(blade, 0.022, bramble_leaflet(0u).foot + 0.02, leaf);
-    for (var i = 0u; i < 3u; i++) {
-        let l = bramble_leaflet(min(i, 1u));
-        let side = f32(i) * 2.0 - 3.0;
-        var along = vec2f(0.0, 1.0);
-        var above = vec2f(1.0, 0.0);
-        if i > 0u {
-            along = vec2f(side * sin(l.angle), cos(l.angle));
-            above = vec2f(-side * cos(l.angle), sin(l.angle));
-        }
+// Toothed leaflets, as on brambles and roses: one at the end of the stalk, then the pairs
+// along it. Each is folded along its middle. `p.pinnule_rows` is 5 for the finest ones, 3
+// for ones with fewer folds, or 2 for ones without teeth.
+fn toothed_leaf(blade: Blade, leaf: u32) {
+    let variant = f32(blade.tile);
+    let terminal = paint.terminal != 0u;
+    let top = select(paint.leaflet_last, paint.leaflet_top, terminal);
+    stalk(blade, 0.022, top + 0.02, leaf);
+    for (var i = select(2u, 1u, terminal); i < 2u + 2u * u32(max(1.0, paint.pairs)); i++) {
+        // The one at the end counts as the right half of pair 0.
+        let side = f32(i % 2u) * 2.0 - 1.0;
+        let l = toothed_leaflet(i / 2u, side, variant);
+        let along = vec2f(side * sin(l.angle), cos(l.angle));
+        let above = vec2f(-side * cos(l.angle), sin(l.angle));
 
         // Convert to distances from the central stalk in units of half the picture's width.
-        let scale = vec2f(1.0 / BRAMBLE_ASPECT, 1.0);
+        let scale = vec2f(1.0 / paint.leaflet_aspect, 1.0);
         let foot = vec2f(0.0, l.foot);
-        along *= scale * l.length;
-        above *= scale;
-        pose_leaflet(blade, foot, foot + along, 0.17, f32(i + 31u * leaf));
+        let long = along * scale * l.length;
+        pose_leaflet(blade, foot, foot + long, 0.17, f32(i + 31u * leaf));
         // They lie flatter than most, and the one at the end follows the stalk's arch.
-        pose.rise *= select(0.55, 0.25, i == 0u);
+        pose.rise *= select(0.55, 0.25, i == 1u);
         pose.sag *= 0.45;
-
-        let tip = posed_point(blade, foot + along);
         for (var h = 0u; h < 2u; h++) {
             let half = f32(h) * 2.0 - 1.0;
-            var rib = posed_point(blade, foot);
-            var edge = rib;
-            let teeth = BRAMBLE_TEETH * BRAMBLE_VEINS;
-            for (var j = 0u; j < 2u * teeth; j++) {
-                // The two ends of each tooth, on either side of the step to the next.
-                let t = (f32(j / 2u) + select(0.02, 0.98, j % 2u == 1u)) / f32(teeth);
-                let width = bramble_width(l, t, i > 0u && h == 0u);
-                let next = posed_point(blade, foot + along * t + above * (half * width));
-                leaf_triangle(rib, edge, next, leaf);
-                edge = next;
-                if (j + 1u) % (2u * BRAMBLE_TEETH) == 0u {
-                    let next_rib = posed_point(blade, foot + along * t);
-                    leaf_triangle(rib, edge, next_rib, leaf);
-                    rib = next_rib;
-                }
-            }
-            leaf_triangle(rib, edge, tip, leaf);
+            half_leaflet(blade, l, long, above * scale * half, i > 1u && h == 0u, leaf);
         }
     }
+}
+
+// One half of a toothed leaflet, from its middle to its edge. `long` runs from its foot to
+// its tip and `aside` one leaf length sideways, as in `begin_strip`. `lower` is true for
+// the half of a side leaflet that faces the twig.
+fn half_leaflet(blade: Blade, l: Toothed, long: vec2f, aside: vec2f, lower: bool, leaf: u32) {
+    let foot = vec2f(0.0, l.foot);
+    let plain = p.pinnule_rows == 2u;
+    let teeth = teeth_per_vein() * vein_count();
+    let count = select(2u * teeth, LEAFLET_STEPS - 1u, plain);
+    let per_rib = select(2u * teeth_per_vein() * select(3u, 1u, p.pinnule_rows == 5u), 2u, plain);
+
+    var rib = posed_point(blade, foot);
+    var edge = rib;
+    // How far along the leaflet the last vein started.
+    var middle = 0.0;
+    for (var j = 0u; j < count; j++) {
+        // The two ends of each tooth, on either side of the step to the next.
+        var t = (f32(j / 2u) + select(0.02, 0.98, j % 2u == 1u)) / f32(teeth);
+        var width = 0.0;
+        var back = 0.0;
+        if plain {
+            t = STEPS[j] + select(0.0, 0.02, j == 0u);
+            width = worn_width(l, t, lower);
+        } else {
+            width = toothed_width(l, t, lower);
+            back = min(t, tooth_shift(l, t, width, lower));
+        }
+        let next = posed_point(blade, foot + long * (t - back) + aside * width);
+        leaf_triangle(rib, edge, next, leaf);
+        edge = next;
+        if (j + 1u) % per_rib == 0u {
+            // The tooth here leans, so its vein starts closer to the foot. A vein that
+            // started beside the point would leave the leaflet in front of the tooth.
+            let start = t - select(tooth_shift(l, t, 0.0, lower), 0.0, plain);
+            middle = max(middle, start);
+            let next_rib = posed_point(blade, foot + long * middle);
+            leaf_triangle(rib, edge, next_rib, leaf);
+            rib = next_rib;
+        }
+    }
+    leaf_triangle(rib, edge, posed_point(blade, foot + long), leaf);
 }
 
 // Leaflets of a species without an outline of its own.

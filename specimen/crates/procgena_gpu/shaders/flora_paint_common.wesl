@@ -1,3 +1,5 @@
+import package::flora_lobes::Lobes;
+
 // One recipe block drives painting and the displacement of the trunk.
 const PI = 3.141592653589793;
 struct Paint {
@@ -38,6 +40,17 @@ struct Paint {
     tip:f32, stalk:f32, droop:f32, throat:u32,
     stem:u32, bract:u32, cap:f32, raceme:f32,
     barrel:f32, sepals:f32,
+    // The shape of toothed leaflets, packed by flora_maps/leaflets.rs.
+    leaflet_first:f32, leaflet_last:f32, leaflet_top:f32,
+    leaflet_low:f32, leaflet_high:f32, leaflet_length:f32, leaflet_end_length:f32,
+    leaflet_width:f32, leaflet_end_width:f32, leaflet_lower:f32,
+    leaflet_angle:f32, leaflet_last_angle:f32, leaflet_foot:f32, leaflet_tip:f32,
+    leaflet_tooth:f32, leaflet_small:f32, leaflet_onset:f32, leaflet_cut:f32,
+    leaflet_crease:f32, leaflet_vary:f32, leaflet_climb:f32, leaflet_point:f32,
+    leaflet_belly:f32, leaflet_aspect:f32, leaflet_teeth:u32,
+    // The shape of leaves with blunt lobes, packed by flora_maps/lobes.rs.
+    lobes:Lobes,
+    lobe_crease:f32, lobe_veins:f32, lobe_base:f32, lobe_pleat:f32, lobe_aspect:f32,
 }
 @group(0) @binding(6) var<storage,read> p:Paint;
 struct Texel {albedo:vec4f, orm:vec3f, height:f32}

@@ -25,13 +25,64 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
     wattle.insert("lengthScale".into(), json!(1.9));
     // Salmonberry has large leaves of three toothed leaflets, and small flowers.
     let salmonberry = &mut data["profiles"]["Salmonberry"];
-    salmonberry["foliage"]["bramble"] = json!(true);
     salmonberry["foliage"]["lengthScale"] = json!(1.5);
     salmonberry["shrub"]["flowerScale"] = json!(0.38);
     // These shrubs have leaves made of leaflets, not one simple blade.
     for species in ["Dog Rose", "Red Elderberry"] {
         data["profiles"][species]["foliage"]["compound"] = json!(true);
     }
+    // Leaves with toothed leaflets: half their width, as a fraction of their length, and
+    // their pairs of leaflets.
+    for (species, width, pairs) in [
+        ("Dog Rose", 0.33, 3),
+        ("Japanese Rose", 0.32, 4),
+        ("Red Elderberry", 0.43, 3),
+        ("American Elderberry", 0.4, 3),
+        ("Staghorn Sumac", 0.29, 9),
+        ("European Rowan", 0.27, 7),
+        ("American Mountain Ash", 0.31, 7),
+        ("Boxelder", 0.41, 2),
+        ("Service Tree", 0.25, 7),
+        ("Golden Rain Tree", 0.31, 5),
+    ] {
+        let foliage = &mut data["profiles"][species]["foliage"];
+        foliage["width"] = json!(width);
+        foliage["pairs"] = json!(pairs);
+    }
+    // The same width for leaves with blunt lobes.
+    for (species, width) in [
+        ("Red Flowering Currant", 0.47),
+        ("Guelder Rose", 0.51),
+        ("American Cranberrybush", 0.51),
+        ("Common Ninebark", 0.46),
+    ] {
+        data["profiles"][species]["foliage"]["width"] = json!(width);
+    }
+    // Length of the largest leaflet or lobe of these small plants, as a fraction of the
+    // plant's height, and how matt they are.
+    for (species, length, roughness) in [
+        ("Red Raspberry", 0.085, 0.72),
+        ("Blackberry Bramble", 0.09, 0.6),
+        ("Wild Strawberry", 0.36, 0.7),
+        ("Blackcurrant", 0.057, 0.62),
+        ("Redcurrant", 0.052, 0.62),
+        ("Gooseberry", 0.042, 0.62),
+        ("Cloudberry", 0.21, 0.72),
+    ] {
+        let profile = &mut data["profiles"][species];
+        profile["nature"]["width"] = json!(length);
+        profile["nature"]["foldedLeaves"] = json!(true);
+        profile["settings"]["roughness"] = json!(roughness);
+    }
+    for species in ["Garden Rose", "Grapevine"] {
+        data["profiles"][species]["nature"]["foldedLeaves"] = json!(true);
+    }
+    // Virginia strawberries have leaflets a few centimetres long, and small flowers on
+    // thin stems.
+    let strawberry = &mut data["profiles"]["Virginia Wild Strawberry"]["cover"];
+    strawberry["width"] = json!(0.08);
+    strawberry["size"] = json!(0.0105);
+    strawberry["girth"] = json!(0.0013);
     data["options"]["leafCard"] = json!(
         std::iter::once("native")
             .chain(crate::LEAF_KINDS)

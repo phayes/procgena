@@ -11,8 +11,9 @@
 import package::flora_native_leaf::native_leaf;
 import package::flora_paint_common::{p, Texel, noise, rand, PI};
 
-import package::flora_bramble::{bramble_spot, BRAMBLE};
 import package::flora_compound::{leaflet,palmate};
+import package::flora_lobes::BLUNT_LOBES;
+import package::flora_toothed::{lobed_spot, toothed_spot, ToothedSpot, TOOTHED};
 import package::flora_blade::{maple,outline_width,edge_offset,vein_pattern};
 
 import package::flora_heads::{paint_elder, paint_petal, paint_wattle};
@@ -140,8 +141,12 @@ fn paint_leaves(pixel: vec2u) -> Texel {
             let result=leaflet(x,v,side,variant);
             cover=Cover(result.inside,result.vein);
         }
-        if (p.traits&BRAMBLE)!=0u {
-            let spot=bramble_spot(x,v,atlas);
+        if (p.traits&TOOTHED)!=0u {
+            let spot=toothed_spot(x,v,side,variant,atlas);
+            cover=Cover(spot.inside,spot.vein);
+        }
+        if (p.traits&BLUNT_LOBES)!=0u {
+            let spot=lobed_spot(across,v,variant,atlas);
             cover=Cover(spot.inside,spot.vein);
         }
         if p.form==13u {
@@ -182,9 +187,14 @@ fn paint_leaves(pixel: vec2u) -> Texel {
     var occlusion = 0.81 + 0.18 * f - 0.19 * freckles;
     var rough = p.leaf_roughness - 0.12 * vein + 0.12 * grain + 0.15 * freckles;
     var value = 0.82 + 0.18 * f + mottle + 0.226 * vein - 0.25 * freckles;
-    if (p.traits & BRAMBLE) != 0u && !flower {
+    if (p.traits & (TOOTHED | BLUNT_LOBES)) != 0u && !flower {
         // The veins are pale and thin, at the bottom of shaded grooves.
-        let spot = bramble_spot(x, v, atlas);
+        var spot: ToothedSpot;
+        if (p.traits & TOOTHED) != 0u {
+            spot = toothed_spot(x, v, side, variant, atlas);
+        } else {
+            spot = lobed_spot(across, v, variant, atlas);
+        }
         height = spot.height - 0.031 * freckles;
         occlusion = 1.0 - 0.45 * spot.groove - 0.19 * freckles;
         rough = p.leaf_roughness + 0.12 * grain;

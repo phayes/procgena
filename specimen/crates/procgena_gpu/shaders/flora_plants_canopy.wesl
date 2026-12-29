@@ -1,7 +1,9 @@
 // TreeGen 2.17.2 nature/canopy.js, paramo.js and garden.js.
 // See flora/LICENSE-TreeGen.
 import package::flora_common::{p, UP, PI, radial, unit};
+import package::flora_lobes::Lobes;
 import package::flora_plants_forms as f;
+import package::flora_plants_leaves::lobed;
 import package::flora_plants_surfaces::{attach, base, accent, TURN, TAU, phase, rand, jitter, vary, form, count, width, detail, tube, bead, fruit, bloom, blade, lamina, ribbon};
 
 const ZERO=vec3f(0);
@@ -245,6 +247,9 @@ fn climber(i:u32) {
                 let side=radial(angle+select(1.0,-1.0,k%2u==1u));
                 ribbon(lamina(mix(tip,end,f32(k)/7.0),side,UP,len*0.66,-len*0.23,w*0.29,len*0.066,base*vary(0.2)),5u,2u);
             }
+        } else if g==f::GRAPE {
+            let lobes=Lobes(5.0,1.75,0.27,1.25,0.7,0.17,3.0,2.0,0.1,0.04,1.15);
+            lobed(tip,radial(angle)*(0.55+0.3*rand())-UP*0.6,radial(angle)*0.6+UP,len*0.62,lobes,4u,0.5,0.06,base);
         } else {
             var c=base;
             if g==f::POTHOS {c=mix(base,accent,rand()*0.63);}

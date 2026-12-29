@@ -39,10 +39,6 @@ const LEAFLET_STEPS: u32 = 7;
 const FINGER_STEPS: u32 = 8;
 const RIB_STEPS: u32 = 4;
 const STALK_STEPS: u32 = 4;
-// Side veins on each half of a bramble's leaflets in `flora_bramble.wesl`, and teeth for
-// each vein.
-const BRAMBLE_VEINS: u32 = 8;
-const BRAMBLE_TEETH: u32 = 3;
 // Sections along each finger of a fan leaf in `flora_sprig_fans.wesl`.
 const FAN_ROWS: u32 = 4;
 // The most shoots on one fork of a cane shrub.
@@ -297,10 +293,6 @@ fn leaf_triangles(r: &Request, rows: u32) -> u32 {
         // Each finger has two halves. The four pictures differ by up to three fingers.
         let fingers = r.p.leaf_fingers.unwrap_or(native("fingers", 30.)).ceil() as u32 + 4;
         2 * 2 * FAN_ROWS * fingers
-    } else if leaflets && r.p.foliage["bramble"] == true {
-        // Each half of the three leaflets has a triangle for both ends of every tooth, one
-        // for every side vein along its middle, and one for the tip.
-        2 * (STALK_STEPS - 1) + 3 * 2 * ((2 * BRAMBLE_TEETH + 1) * BRAMBLE_VEINS + 1)
     } else if leaflets {
         let pairs = r.p.leaf_pairs.unwrap_or(native("pairs", 6.)).max(1.) as u32;
         let terminal = match r.p.terminal_leaf.as_str() {
@@ -308,6 +300,17 @@ fn leaf_triangles(r: &Request, rows: u32) -> u32 {
             "present" => true,
             _ => r.p.foliage["terminal"] == true,
         };
+        if let Some(toothed) = crate::flora_maps::toothed(&r.p) {
+            // Each half of a leaflet has a triangle for every point on its edge, one for
+            // each step along its middle, and one for the tip.
+            let teeth = toothed.veins * toothed.teeth;
+            let half = match rows {
+                2 => LEAFLET_STEPS - 1 + LEAFLET_STEPS / 2 + 1,
+                PINNULE_STEPS => 2 * teeth + toothed.veins + 1,
+                _ => 2 * teeth + toothed.veins / 3 + 1,
+            };
+            return 2 + 2 * (STALK_STEPS - 1) + (2 * pairs + u32::from(terminal)) * 2 * half;
+        }
         let end = if terminal { 2 * LEAFLET_STEPS } else { 0 };
         let leaflet = if pinnae == 0 {
             2 * (LEAFLET_STEPS + 1)
@@ -325,6 +328,8 @@ fn leaf_triangles(r: &Request, rows: u32) -> u32 {
     } else if fingers {
         let fingers = r.p.leaf_fingers.unwrap_or(native("fingers", 5.)).max(2.);
         2 * FINGER_STEPS * (fingers.ceil() as u32 + 1)
+    } else if let Some(lobes) = crate::flora_maps::lobes(&r.p) {
+        lobes.triangles()
     } else if shape == "oak" || r.p.leaf_form == "lobed" || r.p.foliage["form"] == "lobed" {
         // On each side of the central vein, allow one triangle per pair of adjacent
         // edge points, one per point on the vein and one for the tip. The four pictures
@@ -407,7 +412,8 @@ struct Size {
 /// ones.
 #[derive(Clone, Copy)]
 pub(super) struct Detail {
-    /// Rows of points along each part of a divided leaf, such as a mimosa's.
+    /// Rows of points along each part of a divided leaf, such as a mimosa's. Toothed
+    /// leaflets have all their folds at 5, fewer at 3, and lose their teeth at 2.
     pub pinnule_rows: u32,
     /// 0 for the finest flowers, fruit and cones, 1 or 2.
     pub organs: u32,

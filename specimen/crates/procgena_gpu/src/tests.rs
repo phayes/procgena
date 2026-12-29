@@ -655,7 +655,12 @@ fn sprigs_fit_their_buffers_at_the_ends_of_their_settings() {
 
     // Other plants keep every model too, with settings that add most to it or least, and
     // show as many flowers and fruit as with cards.
-    let changes: [(&str, Change); 17] = [
+    let changes: [(&str, Change); 21] = [
+        // Toothed leaflets, then blunt lobes.
+        ("tg_european_rowan", |r| r.density = 1.8),
+        ("tg_european_rowan", |r| r.leaf_pairs = Some(24.)),
+        ("tg_boxelder", |r| r.leaf_pairs = Some(1.)),
+        ("tg_red_flowering_currant", |r| r.density = 1.8),
         ("tg_apple_tree", |r| {
             (r.density, r.leaf_teeth) = (1.8, Some(42.));
         }),
@@ -716,11 +721,61 @@ fn sprigs_fit_their_buffers_at_the_ends_of_their_settings() {
             // Two crossed cards show each apple, berry and bell. One shows a catkin, or
             // the stalk of a bell.
             let [planes, models] = match key {
-                "tg_pussy_willow" => [1, 1],
+                // Catkins, and hanging strings of flowers.
+                "tg_pussy_willow" | "tg_red_flowering_currant" => [1, 1],
                 "tg_salal" => [3, 2],
                 _ => [2, 1],
             };
             assert_eq!(organs * planes, shown.len() * models, "{key}");
+        }
+    }
+}
+
+/// Small plants with folded, toothed leaves fit in their buffers whatever their settings. A
+/// plant that doesn't fit has no triangles at all.
+#[test]
+#[ignore = "requires a GPU"]
+fn small_plants_with_toothed_leaves_fit_their_buffers() {
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    for key in [
+        "tg_red_raspberry",
+        "tg_blackberry_bramble",
+        "tg_wild_strawberry",
+        "tg_cloudberry",
+        "tg_blackcurrant",
+        "tg_redcurrant",
+        "tg_gooseberry",
+        "tg_garden_strawberry",
+        "tg_virginia_wild_strawberry",
+        "tg_garden_rose",
+        "tg_grapevine",
+    ] {
+        let recipe = crate::test_library::flora(key);
+        let info = procgena_flora::profile(&recipe.flora.recipe.species).unwrap();
+        for variant in info["catalogue"]["variants"].as_array().unwrap() {
+            for detail in ["balanced", "closeup"] {
+                let mut recipe = (*recipe).clone();
+                recipe.flora.game_level = procgena_flora::GameLevel::Full;
+                recipe.flora.recipe.detail = detail.into();
+                recipe.flora.recipe.variant = variant.as_str().unwrap().into();
+                let mut encoder = d.create_command_encoder(&Default::default());
+                let mesh = generator
+                    .encode_flora(&d, &mut encoder, &Specimen::of(&recipe), None, false)
+                    .unwrap();
+                q.submit([encoder.finish()]);
+                let name = format!("{key}, {variant}, {detail}");
+                let vertices = mesh
+                    .read_vertices(&d, &q)
+                    .unwrap_or_else(|error| panic!("{name}: {error}"));
+                let space = mesh.vertices.size() as usize / size_of::<Vertex>();
+                eprintln!("{name}: {} of {space}", vertices.len());
+                assert!(
+                    vertices
+                        .iter()
+                        .all(|v| v.position.iter().all(|x| x.is_finite()))
+                );
+            }
         }
     }
 }
