@@ -138,6 +138,10 @@ pub struct Layout {
     /// the recipe. [`Plan::stems`] is the number of leaves and stalks that bend on their own,
     /// whatever the density.
     pub measured: bool,
+    /// The shader draws the plant with the spread of its species, and it is then widened to the
+    /// spread of the recipe and leaned. [`drift`](Self::drift) is a slope for these plants,
+    /// whatever their spread.
+    pub stretched: bool,
     /// Makes the plant a tufted grass.
     pub tuft: Option<Tuft>,
 }
@@ -158,6 +162,19 @@ pub struct Tuft {
     /// Height of the `short` variant, as a fraction of the height of the others.
     pub short: f64,
     /// The most surfaces and vertices for each flower head with its stem.
+    pub pieces: u64,
+    pub vertices: u64,
+    pub shoots: LeafyShoots,
+}
+
+/// Upright stems with leaves, which some grasses have instead of a tuft, or besides it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LeafyShoots {
+    pub count: f64,
+    /// How many times as many the `lush` variant has.
+    pub lush: f64,
+    /// The most surfaces and vertices for each.
     pub pieces: u64,
     pub vertices: u64,
 }

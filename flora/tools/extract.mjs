@@ -11,7 +11,8 @@ import { nettles } from './plan-nettles.mjs'
 import { pastures } from './plan-pasture.mjs'
 import { meadowGrasses } from './plan-cz-grasses.mjs'
 import { wetlands } from './plan-cz-wetlands.mjs'
-import { tussocks } from './plan-nz-tussocks.mjs'
+import { tussocks as hillGrasses } from './plan-nz-tussocks.mjs'
+import { swards } from './plan-swards.mjs'
 import { spires } from './plan-cz-spires.mjs'
 import { bulbs } from './plan-cz-bulbs.mjs'
 import { orchids } from './plan-uk-blades.mjs'
@@ -67,6 +68,7 @@ const { fronds } = await load('plants/fronds.js')
 const { foliageProfile } = await load('foliage.js')
 const { nature } = await load('nature/catalog.js')
 const { meadowProfile } = await load('plants/meadow.js')
+const { seedHeads, leafyShoots, tussocks } = await load('plants/seed-heads.js')
 const { wildflowerProfile } = await load('plants/wildflowers.js')
 const { fieldHeads, basalLeaves } = await load('plants/field-flowers.js')
 const { resolveSpecies } = await load('plants/names.js')
@@ -102,7 +104,7 @@ for (const [recipes, families] of [
         mints, nettles, bellflowers, umbels, parsleys, mulleins, whorls, towers, composites, rosettes, legumes, vines,
         mustards, chicories, greens, beds, hedges, mists, sunnies,
         campions, allotments,
-        pastures, meadowGrasses, wetlands, tussocks, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
+        pastures, meadowGrasses, wetlands, hillGrasses, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
     ]],
     [nature, [lilies, alpines, groundFerns, flaxes]],
 ])
@@ -111,6 +113,11 @@ for (const [recipes, families] of [
             if (plans[name]) throw Error('Two plans for ' + name)
             plans[name] = plan
         }
+
+// ProcThreeTree draws every other grass with the code for meadows.
+const meadow = speciesCatalog.filter(({ name, kind }) => kind === 'grass' && cover[name] && !plans[name]
+    && !undrawn.has(name) && cover[name].form !== 'paramo' && !cover[name].tuft).map(({ name }) => name)
+Object.assign(plans, swards(meadow, meadowProfile, seedHeads, leafyShoots, tussocks)(cover))
 
 // Include only real botanical records. Missing recipes must fail here since
 // rules() silently falls back to English Oak for an unknown species.
