@@ -145,10 +145,6 @@ fn plan(@builtin(global_invocation_id) id: vec3u) {
     let strands = select(1u, 2u, (ledge || kind.habit == HANGS) && r.z < 0.7);
     let tongue = mix(1.0, 0.3 + 0.8 * pow(random(middle.key, 1u).x, 0.7), setup.uneven);
     let off = min(1.0, distance(site.p, middle.p) / setup.tongue);
-    var edge = vec3f(0.0);
-    if !is_steep(site.n) {
-        edge = over_edge(site.p + site.n * 0.01, setup.length * tongue * 0.8, random(site.key, 2u).x);
-    }
     for (var i = 0u; i < strands; i++) {
         // Most shoots stay short, so the curtain is dense above and ends in single strands.
         let key = child(site.key, 2u + i);
@@ -158,6 +154,8 @@ fn plan(@builtin(global_invocation_id) id: vec3u) {
         var shoot = new_shoot(kind, id.x, key, limit, row);
         shoot.start = site.p + site.n * clearance(kind, key, false);
         shoot.out = pack_way(site.n);
+        var edge = vec3f(0.0);
+        if !is_steep(site.n) { edge = over_edge(shoot.start, limit * 0.8, random(key, 2u).x); }
         shoot.way = pack_way(strand_way(kind, key, site.n, edge));
         shoot.rank = rank + 4u * (i + 1u);
         shoots[slot + 1u + i] = shoot;

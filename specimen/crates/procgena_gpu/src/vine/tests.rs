@@ -241,12 +241,38 @@ fn hanging_ivy_covers_its_ledge() {
         area: &discs,
         ground: 0.0,
     };
-    for default_seed in 1..=8 {
+    let [mut covered, mut reached] = [0.0, 0.0];
+    for default_seed in 1..=24 {
         let options = VineOptions {
             default_seed,
             ..recipe("english_ivy")
         };
         let grown = bench.grow(&options, &input, false);
+
+        // How much of the top 30 cm is covered in the thinnest 15 cm of the ledge, from the front.
+        // ProcThreeTree's covers at least 0.92 with these seeds.
+        let mut cells = [[false; 60]; 10];
+        for t in grown.vertices.chunks(3) {
+            let corners = [0, 1, 2].map(|i| Vec3::from(t[i].position));
+            let middle = (corners[0] + corners[1] + corners[2]) / 3.0;
+            for p in corners.into_iter().chain([middle]) {
+                let [x, y] = [(p.x + 0.9) / 0.03, (p.y - 2.6) / 0.03];
+                if (0.0..60.0).contains(&x) && (0.0..10.0).contains(&y) {
+                    cells[y as usize][x as usize] = true;
+                }
+            }
+        }
+        let thinnest = (0..=55)
+            .map(|x| {
+                cells
+                    .iter()
+                    .flat_map(|row| &row[x..x + 5])
+                    .filter(|c| **c)
+                    .count()
+            })
+            .min();
+        let thinnest = thinnest.unwrap() as f32 / 50.0;
+        eprintln!("covered {thinnest}");
 
         // The share of the curtain in each 15 cm of the ledge, just below its top.
         let mut parts = [0.0f32; 12];
@@ -260,11 +286,76 @@ fn hanging_ivy_covers_its_ledge() {
         let parts = parts.map(|n| n / mean);
         eprintln!("seed {default_seed}: {parts:.1?}, {}", grown.describe());
         assert!(parts.iter().all(|n| *n > 0.3), "seed {default_seed}");
+        assert!(thinnest >= 0.85, "seed {default_seed} covers {thinnest}");
         let [low, high] = grown.bounds();
-        assert!(
-            low.x > -1.45 && high.x < 1.45,
-            "seed {default_seed}: {low} {high}"
-        );
+        let reach = high.x.max(-low.x);
+        assert!(reach < 1.6, "seed {default_seed} reaches {reach}");
+        covered += thinnest / 24.0;
+        reached += reach / 24.0;
+    }
+
+    // ProcThreeTree's cover 0.98 and reach 1.26 m on average, and 1.56 m at most.
+    eprintln!("covers {covered:.3}, reaches {reached:.3}");
+    assert!(covered > 0.95, "covers {covered}");
+    assert!((1.1..1.4).contains(&reached), "reaches {reached}");
+}
+
+/// Over eight seeds, climbing ivy grows as much as ProcThreeTree's: about as many shoots and
+/// leaves for each metre of stem, and as many stems.
+#[test]
+#[ignore = "requires a GPU"]
+fn climbing_ivy_is_as_dense_as_the_reference() {
+    let bench = Bench::new();
+    let host = wall();
+    let input = VineInput {
+        host: &host,
+        roots: &[FOOT],
+        area: &[],
+        ground: 0.0,
+    };
+    let mut total = [0; 3];
+    let mut widths = [0.0f32; 6];
+    for default_seed in 1..=8 {
+        let options = VineOptions {
+            default_seed,
+            ..recipe("english_ivy")
+        };
+        let grown = bench.grow(&options, &input, false);
+        eprintln!("seed {default_seed}: {}", grown.describe());
+        for (sum, n) in total
+            .iter_mut()
+            .zip([grown.stems(), grown.shoots(), grown.leaves()])
+        {
+            *sum += n;
+        }
+        for (y, width) in (0u8..).zip(&mut widths) {
+            let row = f32::from(y) / 2.0..f32::from(y + 1) / 2.0;
+            let row = grown
+                .vertices
+                .iter()
+                .filter(|v| row.contains(&v.position[1]));
+            let [low, high] = row.fold([f32::INFINITY, f32::NEG_INFINITY], |[low, high], v| {
+                [low.min(v.position[0]), high.max(v.position[0])]
+            });
+            *width += (high - low).max(0.0) / 8.0;
+        }
+    }
+
+    // How wide ProcThreeTree's are on average in each half metre of their height.
+    eprintln!("widths: {widths:.2?}");
+    for (own, want) in widths.iter().zip([1.50, 1.76, 1.91, 1.95, 1.75, 1.25]) {
+        assert!((own - want).abs() < 0.35, "{widths:?}");
+    }
+
+    // What its seeds 1 to 8 grow on the same wall.
+    for (own, want, label) in [
+        (total[0], 325.0, "stems"),
+        (total[1], 7121.0, "shoots"),
+        (total[2], 62_594.0, "leaves"),
+    ] {
+        let ratio = own as f32 / want;
+        eprintln!("{label}: {ratio:.2} of the reference");
+        assert!((0.9..1.1).contains(&ratio), "{label}: {own} for {want}");
     }
 }
 
