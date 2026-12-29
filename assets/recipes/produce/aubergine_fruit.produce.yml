@@ -1,0 +1,21 @@
+name: Aubergine Fruit
+description: A glossy dark purple aubergine with a green cap.
+group: Fruiting vegetables
+tags:
+- vegetable
+- asia
+- india
+- garden
+- farmland
+- edible
+- purple
+- glossy
+aliases:
+- Solanum melongena
+produce:
+  default_seed: 62046
+  form: aubergine
+  height: 0.083
+  color: 0x2a1230
+  accent: 0x5f7a3a
+  roughness: 0.24

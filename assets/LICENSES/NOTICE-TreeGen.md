@@ -24,3 +24,8 @@ estimates, from version 2.31.0. For the plants of Michigan, it cites
 
 Reference photographs, study images and the underlying range database are
 excluded.
+
+The single fruits and vegetables in `recipes/produce/` derive from
+[ProcThreeTree 2.31.0](https://github.com/SamG-Coder/ProcThreeTree), under the
+same copyright and licence. Procgena assigns their recipe keys and writes
+their descriptions.

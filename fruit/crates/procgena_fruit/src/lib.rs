@@ -68,6 +68,27 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
+//! ## Produce
+//!
+//! [`ProduceOptions`] describes a different asset: one piece of fruit or a
+//! vegetable on its own, whole or cut open, resting on a table. Its recipes
+//! are `.produce.yml` files, read as [`ProduceRecipe`]. This crate holds the
+//! settings; the `procgena_gpu` crate builds the mesh and paints the maps.
+//!
+//! ```
+//! use procgena_core::library::{Library, assets_dir};
+//! use procgena_fruit::{CutKind, ProduceRecipe};
+//!
+//! let mut library = Library::new();
+//! library.register::<ProduceRecipe>();
+//! library.load_assets(&assets_dir())?;
+//! let recipe = library.resolve::<ProduceRecipe>("avocado_fruit")?;
+//! let mut half = recipe.produce.clone();
+//! half.cut.kind = CutKind::Half;
+//! half.validate()?;
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
 //! ## Export
 //!
 //! With the `export-obj` and `export-gltf` features, [`export`] writes one
@@ -81,6 +102,7 @@ pub mod gpu;
 mod material;
 mod mesh;
 mod options;
+mod produce;
 mod recipes;
 mod skeleton;
 mod specimen;
@@ -92,6 +114,10 @@ pub use mesh::{ClusterDetail, FruitMesh, ItemDetail};
 pub use options::{
     ClusterKind, ClusterShape, Facing, FlowerShape, FruitOptions, FruitShape, ItemShape,
     OptionsError, Variation,
+};
+pub use produce::{
+    CutKind, PRODUCE_KIND, PRODUCE_META, PRODUCE_NOTICE, ProduceCondition, ProduceCut,
+    ProduceDetail, ProduceForm, ProduceOptions, ProduceRecipe, ProduceShape,
 };
 pub use recipes::{FlowerRecipe, FruitRecipe};
 

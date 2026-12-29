@@ -68,11 +68,13 @@ const LUSH=32u;
 const SPARSE=64u;
 const PEAK=128u;
 const MEASURED=256u;
-const STRETCHED=512u;
+// The skin of a cactus takes most of its texture, and the four materials a strip above it.
+const CACTUS=512u;
+const STRETCHED=1024u;
 // The plant is at its stage because of its day of the year.
-const DATED=1024u;
+const DATED=2048u;
 // It is also dormant on that day.
-const DORMANT=2048u;
+const DORMANT=4096u;
 
 const TIERS_N=0u;
 const TIERS_SIZE=1u;
@@ -360,8 +362,12 @@ const RANDOM_AGAIN=64u;
 //   and the shape, one of those of `flora_plan_brush`, are the bytes of `data`.
 // OWN: a surface that one layout has for itself. The rows, the columns, the material and the
 //   number of the surface in `flora_plan_own` are the bytes of `data`. In a measured plant,
-//   which has nothing but these, `CLOSED` is set in it if the first and the last column are
-//   one edge.
+//   which has nothing but these and leaves, `CLOSED` is set in it if the first and the last
+//   column are one edge.
+// LEAF: a toothed or lobed leaf of `flora_plan_leaves`, with the shape at `data`. a: where it
+//   starts, and its size. b: the way it grows, and how far it bends over. c: its upper side,
+//   and the way that its foot faces.
+// Pieces of the kind 0 aren't drawn. They hold points of the piece before them.
 struct Piece {
     a:vec4f, b:vec4f, c:vec4f, d:vec4f,
     colour:vec3f, data:u32,
@@ -386,6 +392,7 @@ const HOOD=7u;
 const RIBBON=8u;
 const BEAD=9u;
 const OWN=10u;
+const LEAF=11u;
 
 // One point of a surface, with its place in the picture of its material.
 struct Sample {pos:vec3f, uv:vec2f, colour:vec3f}
@@ -440,6 +447,12 @@ fn fitted(at:vec3f,f:Fit) -> vec3f {
     var q=(at-f.centre)*f.scale;
     q.x+=q.y*p.lean;
     return q;
+}
+// The normal of a surface after its points went through `fitted`.
+fn fitted_normal(normal:vec3f,f:Fit) -> vec3f {
+    var n=normal/f.scale;
+    n.y-=n.x*p.lean;
+    return unit(n);
 }
 
 const STEP=0x6d2b79f5u;

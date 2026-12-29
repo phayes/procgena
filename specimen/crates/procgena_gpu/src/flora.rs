@@ -612,7 +612,7 @@ pub fn flora_limits(o: &FloraOptions, lower: bool) -> ([u32; 2], [f32; 3], f32) 
     )
 }
 
-const ENTRIES: [&str; 36] = [
+const ENTRIES: [&str; 33] = [
     "start_tree",
     "grow_crown",
     "count_sprays",
@@ -627,18 +627,15 @@ const ENTRIES: [&str; 36] = [
     "grow_flowers",
     "grow_crops",
     "grow_ferns",
-    "grow_cactus",
     "grow_succulent",
     "grow_bamboo",
     "grow_tropical",
     "grow_moss",
     "grow_ground",
-    "grow_plantation",
     "grow_carnivore",
     "grow_water",
     "grow_water",
     "grow_climber",
-    "grow_berries",
     "grow_epiphyte",
     "grow_marsh",
     "grow_scrub",
@@ -652,7 +649,7 @@ const ENTRIES: [&str; 36] = [
 ];
 // The first of the three passes for a plant with a plan. A measured plant has the last two
 // entries as well, between the first pass and the second.
-const PLACE_PLAN: usize = 31;
+const PLACE_PLAN: usize = 28;
 // Pieces that one workgroup of the second of these passes draws.
 const PIECES_PER_GROUP: u64 = 8;
 // The two water families share an entry point. Indices after the

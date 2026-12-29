@@ -1,0 +1,20 @@
+name: Avocado Fruit
+description: A dark avocado with pebbled skin.
+group: Fruit
+tags:
+- fruit
+- north-america
+- mexico
+- garden
+- farmland
+- edible
+- dark
+aliases:
+- Persea americana
+produce:
+  default_seed: 52150
+  form: avocado
+  height: 0.067
+  color: 0x33391f
+  accent: 0x5d4a2c
+  roughness: 0.55

@@ -1,0 +1,21 @@
+name: Broccoli Head
+description: A head of broccoli on a thick, branching stalk.
+group: Roots, bulbs and heads
+tags:
+- vegetable
+- europe
+- italy
+- garden
+- farmland
+- edible
+- green
+- cluster
+aliases:
+- Brassica oleracea var. italica
+produce:
+  default_seed: 75653
+  form: broccoli
+  height: 0.169
+  color: 0x3f6a34
+  accent: 0x9db56c
+  roughness: 0.75

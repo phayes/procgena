@@ -7,9 +7,9 @@ use serde_json::Value;
 pub(super) fn family(info: &Value) -> Option<u32> {
     let form = info["nature"]["form"].as_str()?;
     match form {
-        "nzClematis" | "nzKiekie" => Some(20),
-        "alpineInsignis" => Some(21),
-        _ => mound(form).map(|_| 19),
+        "nzClematis" | "nzKiekie" => Some(17),
+        "alpineInsignis" => Some(18),
+        _ => mound(form).map(|_| 16),
     }
 }
 

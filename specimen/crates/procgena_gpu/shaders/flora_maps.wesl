@@ -30,6 +30,7 @@ import package::flora_bark::paint_bark;
 import package::flora_broadleaf::paint_leaves;
 import package::flora_fern_maps::fern_surface;
 import package::flora_nature::nature_pixel;
+import package::flora_cactus_skin::{cactus_pixel, find_threads};
 
 // Keep heights signed until both the normal and cavity passes have read them.
 @group(0) @binding(0) var colour: texture_storage_2d<rgba8unorm,write>;
@@ -82,6 +83,14 @@ fn needles(@builtin(global_invocation_id) id:vec3u){
 @compute @workgroup_size(8,8)
 fn nature_atlas(@builtin(global_invocation_id) id:vec3u){
     if all(id.xy<vec2u(p.size)){write_pixel(id.xy,nature_pixel(id.xy));}
+}
+
+@compute @workgroup_size(8,8)
+fn cactus_atlas(@builtin(global_invocation_id) id:vec3u,@builtin(workgroup_id) square:vec3u,
+    @builtin(local_invocation_index) lane:u32){
+    if lane==0u {find_threads(8u*square.xy);}
+    workgroupBarrier();
+    if all(id.xy<vec2u(p.size)){write_pixel(id.xy,cactus_pixel(id.xy));}
 }
 @compute @workgroup_size(8,8)
 fn fern_atlas(@builtin(global_invocation_id) id:vec3u){

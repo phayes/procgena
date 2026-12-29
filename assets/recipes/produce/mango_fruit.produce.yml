@@ -1,0 +1,21 @@
+name: Mango Fruit
+description: A yellow and red mango on its side, with pale dots.
+group: Fruit
+tags:
+- fruit
+- asia
+- india
+- garden
+- farmland
+- edible
+- red
+- glossy
+aliases:
+- Mangifera indica
+produce:
+  default_seed: 50913
+  form: mango
+  height: 0.069
+  color: 0xd79a35
+  accent: 0xa93a2a
+  roughness: 0.4

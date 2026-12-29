@@ -128,7 +128,7 @@ pub struct Plan {
     pub layout: Option<Layout>,
     /// How many times as many stems a plant in full flower has. 1.5 if left out.
     pub crowd: Option<f64>,
-    /// The same for a sparse plant. 0.5 if left out.
+    /// How many times as many stems a sparse plant has. 0.5 if left out.
     pub thin: Option<f64>,
     /// Colours of a plant that has faded, if they aren't the usual ones.
     pub fading: Option<Fading>,
@@ -211,6 +211,8 @@ pub struct Layout {
     pub blades: BTreeMap<String, Ribbon>,
     /// Colours besides those of the recipe, as codes such as `#ffcc4a`.
     pub colours: BTreeMap<String, String>,
+    /// Lists of numbers that belong together, such as those that describe a leaf.
+    pub tables: BTreeMap<String, Vec<f64>>,
     /// How far a windswept plant leans at its tips, as a fraction of its spread.
     pub drift: f64,
     pub space: LayoutSpace,
@@ -218,6 +220,10 @@ pub struct Layout {
     /// the recipe. [`Plan::stems`] is the number of leaves and stalks that bend on their own,
     /// whatever the density.
     pub measured: bool,
+    /// The plant is a cactus. Its texture holds the skin of its stems, which repeats along them,
+    /// and its table `coat` says how many ribs and spines that skin has. Only for a `measured`
+    /// layout.
+    pub cactus: bool,
     /// The shader draws the plant with the spread of its species, and it is then widened to the
     /// spread of the recipe and leaned. [`drift`](Self::drift) is a slope for these plants,
     /// whatever their spread.

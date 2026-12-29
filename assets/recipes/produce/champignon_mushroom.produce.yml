@@ -1,0 +1,19 @@
+name: Champignon Mushroom
+description: A white button mushroom, standing upright.
+group: Roots, bulbs and heads
+tags:
+- vegetable
+- europe
+- garden
+- farmland
+- edible
+- white
+aliases:
+- Agaricus bisporus
+produce:
+  default_seed: 89260
+  form: mushroom
+  height: 0.046
+  color: 0xe9e1d3
+  accent: 0x8a5f4c
+  roughness: 0.72

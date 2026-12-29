@@ -1402,9 +1402,11 @@ fn flora_preview_bake_and_export() {
     assert!(image.pixels().any(|p| p[3] == 0) && image.pixels().any(|p| p[3] > 240));
     std::fs::remove_file(path).unwrap();
 }
+mod exports;
 mod flora_models;
 mod flora_views;
 mod flora_year;
+mod produce;
 
 /// A palm, a conifer and a fruit tree export with every modelled leaf and fruit.
 #[test]

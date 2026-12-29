@@ -1,0 +1,22 @@
+name: Purple Grape Bunch
+description: A bunch of dark purple grapes on its side, dulled by their bloom.
+group: Fruit
+tags:
+- fruit
+- asia
+- europe
+- mediterranean
+- garden
+- farmland
+- edible
+- purple
+- cluster
+aliases:
+- Vitis vinifera
+produce:
+  default_seed: 84312
+  form: grapes
+  height: 0.082
+  color: 0x3b1d3f
+  accent: 0x7a6a3a
+  roughness: 0.42

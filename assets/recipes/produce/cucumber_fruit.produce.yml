@@ -1,0 +1,20 @@
+name: Cucumber Fruit
+description: A dark green cucumber with pale lines and blunt warts.
+group: Fruiting vegetables
+tags:
+- vegetable
+- asia
+- india
+- garden
+- farmland
+- edible
+- green
+aliases:
+- Cucumis sativus
+produce:
+  default_seed: 64520
+  form: cucumber
+  height: 0.044
+  color: 0x2f5a22
+  accent: 0xa9bd62
+  roughness: 0.44

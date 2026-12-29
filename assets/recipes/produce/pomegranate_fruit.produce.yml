@@ -1,0 +1,20 @@
+name: Pomegranate Fruit
+description: A leathery red pomegranate with a crown of dry sepals.
+group: Fruit
+tags:
+- fruit
+- asia
+- iran
+- garden
+- farmland
+- edible
+- red
+aliases:
+- Punica granatum
+produce:
+  default_seed: 54624
+  form: pomegranate
+  height: 0.1
+  color: 0xc9834a
+  accent: 0x97202c
+  roughness: 0.44

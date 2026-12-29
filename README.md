@@ -36,7 +36,7 @@ comes next is in [ROADMAP.md](ROADMAP.md).
 | `stone/` | `procgena_stone`, `procgena_stone_bevy`  | GPU-grown procedural rocks and Bevy stone pools |
 | [`flora/`](flora/README.md) | `procgena_flora`, `procgena_flora_bevy` | Import TreeGen recipes and grow trees, shrubs, flowers, crops and other individual plants on the GPU |
 | [`texture/`](texture/README.md) | `procgena_texture`, `procgena_texture_bevy` | Reusable GPU-generated surface maps |
-| `fruit/` | `procgena_fruit`, `procgena_fruit_bevy`  | Fruit and flower clusters that trees carry on their branches |
+| `fruit/` | `procgena_fruit`, `procgena_fruit_bevy`  | Fruit and flower clusters that trees carry on their branches, and single fruits and vegetables, whole or cut |
 | `deadwood/` | `procgena_deadwood`, `procgena_deadwood_bevy` | Fallen logs, branches, sticks and stumps |
 | `mushroom/` | `procgena_mushroom`, `procgena_mushroom_bevy` | Procedural mushrooms, clusters and fairy rings |
 | `plant/` | `procgena_plant`, `procgena_plant_bevy` | Grass and foliage, grown on the GPU |

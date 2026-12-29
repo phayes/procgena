@@ -6,9 +6,12 @@ import package::surface::{PI, UP, unit};
 import nibe_gpu::bits::float::ordered::{encode_ordered_vec3f, decode_ordered_vec3f};
 import package::flora_plan_data as d;
 import package::flora_plan_data::{word, number, numbers, colour_at, plan_scale, state, rand, vary, around, plane,
-    on_plane, stem_point, fit, fitted, Fit, Plane, Piece, Sample, pieces, stems, STEP};
+    on_plane, stem_point, fit, fitted, fitted_normal, Fit, Plane, Piece, Sample, pieces, stems, STEP};
+import package::flora_leaf_halves::{half_corner, row_corners};
+import package::flora_plan_leaves::{begin_leaf, begin_half, crease};
 import package::flora_plan_brush::{CONE, RIBBED, PEAR, LEMON, ALMOND};
 import package::flora_plan_own::own_sample;
+import package::flora_plan_cacti::cactus_place;
 
 const TAU=6.28318530717959;
 
@@ -44,7 +47,7 @@ var<private> knot_count:u32;
 
 // Three rows of samples, which is enough to find the normals of the middle one, and the
 // normals of two rows.
-const WIDEST=81u;
+const WIDEST=97u;
 var<private> samples:array<array<Sample,WIDEST>,3>;
 var<private> normals:array<array<vec3f,WIDEST>,2>;
 
@@ -466,6 +469,7 @@ fn corner(index:u32,row:u32,i:u32) {
     let tile=vec2f(f32(panel%2u),f32(panel/2u));
     if is_measured {
         uv=0.5*(tile+0.024+0.952*v.uv);
+        if (word(d::PLANT_FLAGS)&d::CACTUS)!=0u {uv=cactus_place(piece,surface.panel,v.uv);}
         vertices[index]=Vertex(pos,2u,normals[row%2u][i],piece.limb,v.colour,2u,uv,skin_tag);
         return;
     }
@@ -762,12 +766,58 @@ fn widen_bounds() {
     }
 }
 
+// A toothed or lobed leaf of our own. It has normals of its own.
+fn draw_leaf() {
+    let halves=begin_leaf(piece);
+    for(var h=0u;h<halves;h++) {
+        let half=begin_half(h);
+        let corners=row_corners(half);
+        let first=reserve(half.rows*corners);
+        for(var i=0u;i<half.rows;i++) {
+            for(var m=0u;m<corners;m++) {
+                let index=first+i*corners+m;
+                if index>=arrayLength(&vertices) {return;}
+                let v=half_corner(half,crease,i,m);
+                var pos=v.pos*plan_scale();
+                var normal=v.normal;
+                var uv=0.5+0.25*(0.055+0.89*v.uv);
+                if is_measured {
+                    pos=fitted(v.pos,final_fit);
+                    normal=fitted_normal(v.normal,final_fit);
+                    uv=0.5*(vec2f(1.0,0.0)+0.024+0.952*v.uv);
+                }
+                lowest=min(lowest,pos);
+                highest=max(highest,pos);
+                vertices[index]=Vertex(pos,2u,normal,piece.limb,v.colour,2u,uv,skin_tag);
+            }
+        }
+    }
+}
+fn measure_leaf() {
+    let halves=begin_leaf(piece);
+    for(var h=0u;h<halves;h++) {
+        let half=begin_half(h);
+        for(var i=0u;i<half.rows;i++) {
+            for(var m=0u;m<row_corners(half);m++) {
+                let at=half_corner(half,crease,i,m).pos;
+                lowest=min(lowest,at);
+                highest=max(highest,at);
+            }
+        }
+    }
+}
+
 // Finds the bounds of a piece of a measured plant, before the plant has its size.
 fn measure_piece(id:u32) {
     if id>=min(stems.pieces,arrayLength(&pieces)) {return;}
     piece=pieces[id];
     lowest=vec3f(1e30);
     highest=vec3f(-1e30);
+    if piece.kind==d::LEAF {
+        measure_leaf();
+        widen_bounds();
+    }
+    if piece.kind!=d::OWN {return;}
     for(var row=0u;row<=(piece.data&255u);row++) {
         for(var i=0u;i<=((piece.data>>8u)&255u);i++) {
             let at=own_sample(piece,row,i).pos;
@@ -850,6 +900,7 @@ fn draw_piece(id:u32) {
                 piece.colour,0.0,piece.colour,0.0,0u,0u,0u);
             draw_surface();
         }
+        case d::LEAF:{draw_leaf();}
         case d::FLOWER:{draw_flower();}
         case d::KNOB:{draw_ball(piece.a.xyz,piece.b.xyz,piece.a.w,piece.a.w,piece.colour,6u,3u,1u);}
         case d::SPATHE:{

@@ -123,6 +123,10 @@ bounds and scale it to the recipe's height. Its plan holds little more than the 
 leaves, because the shapes and colours are in the shader. Such a plant has no cards: it is the
 same mesh at every `detail`. See `herb` in [plan-layout.mjs](tools/plan-layout.mjs).
 
+Raspberries, blackberries, currants, gooseberries, cloudberries, strawberries and the garden
+rose grow as in ProcThreeTree, with leaves of Procgena's own: folded, with teeth cut into
+their edges. Some of the berries differ in more, which `flora_plan_berries.wesl` lists.
+
 | What | Where |
 |---|---|
 | Every field of a plan, and its unit | `procgena_flora::plan`, in [plan.rs](crates/procgena_flora/src/plan.rs) |
@@ -130,6 +134,8 @@ same mesh at every `detail`. See `herb` in [plan-layout.mjs](tools/plan-layout.m
 | Flowers, heads and markings that ProcThreeTree draws with code | [plan-parts.mjs](tools/plan-parts.mjs), where they are written as data by hand |
 | Plants that ProcThreeTree draws with a function of their own | A file for each such function, such as [plan-nettles.mjs](tools/plan-nettles.mjs) with the shader [flora_plan_nettles.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_nettles.wesl) |
 | What the shader of a layout draws with | [flora_plan_brush.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_brush.wesl), and [flora_plan_own.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_own.wesl) for surfaces with code of their own. Layouts share the lobed leaf of [flora_plan_compass.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_compass.wesl) |
+| What the shader of a `measured` layout draws with | [flora_plan_herb.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_herb.wesl) for blades, stalks and flowers, and [flora_plan_growth.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_growth.wesl) for thick stems and shoots |
+| The skin of cacti, painted along their ribs | [flora_cactus_skin.wesl](../specimen/crates/procgena_gpu/shaders/flora_cactus_skin.wesl) |
 | The passes | `procgena_gpu`: `src/flora/plans.rs`, and `shaders/flora_plants_plan.wesl` with the `flora_plan_*.wesl` files |
 
 The recipe's settings change a planned plant as they change any other. `variant` picks its
@@ -143,6 +149,14 @@ To compare the plans with ProcThreeTree, record its plants and run the test on t
 ```sh
 node flora/tools/plants.mjs <ProcThreeTree checkout> /tmp/plants
 PROCGENA_FLORA_PLANTS=/tmp/plants cargo test -p procgena_gpu plants_match_treegen -- --ignored
+```
+
+To compare the textures of their leaves, name the species to record:
+
+```sh
+mkdir /tmp/maps
+node flora/tools/maps.mjs <ProcThreeTree checkout> /tmp/maps '{}' "Saguaro" "Golden Barrel Cactus"
+PROCGENA_FLORA_MAPS=/tmp/maps cargo test -p procgena_gpu maps_match_treegen -- --ignored
 ```
 
 `plants.mjs` also takes a list of variants, and a variant can have a day of the year after it.
@@ -170,6 +184,22 @@ drawn, and `Recipe::season` in it says how far the plant is in its year. The dat
 [calendar.json](crates/procgena_flora/data/calendar.json). Some small plants need other parts on
 some days, and [seasonal-plans.json](crates/procgena_flora/data/seasonal-plans.json) has their
 plans for these.
+
+**The dry stage is missing for about 170 field plants.** After flowering, ProcThreeTree gives them
+faded or fallen petals, dry colours and bent stems. Flora still draws them in the shape of their
+earlier stage. This applies to:
+
+- The plants with a calendar whose `layout.kind` in
+  [plans.json](crates/procgena_flora/data/plans.json) is `beds`, `bells`, `bulbs`, `campions`,
+  `chicories`, `composites`, `fields`, `glades`, `hedges`, `legumes`, `margins`, `mist`,
+  `mulleins`, `mustards`, `nettles`, `orchids`, `parsley`, `ponds`, `rosettes`, `spires`, `sunny`,
+  `towers`, `vines`, `whorls` or `woodland`.
+- Cardoon and Globe Artichoke.
+- Anise Hyssop, Betony, Bugle, Common Skullcap, Lemon Balm, Selfheal, Wild Basil and Wood Sage.
+- Orlaya grandiflora and Upright Hedge-Parsley.
+
+In spring, most grasses and sedges (the layouts `meadow`, `pasture` and `wetland`), the plants of
+the layout `allotment` and some of the plants above also differ from ProcThreeTree.
 
 ## Shrubs that spread
 

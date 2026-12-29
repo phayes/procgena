@@ -1,0 +1,20 @@
+name: Banana Finger
+description: A single ripe banana.
+group: Fruit
+tags:
+- fruit
+- asia
+- oceania
+- garden
+- farmland
+- edible
+- yellow
+aliases:
+- Musa acuminata
+produce:
+  default_seed: 76890
+  form: banana_finger
+  height: 0.036
+  color: 0xe0b536
+  accent: 0x55371d
+  roughness: 0.56

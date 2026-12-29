@@ -27,6 +27,7 @@ pub fn kind_shaders(kind: &str) -> Vec<&'static str> {
         "plant" => vec![crate::SHADER, crate::PLANT_GROWTH],
         "mushroom" => vec![crate::SHADER, procgena_mushroom::gpu::GROWTH],
         "fruit" | "flower" => vec![crate::SHADER, procgena_fruit::gpu::GROWTH],
+        "produce" => crate::produce::shaders(),
         "texture" => vec![crate::SHADER],
         _ => return Vec::new(),
     };

@@ -1,0 +1,20 @@
+name: Pumpkin Fruit
+description: A deeply ribbed orange pumpkin with a crooked stalk.
+group: Fruiting vegetables
+tags:
+- vegetable
+- south-america
+- garden
+- farmland
+- edible
+- orange
+- ribbed
+aliases:
+- Cucurbita maxima
+produce:
+  default_seed: 58335
+  form: pumpkin
+  height: 0.238
+  color: 0xd0701f
+  accent: 0x8a7a4c
+  roughness: 0.5

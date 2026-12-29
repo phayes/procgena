@@ -8,24 +8,6 @@ import { bellflowers } from './plan-bells.mjs'
 import { layoutConstants } from './plan-layout.mjs'
 import { mints } from './plan-mints.mjs'
 import { nettles } from './plan-nettles.mjs'
-import { pastures } from './plan-pasture.mjs'
-import { meadowGrasses } from './plan-cz-grasses.mjs'
-import { wetlands } from './plan-cz-wetlands.mjs'
-import { tussocks as hillGrasses } from './plan-nz-tussocks.mjs'
-import { swards } from './plan-swards.mjs'
-import { prairieHerbs, seasonalHerbs } from './plan-herbs.mjs'
-import { spires } from './plan-cz-spires.mjs'
-import { bulbs } from './plan-cz-bulbs.mjs'
-import { orchids } from './plan-uk-blades.mjs'
-import { glades } from './plan-cz-glades.mjs'
-import { woodlands } from './plan-cz-woodland.mjs'
-import { fields } from './plan-cz-meadows.mjs'
-import { margins } from './plan-uk-margins.mjs'
-import { ponds } from './plan-uk-pond.mjs'
-import { lilies } from './plan-nz-lilies.mjs'
-import { alpines } from './plan-nz-alpines.mjs'
-import { groundFerns } from './plan-nz-fronds.mjs'
-import { flaxes } from './plan-nz-flax.mjs'
 import { parsleys } from './plan-parsley.mjs'
 import { mulleins } from './plan-mulleins.mjs'
 import { umbels } from './plan-umbels.mjs'
@@ -44,6 +26,35 @@ import { mists } from './plan-mist.mjs'
 import { sunnies } from './plan-sunny.mjs'
 import { campions } from './plan-campions.mjs'
 import { allotments } from './plan-allotment.mjs'
+import { pastures } from './plan-pasture.mjs'
+import { meadowGrasses } from './plan-cz-grasses.mjs'
+import { wetlands } from './plan-cz-wetlands.mjs'
+import { tussocks as hillGrasses } from './plan-nz-tussocks.mjs'
+import { swards } from './plan-swards.mjs'
+import { prairieHerbs, seasonalHerbs } from './plan-herbs.mjs'
+import { spires } from './plan-cz-spires.mjs'
+import { bulbs } from './plan-cz-bulbs.mjs'
+import { orchids } from './plan-uk-blades.mjs'
+import { glades } from './plan-cz-glades.mjs'
+import { woodlands } from './plan-cz-woodland.mjs'
+import { fields } from './plan-cz-meadows.mjs'
+import { margins } from './plan-uk-margins.mjs'
+import { ponds } from './plan-uk-pond.mjs'
+import { lilies } from './plan-nz-lilies.mjs'
+import { alpines } from './plan-nz-alpines.mjs'
+import { groundFerns } from './plan-nz-fronds.mjs'
+import { flaxes } from './plan-nz-flax.mjs'
+import { berries } from './plan-berries.mjs'
+import { strawberries } from './plan-strawberry.mjs'
+import { kitchen } from './plan-kitchen.mjs'
+import { wayside } from './plan-wayside.mjs'
+import { garden } from './plan-garden.mjs'
+import { plantation } from './plan-plantation.mjs'
+import { moss } from './plan-moss.mjs'
+import { understory } from './plan-understory.mjs'
+import { thicket } from './plan-thicket.mjs'
+import { succulents } from './plan-succulents.mjs'
+import { cacti } from './plan-cacti.mjs'
 import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
@@ -70,6 +81,7 @@ const { broadleaves } = await load('plants/broadleaves.js')
 const { fronds } = await load('plants/fronds.js')
 const { foliageProfile } = await load('foliage.js')
 const { nature } = await load('nature/catalog.js')
+const { cactusCoat } = await load('nature/cactus-skin.js')
 const { meadowProfile } = await load('plants/meadow.js')
 const { seedHeads, leafyShoots, tussocks } = await load('plants/seed-heads.js')
 const { wildflowerProfile } = await load('plants/wildflowers.js')
@@ -111,9 +123,12 @@ for (const [recipes, families] of [
         mustards, chicories, greens, beds, hedges, mists, sunnies,
         campions, allotments,
         pastures, meadowGrasses, wetlands, hillGrasses, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
-        prairieHerbs,
+        prairieHerbs, strawberries,
     ]],
-    [nature, [lilies, alpines, groundFerns, flaxes]],
+    [nature, [
+        lilies, alpines, groundFerns, flaxes, berries, kitchen, wayside, garden, plantation, moss, understory,
+        thicket, succulents, cacti(cactusCoat),
+    ]],
 ])
     for (const family of families)
         for (const [name, plan] of Object.entries(family(recipes))) {

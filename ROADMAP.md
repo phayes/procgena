@@ -1079,10 +1079,14 @@ to omit an unsupported v1 shader graph.
   unsupported sketches, seasonal edits, custom paint and shader graphs.
 - Measure cold generation, memory, transitions and overdraw on the mixed
   forest and a ground-cover control before changing default worlds.
-- Describe more field plants as data. 493 of them are drawn from
+- Describe more field plants as data. 592 of them are drawn from
   [plans](flora/README.md#plants-described-by-plans). The species that
   TreeGen draws and Flora doesn't are listed in
   [pending.json](flora/tools/pending.json).
+- Finish the days of the year. The 402 species with a calendar can be drawn
+  on [any day](flora/README.md#days-of-the-year). Still missing are the dry
+  stage of about 170 field plants, the spring look of most grasses, snow and
+  frost, and cards and impostors for a day.
 - Replace leaf cards with modelled leaves. The 571 field plants use modelled
   leaves by default. Trees and shrubs grow *sprigs* (`detail: sprigs`) by
   default: modelled twigs, small branches, single leaves, flowers, fruit and
@@ -1091,6 +1095,9 @@ to omit an unsupported v1 shader graph.
   preview, its Ecotope and Biome viewers (with LODlets) and file export draw
   them. Next, add them to Bevy and impostors, find a lighter model for leaves
   with hundreds of leaflets, and give pears a shape of their own.
+- Place single fruits and vegetables. The 40 `produce` recipes, whole or cut
+  open, are drawn by Studio and Bevy and can be exported. Ecotopes can't
+  place them yet, and they have no impostors.
 
 #### FL2: Plant classification and skeletal rigging
 

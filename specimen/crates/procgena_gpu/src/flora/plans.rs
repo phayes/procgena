@@ -531,9 +531,10 @@ impl Packer<'_> {
             _ => 0,
         };
         let measured = 256 * u32::from(self.measured());
-        let stretched = 512 * u32::from(plan.layout.as_ref().is_some_and(|l| l.stretched));
+        let cactus = 512 * u32::from(plan.layout.as_ref().is_some_and(|l| l.cactus));
+        let stretched = 1024 * u32::from(plan.layout.as_ref().is_some_and(|l| l.stretched));
         let resting = recipe.season.as_ref().is_some_and(|season| season.resting);
-        let dated = 1024 * u32::from(recipe.season.is_some()) + 2048 * u32::from(resting);
+        let dated = 2048 * u32::from(recipe.season.is_some()) + 4096 * u32::from(resting);
         // How much wider than usual a measured plant is.
         let breadth = match recipe.variant.as_str() {
             "compact" => 0.67,
@@ -553,7 +554,7 @@ impl Packer<'_> {
                 cover["spread"].as_f64().unwrap()
             })
             .int(stems)
-            .int(bud | picture | rests | ripeness | crowd | measured | stretched | dated)
+            .int(bud | picture | rests | ripeness | crowd | measured | cactus | stretched | dated)
             .real(plan.stature.unwrap_or(0.9))
             .real(plan.uneven.unwrap_or(0.32))
             .real(if links.bare {
@@ -621,8 +622,8 @@ impl Packer<'_> {
 
     // Layouts ----------------------------------------------------------------------------
 
-    /// Puts the numbers, blades and colours of a layout right after the plant's own record,
-    /// each group in the order of the names. `flora_plan_layouts.wesl` has their places.
+    /// Puts the numbers, blades, colours and tables of a layout right after the plant's own
+    /// record, each group in the order of the names. `flora_plan_values` has their places.
     fn layout(mut self, layout: &Layout) -> Packed {
         let mut numbers = layout.numbers.clone();
         let mut colours = layout.colours.clone();
@@ -639,6 +640,9 @@ impl Packer<'_> {
         self.words.resize(links + layout.blades.len(), 0);
         for colour in colours.values() {
             self.append(Record::default().colour(linear(colour)));
+        }
+        for table in layout.tables.values() {
+            self.append(Record::default().reals(table.iter().copied()));
         }
         for (i, blade) in layout.blades.values().enumerate() {
             self.words[links + i] = self.ribbon(blade).0;
