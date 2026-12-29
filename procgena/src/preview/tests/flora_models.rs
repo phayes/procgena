@@ -227,6 +227,110 @@ fn close_ups_of_leaves() {
     }
 }
 
+/// Draws every plant twice, side by side: whole, and close to its nearest leaves or
+/// flowers. Each plant gets a picture named after its recipe key, so that two runs can be
+/// compared plant by plant. Plants keep their recipe's own detail.
+///
+/// Set `PROCGENA_PLANT_PICTURES` to the folder for the pictures, or the test does
+/// nothing. `PROCGENA_PLANT_KEYS` picks the plants: parts of recipe keys, separated by
+/// commas. `PROCGENA_PLANT_PART` draws a share of them, such as `2/4` for the second
+/// quarter, so that several runs can work side by side. Plants that cannot be drawn are
+/// listed in `failed_<part>.txt`.
+#[test]
+#[ignore = "requires a GPU and only draws pictures"]
+fn pictures_of_plants() {
+    const N: u32 = 320;
+    let Some(folder) = std::env::var_os("PROCGENA_PLANT_PICTURES") else {
+        return;
+    };
+    let folder = std::path::PathBuf::from(folder);
+    let words = std::env::var("PROCGENA_PLANT_KEYS").unwrap_or_default();
+    let words: Vec<_> = words.split(',').collect();
+    let part = std::env::var("PROCGENA_PLANT_PART").unwrap_or("1/1".into());
+    let (part, parts) = part.split_once('/').unwrap();
+    let [part, parts] = [part, parts].map(|n| n.parse::<usize>().unwrap());
+    let i = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let a = block_on(i.request_adapter(&Default::default())).unwrap();
+    let (device, q) = block_on(a.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&device);
+    let library = asset_library();
+    let target = Target::new(&device, [N, N]);
+    let output = readable_output(&device, [N, N]);
+    let mut stage = Stage::new(&device);
+
+    let keys: Vec<_> = library
+        .entries("flora")
+        .into_iter()
+        .map(|entry| entry.key.clone())
+        .filter(|key| words.iter().any(|word| key.contains(word)))
+        .skip(part - 1)
+        .step_by(parts)
+        .collect();
+    let mut failed = String::new();
+    for key in keys {
+        let mut plant = flora(&key);
+        std::sync::Arc::make_mut(&mut plant.value)["game_level"] = "full".into();
+        let mut e = device.create_command_encoder(&Default::default());
+        let mesh = match super::super::grow(&generator, &device, &mut e, &plant, &library) {
+            Ok(mesh) => mesh,
+            Err(error) => {
+                failed += &format!("{key}: {error}\n");
+                continue;
+            }
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        mesh.measure(&device, &mut e, move |size| tx.send(size).unwrap());
+        q.submit([e.finish()]);
+        let read = mesh.read_parts(&device, &q);
+        let (size, vertices, sprigs) = match (rx.recv().unwrap(), read) {
+            (Ok(size), Ok((vertices, sprigs))) => (size, vertices, sprigs),
+            (Err(error), _) => {
+                failed += &format!("{key}: {error}\n");
+                continue;
+            }
+            (_, Err(error)) => {
+                failed += &format!("{key}: {error}\n");
+                continue;
+            }
+        };
+
+        // Aim at the leaf or flower nearest the camera, and show a fixed share of the plant.
+        let whole = View {
+            grid: false,
+            ..Default::default()
+        };
+        let [low, high] = [size.min, size.max].map(Vec3::from);
+        let extent = (high - low).max_element();
+        let middle = 0.5 * (low + high);
+        let eye = whole.axes()[2];
+        let own = vertices
+            .iter()
+            .filter(|v| is_leaf(v) || is_flower(v))
+            .map(|v| Vec3::from(v.position));
+        let placed = sprigs
+            .iter()
+            .flat_map(|sprig| sprig.placements.iter().map(|p| Vec3::from(p.position)));
+        let nearest = own
+            .chain(placed)
+            .max_by(|a, b| a.dot(eye).total_cmp(&b.dot(eye)))
+            .unwrap_or(middle);
+        let shown = extent.min(0.25 * extent + 0.15);
+        let mut close = View {
+            zoom: (1.44 * extent / shown).clamp(1., 2048.),
+            ..whole
+        };
+        close.centre_on((nearest - middle) / extent);
+
+        let mut sheet = image::RgbaImage::new(2 * N, N);
+        for (column, view) in [whole, close].into_iter().enumerate() {
+            let picture = photograph(&device, &q, &mut stage, &mesh, &target, &output, view);
+            image::imageops::replace(&mut sheet, &picture, column as i64 * i64::from(N), 0);
+        }
+        sheet.save(folder.join(format!("{key}.png"))).unwrap();
+    }
+    std::fs::write(folder.join(format!("failed_{part}.txt")), failed).unwrap();
+}
+
 /// Whether a vertex belongs to a flower, fruit or cone.
 fn is_flower(v: &Vertex) -> bool {
     matches!(class_name(binding(v).kind), "Flower" | "Fruit" | "Cone")

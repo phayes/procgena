@@ -259,3 +259,113 @@ fn bending_a_frond_moves_its_leaflets_only() {
         assert_eq!((b.kind, b.joint), (14, 0));
     }
 }
+
+/// One branch of a plant: where it starts, the direction it leaves in and its length.
+struct Limb {
+    base: Vec3,
+    direction: Vec3,
+    length: f32,
+}
+impl Limb {
+    /// How far apart two branches are, in metres. Directions count over the first 10 cm.
+    fn gap(&self, other: &Self) -> f32 {
+        self.base
+            .distance(other.base)
+            .max((self.length - other.length).abs())
+            .max(0.1 * self.direction.distance(other.direction))
+    }
+}
+
+/// Checks the branches of every tree and shrub against those that ProcThreeTree grows.
+///
+/// Record them first with `flora/tools/skeletons.mjs`, and set `PROCGENA_FLORA_SKELETONS`
+/// to their folder, or the test does nothing. `PROCGENA_FLORA_SPECIES` picks the species:
+/// parts of names, separated by commas.
+#[test]
+#[ignore = "requires a GPU and recorded skeletons"]
+fn skeletons_match_treegen() {
+    let Some(folder) = std::env::var_os("PROCGENA_FLORA_SKELETONS") else {
+        return;
+    };
+    let folder = std::path::PathBuf::from(folder);
+    let words = std::env::var("PROCGENA_FLORA_SPECIES").unwrap_or_default();
+    let words: Vec<_> = words.split(',').collect();
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&device);
+
+    let mut checked = 0;
+    let mut wrong = vec![];
+    for name in procgena_flora::species() {
+        if !words.iter().any(|word| name.contains(word)) {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(folder.join(format!("{name}.f32"))) else {
+            continue;
+        };
+        let recorded: Vec<Limb> = bytemuck::pod_collect_to_vec::<u8, f32>(&bytes)
+            .as_chunks::<8>()
+            .0
+            .iter()
+            // The trunk is resampled, so its first segment has a different direction.
+            .filter(|limb| limb[0] > 0.)
+            .map(|&[_, x, y, z, i, j, k, length]| Limb {
+                base: Vec3::new(x, y, z),
+                direction: Vec3::new(i, j, k),
+                length,
+            })
+            .collect();
+
+        let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
+        let input = serde_json::json!({"species": name, "detail": "balanced"});
+        recipe.flora = import_treegen(&input.to_string()).unwrap().options;
+        recipe.flora.game_level = GameLevel::Full;
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let mesh = generator
+            .encode_flora(&device, &mut encoder, &Specimen::of(&recipe), None, false)
+            .unwrap();
+        queue.submit([encoder.finish()]);
+        let joints = read_joints(&device, &queue, mesh.indirect.as_ref().unwrap()).unwrap();
+        // Surface roots are traced over the ground and have no recorded branch.
+        let grown: Vec<_> = joints
+            .iter()
+            .skip(2)
+            .filter(|joint| (1..=6).contains(&joint.kind))
+            .map(|joint| (joint.kind == 1, joint))
+            .map(|(root, joint)| {
+                let limb = Limb {
+                    base: joint.origin.into(),
+                    direction: joint.tangent.into(),
+                    length: joint.rest_length,
+                };
+                (root, limb)
+            })
+            .collect();
+        let above: Vec<_> = grown.iter().filter(|(root, _)| !root).collect();
+        let tolerance = 0.001 + 1e-4 * recipe.flora.recipe.height as f32;
+        let all: Vec<_> = grown.iter().map(|(_, limb)| limb).collect();
+        let missing = recorded
+            .iter()
+            .filter(|limb| !all.iter().any(|other| limb.gap(other) < tolerance))
+            .count();
+        let extra = above
+            .iter()
+            .filter(|(_, limb)| !recorded.iter().any(|other| limb.gap(other) < tolerance))
+            .count();
+        checked += 1;
+        if missing + extra > 0 {
+            wrong.push(format!(
+                "{name}: {missing} of {} missing, {extra} of {} extra",
+                recorded.len(),
+                above.len()
+            ));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {checked} species differ:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
