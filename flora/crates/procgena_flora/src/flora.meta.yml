@@ -50,5 +50,5 @@ settings:
   recipe.widthCap: {label: Prune to width, description: Width in metres that the plant is pruned to along x. Zero leaves it free., range: [0, 35], step: 0.01}
   recipe.depthCap: {label: Prune to depth, description: Width in metres that the plant is pruned to along z. Zero leaves it free., range: [0, 35], step: 0.01}
   recipe.vigour: {label: Vigour, description: How well the plant grows. Weak plants are smaller and thinner., range: [0.2, 1.5], step: 0.01}
-  recipe.leafLow: {label: Leaves from, description: Share of the height below which the plant has no leaves., range: [0, 1], step: 0.01}
-  recipe.leafHigh: {label: Leaves up to, description: Share of the height above which the plant has no leaves., range: [0, 1], step: 0.01}
+  recipe.leafLow: {label: Leaves from, description: Share of the height below which the plant has no leafy twigs., range: [0, 1], step: 0.01}
+  recipe.leafHigh: {label: Leaves up to, description: Share of the height above which the plant has no leafy twigs., range: [0, 1], step: 0.01}

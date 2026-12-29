@@ -116,7 +116,7 @@ leaves a stump, or a coppiced stool with the stems of a shrub. A high one makes 
 | `cutColour`, `cutWeathering` | Colour of the heartwood, and how grey and cracked it is. |
 | `heightCap`, `widthCap`, `depthCap` | Size in metres of a box that the plant is pruned to, such as a hedge. 0 leaves that side free. Palms can't be pruned. |
 | `vigour` | Below 1, the plant is smaller and thinner than usual. |
-| `leafLow`, `leafHigh` | Leaves grow only between these two shares of the height. |
+| `leafLow`, `leafHigh` | Leafy twigs grow only between these two shares of the height. Small branches left with none go too. The trunk, main limbs and a shrub's stems stay. |
 
 Every cut ends in a flat face with the end grain of its species: its rings, heartwood and
 bark. The face has a material and maps of its own in Studio, in Bevy and in exports. Its

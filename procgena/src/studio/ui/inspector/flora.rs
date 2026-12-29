@@ -868,7 +868,9 @@ fn row(
             "Size of the box that the plant is pruned to. Set to zero to leave this side free."
         }
         "vigour" => "How well the plant grows. Weak plants are smaller and thinner.",
-        "leafLow" | "leafHigh" => "Leaves grow only between these two shares of the plant’s height",
+        "leafLow" | "leafHigh" => {
+            "Leafy twigs grow only between these two shares of the plant’s height. The trunk and main limbs stay."
+        }
         "shoots" => "Shoots per fork. Set to zero for the species default.",
         "day" => {
             "Draw the plant as it looks on this day: in bud, in flower, in fruit, in autumn colour or bare. Without a day, it shows everything at its best."
