@@ -16,13 +16,15 @@ import package::flora_shrub_heads::place_heads;
 import package::flora_sprig_harvest::grow_harvest;
 import package::flora_harvest::place_harvest;
 import package::flora_sprig_needles::grow_needles;
+import package::flora_trim::thin_crown;
 
 @compute @workgroup_size(1)
 fn start_tree() { draw.instances=1u; trunk(); plan_trunk_rows(); }
 
-// Runs after `trunk_cache`, and only for a plant that is cut or pruned.
+// Runs after `trunk_cache`, and only for a plant that is cut or pruned, or whose leaves keep
+// between two heights.
 @compute @workgroup_size(1)
-fn trim_stems() { grow_buds(); saw_stems(); regrow(); }
+fn trim_stems() { grow_buds(); saw_stems(); regrow(); thin_crown(); }
 
 @compute @workgroup_size(1)
 fn grow_crown(@builtin(workgroup_id) group:vec3u) { crown(group.x); }

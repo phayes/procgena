@@ -164,7 +164,8 @@ pub struct Recipe {
     /// leaves that are larger for its size.
     #[serde(default = "whole")]
     pub vigour: f64,
-    /// The plant has leaves and fruit only between these two shares of its height.
+    /// The plant has leafy twigs and fruit only between these two shares of its height. Its
+    /// trunk and main limbs stay.
     pub leaf_low: f64,
     #[serde(default = "whole")]
     pub leaf_high: f64,

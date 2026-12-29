@@ -86,6 +86,11 @@ pub(super) fn is_cleared(p: &Settings) -> bool {
     is_cut(p) && p.cut_branches == "clear"
 }
 
+/// Whether leafy twigs keep between two heights.
+pub(super) fn is_thinned(p: &Settings) -> bool {
+    p.leaf_low > 0. || p.leaf_high < 1.
+}
+
 /// Whether the plant is pruned to a box.
 pub(super) fn is_pruned(p: &Settings) -> bool {
     p.height_cap > 0. || p.width_cap > 0. || p.depth_cap > 0.

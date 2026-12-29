@@ -953,7 +953,7 @@ impl Flora {
                 run(&mut pass, 0, 1);
                 run(&mut pass, 1, r.p.branches as u32);
                 run(&mut pass, 8, 1);
-                if cuts::is_cut(&r.p) || cuts::is_pruned(&r.p) {
+                if cuts::is_cut(&r.p) || cuts::is_pruned(&r.p) || cuts::is_thinned(&r.p) {
                     run(&mut pass, 9, 1);
                 }
                 run(&mut pass, 2, 1);

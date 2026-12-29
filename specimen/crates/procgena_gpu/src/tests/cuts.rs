@@ -556,6 +556,55 @@ fn leaves_keep_to_their_band() {
     }
 }
 
+/// The wood of twigs goes with their leaves: no twig or frond has its middle outside the heights
+/// that the leaves keep to, and none is lost inside them.
+#[test]
+#[ignore = "requires a GPU"]
+fn twigs_go_with_their_leaves() {
+    // More than the limits wander from twig to twig, with room for the bends of a twig.
+    const SLACK: f32 = 0.1;
+    let nursery = Nursery::new();
+    for key in [
+        "tg_scots_pine",
+        "tg_norway_spruce",
+        "tg_weeping_willow",
+        "tg_bigleaf_maple",
+        "tg_coconut_palm",
+    ] {
+        // The middle of the wood of each twig, as a share of the plant's height.
+        let palm = key == "tg_coconut_palm";
+        let twigs = |change: Change| {
+            let recipe = changed(key, change);
+            let tall = recipe.flora.recipe.height as f32;
+            let (vertices, _) = nursery.parts(&recipe, false).unwrap();
+            let mut spans = BTreeMap::new();
+            for v in vertices.iter().filter(|v| v.material == 1) {
+                let bound = flora_rig::binding(v);
+                let kind = flora_rig::class_name(bound.kind);
+                if kind == "Shoot" || palm && kind == "Branch" {
+                    let y = v.position[1] / tall;
+                    let span = spans.entry(bound.source).or_insert([y, y]);
+                    *span = [span[0].min(y), span[1].max(y)];
+                }
+            }
+            let middles = spans.into_iter().map(|(id, [a, b])| (id, 0.5 * (a + b)));
+            middles.collect::<BTreeMap<_, _>>()
+        };
+        let all = twigs(|_| ());
+        assert!(!all.is_empty(), "{key} has no twigs");
+        let raised = twigs(|r| r.leaf_low = 0.6);
+        let lowered = twigs(|r| r.leaf_high = 0.6);
+        for (id, y) in all {
+            let kept = [raised.contains_key(&id), lowered.contains_key(&id)];
+            if y > 0.6 + SLACK {
+                assert_eq!(kept, [true, false], "{key}: twig {id} at {y}");
+            } else if y < 0.6 - SLACK {
+                assert_eq!(kept, [false, true], "{key}: twig {id} at {y}");
+            }
+        }
+    }
+}
+
 /// Trees with so many leaves that they fill their buffers when whole can still be cut and pruned.
 /// They lose some leaves along each shoot then, but no shoot loses all of them. Whole trees keep
 /// every leaf.

@@ -159,20 +159,102 @@ fn layer(x: f32, cap: f32) -> f32 {
 
 // Whether the plant keeps a leaf, flower or fruit that grows at `at` on limb `id`.
 fn stays(id: u32, at: vec3f) -> bool {
+    if is_gone(id) {
+        return false;
+    }
     if is_cut() && !is_regrown(id) {
-        if p.cut.clear != 0u || is_gone(id) {
+        if p.cut.clear != 0u {
             return false;
         }
         if axes[id].saw.state == SAWN && !below(id, at) {
             return false;
         }
     }
+    // `thin_crown` keeps or removes a twig with all that it bears.
+    return is_twig(id) || in_range(id, at);
+}
 
+// Whether a point on limb `id` lies between the two heights that the leaves keep to.
+fn in_range(id: u32, at: vec3f) -> bool {
     // The two limits wander from twig to twig, or the crown would look clipped.
     let low = p.cut.low;
     let high = p.cut.high;
     let edge = 0.05 * (fract(f32(id) * 0.618034) - 0.5);
     return (low <= 0.0 || at.y > p.height * (low + edge)) && (high >= 1.0 || at.y < p.height * (high + edge));
+}
+
+// Whether limb `id` is a leafy twig, a thorn or stalk on one, or the frond of a palm.
+fn is_twig(id: u32) -> bool {
+    let leafy = axes[id].spray > 0.0;
+    if p.s.palm != 0u {
+        return leafy && axes[id].level > 0u;
+    }
+    return axes[id].level == 3u && (leafy || axes[axes[id].parent].level >= 2u);
+}
+
+// Whether limb `id` is a small branch, which can go once it bears nothing.
+fn is_branch(id: u32) -> bool {
+    return p.s.palm == 0u && axes[id].level == 2u && axes[id].landing == 0u;
+}
+
+fn middle_of(id: u32) -> vec3f {
+    let half = axes[id].segments / 2u;
+    let odd = axes[id].segments % 2u;
+    return 0.5 * (axes[id].points[half].xyz + axes[id].points[half + odd].xyz);
+}
+
+// Removes the twigs outside the heights that the leaves keep to, and the small branches there
+// that are left with none. Run it once all limbs have grown, before anything is drawn.
+fn thin_crown() {
+    if p.cut.low <= 0.0 && p.cut.high >= 1.0 {
+        return;
+    }
+
+    // A twig goes if its middle lies outside, and thorns go with the twig that they grow on. A
+    // branch goes if its tip does, unless a twig on it stays, which is only known afterwards.
+    for (var id = 0u; id < p.axis_count; id++) {
+        if axes[id].segments == 0u || axes[id].saw.state != WHOLE {
+            continue;
+        }
+        let host = axes[id].parent;
+        if is_twig(id) {
+            let bare = axes[host].level == 3u && is_gone(host);
+            if bare || !in_range(id, middle_of(id)) {
+                axes[id].saw.state = GONE;
+                drop_branch(host);
+            }
+        } else if axes[id].spray > 0.0 {
+            drop_branch(id);
+        }
+    }
+
+    // Put back all branches on the way down from what stays.
+    for (var id = 0u; id < p.axis_count; id++) {
+        if axes[id].segments == 0u || is_gone(id) {
+            continue;
+        }
+        var host = axes[id].parent;
+        while is_branch(host) {
+            if is_gone(host) {
+                axes[host].saw.state = WHOLE;
+            }
+            host = axes[host].parent;
+        }
+    }
+}
+
+// Removes branch `id`, and those that it grows on, as far as their tips lie outside the heights
+// that the leaves keep to.
+fn drop_branch(id: u32) {
+    var at = id;
+    while is_branch(at) && axes[at].saw.state == WHOLE {
+        let tip = axes[at].points[axes[at].segments].xyz;
+        if in_range(at, tip) {
+            return;
+        }
+        axes[at].saw.state = GONE;
+        at = axes[at].parent;
+    }
 }
 
 // Whether a point near limb `id` lies on the part that a cut left. An arching stem may come
