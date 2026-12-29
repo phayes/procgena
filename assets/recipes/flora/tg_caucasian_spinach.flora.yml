@@ -1,0 +1,28 @@
+name: Caucasian Spinach
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- shade
+- moist
+- garden
+- climber
+- perennial
+- heart
+- shaped
+- green
+- yellow
+- panicles
+- wildlife
+- farm
+- cutout
+aliases:
+- Hablitzia tamnoides
+flora:
+  default_seed: 737871
+  recipe:
+    species: Caucasian Spinach

@@ -1,0 +1,28 @@
+name: Turkish Rocket
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- grassland
+- roadside
+- field
+- margin
+- herb
+- perennial
+- yellow
+- lobed
+- branched
+- wildlife
+- farm
+- cutout
+aliases:
+- Bunias orientalis
+flora:
+  default_seed: 725519
+  recipe:
+    species: Turkish Rocket

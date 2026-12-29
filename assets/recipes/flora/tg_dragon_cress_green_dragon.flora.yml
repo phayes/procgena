@@ -1,0 +1,32 @@
+name: Dragon Cress 'Green Dragon'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- mexico
+- sunny
+- garden
+- field
+- margin
+- disturbed
+- ground
+- annual
+- white
+- branched
+- green
+- pods
+- wildlife
+- farm
+- cutout
+aliases:
+- Lepidium virginicum
+flora:
+  default_seed: 749644
+  recipe:
+    species: Dragon Cress 'Green Dragon'

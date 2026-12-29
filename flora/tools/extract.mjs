@@ -16,6 +16,9 @@ import { towers } from './plan-towers.mjs'
 import { composites } from './plan-composites.mjs'
 import { rosettes } from './plan-rosettes.mjs'
 import { legumes } from './plan-legumes.mjs'
+import { vines } from './plan-vines.mjs'
+import { mustards } from './plan-mustards.mjs'
+import { meadows } from './plan-meadow.mjs'
 import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
@@ -72,7 +75,8 @@ const pictured = Object.keys(wildPlans).filter((species) => nativeLeaf({ species
 const plans = planData(wildPlans, outlines, new Set(pictured))
 // Plants that ProcThreeTree draws with code of their own.
 for (const family of [
-    mints, nettles, bellflowers, umbels, parsleys, spires, whorls, towers, composites, rosettes, legumes,
+    mints, nettles, bellflowers, umbels, parsleys, spires, whorls, towers, composites, rosettes, legumes, vines,
+    mustards, meadows,
 ])
     for (const [name, plan] of Object.entries(family(cover))) {
         if (plans[name]) throw Error('Two plans for ' + name)

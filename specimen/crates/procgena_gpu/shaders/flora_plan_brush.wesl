@@ -82,7 +82,7 @@ fn blade_tipped(at:vec3f,axis:vec3f,dir:vec3f,length:f32,width:f32,rise:f32,arch
     blade_with(at,axis,dir,length,width,rise,arch,colour,shape,Whim(0.0,0.0,true,tip));
 }
 fn blade_with(at:vec3f,axis:vec3f,dir:vec3f,length:f32,width:f32,rise:f32,arch:f32,colour:vec3f,shape:u32,whim:Whim) {
-    let class_of=select(BLADE,FLOWER,word(shape+d::RIBBON_PANEL)==1u);
+    let class_of=select(BLADE,FLOWER,word(shape+d::RIBBON_PANEL)!=0u);
     put(Piece(vec4f(at,length),vec4f(dir,width),vec4f(axis,rise),vec4f(arch,whim.torsion,whim.phase,f32(whim.tipped)),
         colour,shape,d::RIBBON,limb,class_of,0u,whim.tip,0.0));
 }

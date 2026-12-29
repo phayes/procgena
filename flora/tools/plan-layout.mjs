@@ -8,7 +8,9 @@ export const tube = (sides = 6) => grid(1, sides)
 export const bead = (sides = 7, rows = 4) => grid(rows, sides)
 /** The space for a blade of this shape. */
 export const blade = ({ rows = 8, cols = 4 }) => grid(rows, cols)
-export const nothing = { pieces: 0, vertices: 0 }
+/** The space for a leaf of `flora_plan_compass.wesl`. */
+export const compass = grid(20, 4)
+export const nothing ={ pieces: 0, vertices: 0 }
 
 /** All of these together. */
 export const all = (...parts) => parts.reduce((a, b) =>

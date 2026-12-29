@@ -1,0 +1,27 @@
+name: Weld
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- chalk
+- bank
+- roadside
+- disturbed
+- ground
+- biennial
+- yellow
+- green
+- spike
+- wavy
+- wildlife
+- farm
+- cutout
+aliases:
+- Reseda luteola
+flora:
+  default_seed: 732274
+  recipe:
+    species: Weld

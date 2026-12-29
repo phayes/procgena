@@ -1,0 +1,27 @@
+name: Sweet Pea 'Cathy'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- garden
+- border
+- cultivated
+- climber
+- annual
+- fragrant
+- tendrils
+- cream
+- white
+- wildlife
+- farm
+- cutout
+aliases:
+- Lathyrus odoratus
+flora:
+  default_seed: 752539
+  recipe:
+    species: Sweet Pea 'Cathy'

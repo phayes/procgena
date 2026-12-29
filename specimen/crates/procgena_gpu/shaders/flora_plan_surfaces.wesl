@@ -264,7 +264,10 @@ fn ribbon_sample(row:u32,column:u32) -> Sample {
     var tooth=select(1.0,1.0-number(surface.data+d::RIBBON_SERRATION),row%2u==1u);
     let teeth=number(surface.data+d::RIBBON_TEETH);
     if teeth>0.0 {tooth=1.0-0.16*(1.0-fract(teeth*f32(row)/f32(surface.rows)));}
-    let blunt=pow(max(0.0,sin(PI*t)),number(surface.data+d::RIBBON_SHAPE));
+    let shape=number(surface.data+d::RIBBON_SHAPE);
+    // A strap, with the same width at its ends, has the shape 0.
+    var blunt=1.0;
+    if shape>0.0 {blunt=pow(max(0.0,sin(PI*t)),shape);}
     let half=surface.width*(0.022+blunt*(1.0+number(surface.data+d::RIBBON_FLARE)*(t-0.5)))*tooth;
 
     let waves=sin(12.0*t+phase+6.0*x)+0.41*sin(27.0*t+13.0*x);

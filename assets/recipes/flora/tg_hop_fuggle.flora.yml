@@ -1,0 +1,28 @@
+name: Hop 'Fuggle'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- hedge
+- riverside
+- garden
+- sunny
+- climber
+- perennial
+- twining
+- lobed
+- green
+- yellow
+- cones
+- wildlife
+- farm
+- cutout
+aliases:
+- Humulus lupulus
+flora:
+  default_seed: 738257
+  recipe:
+    species: Hop 'Fuggle'
