@@ -53,8 +53,7 @@ enum Shader {
 }
 
 /// The shaders that grow a vine and paint its maps.
-#[cfg(test)]
-fn shaders() -> Vec<&'static str> {
+pub(crate) fn shaders() -> Vec<&'static str> {
     [&SHADERS[..], &maps::SHADERS].concat()
 }
 

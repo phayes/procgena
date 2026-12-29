@@ -50,6 +50,7 @@ pub const BIOME: &str = BiomeFile::KIND;
 pub const ECOTOPE: &str = EcotopeRecipe::KIND;
 pub const WORLD: &str = WorldRecipe::KIND;
 pub const TERRAIN: &str = TerrainRecipe::KIND;
+pub const VINE: &str = procgena_flora::vine::VineRecipe::KIND;
 
 /// A library of every kind Studio edits: the asset kinds of
 /// [`procgena_gpu::asset_library`], with Ecotopes, Terrains, Biomes and
@@ -382,6 +383,6 @@ mod tests {
             }
         }
         assert!(problems.is_empty(), "{problems:#?}");
-        assert_eq!(checked, 2350);
+        assert_eq!(checked, 2360);
     }
 }

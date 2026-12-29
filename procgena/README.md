@@ -28,6 +28,18 @@ a specimen still inspects it. In the Terrain viewer the person stands
 where you last clicked the ground, which is also the orbit pivot.
 Start with `--figure` to turn it on.
 
+## Hanging and climbing plants
+
+The **Vines** family holds plants that grow over another object. The preview
+grows them on a sample wall with a ledge. Choose **Trunk** beside **Grows on**
+in the toolbar to see them on a tree trunk instead, or start with `--trunk`.
+The size of the wall or trunk follows the vine's length and climbing height.
+Exports hold the vine alone, in the wall's or trunk's coordinates.
+
+```sh
+cargo run --locked -p procgena -- --kind vine --recipe english_ivy --trunk
+```
+
 ## Import a TreeGen plant
 
 Open the project menu (**Open project** or the project name), choose

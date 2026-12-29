@@ -295,6 +295,10 @@ pub struct Generator(
     std::sync::OnceLock<vine::Vines>,
 );
 
+/// Why a vine can't be grown by itself.
+const WITHOUT_HOST: &str =
+    "A vine needs an object to grow on: grow it over one with Generator::grow_vine";
+
 /// Fails when the flora specimen `spec` names a bark texture, which only
 /// [`Generator::encode_flora`] can be given.
 fn without_bark_texture(spec: &Specimen) -> Result<(), String> {
@@ -346,7 +350,9 @@ impl Generator {
     ///
     /// Fails when `spec`'s options are invalid or its kind is unknown, and
     /// for a flora specimen that names a bark texture: grow that with
-    /// [`encode_flora`](Self::encode_flora) and the texture.
+    /// [`encode_flora`](Self::encode_flora) and the texture. Fails for a vine
+    /// too, which needs an object to grow on: see
+    /// [`grow_vine`](Self::grow_vine).
     pub fn encode(
         &self,
         device: &wgpu::Device,
@@ -380,6 +386,7 @@ impl Generator {
             }
             "produce" => return self.7.encode(device, encoder, spec, false),
             "fruit" | "flower" => fruit::plan(spec, &mut plan, false)?,
+            "vine" => return Err(WITHOUT_HOST.into()),
             _ => return Err(format!("Unknown kind {}", spec.kind)),
         }
         self.encode_plan(device, encoder, plan)
@@ -445,7 +452,7 @@ impl Generator {
     /// # Errors
     ///
     /// As for [`encode`](Self::encode), a flora specimen that names a bark
-    /// texture included.
+    /// texture and a vine included.
     pub fn encode_lower(
         &self,
         device: &wgpu::Device,
@@ -475,6 +482,7 @@ impl Generator {
                     .encode_flora(device, encoder, spec, None, true)
                     .map(Some);
             }
+            "vine" => return Err(WITHOUT_HOST.into()),
             _ => return Ok(None),
         }
         self.encode_plan(device, encoder, plan).map(Some)

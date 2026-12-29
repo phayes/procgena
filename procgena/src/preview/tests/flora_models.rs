@@ -465,37 +465,19 @@ pub(super) fn mesh_of(
     vertices: &[Vertex],
     materials: procgena_gpu::Materials,
 ) -> GpuMesh {
-    // The bounds hold the negated minimum, then the maximum, as ordered integers.
-    let mut far = [f32::NEG_INFINITY; 6];
-    for v in vertices {
-        for (axis, x) in v.position.into_iter().enumerate() {
-            far[axis] = far[axis].max(-x);
-            far[axis + 3] = far[axis + 3].max(x);
-        }
-    }
-    let ordered = |x: f32| {
-        let bits = x.to_bits();
-        if bits >> 31 == 0 {
-            bits | 1 << 31
-        } else {
-            !bits
-        }
-    };
-    let mut bounds = [0; 8];
-    bounds[..6].copy_from_slice(&far.map(ordered));
-
-    let buffer = |contents: &[u8], usage| {
-        device.create_buffer_init(&util::BufferInitDescriptor {
-            label: Some("Picture mesh"),
-            contents,
-            usage,
-        })
-    };
+    let points = vertices.iter().map(|v| Vec3::from(v.position));
+    let (low, high) = points.fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(low, high), p| {
+        (low.min(p), high.max(p))
+    });
     GpuMesh {
-        vertices: buffer(bytemuck::cast_slice(vertices), BufferUsages::VERTEX),
+        vertices: device.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("Picture mesh"),
+            contents: bytemuck::cast_slice(vertices),
+            usage: BufferUsages::VERTEX,
+        }),
         vertex_count: vertices.len() as u32,
         indirect: None,
-        bounds: buffer(bytemuck::bytes_of(&bounds), BufferUsages::STORAGE),
+        bounds: super::super::hosts::bounds(device, low, high),
         materials,
         sprigs: None,
     }

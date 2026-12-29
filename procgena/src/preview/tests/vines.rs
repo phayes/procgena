@@ -61,6 +61,105 @@ impl Blocks {
     }
 }
 
+/// Studio shows every recipe on its wall and its trunk. The sheet has a column for each recipe, on
+/// the wall above and on the trunk below. It is saved at the path in `PROCGENA_VINE_HOSTS`.
+#[test]
+#[ignore = "requires a GPU"]
+fn studio_shows_vines_on_a_wall_and_a_trunk() {
+    use super::super::{SampleHost, grow_to_show};
+    use procgena_core::library::Layer;
+    const N: u32 = 512;
+    let i = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let a = block_on(i.request_adapter(&Default::default())).unwrap();
+    let (device, q) = block_on(a.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&device);
+    let library = asset_library();
+    let target = Target::new(&device, [N, N]);
+    let output = readable_output(&device, [N, N]);
+    let mut stage = Stage::new(&device);
+
+    let recipes = library.entries("vine");
+    let mut sheet = image::RgbaImage::new(recipes.len() as u32 * N, 2 * N);
+    for (column, entry) in (0i64..).zip(&recipes) {
+        let spec = Specimen::resolve(&library, "vine", &entry.key, Layer::BuiltIn).unwrap();
+        for (row, host) in (0i64..).zip([SampleHost::Wall, SampleHost::Trunk]) {
+            let mut e = device.create_command_encoder(&Default::default());
+            let grown =
+                grow_to_show((&device, &q), &generator, &mut e, &spec, host, &library).unwrap();
+            q.submit([e.finish()]);
+
+            // The host is drawn beside the vine, but doesn't count as part of it.
+            let (all, vine) = (&grown.shown, grown.asset());
+            let own = vine.read_vertices(&device, &q).unwrap();
+            assert!(all.vertex_count > vine.vertex_count);
+            assert!(own.iter().all(|v| v.part > 0), "{}", entry.key);
+
+            // Leaves show against the host alone.
+            let mut draw = |focus, isolate| {
+                let view = View {
+                    focus,
+                    isolate,
+                    ..Default::default()
+                };
+                photograph(&device, &q, &mut stage, all, &target, &output, view)
+            };
+            let picture = draw(0, false);
+            let bare = draw(1, true);
+            let changed = bare.pixels().zip(picture.pixels()).filter(|(a, b)| a != b);
+            let changed = changed.count();
+            assert!(changed > 6_000, "{} shows in {changed} pixels", entry.key);
+            let at = [column, row].map(|i| i * i64::from(N));
+            image::imageops::replace(&mut sheet, &picture, at[0], at[1]);
+        }
+    }
+    if let Some(path) = std::env::var_os("PROCGENA_VINE_HOSTS") {
+        sheet.save(path).unwrap();
+    }
+}
+
+/// A vine exports as a GLB file without its host: a part each for stems, leaves and flowers, the
+/// painted maps and the notice of the project it was ported from.
+#[test]
+#[ignore = "requires a GPU"]
+fn a_vine_exports_to_glb_with_its_parts() {
+    use super::super::{SampleHost, export, hosts};
+    use procgena_core::library::Layer;
+    let i = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let a = block_on(i.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(a.request_device(&Default::default())).unwrap();
+    let library = asset_library();
+    let spec = Specimen::resolve(&library, "vine", "star_jasmine", Layer::BuiltIn).unwrap();
+    let vine = hosts::grow(&Generator::new(&d), &d, &q, &spec, SampleHost::Trunk).unwrap();
+    let vertices = vine.read_vertices(&d, &q).unwrap();
+    let path = std::env::temp_dir().join(format!("procgena-vine-{}.glb", std::process::id()));
+    let gpu = Some((&d, &q));
+    export::write(&path, &vertices, &vine.materials, &library, gpu, None).unwrap();
+    let file = gltf::Gltf::open(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+
+    // Its parts hold all of its corners.
+    let mut parts = vec![];
+    let mut corners = 0;
+    for primitive in file.meshes().flat_map(|mesh| mesh.primitives()) {
+        let extras = primitive.extras().as_ref().unwrap().get();
+        let extras: serde_json::Value = serde_json::from_str(extras).unwrap();
+        parts.push(extras["procgenaPart"].as_u64().unwrap());
+        corners += primitive.get(&gltf::Semantic::Positions).unwrap().count();
+    }
+    assert_eq!(parts, [1, 2, 3]);
+    assert_eq!(corners, vertices.len());
+
+    // One material with painted maps, and no skeleton.
+    let materials: Vec<_> = file.materials().collect();
+    assert_eq!(materials.len(), 1);
+    assert!(materials[0].normal_texture().is_some());
+    let colour = materials[0].pbr_metallic_roughness().base_color_texture();
+    assert!(colour.is_some());
+    assert_eq!(file.skins().count(), 0);
+    let asset = &file.document.as_json().asset;
+    assert_eq!(asset.copyright.as_deref(), Some(procgena_flora::NOTICE));
+}
+
 /// Vines show on the wall that they grow on. Each recipe gets four pictures: climbing from the foot
 /// of the wall, from afar and close up, then hanging from the ledge, in the same way.
 ///

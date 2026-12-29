@@ -14,7 +14,6 @@ use wgpu::{util::DeviceExt, *};
 const PAINTER: &str = include_str!(concat!(env!("OUT_DIR"), "/vine_paint.wgsl"));
 
 /// The shaders that paint the maps.
-#[cfg(test)]
 pub(super) const SHADERS: [&str; 2] = [PAINTER, crate::painting::FINISH];
 
 /// The margin around each picture, as a share of its width.

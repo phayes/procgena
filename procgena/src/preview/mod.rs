@@ -6,6 +6,8 @@ pub(crate) use biome::rule_colour;
 mod ecotope;
 mod export;
 mod eye;
+mod hosts;
+pub use hosts::SampleHost;
 mod lodlets;
 mod maps;
 mod render;
@@ -18,7 +20,7 @@ pub(crate) use terrain::{TRIANGLE_CAP, TerrainStats, TerrainView};
 #[cfg(test)]
 mod tests;
 
-use crate::recipes::{BIOME, ECOTOPE, RecipeId, TERRAIN};
+use crate::recipes::{BIOME, ECOTOPE, RecipeId, TERRAIN, VINE};
 use bevy::prelude::*;
 use bevy::render::{
     Extract, ExtractSchedule, Render, RenderApp, RenderStartup, RenderSystems,
@@ -108,7 +110,8 @@ struct TerrainFeedback {
 }
 
 enum Export {
-    Asset(Specimen),
+    /// An asset. A vine grows on this host, which isn't exported.
+    Asset(Specimen, SampleHost),
     Terrain(terrain::TerrainKey, u32),
 }
 
@@ -452,7 +455,7 @@ impl Preview {
             }
             Export::Terrain(self.terrain_key(), stats.mesh.faces)
         } else {
-            Export::Asset(specimen)
+            Export::Asset(specimen, self.view.host)
         };
         self.feedback.lock().unwrap().export = Some((request, path));
         Ok(())
@@ -470,10 +473,15 @@ impl Preview {
     }
 
     /// `specimen` as the main picture shows it, with the chosen neighbour
-    /// around it if it's a Biome.
+    /// around it if it's a Biome, and on the chosen host if it's a vine.
     fn subject(&self, specimen: &Specimen) -> Subject {
         let neighbour = self.neighbour.as_ref();
         Subject {
+            host: if specimen.kind == VINE {
+                self.view.host
+            } else {
+                SampleHost::default()
+            },
             spec: specimen.clone(),
             around: neighbour
                 .filter(|other| specimen.kind == BIOME && other.kind == BIOME)
@@ -511,6 +519,8 @@ struct Subject {
     around: Option<Specimen>,
     /// Controls the shape of ground borders in the Biome preview.
     warp: BorderWarp,
+    /// What a vine grows on. Always the default for other kinds.
+    host: SampleHost,
 }
 
 impl Subject {
@@ -520,6 +530,7 @@ impl Subject {
             spec,
             around: None,
             warp: BorderWarp::default(),
+            host: SampleHost::default(),
         }
     }
 
@@ -637,7 +648,7 @@ struct Renderer {
     failed: Vec<String>,
     target: Option<Target>,
     tile: Target,
-    mesh: Option<(Specimen, GpuMesh)>,
+    mesh: Option<(Subject, GpuMesh)>,
     drawn: Option<(View, Subject, bevy::render::render_resource::TextureId)>,
     thumbnails: HashMap<AssetId<Image>, Specimen>,
 }
@@ -694,7 +705,7 @@ fn draw(
 /// the source of a volume. The recipe keeps its game level for export.
 fn viewed(spec: &Specimen) -> Specimen {
     let mut spec = spec.clone();
-    if spec.kind == "flora" && spec.value["game_level"] != "full" {
+    if matches!(spec.kind, "flora" | VINE) && spec.value["game_level"] != "full" {
         Arc::make_mut(&mut spec.value)["game_level"] = "full".into();
     }
     spec
@@ -795,20 +806,66 @@ fn draw_picture(
     }
 
     // An asset on its own.
-    let mesh = grow(
+    let mesh = grow_to_show(
+        (device, queue),
         generator,
-        device,
         encoder,
-        &viewed(spec),
+        spec,
+        SampleHost::default(),
         stage.maps.library(),
     )
-    .map_err(|_| None)?;
+    .map_err(|_| None)?
+    .shown;
     let camera = View {
         grid: false,
         ..default()
     };
     stage.draw(queue, device, encoder, &mesh, tile, view, camera, None);
     stage.maps.check_paint().map_err(Some)
+}
+
+/// An asset grown to be shown on its own.
+struct Grown {
+    /// What to draw.
+    shown: GpuMesh,
+    /// The asset alone, when `shown` holds something else too.
+    alone: Option<GpuMesh>,
+}
+
+impl Grown {
+    /// The asset, without what is shown with it.
+    fn asset(&self) -> &GpuMesh {
+        self.alone.as_ref().unwrap_or(&self.shown)
+    }
+}
+
+/// Records the commands that grow the asset `spec` at full detail to show it
+/// on its own, with textures from `library`. A vine is shown on `host`, and
+/// is grown at once instead.
+///
+/// # Errors
+///
+/// The generator's errors.
+fn grow_to_show(
+    (device, queue): (&wgpu::Device, &wgpu::Queue),
+    generator: &Generator,
+    encoder: &mut wgpu::CommandEncoder,
+    spec: &Specimen,
+    host: SampleHost,
+    library: &Library,
+) -> Result<Grown, String> {
+    let spec = viewed(spec);
+    if spec.kind == VINE {
+        let (vine, shown) = hosts::grow_with_host(generator, device, queue, &spec, host)?;
+        return Ok(Grown {
+            shown,
+            alone: Some(vine),
+        });
+    }
+    Ok(Grown {
+        shown: grow(generator, device, encoder, &spec, library)?,
+        alone: None,
+    })
 }
 
 /// Records the commands that grow `spec`, as [`Generator::encode`] does,
@@ -910,10 +967,14 @@ impl Renderer {
                     None,
                 )
             }
-            Export::Asset(spec) => {
+            Export::Asset(spec, host) => {
                 let mut encoder = device.create_command_encoder(&default());
                 let library = self.stage.maps.library();
-                let mut mesh = grow(&self.generator, device, &mut encoder, &spec, library)?;
+                let mut mesh = if spec.kind == VINE {
+                    hosts::grow(&self.generator, device, queue, &spec, host)?
+                } else {
+                    grow(&self.generator, device, &mut encoder, &spec, library)?
+                };
                 self.stage.maps.freeze(&mut mesh.materials)?;
                 queue.submit([encoder.finish()]);
                 let vertices = mesh.read_vertices(device, queue)?;
@@ -1327,16 +1388,17 @@ impl Renderer {
                         );
                     }
                 } else {
-                    if self.mesh.as_ref().is_none_or(|m| &m.0 != spec) {
+                    if self.mesh.as_ref().is_none_or(|m| m.0 != subject) {
                         let library = self.stage.maps.library();
-                        let mesh = match grow(
+                        let grown = match grow_to_show(
+                            (device, queue),
                             &self.generator,
-                            device,
                             &mut encoder,
-                            &viewed(spec),
+                            spec,
+                            subject.host,
                             library,
                         ) {
-                            Ok(mesh) => mesh,
+                            Ok(grown) => grown,
                             Err(error) => {
                                 // Keep the UI responsive until the user changes
                                 // this draft. Never label the last mesh as this one.
@@ -1351,7 +1413,7 @@ impl Renderer {
                         preview.feedback.lock().unwrap().failure = None;
                         let measured = spec.clone();
                         let feedback = preview.feedback.clone();
-                        mesh.measure(device, &mut encoder, move |result| {
+                        grown.asset().measure(device, &mut encoder, move |result| {
                             let mut feedback = feedback.lock().unwrap();
                             match result {
                                 Ok(m) => {
@@ -1360,7 +1422,7 @@ impl Renderer {
                                 Err(e) => feedback.note = Some(e),
                             }
                         });
-                        self.mesh = Some((spec.clone(), mesh));
+                        self.mesh = Some((subject.clone(), grown.shown));
                     }
                     self.stage.draw(
                         queue,

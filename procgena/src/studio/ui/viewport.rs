@@ -165,6 +165,15 @@ impl Editor {
             });
             ui.toggle_value(&mut self.view.figure, "Person")
                 .on_hover_text("Show a 1.75 m person for scale. Click bare ground to move them.");
+            if kind == crate::recipes::VINE {
+                use crate::preview::SampleHost;
+                ui.separator();
+                ui.weak("Grows on");
+                for (host, label) in [(SampleHost::Wall, "Wall"), (SampleHost::Trunk, "Trunk")] {
+                    ui.selectable_value(&mut self.view.host, host, label)
+                        .on_hover_text("What the vine grows on here. The recipe and exports don't include it.");
+                }
+            }
             if self.library.current().current.kind == "texture"
                 && ui
                     .button("Front view")
