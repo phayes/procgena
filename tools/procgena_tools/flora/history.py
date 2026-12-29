@@ -21,7 +21,7 @@ RECIPE = re.compile(r"(?:flora/crates/procgena_flora|assets)/recipes/(?:flora/)?
 CODE = re.compile(r"(?:flora/crates/procgena_flora/src/|specimen/crates/procgena_gpu/src/flora)[^.]*\.rs$")
 SHADER = re.compile(r"specimen/crates/procgena_gpu/shaders/flora[^/]*\.wesl$")
 # Tests, and the copy of ProcThreeTree that tests compare against, never change a plant.
-TESTS = re.compile(r"tests?[/.]|flora_parity|flora_reference")
+TESTS = re.compile(r"tests?[/.]|flora_parity|flora_shapes")
 FOLDERS = (
     "flora/crates/procgena_flora",
     "assets/recipes/flora",
