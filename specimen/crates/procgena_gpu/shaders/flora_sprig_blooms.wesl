@@ -354,21 +354,23 @@ fn flower_at(i: u32) -> Flower {
             let branch = i / each;
             let seed = 41u * version + 3u * branch;
             let rank = min(1.0, (f32(branch) + 0.5) * f32(each) / n);
-            let z = mix(bloom.low, 1.0, 1.0 - 0.98 * sqrt(1.0 - rank));
+            let z = mix(bloom.low, min(1.0, bloom.high), 1.0 - 0.98 * sqrt(1.0 - rank));
             let envelope = 1.0 - (z - bloom.low) / (1.0 - bloom.low);
             let turn = f32(branch) * TURN + 1.3 * f32(version) + 0.8 * (vary(seed) - 0.5);
             let out = vec3f(cos(turn), sin(turn), 0);
             let way = normalize(out + 0.5 * up);
 
-            // They stand all around the branch, out to its end.
+            // They stand all around the branch, and the last one ends it.
+            let ends = (i + 1u) % each == 0u || i + 1u == bloom.count;
             let place = (f32(i % each) + 0.6) / f32(each);
             let q = bloom.spread * envelope * (0.7 + 0.4 * vary(seed + 1u)) * (0.4 + 0.6 * place);
             let side = cross(up, out) * cos(a) + cross(way, cross(up, out)) * sin(a);
             let lean = mix(bloom.lean, bloom.lean_tip, rank);
-            f.at = up * z + way * q + side * (0.24 * bloom.spread * (0.4 + 0.6 * envelope));
+            let beside = select(0.24 * bloom.spread * (0.4 + 0.6 * envelope), 0.0, ends);
+            f.at = up * z + way * q + side * beside;
             f.axis = normalize(out * cos(lean) + up * sin(lean) + 0.6 * side);
             // The stalk of the last flower is the branch itself.
-            f.foot = up * z + way * select(0.92 * q, 0.0, (i + 1u) % each == 0u);
+            f.foot = up * z + way * select(0.92 * q, 0.0, ends);
             f.stalked = bloom.solid == 0u;
         }
         default: {

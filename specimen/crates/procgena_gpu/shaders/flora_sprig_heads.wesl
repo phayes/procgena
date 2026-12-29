@@ -35,6 +35,8 @@ struct Head {
     thread: f32, pin: f32, open: f32, pitch: f32,
     forks: f32, climb: f32, spread: f32, second: f32,
     rows: f32, young: f32, whorl: f32, axis: f32,
+    // How many bare gaps a spike has along its stem.
+    gaps: f32,
     // Colours in linear light, whose fourth number is 0 for one that the head lacks.
     petal: vec4f, inner: vec4f, middle: vec4f, stem: vec4f,
     other: vec4f, pollen: vec4f, top: vec4f, filling: vec4f,
@@ -182,11 +184,11 @@ fn place_of(i: u32) -> Place {
         // Rings follow each other up an extension of the shoot.
         let way = unit(head.lean * out + UP);
         let step = head.pitch;
-        return Place(way * step * (f32(i) - 0.45), way * step * (f32(i) + 0.55), way, 1.0 - 0.2 * f32(i), seed);
+        return Place(way * step * max(0.0, f32(i) - 0.45), way * step * (f32(i) + 0.55), way, 1.0 - 0.2 * f32(i), seed);
     }
 
     var way = head.lean * out + head.rise * UP;
-    if head.place == BALL || head.place == ONE {
+    if head.place == BALL {
         way = unit(way);
     }
     if head.fan > 0.0 && !(has(LEADER) && i == 0u) {
@@ -270,10 +272,13 @@ fn floret_of(place: Place, k: u32) -> Floret {
             made.at = place.at + axis * y + ring * (0.55 * wide);
             made.way = unit(ring + axis * (0.5 * roll - 0.1 + 4.0 * head.hook));
             made.reach = wide * (0.42 + 0.14 * roll);
-            made.radius = 1.6 * head.thread;
-            made.low = 0.5 * head.petal.rgb;
+            made.radius = 2.4 * head.thread;
+            made.low = 0.7 * head.petal.rgb;
         }
         case AXIS: {
+            if fract(t * head.gaps) > 0.62 {
+                return Floret(none(), foot);
+            }
             let y = head.foot + (0.97 - head.foot) * t;
             let young = 1.0 - head.young * t * t;
             let wide = 0.97 * head.half * spike(t);
@@ -338,7 +343,7 @@ fn floret_of(place: Place, k: u32) -> Floret {
             foot = place.at - axis * 0.45;
         }
         case WHORLS: {
-            let y = 0.55 * (2.0 * fract(0.618034 * f32(k)) - 1.0);
+            let y = 0.55 * (2.0 * vary(seed + 1u) - 1.0);
             made.way = unit(ring + y * axis);
             made.at = place.at + made.way * (0.24 * long);
             made.front = axis;
@@ -430,8 +435,10 @@ fn floret_on(place: Place, k: u32, part: Piece, ring: vec3f) -> Floret {
     }
     // Real heads are a little lumpy.
     let bump = vary(place.seed + 5u * k + 2u) - 0.5;
-    normal = unit(normal + 0.5 * bump * cross(axis, ring));
-    made.at = place.at + at * (1.0 + 0.16 * bump);
+    let roll = vary(place.seed + 13u * k + 9u) - 0.5;
+    normal = unit(normal + 0.7 * bump * cross(axis, ring) + 0.5 * roll * axis);
+    made.at = place.at + at * (1.0 + 0.24 * bump);
+    made.reach *= 1.0 + 0.3 * roll;
     made.way = normal;
     if made.kind == BEAD {
         made.radius = 0.5 * made.reach;
@@ -496,6 +503,14 @@ fn extra_of(place: Place, k: u32) -> Floret {
         made.at = place.at + ring * 0.59 + axis * 0.08;
         made.way = unit(axis + 0.35 * ring);
         foot = place.at - axis * 0.12;
+    } else if head.place == AXIS {
+        // Flowers that open between the bracts of a spike, below its youngest ones.
+        let node = place.at + axis * (place.length * mix(head.foot, 0.75, t));
+        made.at = node + ring * (0.4 * head.half * spike(t));
+        made.way = unit(ring + 0.5 * axis);
+        made.front = axis;
+        made.reach = 1.7 * head.floret * place.length;
+        foot = node;
     } else if head.place == CAPSULE {
         made.at = place.at + axis * 0.62 + ring * 0.08;
         made.way = unit(axis + ring);
@@ -531,7 +546,7 @@ fn piece_of(i: u32, j: u32) -> Piece {
     if j == 1u {
         switch head.place {
             case AXIS, PANICLE: {
-                return between(STEM, place.at, place.at + axis * (0.93 * place.length), max(0.006, 0.5 * head.axis));
+                return between(STEM, place.at, place.at + axis * (0.97 * place.length), max(0.006, 0.5 * head.axis));
             }
             case BALL: {
                 var core = piece(BEAD, place.at - axis * 0.5 * head.core, axis, head.core, 0.5 * head.core);
@@ -540,7 +555,7 @@ fn piece_of(i: u32, j: u32) -> Piece {
                 return core;
             }
             case COLUMN: {
-                var core = piece(BEAD, place.at, axis, 0.98, 0.78 * head.half);
+                var core = piece(BEAD, place.at, axis, 0.97, 0.62 * head.half);
                 core.blunt = 0.4;
                 core.low = head.middle.rgb;
                 core.high = head.middle.rgb;
@@ -553,6 +568,10 @@ fn piece_of(i: u32, j: u32) -> Piece {
                 return core;
             }
             case HEAD: {
+                if head.outline == SPIRE {
+                    // The stem that carries all flowers.
+                    return between(STEM, place.at, place.at + axis * (0.88 * head.depth), max(0.012, head.axis));
+                }
                 if !has(FILLED) {
                     return none();
                 }
@@ -702,8 +721,9 @@ fn grow_heads(id: u32) {
     for (var j = 0u; j < head.together * pieces; j++) {
         let made = piece_of(j / pieces, j % pieces);
         if made.kind == FLOWER {
-            // The youngest flowers of a spike are still closed.
-            let young = head.place == AXIS && head.count > 12u && j % pieces + pieces / 8u > pieces;
+            // The youngest flowers of a spike are still closed. Flowers between bracts are not.
+            let k = (j % pieces - 2u) / 2u;
+            let young = head.place == AXIS && head.count > 12u && k < head.count && 8u * k > 7u * head.count;
             let length = head.size * made.reach * head.scale;
             grow_floret(head.size * made.at, made.way, made.front, length, vec3f(made.tone), j, young);
         } else if made.kind != NOTHING {
