@@ -374,6 +374,8 @@ struct Piece {
     tip:vec3f, extra:f32,
 }
 const CLOSED=0x800000u;
+// The material of a leaf that shows the whole picture of a leaf, on plants with one.
+const PICTURE=4u;
 const STEM=1u;
 const TUBE=2u;
 const SHEET=3u;

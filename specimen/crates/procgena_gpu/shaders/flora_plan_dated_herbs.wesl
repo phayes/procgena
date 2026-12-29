@@ -6,18 +6,19 @@
 // This draws random numbers in the order of the original. Lengths are in metres on a plant of
 // catalogue height.
 import package::flora_common::p;
-import package::surface::{PI, UP};
+import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
-import package::flora_plan_data::{word, number, colour_at, rand, ray};
-import package::flora_plan_brush::{begin_layout, end_layout, begin_stem, wind, tube, bead, blade, blade_twisted,
-    count_at, on, power, leaf_colour, petal_colour};
+import package::flora_plan_data::{word, number, colour_at, rand, ray, Piece, Sample};
+import package::flora_plan_brush::{begin_layout, end_layout, begin_stem, wind, tube, bead, blade, blade_twisted, own_in,
+    Own, count_at, on, power, leaf_colour, petal_colour};
+import package::flora_plan_own::FOLDED_LEAF;
 import package::flora_plan_compass::compass_leaf;
 import package::flora_plan_season::{MARSH, day, is_open, resting, showing, spent, leafless, metre, grow_remains};
 import package::flora_plan_herb_heads::{PHLOX, SMOKE, ONION, AXILLARY, Top, top_at, golden, tall, twig, green_twig, ball,
     beside, is};
 import package::flora_plan_herbs::{MOUND, LOW, PANICLE, JUNE, STRAP, DIVIDED, Leaf, grow_leaf, divided_leaf, grow_tuft,
     grow_june_head, grow_fountain};
-import package::flora_plan_dated_heads::{grow_dated_top, grow_dated_crown, grow_dated_head};
+import package::flora_plan_dated_heads::{begin_heads, grow_dated_top, grow_dated_crown, grow_dated_head};
 import package::flora_plan_dated_woods::{grow_dated_understory, grow_dated_grove, grow_marsh};
 import package::flora_plan_values::herbs as n;
 
@@ -32,6 +33,23 @@ fn plain(s:Leaf,length:f32,rise:f32,arch:f32) {
     blade(s.at,UP,ray(s.a),length,s.width,rise,arch,s.colour,word(n::LEAF));
 }
 
+// A leaf with a fold along its middle, which shows the picture of a leaf. It grows along `dir`,
+// and `side` is square to that.
+const FOLDED_ROWS=10u;
+const FOLDED_COLUMNS=4u;
+fn grow_folded_leaf(foot:vec3f,dir:vec3f,side:vec3f,length:f32,half:f32,colour:vec3f) {
+    own_in(FOLDED_LEAF,FOLDED_ROWS,FOLDED_COLUMNS,d::PICTURE,Own(vec4f(foot,length),vec4f(dir,half),vec4f(side,0.0),
+        vec4f(0.0),colour,vec3f(0.0),0.0));
+}
+fn folded_leaf(q:Piece,row:u32,column:u32) -> Sample {
+    let t=f32(row)/f32(FOLDED_ROWS);
+    let u=f32(column)/f32(FOLDED_COLUMNS);
+    let x=2.0*u-1.0;
+    let rise=0.19*q.b.w*abs(x)+0.068*q.a.w*sin(PI*t);
+    let pos=q.a.xyz+q.b.xyz*(q.a.w*t)+q.c.xyz*(x*q.b.w)+unit(cross(q.c.xyz,q.b.xyz))*rise;
+    return Sample(pos,(vec2f(0.008,0.12)+vec2f(0.984,0.86)*vec2f(u,t)-0.055)/0.89,q.colour);
+}
+
 // Lobes that spread from the end of a stalk. In a rosette, the outer leaves are lower.
 fn lobed_leaf(s:Leaf,basal:bool) {
     var hub:vec3f;
@@ -42,6 +60,11 @@ fn lobed_leaf(s:Leaf,basal:bool) {
         hub=beside(s.at,s.a,0.96*s.length,s.length*(2.6+1.7*rand()));
     }
     green_twig(s.at,hub,0.0014);
+    if on(n::PICTURED) {
+        let dir=ray(s.a)+UP*0.14;
+        grow_folded_leaf(hub-dir*(0.74*s.length),dir,ray(s.a+0.5*PI),2.0*s.length,1.08*s.length,s.colour);
+        return;
+    }
     let count=count_at(n::PAIRS);
     for(var k=0u;k<count;k++) {
         let a=s.a+1.05*(f32(k)-0.5*f32(count-1u));
@@ -62,6 +85,16 @@ fn compass_plant_leaf(s:Leaf,basal:bool) {
 // The leaf of a milkweed, which droops and has a pale rib.
 fn drooping_leaf(s:Leaf) {
     let rise=s.length*(0.28*s.t-0.22+0.26*(rand()-0.5));
+    if on(n::PICTURED) {
+        // It is also turned a little around its middle.
+        let dir=ray(s.a)+UP*(rise/s.length);
+        let flat_side=ray(s.a+0.5*PI);
+        let turn=0.42*(rand()-0.5);
+        let side=flat_side*cos(turn)+cross(unit(dir),flat_side)*sin(turn);
+        green_twig(s.at,s.at+dir*(0.103*s.length),0.0027);
+        grow_folded_leaf(s.at,dir,side,s.length,s.width,s.colour);
+        return;
+    }
     blade_twisted(s.at,UP,ray(s.a),s.length,s.width,rise,0.11*s.length,s.colour,word(n::LEAF),1.45*(rand()-0.5));
     blade(s.at,UP,ray(s.a),0.96*s.length,0.00095,0.96*rise+0.004,0.107*s.length,1.75*s.colour,word(n::RIB));
 }
@@ -405,6 +438,7 @@ fn grow_dated_herbs() {
     let count=begin_day();
     if count>0u {
         let phase=6.28*rand();
+        begin_heads(phase);
         for(var i=0u;i<count;i++) {
             let s=place_stem(i,count,phase);
             grow_stem_on_day(i,s.base,s.end,s.a,phase);
@@ -417,6 +451,7 @@ fn grow_dated_milkweeds() {
     let count=begin_day();
     if count>0u {
         let phase=6.28*rand();
+        begin_heads(phase);
         for(var i=0u;i<count;i++) {grow_dated_milkweed(i,count,phase);}
     }
     end_layout();

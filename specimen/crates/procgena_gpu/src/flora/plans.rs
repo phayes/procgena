@@ -4,8 +4,9 @@
 //! The records follow the constants in `flora_plan_data.wesl`, word for word.
 use glam::DVec3;
 use procgena_flora::plan::{
-    Amount, Basal, Branches, DayColours, Dye, Flower, Head, HeadType, Layout, Leaf, Part, PartKind,
-    Plan, Ribbon, Shade, Sheet, Shoots, Spread, StemLeaves, TierLeaf, Tiers, Tint, Tuft, Vary,
+    Amount, Basal, Branches, DayColours, Dye, Flower, FlowerColours, Head, HeadType, Layout, Leaf,
+    Part, PartKind, Plan, Ribbon, Shade, Sheet, Shoots, Spread, StemLeaves, TierLeaf, Tiers, Tint,
+    Tuft, Vary,
 };
 use procgena_flora::{Habit, Recipe, Season, Stage as DayStage, Winter, profile, srgb};
 use std::collections::HashMap;
@@ -227,7 +228,8 @@ fn flowers_on(day: &DayColours, season: &Season, leaf: DVec3, usual: [DVec3; 2])
     } else if season.open_flowers() > 0. {
         (&day.open, usual)
     } else if !season.spent() {
-        return usual;
+        // There are no flowers, but some grasses have stems of last year.
+        (&NO_COLOURS, usual)
     } else if season.resting {
         (&day.winter, [dry; 2])
     } else {
@@ -243,8 +245,17 @@ fn flowers_on(day: &DayColours, season: &Season, leaf: DVec3, usual: [DVec3; 2])
     if let Some(lodged) = &day.lodged {
         petal = petal.lerp(linear(lodged), season.lodging);
     }
-    [petal, dyed(&colours.core, 1)]
+    let mut core = dyed(&colours.core, 1);
+    if let Some(unripe) = day.unripe.as_ref().filter(|_| season.open_flowers() > 0.) {
+        core = linear(unripe).lerp(core, season.ripe_fruit().min(1.));
+    }
+    [petal, core]
 }
+/// No colours of its own.
+const NO_COLOURS: FlowerColours = FlowerColours {
+    petal: None,
+    core: None,
+};
 
 /// What a plan for the days of the year asks to know about the day, by the names of its
 /// numbers.

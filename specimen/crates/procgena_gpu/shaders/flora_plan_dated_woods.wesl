@@ -405,8 +405,9 @@ fn grow_strawberry(i:u32,base:vec3f,end:vec3f,a:f32,axis:vec3f) {
             blade(at,UP,ray(b+1.12*k),0.049,0.016,0.012,0.007,leaf_colour(),word(n::LEAF));
         }
     }
-    if !showing() {return;}
+    // Drawn for every plant, so that the others stay the same as this one starts to flower.
     let at=mix(base,end,0.89+0.09*rand());
+    if !showing() {return;}
     green_twig(base,at,0.0012);
     if spent() {
         ball(at,UP,0.011,0.014,ink(0xd8261au));

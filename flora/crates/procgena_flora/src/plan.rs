@@ -155,6 +155,9 @@ pub struct DayColours {
     pub seed: FlowerColours,
     /// The same on a plant that has died back.
     pub winter: FlowerColours,
+    /// The colour of the middle of open flowers before any seed ripens. It turns into the one
+    /// for open flowers with the seed.
+    pub unripe: Option<String>,
     /// The colour that flower stems of a grass take on as they fall over.
     pub lodged: Option<String>,
 }

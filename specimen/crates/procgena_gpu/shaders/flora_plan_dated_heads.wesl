@@ -15,8 +15,13 @@ import package::flora_plan_values::herbs as n;
 
 // Heads at the tip of a stem ---------------------------------------------------------------
 
+// The angle of the plant's first stem, which its pods go by. Set it before growing any heads.
+var<private> pod_angle:f32;
+fn begin_heads(first_angle:f32) {pod_angle=first_angle;}
+
 // The pods of milkweeds. They split in autumn and let out silky seeds, which are gone by winter.
-fn grow_pods(at:vec3f,start:f32) {
+fn grow_pods(at:vec3f) {
+    let start=pod_angle;
     let large=number(n::PODDED)==2.0;
     let split=day()>=270.0 || day()<80.0 || (on(n::OPEN_GROUND) && resting());
     if !split {
@@ -163,7 +168,7 @@ fn grow_dated_head(at:vec3f,r:f32) {
     }
     if spent() {
         if on(n::PODDED) {
-            grow_pods(at,number(n::START));
+            grow_pods(at);
             return;
         }
         if is(FUZZ) {
@@ -416,7 +421,7 @@ fn grow_winter_pods(s:Top) {
         let base=top_at(s,0.73+0.09*f32(j));
         let at=base+ray(s.a+golden(j))*0.064;
         green_twig(base,at,0.0025);
-        grow_pods(at,number(n::START));
+        grow_pods(at);
     }
 }
 

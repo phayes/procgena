@@ -145,6 +145,10 @@ node flora/tools/plants.mjs <ProcThreeTree checkout> /tmp/plants
 PROCGENA_FLORA_PLANTS=/tmp/plants cargo test -p procgena_gpu plants_match_treegen -- --ignored
 ```
 
+`plants.mjs` also takes a list of variants, and a variant can have a day of the year after it.
+Add `natural@bloom` to record each plant on the day with most flowers, or `natural@215` for
+day 215.
+
 ## Days of the year
 
 `recipe.day` draws a plant as it looks on a day from 1 to 365. A tree is bare in winter, unfolds

@@ -461,7 +461,9 @@ fn corner(index:u32,row:u32,i:u32) {
     // The texture holds four plain materials in its last quarter, each with a margin.
     var uv=v.uv;
     if surface.panel==0u && (word(d::PLANT_FLAGS)&d::LEAF_PICTURE)!=0u {uv.y*=0.025;}
-    let tile=vec2f(f32(surface.panel%2u),f32(surface.panel/2u));
+    // The picture of a leaf is in the place of leaf tissue.
+    let panel=select(surface.panel,0u,surface.panel==d::PICTURE);
+    let tile=vec2f(f32(panel%2u),f32(panel/2u));
     if is_measured {
         uv=0.5*(tile+0.024+0.952*v.uv);
         vertices[index]=Vertex(pos,2u,normals[row%2u][i],piece.limb,v.colour,2u,uv,skin_tag);

@@ -385,7 +385,8 @@ const kinds = { shoots, tuft, understory, milkweed, ginger, grove, marsh }
 const season = ['day', 'opened', 'seeded', 'resting', 'rosetted', 'runners', 'budding', 'fades', 'evergreen', 'collapses',
     'woodland', 'openGround', 'capsules', 'spentStems', 'stubble', 'thatch', 'lodging', 'panicleStep', 'start']
 // What sets a species apart on some of its days.
-const habitsOfDays = ['capped', 'wand', 'hooded', 'slim', 'southern', 'ringed', 'reddens', 'bulb', 'earlyFoot', 'sag', 'sagMore', 'podded']
+const habitsOfDays = ['capped', 'wand', 'hooded', 'slim', 'southern', 'ringed', 'reddens', 'bulb', 'earlyFoot', 'sag', 'sagMore', 'podded',
+    'pictured']
 // What every plan has, whatever its habit.
 const usual = {
     numbers: Object.fromEntries(['root', 'splay', 'uneven', 'low', 'high', 'taper', 'nodes', 'each', 'basalOnly', 'sideNodes',
@@ -444,6 +445,7 @@ const others = [
     'Broad-leaved Arrowhead', 'Fragrant White Water Lily', 'Wild Bergamot', 'Blue Flag Iris', 'Virginia Wild Strawberry',
 ]
 const wands = ['Marsh Blazing Star', 'Rough Blazing Star', 'Cylindrical Blazing Star']
+const pictured = ['Common Milkweed', 'Wild Geranium']
 
 /** The recipe `s` with the measurements that ProcThreeTree has for a day of the year. */
 function measured(name, s) {
@@ -482,6 +484,8 @@ function traits(name, s) {
         // Upstream draws nothing at all of the onion in winter.
         bulb: ["Dutchman's Breeches", 'Spring Beauty', 'Trout Lily', 'Nodding Wild Onion'].includes(name),
         earlyFoot: name === 'Rattlesnake Master' ? 2.55 : 0, sag, sagMore,
+        // Their leaves show the picture of a leaf in the plant's texture.
+        pictured: pictured.includes(name),
         podded: { 'Butterfly Milkweed': 1, 'Swamp Milkweed': 1, 'Whorled Milkweed': 1, 'Common Milkweed': 2 }[name] ?? 0,
     }
 }
@@ -501,14 +505,16 @@ function dayColours(name, s) {
     const own = {
         'Spotted Joe Pye Weed': '#c27da8', 'Foxglove Beardtongue': '#ffffff', 'Common Milkweed': '#ff80b3', 'Prairie Dock': '#ffce16',
         'Butterfly Milkweed': [s.core, 0.34], 'Nodding Wild Onion': ['#fff4ea', 0.68],
+        'Rattlesnake Master': '#f5f1dc',
     }[name]
     const seed = name === 'Prairie Dock' ? '#45372b' : s.head === 'brush' ? '#d8be94' : plume
     return {
         bud: { petal: plume ?? (name === 'Prairie Dock' ? '#ffce16' : undefined) },
         open: {
             petal: own ?? plume,
-            core: composite || s.head !== 'daisy' ? undefined : { 'Gray-headed Coneflower': '#979c7c', 'Prairie Dock': s.tips }[name],
+            core: name === 'Prairie Dock' ? s.tips : undefined,
         },
+        unripe: name === 'Gray-headed Coneflower' ? '#979c7c' : undefined,
         // Pods of irises keep the colour of the recipe.
         seed: {
             petal: s.wetland === 'iris' ? [unused, 0] : sprays.includes(name) ? '#d6be98' : composite && s.head === 'ray' ? '#eadcbe' : seed,
@@ -532,7 +538,7 @@ function dated(name, s) {
     const crown = all(old, times(18, blade(plain)), when(name === 'Prairie Dock', times(11, all(tube(5), blade(blades.basal)))))
     space.pieces[0] += crown.pieces
     space.vertices[0] += crown.vertices
-    return { ...plan, day: dayColours(name, recipe) }
+    return { ...plan, leafPicture: pictured.includes(name) || undefined, day: dayColours(name, recipe) }
 }
 
 /** Plans for the days of the year, by species. */
