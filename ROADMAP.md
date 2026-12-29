@@ -1089,6 +1089,10 @@ to omit an unsupported v1 shader graph.
 - Finish the days of the year. The 402 species with a calendar can be drawn
   on [any day](flora/README.md#days-of-the-year). Still missing are
   snow and frost, and cards and impostors for a day.
+- Give each piece of a field plant a fixed place in the mesh. Pieces are drawn
+  in parallel and stored in whatever order they finish. The plant looks the
+  same, but where two surfaces are equally near, either can win in its
+  texture: Stinkgrass and Wood Club-Rush textures differ between runs.
 - Replace leaf cards with modelled leaves. The 573 field plants use modelled
   leaves by default. Trees and shrubs grow *sprigs* (`detail: sprigs`) by
   default: modelled twigs, small branches, single leaves, flowers, fruit and
