@@ -178,8 +178,8 @@ fn paint_buffer(
     // Sprigs in place of a card take the colours of its leaves. The recipe's own
     // colours tint them, as they would the card.
     let card = card_leaf_colours(&r.leaf_card).filter(|_| foliage && r.uses_sprigs());
-    let petals = petal_colour(r).unwrap_or(&r.tips);
-    let [leaf, tips] = card.unwrap_or([&r.leaf, petals]);
+    let petals = petal_colour(r);
+    let [leaf, tips] = card.unwrap_or([&r.leaf, petals.as_deref().unwrap_or(&r.tips)]);
     for c in [leaf, &r.bark, tips] {
         words.extend(srgb(c).map(|v| (v as f32).to_bits()));
         words.push(0);

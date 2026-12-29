@@ -18,6 +18,9 @@ const OUTER_SHARE: f64 = 0.42;
 /// Room that the last leaves of a shoot take up, as a share of the leaf size.
 const LEAF_ROOM: f64 = 0.156 * 0.42;
 
+/// Share of a species' brighter petal colour in that of its open flowers.
+const FRESH: f64 = 0.75;
+
 /// How the parts of a head are arranged. The values match the constants in
 /// `flora_sprig_heads.wesl`, as those of [`Part`] and [`Outline`] do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -88,6 +91,8 @@ struct Organ {
     // Whether the shrub bears both flowers and fruit.
     both: bool,
     colour: &'static str,
+    // Whether the species' woolly spike consists of flowers that show their shape.
+    woolly: bool,
 }
 
 /// The heads of flowers and fruit that a recipe's shrub bears.
@@ -138,6 +143,7 @@ pub(crate) fn shrub_heads(r: &Recipe) -> Option<ShrubHeads<'_>> {
         fruit,
         both: ripe && open,
         colour: style["colour"].as_str().unwrap_or(""),
+        woolly: matches!(r.species.as_str(), "Leadplant" | "Mexican Bush Sage"),
     };
     let organs: Vec<_> = [
         open.then(|| organ(flower, false)),
@@ -153,11 +159,21 @@ pub(crate) fn shrub_heads(r: &Recipe) -> Option<ShrubHeads<'_>> {
     })
 }
 
-/// The colour of a shrub's petals where its fruit has the recipe's colour, or `None`.
-pub(super) fn petal_colour(r: &Recipe) -> Option<&'static str> {
+/// The colour of a shrub's petals where it differs from the recipe's `tips`, as `#rrggbb`, or
+/// `None`. Open petals may be brighter, and next to fruit they have a colour of their own.
+pub(super) fn petal_colour(r: &Recipe) -> Option<String> {
     let heads = shrub_heads(r)?;
     let flower = heads.organs.iter().find(|organ| !organ.fruit)?;
-    (flower.both && !flower.colour.is_empty()).then_some(flower.colour)
+    let own = (flower.both && !flower.colour.is_empty()).then_some(flower.colour);
+    let fresh = flower.style["fresh"].as_str();
+    if own.is_none() && fresh.is_none() {
+        return None;
+    }
+
+    let base = srgb(own.unwrap_or(&r.tips));
+    let colour = fresh.map_or(base, |fresh| mixed(base, srgb(fresh), FRESH));
+    let [red, green, blue] = colour.map(|v| (255. * v).round() as u8);
+    Some(format!("#{red:02x}{green:02x}{blue:02x}"))
 }
 
 fn number(v: &Value, default: f64) -> f64 {
@@ -281,7 +297,7 @@ impl Organ {
                 threads(2. * self.n("hairs", 90.)),
                 1.,
             ),
-            ("column", _) => plan(Place::Column, Part::Thread, threads(420.), 1.),
+            ("column", _) => plan(Place::Column, Part::Thread, threads(900.), 1.),
             ("axis", "tube") => plan(Place::One, Part::Flower, 1, 1.),
             ("axis", "brush") => plan(
                 Place::Brush,
@@ -300,8 +316,17 @@ impl Organ {
                 let n = self.n("n", 60.);
                 match self.text("kind") {
                     "hair" => plan(Place::Axis, Part::Thread, threads(n), 1.),
+                    // Seen close up, these woolly spikes have flowers with a shape.
+                    "fluff" if self.woolly => {
+                        plan(Place::Axis, Part::Flower, few(0.7 * n), 1.5 * floret)
+                    }
                     "fluff" | "berry" => plan(Place::Axis, Part::Ball, few(n), floret),
-                    "bract" => plan(Place::Axis, Part::Bract, few(n), 0.75 * floret),
+                    // Flowers open between the bracts.
+                    "bract" => Plan {
+                        extra: Part::Flower,
+                        extras: few(0.25 * n),
+                        ..plan(Place::Axis, Part::Bract, few(n), 0.75 * floret)
+                    },
                     "bell" | "tube" => plan(Place::Axis, Part::Flower, few(n), 0.85 * floret),
                     "pea" => plan(Place::Axis, Part::Flower, few(n), 0.85 * floret),
                     _ => plan(Place::Axis, Part::Flower, few(n), floret),
@@ -368,7 +393,9 @@ impl Organ {
         let berry = self.text("form") == "berry";
         let n = self.n("n", 14.);
         let fill = if berry { 0.95 } else { 1.06 };
-        let size = patch * self.n("floret", 1.) * fill / n.sqrt();
+        // Modelled flowers need a little more size than painted ones to be told apart.
+        let open = !berry && self.style["bud"] != true && n < 20.;
+        let size = patch * self.n("floret", 1.) * fill / n.sqrt() * if open { 1.25 } else { 1. };
 
         // The head's surface, which florets cover with some overlap.
         let pi = std::f64::consts::PI;
@@ -383,7 +410,7 @@ impl Organ {
         let cover = if self.style["loose"] == true {
             0.8
         } else {
-            1.25
+            1.15
         };
         let count = (cover * area / (0.25 * pi * size * size)).min(cards * n);
         let rays = self.n("rays", 0.) as u32;
@@ -409,7 +436,7 @@ impl Organ {
 
 /// The words of one organ that [`ShrubHeads::words`] returns: `Head` in
 /// `flora_sprig_heads.wesl`.
-const WORDS: usize = 44 + 4 * 8;
+const WORDS: usize = 48 + 4 * 8;
 
 impl ShrubHeads<'_> {
     /// How many models the shrub's heads need.
@@ -510,8 +537,9 @@ impl ShrubHeads<'_> {
         let size = n("cm", 5.) * PER_CENTIMETRE * self.grown();
         // Modelled leaves would cut through broad flowers that stand as close as those of
         // ProcThreeTree.
-        let broad = place == Place::One && !axis;
-        let clear = LEAF_ROOM * r.height * r.leaf_size / size * if broad { 1.8 } else { 1. };
+        let broad = place == Place::One && !axis && !s["lift"].is_number();
+        let clear = LEAF_ROOM * r.height * r.leaf_size / size;
+        let clear = clear + if broad { (0.8 * clear).min(0.25) } else { 0. };
         let lift = n("lift", 0.) + if along || hang.is_some() { 0. } else { clear };
         let many = together > 1;
         let start = match place {
@@ -558,7 +586,7 @@ impl ShrubHeads<'_> {
         // Flowers are measured across, but tubes and bells along their length.
         let kind = organ.text("kind");
         let long = organ.text("form") == "tube"
-            || matches!(kind, "bell" | "tube")
+            || matches!(kind, "bell" | "tube" | "fluff" | "bract")
             || (place == Place::Whorls && organ.text("form") == "puff");
         let span = flower(r).map_or(1., |flower| f64::from(flower.span(long)));
         let bits = |v: f64| (v as f32).to_bits();
@@ -634,6 +662,11 @@ impl ShrubHeads<'_> {
                 } else {
                     n("axis", 0.022)
                 },
+                n("gapEvery", 0.),
+                // The colours start at a multiple of 16 bytes.
+                0.,
+                0.,
+                0.,
             ]
             .map(bits),
         );
@@ -643,7 +676,7 @@ impl ShrubHeads<'_> {
         let own = !organ.colour.is_empty() && (organ.both || organ.fruit);
         let base = if own { petal(organ.colour) } else { tips };
         let named = |key: &str| s[key].as_str().map(petal);
-        let base = named("fresh").map_or(base, |fresh| mixed(base, fresh, 0.75));
+        let base = named("fresh").map_or(base, |fresh| mixed(base, fresh, FRESH));
         let dark = |c: [f64; 3], share: f64| c.map(|v| v * share);
         let green = dark(mixed(srgb(&r.leaf), srgb("#8d9a4e"), 0.35), 1.05);
         let inner = named("inner").unwrap_or_else(|| dark(base, 0.82));
@@ -651,7 +684,7 @@ impl ShrubHeads<'_> {
             Some(base),
             Some(inner),
             Some(named("core").unwrap_or(if place == Place::Column {
-                dark(base, 0.42)
+                dark(base, 0.6)
             } else {
                 inner
             })),

@@ -766,9 +766,9 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
     }
     if let Some(heads) = heads {
         // Each model has a list of its own, and any of them may be the one that most heads use.
-        let shoots = forks * u64::from(super::woody::shrub_shoots(p));
+        // Where forks have no shoots, the heads grow at their own ends.
+        let shoots = forks * u64::from(super::woody::shrub_shoots(p).max(1));
         let [most, usual] = heads.groups(forks, shoots);
-        let most = most.min(3 * usual / 2 + 64);
         let group = heads.triangles(detail.organs);
         let leafy = match kind {
             Kind::Shoots => SHOOT_KINDS,

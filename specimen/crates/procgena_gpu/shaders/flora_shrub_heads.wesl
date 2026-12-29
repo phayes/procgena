@@ -29,8 +29,10 @@ fn crowded(at: vec3f, gap: f32) -> bool {
             return true;
         }
     }
-    apart[min(spaced, APART - 1u)] = vec4f(at, 0);
-    spaced++;
+    if spaced < APART {
+        apart[spaced] = vec4f(at, 0);
+        spaced++;
+    }
     return false;
 }
 
