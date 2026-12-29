@@ -4,8 +4,8 @@
 //! The records follow the constants in `flora_plan_data.wesl`, word for word.
 use glam::DVec3;
 use procgena_flora::plan::{
-    Amount, Basal, Branches, Flower, Head, HeadType, Leaf, Part, PartKind, Plan, Ribbon, Shade,
-    Sheet, Shoots, Spread, StemLeaves, TierLeaf, Tiers, Tint, Vary, plan,
+    Amount, Basal, Branches, Flower, Head, HeadType, Layout, Leaf, Part, PartKind, Plan, Ribbon,
+    Shade, Sheet, Shoots, Spread, StemLeaves, TierLeaf, Tiers, Tint, Vary, plan,
 };
 use procgena_flora::{Recipe, profile, srgb};
 use std::collections::HashMap;
@@ -17,12 +17,14 @@ const MOST_COLUMNS: u32 = 71;
 /// The most points that a stem or tube can have: another constant of that file.
 const MOST_KNOTS: u32 = 24;
 /// Size of `Piece` and `Stem` in `flora_plan_data.wesl`.
-pub(super) const PIECE_BYTES: u64 = 96;
+pub(super) const PIECE_BYTES: u64 = 112;
 pub(super) const STEM_BYTES: u64 = 64;
 
 /// A plan for one recipe, ready for the GPU.
 pub(super) struct Packed {
     pub words: Vec<u32>,
+    /// The kind of a plan with a [`Layout`].
+    pub layout: Option<&'static str>,
     pub stems: u32,
     /// Stems and leaves at the base, each of which bends as one.
     pub limbs: u32,
@@ -170,7 +172,7 @@ impl Record {
 
 struct Packer<'a> {
     recipe: &'a Recipe,
-    plan: &'a Plan,
+    plan: &'static Plan,
     stage: Stage,
     leaf: DVec3,
     petal: DVec3,
@@ -196,9 +198,12 @@ pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
     let mut straw = [LEAF_STRAW, PETAL_STRAW, STEM_STRAW];
     if let Some(fading) = &plan.fading {
         straw = [&fading.leaf, &fading.petal, &fading.core];
-        if recipe.variant == "faded" {
-            stage.fade = fading.amount;
-        }
+        stage.fade = match recipe.variant.as_str() {
+            "faded" => fading.amount,
+            "ripe" => fading.ripe.unwrap_or(stage.fade),
+            "dry" => fading.dry.unwrap_or(stage.fade),
+            _ => 0.,
+        };
     }
     let faded = |colour: &str, straw: &str| linear(colour).lerp(linear(straw), stage.fade);
     let mut packer = Packer {
@@ -222,9 +227,10 @@ pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
         stem.unwrap_or(packer.pale_stalk())
             .lerp(linear(STEM_STRAW), packer.stage.fade)
     };
-    Some(match &plan.tiers {
-        Some(tiers) => packer.tiers(tiers),
-        None => packer.plant(),
+    Some(match (&plan.layout, &plan.tiers) {
+        (Some(layout), _) => packer.layout(layout),
+        (_, Some(tiers)) => packer.tiers(tiers),
+        _ => packer.plant(),
     })
 }
 
@@ -335,13 +341,22 @@ impl Packer<'_> {
         let [steps, sides] = self.stem_grid();
         let bud = u32::from(self.stage.in_bud);
         let picture = 2 * u32::from(plan.leaf_picture);
-        let rests = 4 * u32::from(plan.tiers.is_none());
-        let drift = if plan.tiers.is_some() { 0.19 } else { 0.2 };
+        let rests = 4 * u32::from(plan.tiers.is_none() && plan.layout.is_none());
+        let crop = match recipe.variant.as_str() {
+            "ripe" => 8,
+            "dry" => 16,
+            _ => 0,
+        };
+        let drift = match (&plan.layout, &plan.tiers) {
+            (Some(layout), _) => layout.drift,
+            (_, Some(_)) => 0.19,
+            _ => 0.2,
+        };
         let header = Record::default()
             .real(height)
             .real(cover["spread"].as_f64().unwrap())
             .int(stems)
-            .int(bud | picture | rests)
+            .int(bud | picture | rests | crop)
             .real(plan.stature.unwrap_or(0.9))
             .real(plan.uneven.unwrap_or(0.32))
             .real(plan.girth.unwrap_or(0.002))
@@ -376,11 +391,38 @@ impl Packer<'_> {
             .real(self.stage.fade);
         self.words[..HEADER].copy_from_slice(&header.0);
         Packed {
+            layout: plan.layout.as_ref().map(|layout| layout.kind.as_str()),
             words: self.words,
             stems,
             limbs: if stems > 0 { limbs } else { 0 },
             space: if stems > 0 { space } else { Space::default() },
         }
+    }
+
+    // Layouts ----------------------------------------------------------------------------
+
+    /// Puts the numbers, blades and colours of a layout right after the plant's own record,
+    /// each group in the order of the names. `flora_plan_layouts.wesl` has their places.
+    fn layout(mut self, layout: &Layout) -> Packed {
+        let values = layout.numbers.values();
+        let first = Record::default().reals(values.copied());
+        self.append(first);
+        let links = self.words.len();
+        self.words.resize(links + layout.blades.len(), 0);
+        for colour in layout.colours.values() {
+            self.append(Record::default().colour(linear(colour)));
+        }
+        for (i, blade) in layout.blades.values().enumerate() {
+            self.words[links + i] = self.ribbon(blade).0;
+        }
+
+        let stems = self.stems();
+        let most = |[plant, stem]: [u64; 2]| plant + stem * u64::from(stems);
+        let space = Space {
+            pieces: most(layout.space.pieces),
+            vertices: most(layout.space.vertices),
+        };
+        self.finish(1., stems, Links::default(), space)
     }
 
     // Tiers ------------------------------------------------------------------------------
@@ -481,7 +523,10 @@ impl Packer<'_> {
             .int(cols)
             .int(whole(or(ribbon.panel, 0.)))
             .int(tip.is_some())
-            .colour(tip.map_or(DVec3::ZERO, |tip| self.mixed(tip)));
+            .colour(tip.map_or(DVec3::ZERO, |tip| self.mixed(tip)))
+            .real(or(ribbon.teeth, 0.))
+            .int(ribbon.margin.is_some())
+            .colour((ribbon.margin.as_ref()).map_or(DVec3::ZERO, |margin| self.mixed(margin)));
         (self.append(record), space)
     }
 

@@ -1,0 +1,30 @@
+name: Hedge Woundwort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- woodland
+- hedge
+- shady
+- grassland
+- perennial
+- purple
+- white
+- cordate
+- toothed
+- spike
+- wildlife
+- farm
+- cutout
+aliases:
+- Stachys sylvatica
+flora:
+  default_seed: 730730
+  recipe:
+    species: Hedge Woundwort

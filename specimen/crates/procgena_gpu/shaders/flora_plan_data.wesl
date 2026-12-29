@@ -52,10 +52,12 @@ const PLANT_TIERS=35u;
 const PLANT_CORE_COLOUR=36u;
 const PLANT_FADE=39u;
 // Bits of `PLANT_FLAGS`: all flowers are closed, leaves have a picture of their own, and
-// drooping leaves come to rest on the ground.
+// drooping leaves come to rest on the ground. The last two are for crops: ripe, and dried up.
 const IN_BUD=1u;
 const LEAF_PICTURE=2u;
 const RESTS=4u;
+const RIPE=8u;
+const DRY=16u;
 
 const TIERS_N=0u;
 const TIERS_SIZE=1u;
@@ -100,6 +102,9 @@ const RIBBON_COLS=7u;
 const RIBBON_PANEL=8u;
 const RIBBON_HAS_TIP=9u;
 const RIBBON_TIP=10u;
+const RIBBON_TEETH=13u;
+const RIBBON_HAS_MARGIN=14u;
+const RIBBON_MARGIN=15u;
 
 const BASAL_N=0u;
 const BASAL_CROWNS=1u;
@@ -334,7 +339,12 @@ const RANDOM_AGAIN=64u;
 // SPATHE and HOOD: the two halves of a pulpit. a: its foot, and its size. b: the way it faces.
 // RIBBON: a leaf of the ribbon record `data`. a: where it starts, and its length. b: the way
 //   it grows, and its width. c: its upper side, and how far its tip rises. d: how high its
-//   middle arches, how far it is twisted, and where its ripples start.
+//   middle arches, how far it is twisted, and where its ripples start. d.w: 1 if it has the
+//   colour `tip` at its tip.
+// BEAD: a: its middle, and its radius. b: its axis, and half its length. The sides, the rows
+//   and the shape, one of those of `flora_plan_brush`, are the bytes of `data`.
+// OWN: a surface that one layout has for itself. The rows, the columns, the material and the
+//   number of the surface in `flora_plan_own` are the bytes of `data`.
 struct Piece {
     a:vec4f, b:vec4f, c:vec4f, d:vec4f,
     colour:vec3f, data:u32,
@@ -344,6 +354,7 @@ struct Piece {
     // What the piece is, as a class of `flora_rig`.
     class_of:u32,
     state:u32,
+    tip:vec3f, extra:f32,
 }
 const STEM=1u;
 const TUBE=2u;
@@ -353,6 +364,11 @@ const KNOB=5u;
 const SPATHE=6u;
 const HOOD=7u;
 const RIBBON=8u;
+const BEAD=9u;
+const OWN=10u;
+
+// One point of a surface, with its place in the picture of its material.
+struct Sample {pos:vec3f, uv:vec2f, colour:vec3f}
 
 struct Stem {
     root:vec3f, reach:f32,

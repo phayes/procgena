@@ -113,12 +113,17 @@ shader of its own. How many triangles it takes follows from its plan.
 Most plans place leaves, branches and a flower head along each stem. Plants of the mint
 family use `tiers` instead: pairs of leaves, with flowers in tiers above them.
 
+A plant that fits neither has a `layout`, which it shares with its relatives. The layout's
+shader, `flora_plan_<kind>.wesl`, places the leaves and flowers. The plan has the numbers, the
+colours and the shapes of the leaves and petals, so that one shader draws them all.
+
 | What | Where |
 |---|---|
 | Every field of a plan, and its unit | `procgena_flora::plan`, in [plan.rs](crates/procgena_flora/src/plan.rs) |
 | The plans | [plans.json](crates/procgena_flora/data/plans.json), written by `tools/extract.mjs` |
 | Flowers, heads and markings that ProcThreeTree draws with code | [plan-parts.mjs](tools/plan-parts.mjs), where they are written as data by hand |
-| Plants that ProcThreeTree draws with a function of their own | A file for each such function, such as [plan-mints.mjs](tools/plan-mints.mjs) |
+| Plants that ProcThreeTree draws with a function of their own | A file for each such function, such as [plan-nettles.mjs](tools/plan-nettles.mjs) with the shader [flora_plan_nettles.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_nettles.wesl) |
+| What the shader of a layout draws with | [flora_plan_brush.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_brush.wesl), and [flora_plan_own.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_own.wesl) for surfaces that only one layout has |
 | The passes | `procgena_gpu`: `src/flora/plans.rs`, and `shaders/flora_plants_plan.wesl` with the `flora_plan_*.wesl` files |
 
 The recipe's settings change a planned plant as they change any other. `variant` picks its

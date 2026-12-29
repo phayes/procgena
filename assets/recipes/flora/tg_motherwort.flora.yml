@@ -1,0 +1,29 @@
+name: Motherwort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- roadside
+- hedge
+- disturbed
+- ground
+- herb
+- perennial
+- pink
+- lilac
+- palmate
+- lobed
+- whorls
+- wildlife
+- farm
+- cutout
+aliases:
+- Leonurus cardiaca
+flora:
+  default_seed: 731309
+  recipe:
+    species: Motherwort
