@@ -3,10 +3,14 @@
 //! 2.31.0, `nature/produce.js`; see `fruit/LICENSE-TreeGen`.
 
 mod figure;
+mod maps;
+mod marks;
 mod parts;
 mod shapes;
 #[cfg(test)]
 mod tests;
+
+pub use maps::Painter;
 
 use crate::{Bounds, GpuMesh, Materials, Specimen, Vertex};
 use bytemuck::{Pod, Zeroable};
@@ -24,8 +28,10 @@ const MESH: &str = include_str!(concat!(env!("OUT_DIR"), "/produce_mesh.wgsl"));
 const SETTLE: &str = include_str!(concat!(env!("OUT_DIR"), "/produce_settle.wgsl"));
 const EMIT: &str = include_str!(concat!(env!("OUT_DIR"), "/produce_emit.wgsl"));
 
-/// The shaders that build the mesh of a piece.
-pub(crate) const SHADERS: [&str; 4] = [RINGS, MESH, SETTLE, EMIT];
+/// The shaders that build the mesh of a piece and paint its maps.
+pub(crate) fn shaders() -> Vec<&'static str> {
+    [&[RINGS, MESH, SETTLE, EMIT][..], &maps::SHADERS].concat()
+}
 
 /// Invocations in a workgroup of the passes over vertices and triangles.
 const LANES: u32 = 64;
@@ -127,7 +133,11 @@ impl Produce {
             encoder.copy_buffer_to_buffer(from, SCALE, to, GIVEN_SCALE, 4);
         }
         self.shape(device, encoder, &job);
-        Ok(self.finish(device, encoder, &job))
+        let mesh = self.finish(device, encoder, &job);
+        Ok(GpuMesh {
+            materials: materials(options),
+            ..mesh
+        })
     }
 
     fn run(
@@ -306,6 +316,34 @@ impl Job {
             draw: empty(device, 16, U::INDIRECT | U::COPY_SRC),
         })
     }
+}
+
+/// What every map key of a piece starts with.
+const MAP_KEY: &str = "produce/";
+
+/// The materials of a piece. One set of maps covers all of it, at every level.
+fn materials(options: ProduceOptions) -> Materials {
+    let roughness = Some(options.roughness);
+    let painted = ProduceOptions {
+        game_level: ProduceDetail::default(),
+        ..options
+    };
+    let settings = serde_json::to_string(&painted).expect("settings are plain numbers and names");
+    Materials {
+        roughness,
+        leaf_roughness: roughness,
+        // A negative scale marks maps with normals along the surface.
+        projection: [-1.0, 0.0],
+        leaf: Some(format!("{MAP_KEY}{settings}")),
+        ..Materials::default()
+    }
+}
+
+/// The settings to paint the maps with that `key`, a material's
+/// [`leaf`](Materials::leaf), names. `None` when the key names other maps
+/// than those of a fruit or vegetable.
+pub fn map_options(key: &str) -> Option<ProduceOptions> {
+    serde_json::from_str(key.strip_prefix(MAP_KEY)?).ok()
 }
 
 fn empty(device: &wgpu::Device, size: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {

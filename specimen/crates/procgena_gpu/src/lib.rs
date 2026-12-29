@@ -13,6 +13,7 @@ mod mushroom;
 mod plan;
 mod plant;
 mod produce;
+pub use produce::{Painter as ProducePainter, map_options as produce_map_options};
 mod stone;
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;

@@ -1,6 +1,7 @@
 use super::*;
 use crate::{Generator, asset_library};
 use glam::Vec3;
+use procgena_flora::Maps;
 use procgena_fruit::{ProduceCondition, ProduceForm};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -9,7 +10,7 @@ use wgpu::naga;
 /// Every shader is valid WGSL that needs no optional features.
 #[test]
 fn shaders_validate() {
-    for source in SHADERS {
+    for source in shaders() {
         let module = naga::front::wgsl::parse_str(source)
             .unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
         naga::valid::Validator::new(
@@ -25,6 +26,7 @@ struct Bench {
     device: wgpu::Device,
     queue: wgpu::Queue,
     generator: Generator,
+    painter: Painter,
     pieces: Vec<(String, ProduceOptions)>,
 }
 impl Bench {
@@ -46,6 +48,7 @@ impl Bench {
         assert_eq!(pieces.len(), 40);
         Self {
             generator: Generator::new(&device),
+            painter: Painter::default(),
             device,
             queue,
             pieces,
@@ -63,7 +66,22 @@ impl Bench {
             .encode(&self.device, &mut encoder, &spec)
             .unwrap();
         self.queue.submit([encoder.finish()]);
+
+        // The mesh names the maps of the same piece.
+        let named = map_options(mesh.materials.leaf.as_deref().unwrap()).unwrap();
+        assert_eq!(named.options_hash(), options.resolved().options_hash());
         mesh.read_vertices(&self.device, &self.queue).unwrap()
+    }
+
+    /// The maps of a piece, small enough to paint many.
+    fn paint(&self, options: &ProduceOptions) -> Maps {
+        let options = ProduceOptions {
+            texture_size: 256,
+            ..options.clone()
+        };
+        self.painter
+            .readback(&self.device, &self.queue, &options)
+            .unwrap()
     }
 }
 
@@ -315,6 +333,175 @@ fn a_seed_repeats_a_piece_and_another_changes_it() {
         let coconut = piece.form == ProduceForm::Coconut;
         assert!(coconut || bench.grow(&young) != bench.grow(piece), "{key}");
     }
+}
+
+/// The maps agree with ProcThreeTree's, as `fruit/tools/produce_map_reference.mjs` measured
+/// them: the mean of each of 4 by 4 squares, in six channels.
+#[test]
+#[ignore = "requires a GPU"]
+fn maps_match_the_reference() {
+    let bench = Bench::new();
+    let reference: Value = serde_json::from_str(include_str!("map_reference.json")).unwrap();
+    for (key, piece) in &bench.pieces {
+        for (name, row) in reference[key].as_object().unwrap() {
+            let mut options = piece.clone();
+            match name.as_str() {
+                "whole" => {}
+                "half" => options.cut.kind = CutKind::Half,
+                "worn" => (options.ageing, options.dirt) = (0.8, 0.5),
+                _ => unreachable!("{name}"),
+            }
+            let maps = bench.paint(&options);
+            let mut want = row
+                .as_str()
+                .unwrap()
+                .as_bytes()
+                .chunks(2)
+                .map(|hex| u8::from_str_radix(std::str::from_utf8(hex).unwrap(), 16).unwrap());
+            for square in 0..16 {
+                let [left, top] = [square % 4 * 64, square / 4 * 64];
+                for (map, channel) in [
+                    (&maps.albedo, 0),
+                    (&maps.albedo, 1),
+                    (&maps.albedo, 2),
+                    (&maps.normal, 0),
+                    (&maps.normal, 1),
+                    (&maps.orm, 1),
+                ] {
+                    let texels = (0..64 * 64).map(|i| {
+                        let at = (top + i / 64) * 256 + left + i % 64;
+                        f64::from(map[at * 4 + channel])
+                    });
+                    let mean = texels.sum::<f64>() / 4096.0;
+                    let want = f64::from(want.next().unwrap());
+                    assert!(
+                        (mean - want).abs() < 1.5,
+                        "{key} {name} square {square} channel {channel}: {mean} for {want}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The skin closes without a line, every texel is opaque, and all smaller levels are there.
+#[test]
+#[ignore = "requires a GPU"]
+fn a_skin_has_no_seam() {
+    let bench = Bench::new();
+    for (key, piece) in &bench.pieces {
+        for dirt in [0.0, 1.0] {
+            let options = ProduceOptions {
+                dirt,
+                ageing: dirt,
+                ..piece.clone()
+            };
+            let maps = bench.paint(&options);
+            assert_eq!(maps.mips.len(), 8, "{key}");
+            assert_eq!(maps.mips[7].len(), 4, "{key}");
+            for map in [&maps.albedo, &maps.normal] {
+                assert!(map.iter().skip(3).step_by(4).all(|a| *a == 255), "{key}");
+            }
+
+            // The two columns beyond each side repeat those a full turn away.
+            for y in 0..128 {
+                for (x, twin) in [(0, 252), (1, 253), (254, 2), (255, 3)] {
+                    for channel in 0..3 {
+                        let at = |x: usize| maps.albedo[(y * 256 + x) * 4 + channel];
+                        let gap = at(x).abs_diff(at(twin));
+                        assert!(gap <= 2, "{key} row {y} column {x} differs by {gap}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn a_seed_repeats_the_maps_and_settings_change_them() {
+    let bench = Bench::new();
+    for (key, piece) in &bench.pieces {
+        let paint = |set: fn(&mut ProduceOptions)| {
+            let mut options = piece.clone();
+            set(&mut options);
+            bench.paint(&options).albedo
+        };
+        let own = paint(|_| {});
+        assert!(own == paint(|_| {}), "{key} changes");
+        assert!(
+            own == paint(|o| o.game_level = ProduceDetail::Mobile),
+            "{key}"
+        );
+        for (name, set) in [
+            ("seed", (|o| o.default_seed += 1) as fn(&mut ProduceOptions)),
+            ("young", |o| o.condition = ProduceCondition::Young),
+            ("aged", |o| o.condition = ProduceCondition::Aged),
+            ("ageing", |o| o.ageing = 0.3),
+            ("dirt", |o| o.dirt = 0.3),
+        ] {
+            assert!(own != paint(set), "{key} ignores {name}");
+        }
+    }
+}
+
+/// Step by step, a skin past its best takes the colour of rot, and dirt that of soil.
+#[test]
+#[ignore = "requires a GPU"]
+fn decay_and_dirt_build_up() {
+    const ROT: [f64; 3] = [79.0, 55.0, 34.0];
+    const SOIL: [f64; 3] = [118.0, 90.0, 62.0];
+    let bench = Bench::new();
+    for (key, piece) in &bench.pieces {
+        // How far the skin's colour is from another on average.
+        let distance = |ageing, dirt, colour: [f64; 3]| {
+            let options = ProduceOptions {
+                ageing,
+                dirt,
+                ..piece.clone()
+            };
+            let albedo = bench.paint(&options).albedo;
+            let texels = albedo[..128 * 256 * 4].as_chunks::<4>().0;
+            let far = |t: &[u8; 4]| {
+                let square = |i: usize| (f64::from(t[i]) - colour[i]).powi(2);
+                (square(0) + square(1) + square(2)).sqrt()
+            };
+            texels.iter().map(far).sum::<f64>() / texels.len() as f64
+        };
+        let sound = [0.6, 0.8, 1.0].map(|age| distance(age, 0.0, ROT));
+        assert!(sound.is_sorted_by(|a, b| a > b), "{key} {sound:?}");
+        let clean = [0.0, 0.35, 0.7, 1.0].map(|dirt| distance(0.0, dirt, SOIL));
+        assert!(clean.is_sorted_by(|a, b| a > b), "{key} {clean:?}");
+    }
+}
+
+/// The relief of a skin and its colour come from the same kernels, so the gaps between them
+/// are both deep and dark.
+#[test]
+#[ignore = "requires a GPU"]
+fn relief_lies_under_its_own_colour() {
+    let bench = Bench::new();
+    let (_, maize) = bench
+        .pieces
+        .iter()
+        .find(|(key, _)| key == "maize_cob")
+        .unwrap();
+    let maps = bench.paint(maize);
+
+    // The upper part of the cob, where the kernels are full.
+    let texels = 90 * 256..170 * 256;
+    let [mut deep, mut raised] = [(0.0, 0.0); 2];
+    for i in texels {
+        let height = maps.orm[i * 4 + 3];
+        let tone = f64::from(maps.albedo[i * 4]);
+        let sum = if height < 100 { &mut deep } else { &mut raised };
+        *sum = (sum.0 + tone, sum.1 + 1.0);
+    }
+    let [deep, raised] = [deep, raised].map(|(sum, count)| {
+        assert!(count > 1000.0);
+        sum / count
+    });
+    assert!(raised > deep + 30.0, "{raised} over {deep}");
 }
 
 #[test]
