@@ -1,0 +1,26 @@
+name: Branched St Bernard's Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- dry
+- meadow
+- woodland
+- limestone
+- perennial
+- rhizome
+- summer
+- white
+- branching
+- star
+- bohemia
+- cutout
+aliases:
+- Anthericum ramosum
+flora:
+  default_seed: 768558
+  recipe:
+    species: Branched St Bernard's Lily

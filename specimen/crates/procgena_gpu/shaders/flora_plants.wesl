@@ -20,6 +20,8 @@ import package::flora_plan_pasture::grow_pasture;
 import package::flora_plan_meadow::grow_meadow_grass;
 import package::flora_plan_wetland::grow_wetland;
 import package::flora_plan_tussock::grow_tussock;
+import package::flora_plan_spires::grow_spires;
+import package::flora_plan_bulbs::grow_bulbs;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -62,6 +64,10 @@ fn place_meadow() {draw.instances=1u; grow_meadow_grass();}
 fn place_wetland() {draw.instances=1u; grow_wetland();}
 @compute @workgroup_size(1)
 fn place_tussock() {draw.instances=1u; grow_tussock();}
+@compute @workgroup_size(1)
+fn place_spires() {draw.instances=1u; grow_spires();}
+@compute @workgroup_size(1)
+fn place_bulbs() {draw.instances=1u; grow_bulbs();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

@@ -1,0 +1,26 @@
+name: Drumstick Allium
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- dry
+- rocky
+- grassland
+- meadow
+- perennial
+- bulb
+- summer
+- purple
+- umbel
+- bohemia
+- cutout
+aliases:
+- Allium sphaerocephalon
+flora:
+  default_seed: 768365
+  recipe:
+    species: Drumstick Allium

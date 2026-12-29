@@ -3,6 +3,8 @@
 import package::flora_plan_data::{Piece, Sample};
 import package::flora_plan_grass::{STRIP, strip_sample};
 import package::flora_plan_tussock::{STRAP, STALK, JOINTED, SEED, TRUNK, tussock_sample};
+import package::flora_plan_spires::{SPIRE_LEAF, SPIRE_BELL, spire_leaf, spire_bell};
+import package::flora_plan_bulbs::{LILY_TEPAL, SNOW_TEPAL, BULB_BELL, MAY_LEAF, IRIS_FALL, bulb_sample};
 import package::flora_plan_nettles::{nettle_leaf, nettle_calyx, nettle_lip};
 
 const NETTLE_LEAF=1u;
@@ -16,6 +18,9 @@ fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
         case NETTLE_LIP:{return nettle_lip(q,row,column);}
         case STRIP:{return strip_sample(q,row,column);}
         case STRAP,STALK,JOINTED,SEED,TRUNK:{return tussock_sample(q,row,column);}
+        case SPIRE_LEAF:{return spire_leaf(q,row,column);}
+        case SPIRE_BELL:{return spire_bell(q,row,column);}
+        case LILY_TEPAL,SNOW_TEPAL,BULB_BELL,MAY_LEAF,IRIS_FALL:{return bulb_sample(q,row,column);}
         default:{return Sample(q.a.xyz,vec2f(0.0),q.colour);}
     }
 }

@@ -1,0 +1,28 @@
+name: Cowslip
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- uk
+- grassland
+- meadow
+- woodland
+- edge
+- perennial
+- spring
+- yellow
+- orange
+- rosette
+- bohemia
+- cutout
+aliases:
+- Primula veris
+flora:
+  default_seed: 772225
+  recipe:
+    species: Cowslip

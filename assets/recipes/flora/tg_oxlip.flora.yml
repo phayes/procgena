@@ -1,0 +1,25 @@
+name: Oxlip
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- damp
+- woodland
+- shade
+- meadow
+- perennial
+- spring
+- yellow
+- rosette
+- bohemia
+- cutout
+aliases:
+- Primula elatior
+flora:
+  default_seed: 772418
+  recipe:
+    species: Oxlip

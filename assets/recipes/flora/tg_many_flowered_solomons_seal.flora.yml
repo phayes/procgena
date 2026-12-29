@@ -1,0 +1,26 @@
+name: Many-Flowered Solomon's Seal
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- woodland
+- shade
+- scrub
+- perennial
+- rhizome
+- spring
+- white
+- green
+- arching
+- bohemia
+- cutout
+aliases:
+- Polygonatum multiflorum
+flora:
+  default_seed: 767979
+  recipe:
+    species: Many-Flowered Solomon's Seal
