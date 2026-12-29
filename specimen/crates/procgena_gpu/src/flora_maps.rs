@@ -1,14 +1,15 @@
 //! Procedural material generation for TreeGen specimens.
+mod barks;
 mod flowers;
 mod leaflets;
 mod lobes;
 mod profile;
-use procgena_flora::{FloraOptions, Maps, card_leaf_colours, srgb};
-use procgena_texture::Pattern;
-pub use procgena_texture::TextureOptions;
 pub(crate) use flowers::flower;
 pub(crate) use leaflets::toothed;
 pub(crate) use lobes::lobes;
+use procgena_flora::{FloraOptions, Maps, card_leaf_colours, srgb};
+use procgena_texture::Pattern;
+pub use procgena_texture::TextureOptions;
 pub(crate) use profile::{Blossom, blossom};
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
@@ -60,19 +61,38 @@ pub(crate) fn settings(
     // The same pattern, seed and frequency drive the trunk displacement
     // and its painted relief. Organ classification and seasonal colour
     // come from the host even when the bark is a separate texture recipe.
+    let target = if foliage {
+        Target::Foliage
+    } else {
+        Target::Trunk
+    };
     if !foliage && let Some(s) = bark {
-        return paint_buffer(d, &s.paint_settings(), false, Some(s), false, &o.recipe);
+        return paint_buffer(d, &s.paint_settings(), target, Some(s), false, &o.recipe);
     }
-    paint_buffer(d, o, foliage, None, false, &o.recipe)
+    paint_buffer(d, o, target, None, false, &o.recipe)
 }
+
+/// What paint settings are for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Target {
+    /// The bark maps.
+    Bark,
+    /// The leaf, flower and fruit maps.
+    Foliage,
+    /// The relief of the bark on the mesh of the trunk. It keeps the shape that the bark grew
+    /// with when the plant dies or burns.
+    Trunk,
+}
+
 fn paint_buffer(
     d: &Device,
     o: &FloraOptions,
-    foliage: bool,
+    target: Target,
     surface: Option<&TextureOptions>,
     height: bool,
     host: &procgena_flora::Recipe,
 ) -> Buffer {
+    let foliage = target == Target::Foliage;
     let r = &o.recipe;
     let species = |s: &str| match s {
         "Douglas Fir" => 1,
@@ -96,7 +116,7 @@ fn paint_buffer(
         size(o, None, foliage),
         species(&r.species),
         species(leaf),
-        u32::from(r.bark_type == "scaly"),
+        0,
         u32::from(r.detail == "closeup"),
         match r.variant.as_str() {
             "sparse" => 1,
@@ -175,9 +195,20 @@ fn paint_buffer(
         );
     }
     words.resize(68, 0);
-    profile::pack(host, &mut words);
-    // `Paint` holds vectors, so its size is a multiple of four words.
+    let weathered = target != Target::Trunk;
+    profile::pack(host, weathered, &mut words);
+
+    // `BarkForm` holds vectors, so it starts at a multiple of four words and ends at one.
     words.resize(words.len().next_multiple_of(4), 0);
+    let charred = surface.is_none() && r.habit == "charred" && weathered;
+    let mut bark = barks::bark(r, if charred { "plate" } else { &r.bark_type });
+    if surface.is_some_and(|s| matches!(s.pattern, Pattern::Smooth | Pattern::Lenticel)) {
+        bark = bark.softened();
+    }
+    if surface.is_none() {
+        words[12..14].copy_from_slice(&bark.groove.map(f32::to_bits));
+    }
+    words.extend(bark.words());
     d.create_buffer_init(&util::BufferInitDescriptor {
         label: Some("Flora painter settings"),
         contents: bytemuck::cast_slice(&words),
@@ -293,6 +324,7 @@ pub struct Painter {
     snow: OnceLock<ComputePipeline>,
     material: OnceLock<ShaderModule>,
     bark: OnceLock<ComputePipeline>,
+    tunnelled_bark: OnceLock<ComputePipeline>,
     broadleaf: OnceLock<ComputePipeline>,
     needles: OnceLock<ComputePipeline>,
     fern: OnceLock<ComputePipeline>,
@@ -509,8 +541,22 @@ fn encode(
         return Err(format!("Unsupported flora map size {n}"));
     }
     let level_count = n.ilog2() + 1;
-    let params = paint_buffer(d, o, foliage, surface, height, &o.recipe);
+    let target = if foliage {
+        Target::Foliage
+    } else {
+        Target::Bark
+    };
+    let params = paint_buffer(d, o, target, surface, height, &o.recipe);
     let controls = buf(6, &params);
+    let tunnels = barks::tunnels(&o.recipe, o.default_seed)
+        .filter(|_| !foliage && surface.is_none())
+        .map(|seed| {
+            d.create_buffer_init(&util::BufferInitDescriptor {
+                label: Some("Tunnels in bark"),
+                contents: &barks::tunnel_ink(seed),
+                usage: BufferUsages::STORAGE,
+            })
+        });
     let output = U::STORAGE_BINDING | U::TEXTURE_BINDING | U::COPY_SRC;
     let flat = || texture(d, n, 1, RGBA, output);
     let maps = GpuMaps {
@@ -557,9 +603,7 @@ fn encode(
             Spalled => (&painter.spalled, "surface_spalled"),
             Pumice => (&painter.pumice, "surface_pumice"),
             Cliff => (&painter.cliff, "surface_cliff"),
-            Bark if surface.is_none() && profile::bark(r) >= 19 => {
-                (&painter.bark_finish, "surface_bark_finish")
-            }
+            Bark if tunnels.is_some() => (&painter.tunnelled_bark, "tunnelled_bark"),
             Bark | Scaly => (&painter.bark, "bark"),
             Fibrous | FineGrain | Banded | Patchy | Smooth | Lenticel | Reticulate | Block
             | Horizontal => (&painter.bark_finish, "surface_bark_finish"),
@@ -591,13 +635,9 @@ fn encode(
             .get_or_init(|| kernel(d, shader, "broadleaf"))
     };
     let groups = [n.div_ceil(8); 2];
-    run(
-        d,
-        e,
-        pipeline,
-        &[view(0, &base), view(1, &fields), controls],
-        groups,
-    );
+    let mut entries = vec![view(0, &base), view(1, &fields), controls];
+    entries.extend(tunnels.as_ref().map(|ink| buf(7, ink)));
+    run(d, e, pipeline, &entries, groups);
     if foliage && r.asset != "nature" && !r.planes.is_empty() {
         project_fern(painter, d, e, o, bark, &params, [&base, &fields], n)?;
     } else if foliage

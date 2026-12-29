@@ -48,7 +48,23 @@ fn write_pixel(at:vec2u, t:Texel) {
 // than the other painters and should never affect their register pressure.
 @compute @workgroup_size(8,8)
 fn bark(@builtin(global_invocation_id) id:vec3u){
-    if all(id.xy<vec2u(p.size)){write_pixel(id.xy,paint_bark(id.xy));}
+    if all(id.xy<vec2u(p.size)){write_pixel(id.xy,paint_bark(id.xy,0.0));}
+}
+
+// The tunnels of moth larvae in bark: how much of each pixel they cover, one byte each, on a
+// square picture that covers the whole map.
+@group(0) @binding(7) var<storage,read> tunnels:array<u32>;
+// Its width, as in flora_maps/barks.rs.
+const TUNNEL_SIZE=1024u;
+
+@compute @workgroup_size(8,8)
+fn tunnelled_bark(@builtin(global_invocation_id) id:vec3u){
+    if any(id.xy>=vec2u(p.size)){return;}
+    // The pixel of the picture under the centre of this one.
+    let at=(2u*id.xy+1u)*TUNNEL_SIZE/(2u*p.size);
+    let i=at.y*TUNNEL_SIZE+at.x;
+    let ink=unpack4x8unorm(tunnels[i/4u])[i%4u];
+    write_pixel(id.xy,paint_bark(id.xy,ink));
 }
 @compute @workgroup_size(8,8)
 fn broadleaf(@builtin(global_invocation_id) id:vec3u){

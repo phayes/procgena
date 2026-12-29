@@ -5,10 +5,10 @@ mod geometry;
 mod grow;
 mod lod;
 mod noise;
-mod rng;
 mod tests;
 mod wind;
 
+use crate::mulberry as rng;
 pub(super) use geometry::{Plan, Surface};
 use procgena_flora::{FloraOptions, GameLevel, Recipe};
 
