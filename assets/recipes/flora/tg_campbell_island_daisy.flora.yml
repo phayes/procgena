@@ -1,0 +1,24 @@
+name: Campbell Island Daisy
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- subantarctic
+- island
+- grassland
+- coastal
+- perennial
+- flowering
+- purple
+- pink
+- daisy
+- broad
+- ribbed
+- rosette
+aliases:
+- Pleurophyllum speciosum
+flora:
+  default_seed: 831283
+  recipe:
+    species: Campbell Island Daisy

@@ -1,0 +1,22 @@
+name: Woodrose
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- forest
+- temperate
+- woodland
+- parasite
+- leafless
+- brown
+- pink
+- scaly
+- root
+- low-growing
+aliases:
+- Dactylanthus taylorii
+flora:
+  default_seed: 832055
+  recipe:
+    species: Woodrose

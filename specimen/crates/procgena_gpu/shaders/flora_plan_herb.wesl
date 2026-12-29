@@ -45,9 +45,9 @@ fn new_limb(foot:vec3f,tip:vec3f) {
 
 // Pieces ------------------------------------------------------------------------------------
 
-// The numbers of these surfaces in `flora_plan_own`. All of them, and the surfaces of single
-// herbs, are from `FIRST_HERB` on.
+// The numbers of these surfaces in `flora_plan_own`, from `FIRST_HERB` to `LAST_HERB`.
 const FIRST_HERB=160u;
+const LAST_HERB=167u;
 const SHEET=160u;
 const STALK=161u;
 const BALL=162u;
@@ -56,7 +56,6 @@ const STAMEN=164u;
 const RAY=165u;
 const FLORET=166u;
 const COROLLA=167u;
-const PULP=168u;
 
 // The four materials.
 const BARK=0u;

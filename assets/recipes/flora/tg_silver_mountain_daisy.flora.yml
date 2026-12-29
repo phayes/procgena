@@ -1,0 +1,22 @@
+name: Silver Mountain Daisy
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- alpine
+- mountain
+- grassland
+- evergreen
+- perennial
+- flowering
+- white
+- silver
+- daisy
+- rosette
+aliases:
+- Celmisia semicordata
+flora:
+  default_seed: 830125
+  recipe:
+    species: Silver Mountain Daisy

@@ -29,6 +29,7 @@ import package::flora_plan_fields::grow_fields;
 import package::flora_plan_margins::grow_margins;
 import package::flora_plan_ponds::grow_ponds;
 import package::flora_plan_lilies::grow_lilies;
+import package::flora_plan_alpines::grow_alpines;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -89,6 +90,8 @@ fn place_margins() {draw.instances=1u; grow_margins();}
 fn place_ponds() {draw.instances=1u; grow_ponds();}
 @compute @workgroup_size(1)
 fn place_lilies() {draw.instances=1u; grow_lilies();}
+@compute @workgroup_size(1)
+fn place_alpines() {draw.instances=1u; grow_alpines();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

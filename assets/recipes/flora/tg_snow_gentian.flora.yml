@@ -1,0 +1,20 @@
+name: Snow Gentian
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- alpine
+- mountain
+- grassland
+- perennial
+- flowering
+- white
+- bronze
+- rosette
+aliases:
+- Gentianella corymbifera
+flora:
+  default_seed: 831090
+  recipe:
+    species: Snow Gentian

@@ -226,5 +226,13 @@
 "New Zealand Iris": {"stems":157,"layout":{"kind":"lilies","numbers":{"form":3,"count":150,"width":0.0042},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[1459,0],"vertices":[83364,0]}}},
 "Ross Lily": {"stems":62,"layout":{"kind":"lilies","numbers":{"form":4,"count":52,"width":0.034},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[6872,0],"vertices":[181644,0]}}},
 "Kakaha": {"stems":88,"layout":{"kind":"lilies","numbers":{"form":5,"count":84,"width":0.042},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[820,0],"vertices":[181104,0]}}},
-"Golden Speargrass": {"stems":123,"layout":{"kind":"lilies","numbers":{"form":6,"count":120,"width":0.0062},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[2673,0],"vertices":[164376,0]}}}
+"Golden Speargrass": {"stems":123,"layout":{"kind":"lilies","numbers":{"form":6,"count":120,"width":0.0062},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[2673,0],"vertices":[164376,0]}}},
+"Silver Mountain Daisy": {"stems":63,"layout":{"kind":"alpines","numbers":{"form":0,"count":36,"width":0.029},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[691,0],"vertices":[54420,0]}}},
+"Giant Vegetable Sheep": {"stems":1,"layout":{"kind":"alpines","numbers":{"form":1,"count":170,"width":0.085},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[2487,0],"vertices":[97056,0]}}},
+"South Island Edelweiss": {"stems":16,"layout":{"kind":"alpines","numbers":{"form":2,"count":225,"width":0.0128},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[4591,0],"vertices":[182688,0]}}},
+"Snow Gentian": {"stems":18,"layout":{"kind":"alpines","numbers":{"form":3,"count":17,"width":0.011},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[1270,0],"vertices":[63732,0]}}},
+"Campbell Island Daisy": {"stems":16,"layout":{"kind":"alpines","numbers":{"form":4,"count":10,"width":0.43},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[3472,0],"vertices":[176220,0]}}},
+"Mountain Foxglove": {"stems":30,"layout":{"kind":"alpines","numbers":{"form":5,"count":26,"width":0.092},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[976,0],"vertices":[114768,0]}}},
+"New Zealand Harebell": {"stems":21,"layout":{"kind":"alpines","numbers":{"form":6,"count":13,"width":0.02},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[303,0],"vertices":[40482,0]}}},
+"Woodrose": {"stems":14,"layout":{"kind":"alpines","numbers":{"form":7,"count":13,"width":0.03},"blades":{},"colours":{},"drift":0,"measured":true,"space":{"pieces":[656,0],"vertices":[143430,0]}}}
 }
