@@ -26,6 +26,8 @@ fn flag(bit:u32) -> bool {return (word(d::PLANT_FLAGS)&bit)!=0u;}
 fn buds() -> bool {return flag(d::IN_BUD);}
 fn ripe() -> bool {return flag(d::RIPE);}
 fn dry() -> bool {return flag(d::DRY);}
+// Whether the flowers have fallen, and left fruit or empty husks.
+fn gone_over() -> bool {return ripe() || dry();}
 fn fade() -> f32 {return number(d::PLANT_FADE);}
 fn sparse() -> bool {return flag(d::SPARSE);}
 fn peak() -> bool {return flag(d::PEAK);}

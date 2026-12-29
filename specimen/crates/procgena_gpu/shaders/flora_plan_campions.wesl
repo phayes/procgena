@@ -5,7 +5,7 @@ import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, vary, around, Piece, Sample};
 import package::flora_plan_values::campions as n;
 import package::flora_plan_own::{NETTLE_BLADE, BELL};
-import package::flora_plan_brush::{on, buds, drift, leaf_colour, petal_colour, core_colour, radial, shift, beside, power,
+import package::flora_plan_brush::{on, buds, gone_over, drift, leaf_colour, petal_colour, core_colour, radial, shift, beside, power,
     RIBBED, tube, bead, bead_as, blade, blade_twisted, own, Own, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{TAU, TURN};
 
@@ -40,8 +40,10 @@ fn bloom(base:vec3f,angle:f32,rise:f32,closed:bool) {
     for(var i=0.0;i<petals;i+=1.0) {
         blade(base,axis,around(axis,i*TAU/petals),0.32*r,0.078*r,0.31*r,-0.077*r,leaf,word(n::SEPAL));
     }
-    if buds() || closed {
-        bead_as(base+axis*(0.63*0.43*r),axis,0.214*r,0.43*r,select(mix(colour,stem,0.49),stem,buds()),10u,5u,RIBBED);
+    if buds() || closed || gone_over() {
+        let height=select(0.43,0.19,gone_over())*r;
+        let husk=select(mix(colour,stem,0.49),stem,buds() || gone_over());
+        bead_as(base+axis*(0.63*height),axis,0.214*r,height,husk,10u,5u,RIBBED);
         return;
     }
 

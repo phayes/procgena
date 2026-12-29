@@ -5,7 +5,7 @@ import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, around};
 import package::flora_plan_values::hedges as n;
-import package::flora_plan_brush::{buds, peak, wind, leaf_colour, petal_colour, core_colour, radial, RIBBED, tube, bead,
+import package::flora_plan_brush::{buds, dry, peak, wind, leaf_colour, petal_colour, core_colour, radial, RIBBED, tube, bead,
     bead_as, blade, blade_twisted, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::TAU;
 
@@ -46,7 +46,7 @@ fn flower(base:vec3f,a:f32,t:f32,spent:bool) {
     let head=base+axis*size;
     tube(base,head,min(0.0016,0.6*number(n::SIZE)),min(0.001,0.5*number(n::SIZE)),leaf,4u);
     if spent {
-        let burr=colour_at(n::BURR);
+        let burr=colour_at(select(n::BURR,n::DRY_BURR,dry()));
         bead_as(head,axis,0.42*size,0.62*size,burr,16u,3u,RIBBED);
         for(var k=0.0;k<8.0;k+=1.0) {
             blade(head,axis,around(axis,0.25*PI*k),0.56*size,0.057*size,0.73*size,0.0,burr,word(n::HOOK));
@@ -85,7 +85,7 @@ fn grow_hedges() {
         let first=select(0.22,0.02,peak())+0.2*rand();
         for(var j=0.0;j<29.0;j+=1.0) {
             let t=j/28.0;
-            flower(along(s,0.65+0.35*t*(1.7-0.7*t)),angle+2.4*j,t,!buds() && t<first);
+            flower(along(s,0.65+0.35*t*(1.7-0.7*t)),angle+2.4*j,t,dry() || (!buds() && t<first));
         }
     }
     end_layout();

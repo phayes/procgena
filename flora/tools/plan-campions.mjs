@@ -17,7 +17,7 @@ function bellflower(s) {
     const bloom = all(tube(5), bead(8, 4), times(s.count, blade(blades.sepal)), either(open, bead(10, 5)))
     // Up to seven flowers in the axils of the nettle-leaved one, and three groups on the other.
     return layout('campions', s, {
-        crowd: 1.4, drift: 0.19, fading: { amount: 0.48, leaf: '#b99b5c', petal: '#ebc59e', core: '#845b31' }, numbers, blades,
+        crowd: 1.4, drift: 0.19, fading: { amount: 0.48, ripe: 0.92, dry: 0.92, leaf: '#b99b5c', petal: '#ebc59e', core: '#845b31' }, numbers, blades,
         colours: { stem: '#c6c88c' },
         stem: all(times(10, all(tube(5), foliage)), when(!nettle, times(4, foliage)), times(nettle ? 7 : 15, bloom)),
     })

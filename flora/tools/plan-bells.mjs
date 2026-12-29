@@ -38,15 +38,15 @@ function bells(s) {
     const cyme = all(blade(blades.bract), times(comfrey ? 9 : 8, all(tube(5), tube(4), flower)), bead(5, 3))
     const leaves = comfrey ? 10 : forget ? 7 : 6
     return layout('bells', s, {
-        crowd: 1.4, drift: 0.19, fading: { amount: 0.53, leaf: '#b99b59', petal: '#eac9a9', core: s.core },
+        crowd: 1.4, drift: 0.19, fading: { amount: 0.53, dry: 0.91, leaf: '#b99b59', petal: '#eac9a9', core: s.core },
         numbers: {
-            crocus, fritillary, harebell, comfrey, forget, leaves,
+            crocus, fritillary, harebell, comfrey, forget, leaves, dryStature: crocus ? 0.14 : fritillary ? 0.9 : s.stature,
             girth: crocus ? 0.015 : comfrey ? 0.008 : harebell ? 0.0033 : 0.0046,
         },
         blades,
         colours: {
             stalk: '#fff7ea', stripeColour: '#ddedc6', blush: '#eb90b5', foot: '#e8c7fa', pollen: '#ffbe17',
-            check: '#ffd4ed', eyeColour: '#fffbe9', eyelet: '#775122',
+            check: '#ffd4ed', eyeColour: '#fffbe9', eyelet: '#775122', dryStripe: '#cbbb93', nutlet: '#49372b',
         },
         stem: all(times(7, tube()), times(leaves, all(blade(blades.leaf), when(crocus, blade(blades.stripe)))),
             when(harebell, times(2, blade(blades.basal))),

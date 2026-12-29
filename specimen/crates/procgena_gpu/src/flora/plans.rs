@@ -327,7 +327,9 @@ pub(super) fn pack(recipe: &Recipe) -> Option<Packed> {
         words: vec![0; HEADER],
         amounts: HashMap::new(),
     };
-    packer.stem = if let Some(stem) = &plan.stem {
+    let dry_stem = fading.and_then(|fading| fading.dry_stem.as_ref());
+    let dry_stem = dry_stem.filter(|_| stage_name(recipe) == "dry");
+    packer.stem = if let Some(stem) = dry_stem.or(plan.stem.as_ref()) {
         packer.mixed(stem)
     } else {
         let stem = plan.stem_colour.as_deref().map(linear);
@@ -694,7 +696,7 @@ impl Packer<'_> {
             r: 1.,
             open: tiers.collar.clone(),
             closed: vec![],
-            seed: tiers.collar.clone(),
+            seed: vec![],
         };
         let has_collar = !tiers.collar.is_empty();
         let bloom = self.flower_space(flower);
@@ -1071,7 +1073,9 @@ impl Packer<'_> {
 
     /// The lists of parts of an open and of a closed flower at this stage of the plant.
     fn stages<'b>(&self, flower: &'b Flower) -> [&'b [Part]; 2] {
-        if self.stage.seed {
+        if self.stage.seed && flower.seed.is_empty() {
+            [&flower.open; 2]
+        } else if self.stage.seed {
             [&flower.seed; 2]
         } else {
             [&flower.open, &flower.closed]

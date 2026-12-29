@@ -1086,7 +1086,7 @@ to omit an unsupported v1 shader graph.
   [pending.json](flora/tools/pending.json).
 - Finish the days of the year. The 402 species with a calendar can be drawn
   on [any day](flora/README.md#days-of-the-year). Still missing are the dry
-  stage of about 170 field plants, the spring look of most grasses, snow and
+  stage of about 130 field plants, the spring look of most grasses, snow and
   frost, and cards and impostors for a day.
 - Replace leaf cards with modelled leaves. The 573 field plants use modelled
   leaves by default. Trees and shrubs grow *sprigs* (`detail: sprigs`) by

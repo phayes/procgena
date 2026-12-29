@@ -183,18 +183,15 @@ drawn, and `Recipe::season` in it says how far the plant is in its year. The dat
 some days, and [seasonal-plans.json](crates/procgena_flora/data/seasonal-plans.json) has their
 plans for these.
 
-**The dry stage is missing for about 170 field plants.** After flowering, ProcThreeTree gives them
+**The dry stage is missing for about 130 field plants.** After flowering, ProcThreeTree gives them
 faded or fallen petals, dry colours and bent stems. Flora still draws them in the shape of their
 earlier stage. This applies to:
 
 - The plants with a calendar whose `layout.kind` in
-  [plans.json](crates/procgena_flora/data/plans.json) is `beds`, `bells`, `bulbs`, `campions`,
-  `chicories`, `composites`, `fields`, `glades`, `hedges`, `legumes`, `margins`, `mist`,
-  `mulleins`, `mustards`, `nettles`, `orchids`, `parsley`, `ponds`, `rosettes`, `spires`, `sunny`,
-  `towers`, `vines`, `whorls` or `woodland`.
+  [plans.json](crates/procgena_flora/data/plans.json) is `bulbs`, `chicories`, `composites`,
+  `fields`, `glades`, `legumes`, `margins`, `mist`, `mulleins`, `mustards`, `orchids`, `parsley`,
+  `ponds`, `rosettes`, `spires`, `sunny`, `towers`, `vines`, `whorls` or `woodland`.
 - Cardoon and Globe Artichoke.
-- Anise Hyssop, Betony, Bugle, Common Skullcap, Lemon Balm, Selfheal, Wild Basil and Wood Sage.
-- Orlaya grandiflora and Upright Hedge-Parsley.
 
 In spring, most grasses and sedges (the layouts `meadow`, `pasture` and `wetland`), the plants of
 the layout `allotment` and some of the plants above also differ from ProcThreeTree.

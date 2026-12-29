@@ -31,6 +31,8 @@ function mint(s) {
             { rows: 4, cols: 2, flare: -1.37, fold: 0.43 }, again))
     const closed = [...foot, bead(over(0, 0), 0.151, 0.31, 'core', 6, 3,
         { spread: 'own', axis: [1, 0, 1], ...again, colour: { of: 'core', mix: 'young', amount: [0.44, 0.44], late: true } })]
+    // The calyx stays when the flower has fallen.
+    const seed = [...foot, bead(over(0, 0), 0.151, 0.12, { of: 'core', gain: 0.63 }, 6, 3, { spread: 'own', axis: [1, 0, 1] })]
 
     const ahead = 0.44, up = skullcap ? 0.37 : 0.21
     const throat = (more = 1) => {
@@ -97,7 +99,10 @@ function mint(s) {
     const stalked = sage || skullcap
     return {
         stems: s.stems, stature: s.stature, girth: bugle ? 0.012 : selfheal ? 0.008 : sage ? 0.005 : 0.0039, crowd: 1.4,
-        fading: { amount: 0.48, leaf: '#bb9451', petal: '#ddb683', core: '#835329' },
+        fading: {
+            amount: 0.48, dry: 0.94, leaf: '#bb9451', petal: '#ddb683', core: '#835329',
+            dryStem: { of: 'leaf', mix: 'core', amount: [0.36, 0.36] },
+        },
         core: s.core, stem: { of: 'leaf', mix: creeping || basil ? 'core' : '#c6cb85', amount: [0.36, 0.36] },
         tiers: {
             n: s.count, size: s.size, height: round(1 - s.size * (balm ? 2.35 : basil ? 1.7 : 0.95)),
@@ -111,7 +116,7 @@ function mint(s) {
             closed: stalked ? [0.93, 0.13] : [basil ? 0.15 : 0.9, others],
             lift: stalked ? [0.23, 0.28] : basil ? [0.19, 0.92] : [0.21, 0.37],
         },
-        flower: { r: 1, open, closed, seed: closed },
+        flower: { r: 1, open, closed, seed },
     }
 }
 

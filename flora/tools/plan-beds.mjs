@@ -52,7 +52,7 @@ function bed(s) {
         when(!gaura, times(Math.ceil(s.count / 2), foliage)))
     const head = cyme ? times(numbers.forks, fork) : nigella ? mist : raceme
     return layout('beds', s, {
-        crowd: 1.4, drift: 0.18, fading: { amount: 0.45, leaf: '#b49451', petal: '#e3bc93', core: s.core }, numbers, blades,
+        crowd: 1.4, drift: 0.18, fading: { amount: 0.45, dry: 0.94, leaf: '#b49451', petal: '#e3bc93', core: s.core }, numbers, blades,
         colours: {
             stem: gaura ? '#842d48' : '#c6d87e', husk: '#79442b', blush: '#ffe2ed', filament: primrose ? '#fff493' : '#fffaf4',
         },
