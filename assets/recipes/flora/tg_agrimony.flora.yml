@@ -1,0 +1,30 @@
+name: Agrimony
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- meadow
+- hedgerow
+- verge
+- grassland
+- perennial
+- herb
+- yellow
+- flowering
+- pinnate
+- summer
+- wildlife
+- farm
+- cutout
+aliases:
+- Agrimonia eupatoria
+flora:
+  default_seed: 721466
+  recipe:
+    species: Agrimony

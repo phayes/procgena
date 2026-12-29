@@ -1,0 +1,25 @@
+name: Chicory
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- grassland
+- roadside
+- field
+- margin
+- herb
+- blue
+- rosette
+- branched
+- wildlife
+- farm
+- cutout
+aliases:
+- Cichorium intybus
+flora:
+  default_seed: 719150
+  recipe:
+    species: Chicory

@@ -1,0 +1,26 @@
+name: Ragged-Robin
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- damp
+- meadow
+- wetland
+- pond
+- margin
+- perennial
+- pink
+- divided
+- petals
+- wildlife
+- farm
+- cutout
+aliases:
+- Silene flos-cuculi
+flora:
+  default_seed: 718571
+  recipe:
+    species: Ragged-Robin

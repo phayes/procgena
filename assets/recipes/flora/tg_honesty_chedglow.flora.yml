@@ -1,0 +1,28 @@
+name: Honesty 'Chedglow'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- garden
+- woodland
+- edge
+- partial
+- shade
+- biennial
+- purple
+- heart
+- shaped
+- silver
+- pods
+- wildlife
+- farm
+- cutout
+aliases:
+- Lunaria annua
+flora:
+  default_seed: 750223
+  recipe:
+    species: Honesty 'Chedglow'

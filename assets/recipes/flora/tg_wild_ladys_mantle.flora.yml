@@ -1,0 +1,26 @@
+name: Wild Lady's Mantle
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- damp
+- meadow
+- grassland
+- pasture
+- perennial
+- yellow-green
+- lobed
+- rosette
+- wildlife
+- farm
+- cutout
+aliases:
+- Alchemilla vulgaris
+flora:
+  default_seed: 717606
+  recipe:
+    species: Wild Lady's Mantle

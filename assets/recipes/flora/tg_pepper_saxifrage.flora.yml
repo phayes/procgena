@@ -1,0 +1,27 @@
+name: Pepper-Saxifrage
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- damp
+- meadow
+- neutral
+- grassland
+- verge
+- perennial
+- yellow
+- pinnate
+- umbel
+- wildlife
+- farm
+- cutout
+aliases:
+- Silaum silaus
+flora:
+  default_seed: 754276
+  recipe:
+    species: Pepper-Saxifrage

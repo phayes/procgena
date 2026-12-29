@@ -129,7 +129,7 @@ same mesh at every `detail`. See `herb` in [plan-layout.mjs](tools/plan-layout.m
 | The plans | [plans.json](crates/procgena_flora/data/plans.json), written by `tools/extract.mjs` |
 | Flowers, heads and markings that ProcThreeTree draws with code | [plan-parts.mjs](tools/plan-parts.mjs), where they are written as data by hand |
 | Plants that ProcThreeTree draws with a function of their own | A file for each such function, such as [plan-nettles.mjs](tools/plan-nettles.mjs) with the shader [flora_plan_nettles.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_nettles.wesl) |
-| What the shader of a layout draws with | [flora_plan_brush.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_brush.wesl), and [flora_plan_own.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_own.wesl) for surfaces that only one layout has |
+| What the shader of a layout draws with | [flora_plan_brush.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_brush.wesl), and [flora_plan_own.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_own.wesl) for surfaces with code of their own. Layouts share the lobed leaf of [flora_plan_compass.wesl](../specimen/crates/procgena_gpu/shaders/flora_plan_compass.wesl) |
 | The passes | `procgena_gpu`: `src/flora/plans.rs`, and `shaders/flora_plants_plan.wesl` with the `flora_plan_*.wesl` files |
 
 The recipe's settings change a planned plant as they change any other. `variant` picks its

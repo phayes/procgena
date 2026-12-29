@@ -1,0 +1,28 @@
+name: Harebell
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- grassland
+- heath
+- dry
+- rocky
+- perennial
+- summer
+- blue
+- bells
+- wildlife
+- farm
+- cutout
+aliases:
+- Campanula rotundifolia
+flora:
+  default_seed: 721852
+  recipe:
+    species: Harebell

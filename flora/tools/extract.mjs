@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { bellflowers } from './plan-bells.mjs'
 import { layoutConstants } from './plan-layout.mjs'
 import { mints } from './plan-mints.mjs'
 import { nettles } from './plan-nettles.mjs'
@@ -23,6 +24,24 @@ import { lilies } from './plan-nz-lilies.mjs'
 import { alpines } from './plan-nz-alpines.mjs'
 import { groundFerns } from './plan-nz-fronds.mjs'
 import { flaxes } from './plan-nz-flax.mjs'
+import { parsleys } from './plan-parsley.mjs'
+import { mulleins } from './plan-mulleins.mjs'
+import { umbels } from './plan-umbels.mjs'
+import { whorls } from './plan-whorls.mjs'
+import { towers } from './plan-towers.mjs'
+import { composites } from './plan-composites.mjs'
+import { rosettes } from './plan-rosettes.mjs'
+import { legumes } from './plan-legumes.mjs'
+import { vines } from './plan-vines.mjs'
+import { mustards } from './plan-mustards.mjs'
+import { chicories } from './plan-chicories.mjs'
+import { greens } from './plan-greens.mjs'
+import { beds } from './plan-beds.mjs'
+import { hedges } from './plan-hedges.mjs'
+import { mists } from './plan-mist.mjs'
+import { sunnies } from './plan-sunny.mjs'
+import { campions } from './plan-campions.mjs'
+import { allotments } from './plan-allotment.mjs'
 import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
@@ -76,12 +95,22 @@ const centres = numbers('centres')
 
 // Field plants described as data. Their profile holds no measurements for other generators.
 const pictured = Object.keys(wildPlans).filter((species) => nativeLeaf({ species, detail: 'closeup' })?.herb)
-const plans = {
-    ...planData(wildPlans, outlines, new Set(pictured)), ...mints(cover), ...nettles(cover),
-    ...pastures(cover), ...meadowGrasses(cover), ...wetlands(cover), ...tussocks(cover), ...spires(cover), ...bulbs(cover), ...orchids(cover), ...glades(cover), ...woodlands(cover),
-    ...fields(cover), ...margins(cover), ...ponds(cover), ...lilies(nature),
-    ...alpines(nature), ...groundFerns(nature), ...flaxes(nature),
-}
+const plans = planData(wildPlans, outlines, new Set(pictured))
+// Plants that ProcThreeTree draws with code of their own, by the catalogue that has their recipes.
+for (const [recipes, families] of [
+    [cover, [
+        mints, nettles, bellflowers, umbels, parsleys, mulleins, whorls, towers, composites, rosettes, legumes, vines,
+        mustards, chicories, greens, beds, hedges, mists, sunnies,
+        campions, allotments,
+        pastures, meadowGrasses, wetlands, tussocks, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
+    ]],
+    [nature, [lilies, alpines, groundFerns, flaxes]],
+])
+    for (const family of families)
+        for (const [name, plan] of Object.entries(family(recipes))) {
+            if (plans[name]) throw Error('Two plans for ' + name)
+            plans[name] = plan
+        }
 
 // Include only real botanical records. Missing recipes must fail here since
 // rules() silently falls back to English Oak for an unknown species.

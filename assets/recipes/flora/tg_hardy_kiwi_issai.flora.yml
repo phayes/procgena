@@ -1,0 +1,30 @@
+name: Hardy Kiwi 'Issai'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- japan
+- china
+- orchard
+- sunny
+- sheltered
+- garden
+- climber
+- woody
+- twining
+- white
+- toothed
+- fruit
+- wildlife
+- farm
+- cutout
+aliases:
+- Actinidia arguta
+flora:
+  default_seed: 731888
+  recipe:
+    species: Hardy Kiwi 'Issai'

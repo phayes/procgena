@@ -1,0 +1,32 @@
+name: Bistort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- japan
+- china
+- india
+- czechia
+- damp
+- meadow
+- pasture
+- stream
+- bank
+- perennial
+- rose
+- pink
+- spike
+- basal
+- wildlife
+- farm
+- cutout
+aliases:
+- Bistorta officinalis
+flora:
+  default_seed: 724747
+  recipe:
+    species: Bistort

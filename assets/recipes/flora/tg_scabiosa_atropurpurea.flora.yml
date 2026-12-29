@@ -1,0 +1,28 @@
+name: Scabiosa atropurpurea
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- garden
+- border
+- well
+- drained
+- soil
+- annual
+- burgundy
+- purple
+- pincushion
+- divided
+- wildlife
+- farm
+- cutout
+aliases:
+- Scabiosa atropurpurea
+flora:
+  default_seed: 751381
+  recipe:
+    species: Scabiosa atropurpurea

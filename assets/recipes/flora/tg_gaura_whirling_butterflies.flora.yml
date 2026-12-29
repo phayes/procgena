@@ -1,0 +1,29 @@
+name: Gaura 'Whirling Butterflies'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- sunny
+- gravel
+- garden
+- border
+- well-drained
+- perennial
+- white
+- pink
+- airy
+- spikes
+- wildlife
+- farm
+- cutout
+aliases:
+- Oenothera lindheimeri
+flora:
+  default_seed: 747714
+  recipe:
+    species: Gaura 'Whirling Butterflies'

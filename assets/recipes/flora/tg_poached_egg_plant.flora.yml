@@ -1,0 +1,28 @@
+name: Poached Egg Plant
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- garden
+- field
+- margin
+- moist
+- annual
+- white
+- yellow
+- pinnate
+- meadowfoam
+- wildlife
+- farm
+- cutout
+aliases:
+- Limnanthes douglasii
+flora:
+  default_seed: 718764
+  recipe:
+    species: Poached Egg Plant

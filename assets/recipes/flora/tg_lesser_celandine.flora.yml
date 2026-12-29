@@ -1,0 +1,28 @@
+name: Lesser Celandine
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- damp
+- woodland
+- hedge
+- bank
+- shade
+- perennial
+- yellow
+- spring
+- heart
+- shaped
+- rosette
+- wildlife
+- farm
+- cutout
+aliases:
+- Ficaria verna
+flora:
+  default_seed: 743661
+  recipe:
+    species: Lesser Celandine

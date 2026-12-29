@@ -1,0 +1,25 @@
+name: Siberian Bugloss
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- moist
+- garden
+- shade
+- perennial
+- spring
+- blue
+- cordate
+- wildlife
+- farm
+- cutout
+aliases:
+- Brunnera macrophylla
+flora:
+  default_seed: 743854
+  recipe:
+    species: Siberian Bugloss

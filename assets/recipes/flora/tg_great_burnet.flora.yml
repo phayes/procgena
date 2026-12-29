@@ -1,0 +1,32 @@
+name: Great Burnet
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- asia
+- japan
+- china
+- czechia
+- wet
+- meadow
+- floodplain
+- grassland
+- perennial
+- maroon
+- pinnate
+- toothed
+- wildlife
+- farm
+- cutout
+aliases:
+- Sanguisorba officinalis
+flora:
+  default_seed: 727642
+  recipe:
+    species: Great Burnet

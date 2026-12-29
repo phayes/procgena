@@ -1,0 +1,27 @@
+name: Germander Speedwell
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- grassland
+- meadow
+- hedge
+- bank
+- perennial
+- spring
+- blue
+- creeping
+- opposite
+- wildlife
+- farm
+- cutout
+aliases:
+- Veronica chamaedrys
+flora:
+  default_seed: 726291
+  recipe:
+    species: Germander Speedwell

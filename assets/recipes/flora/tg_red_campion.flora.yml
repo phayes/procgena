@@ -1,0 +1,27 @@
+name: Red Campion
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- woodland
+- hedge
+- verge
+- damp
+- shade
+- perennial
+- rose
+- pink
+- opposite
+- wildlife
+- farm
+- cutout
+aliases:
+- Silene dioica
+flora:
+  default_seed: 719729
+  recipe:
+    species: Red Campion

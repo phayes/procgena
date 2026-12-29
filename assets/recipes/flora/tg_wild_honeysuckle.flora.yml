@@ -1,0 +1,29 @@
+name: Wild Honeysuckle
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- edge
+- hedge
+- scrub
+- climber
+- woody
+- twining
+- fragrant
+- pink
+- cream
+- yellow
+- berries
+- wildlife
+- farm
+- cutout
+aliases:
+- Lonicera periclymenum
+flora:
+  default_seed: 727449
+  recipe:
+    species: Wild Honeysuckle

@@ -1,0 +1,26 @@
+name: Skirret
+group: Crops
+tags:
+- crop
+- europe
+- uk
+- asia
+- china
+- damp
+- garden
+- cultivated
+- beds
+- perennial
+- white
+- pinnate
+- umbel
+- wildlife
+- farm
+- edible
+- cutout
+aliases:
+- Sium sisarum
+flora:
+  default_seed: 717413
+  recipe:
+    species: Skirret

@@ -8,7 +8,9 @@ export const tube = (sides = 6) => grid(1, sides)
 export const bead = (sides = 7, rows = 4) => grid(rows, sides)
 /** The space for a blade of this shape. */
 export const blade = ({ rows = 8, cols = 4 }) => grid(rows, cols)
-export const nothing = { pieces: 0, vertices: 0 }
+/** The space for a leaf of `flora_plan_compass.wesl`. */
+export const compass = grid(20, 4)
+export const nothing ={ pieces: 0, vertices: 0 }
 
 /** All of these together. */
 export const all = (...parts) => parts.reduce((a, b) =>
@@ -89,6 +91,8 @@ export function layoutConstants(plans) {
     for (const [species, { layout }] of Object.entries(plans)) {
         if (!layout) continue
         const names = ['numbers', 'blades', 'colours'].map((group) => Object.keys(layout[group]).sort())
+        const twice = names.flat().find((name, i, every) => every.indexOf(name) !== i)
+        if (twice) throw Error(`${layout.kind} has two values called ${twice}`)
         const known = (kinds[layout.kind] ??= names)
         if (JSON.stringify(known) !== JSON.stringify(names)) throw Error(species + ' has other values than its kind')
     }

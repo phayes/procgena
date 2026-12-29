@@ -1,0 +1,28 @@
+name: Sweet Cicely
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- edge
+- hedge
+- damp
+- shade
+- herb
+- perennial
+- creamy
+- white
+- fernlike
+- umbel
+- wildlife
+- farm
+- cutout
+aliases:
+- Myrrhis odorata
+flora:
+  default_seed: 722238
+  recipe:
+    species: Sweet Cicely

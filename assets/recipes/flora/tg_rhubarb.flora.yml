@@ -1,0 +1,28 @@
+name: Rhubarb
+group: Crops
+tags:
+- crop
+- europe
+- uk
+- asia
+- china
+- moist
+- fertile
+- garden
+- allotment
+- perennial
+- red
+- stalk
+- broad
+- cream
+- panicle
+- wildlife
+- farm
+- edible
+- cutout
+aliases:
+- Rheum rhabarbarum
+flora:
+  default_seed: 735555
+  recipe:
+    species: Rhubarb

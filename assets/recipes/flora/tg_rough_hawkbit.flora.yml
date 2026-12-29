@@ -1,0 +1,28 @@
+name: Rough Hawkbit
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- meadow
+- pasture
+- verge
+- chalk
+- grassland
+- perennial
+- yellow
+- bristly
+- lobed
+- rosette
+- wildlife
+- farm
+- cutout
+aliases:
+- Leontodon hispidus
+flora:
+  default_seed: 727256
+  recipe:
+    species: Rough Hawkbit

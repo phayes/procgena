@@ -1,0 +1,26 @@
+name: Woad
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- dry
+- bank
+- roadside
+- garden
+- chalk
+- biennial
+- yellow
+- glaucous
+- branched
+- wildlife
+- farm
+- cutout
+aliases:
+- Isatis tinctoria
+flora:
+  default_seed: 732467
+  recipe:
+    species: Woad

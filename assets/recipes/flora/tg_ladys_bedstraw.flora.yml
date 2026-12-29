@@ -1,0 +1,34 @@
+name: Lady's Bedstraw
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- oceania
+- australia
+- asia
+- japan
+- china
+- czechia
+- sunny
+- dry
+- grassland
+- dunes
+- chalk
+- bank
+- perennial
+- yellow
+- whorled
+- linear
+- panicle
+- wildlife
+- farm
+- cutout
+aliases:
+- Galium verum
+flora:
+  default_seed: 723203
+  recipe:
+    species: Lady's Bedstraw

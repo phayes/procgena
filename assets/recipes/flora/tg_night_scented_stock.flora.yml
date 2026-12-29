@@ -1,0 +1,27 @@
+name: Night-Scented Stock
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- garden
+- border
+- well
+- drained
+- annual
+- scented
+- evening
+- lilac
+- purple
+- wildlife
+- farm
+- cutout
+aliases:
+- Matthiola longipetala
+flora:
+  default_seed: 742503
+  recipe:
+    species: Night-Scented Stock

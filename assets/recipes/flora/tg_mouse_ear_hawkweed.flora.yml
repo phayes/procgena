@@ -1,0 +1,30 @@
+name: Mouse-Ear Hawkweed
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- dry
+- sunny
+- grassland
+- sand
+- chalk
+- bank
+- perennial
+- lemon
+- yellow
+- hairy
+- stolons
+- rosette
+- wildlife
+- farm
+- cutout
+aliases:
+- Pilosella officinarum
+flora:
+  default_seed: 726870
+  recipe:
+    species: Mouse-Ear Hawkweed

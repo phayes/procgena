@@ -1,0 +1,28 @@
+name: Devil's-Bit Scabious
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- damp
+- meadow
+- grassland
+- heath
+- fen
+- perennial
+- violet
+- blue
+- opposite
+- rosette
+- wildlife
+- farm
+- cutout
+aliases:
+- Succisa pratensis
+flora:
+  default_seed: 723975
+  recipe:
+    species: Devil's-Bit Scabious

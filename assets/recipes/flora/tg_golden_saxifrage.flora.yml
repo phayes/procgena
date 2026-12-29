@@ -1,0 +1,30 @@
+name: Opposite-Leaved Golden Saxifrage
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- shaded
+- stream
+- bank
+- damp
+- woodland
+- spring
+- perennial
+- creeping
+- opposite
+- yellow
+- green
+- bracts
+- wildlife
+- farm
+- cutout
+aliases:
+- Chrysosplenium oppositifolium
+flora:
+  default_seed: 729379
+  recipe:
+    species: Opposite-Leaved Golden Saxifrage

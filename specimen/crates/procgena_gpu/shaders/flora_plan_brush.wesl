@@ -27,8 +27,12 @@ fn buds() -> bool {return flag(d::IN_BUD);}
 fn ripe() -> bool {return flag(d::RIPE);}
 fn dry() -> bool {return flag(d::DRY);}
 fn fade() -> f32 {return number(d::PLANT_FADE);}
-// How far the wind moves the tip of a stem, as a fraction of the height.
-fn drift() -> f32 {return number(d::PLANT_DRIFT)*p.spread;}
+fn sparse() -> bool {return flag(d::SPARSE);}
+fn peak() -> bool {return flag(d::PEAK);}
+// How far the wind moves the tip of a stem, as a fraction of the height. `wind` is the plan's
+// own number, for layouts where it doesn't depend on the spread.
+fn drift() -> f32 {return wind()*p.spread;}
+fn wind() -> f32 {return number(d::PLANT_DRIFT);}
 
 fn leaf_colour() -> vec3f {return colour_at(d::PLANT_LEAF_COLOUR);}
 fn petal_colour() -> vec3f {return colour_at(d::PLANT_PETAL_COLOUR);}
@@ -37,6 +41,8 @@ fn core_colour() -> vec3f {return colour_at(d::PLANT_CORE_COLOUR);}
 // The direction at the angle `a` around the upright axis.
 fn radial(a:f32) -> vec3f {return around(UP,a);}
 fn shift(at:vec3f,dir:vec3f,reach:f32,rise:f32) -> vec3f {return at+dir*reach+UP*rise;}
+// The same with the angle of the direction.
+fn beside(at:vec3f,a:f32,reach:f32,rise:f32) -> vec3f {return shift(at,radial(a),reach,rise);}
 // The direction `v` turned by the angle `a` around a unit axis.
 fn turned(v:vec3f,axis:vec3f,a:f32) -> vec3f {
     return v*cos(a)+cross(axis,v)*sin(a)+axis*(dot(axis,v)*(1.0-cos(a)));
@@ -76,7 +82,7 @@ fn blade_tipped(at:vec3f,axis:vec3f,dir:vec3f,length:f32,width:f32,rise:f32,arch
     blade_with(at,axis,dir,length,width,rise,arch,colour,shape,Whim(0.0,0.0,true,tip));
 }
 fn blade_with(at:vec3f,axis:vec3f,dir:vec3f,length:f32,width:f32,rise:f32,arch:f32,colour:vec3f,shape:u32,whim:Whim) {
-    let class_of=select(BLADE,FLOWER,word(shape+d::RIBBON_PANEL)==1u);
+    let class_of=select(BLADE,FLOWER,word(shape+d::RIBBON_PANEL)!=0u);
     put(Piece(vec4f(at,length),vec4f(dir,width),vec4f(axis,rise),vec4f(arch,whim.torsion,whim.phase,f32(whim.tipped)),
         colour,shape,d::RIBBON,limb,class_of,0u,whim.tip,0.0));
 }

@@ -1,0 +1,27 @@
+name: Horseradish
+group: Crops
+tags:
+- crop
+- europe
+- uk
+- garden
+- allotment
+- verge
+- damp
+- disturbed
+- ground
+- perennial
+- rosette
+- toothed
+- white
+- raceme
+- wildlife
+- farm
+- edible
+- cutout
+aliases:
+- Armoracia rusticana
+flora:
+  default_seed: 734590
+  recipe:
+    species: Horseradish

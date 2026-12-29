@@ -1,0 +1,27 @@
+name: Helenium 'Sahin's Early Flowerer'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- border
+- moist
+- meadow
+- garden
+- perennial
+- orange
+- red
+- yellow
+- streaked
+- wildlife
+- farm
+- cutout
+aliases:
+- Helenium 'Sahin’s Early Flowerer'
+flora:
+  default_seed: 748293
+  recipe:
+    species: Helenium 'Sahin's Early Flowerer'

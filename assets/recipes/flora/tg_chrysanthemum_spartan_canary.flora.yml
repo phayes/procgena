@@ -1,0 +1,26 @@
+name: Chrysanthemum 'Spartan Canary'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- garden
+- border
+- sunny
+- sheltered
+- perennial
+- double
+- yellow
+- bronze
+- lobed
+- wildlife
+- farm
+- cutout
+aliases:
+- Chrysanthemum 'Spartan Canary'
+flora:
+  default_seed: 750030
+  recipe:
+    species: Chrysanthemum 'Spartan Canary'

@@ -53,16 +53,18 @@ const PLANT_CORE_COLOUR=36u;
 const PLANT_FADE=39u;
 const PLANT_HEADS=40u;
 // Bits of `PLANT_FLAGS`: all flowers are closed, leaves have a picture of their own, and
-// drooping leaves come to rest on the ground. The next two are for crops: ripe, and dried up.
-// `LUSH` is for grasses with more leaves and fewer flowers than usual. The pieces of a
-// `MEASURED` plant can have any size: the plant is scaled to its height at the end, and its
-// texture has four quarters for the four materials instead of only the last one.
+// drooping leaves come to rest on the ground. The next ones say that the plant is ripe, dried
+// up, lush, which gives grasses more leaves and fewer flowers, sparse, or in full flower. The
+// pieces of a `MEASURED` plant can have any size: the plant is scaled to its height at the end,
+// and its texture has four quarters for the four materials instead of only the last one.
 const IN_BUD=1u;
 const LEAF_PICTURE=2u;
 const RESTS=4u;
 const RIPE=8u;
 const DRY=16u;
-const LUSH=128u;
+const LUSH=32u;
+const SPARSE=64u;
+const PEAK=128u;
 const MEASURED=256u;
 
 const TIERS_N=0u;

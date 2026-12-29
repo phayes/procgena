@@ -1,0 +1,29 @@
+name: Red Bistort 'Fat Domino'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- damp
+- garden
+- border
+- stream
+- bank
+- perennial
+- blood
+- red
+- spike
+- clasping
+- wildlife
+- farm
+- cutout
+aliases:
+- Bistorta amplexicaulis
+flora:
+  default_seed: 748679
+  recipe:
+    species: Red Bistort 'Fat Domino'

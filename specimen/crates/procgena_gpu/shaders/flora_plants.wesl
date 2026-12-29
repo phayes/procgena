@@ -32,6 +32,25 @@ import package::flora_plan_lilies::grow_lilies;
 import package::flora_plan_alpines::grow_alpines;
 import package::flora_plan_fronds::grow_fronds;
 import package::flora_plan_flax::grow_flax;
+import package::flora_plan_bells::grow_bells;
+import package::flora_plan_umbels::grow_umbels;
+import package::flora_plan_parsley::grow_parsley;
+import package::flora_plan_mulleins::grow_mulleins;
+import package::flora_plan_whorls::grow_whorls;
+import package::flora_plan_towers::grow_towers;
+import package::flora_plan_composites::grow_composites;
+import package::flora_plan_rosettes::grow_rosettes;
+import package::flora_plan_legumes::grow_legumes;
+import package::flora_plan_vines::grow_vines;
+import package::flora_plan_mustards::grow_mustards;
+import package::flora_plan_chicories::grow_chicories;
+import package::flora_plan_greens::grow_greens;
+import package::flora_plan_beds::grow_beds;
+import package::flora_plan_hedges::grow_hedges;
+import package::flora_plan_mist::grow_mist;
+import package::flora_plan_sunny::grow_sunny;
+import package::flora_plan_campions::grow_bellflowers;
+import package::flora_plan_allotment::grow_allotment;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -98,6 +117,44 @@ fn place_alpines() {draw.instances=1u; grow_alpines();}
 fn place_fronds() {draw.instances=1u; grow_fronds();}
 @compute @workgroup_size(1)
 fn place_flax() {draw.instances=1u; grow_flax();}
+@compute @workgroup_size(1)
+fn place_bells() {draw.instances=1u; grow_bells();}
+@compute @workgroup_size(1)
+fn place_umbels() {draw.instances=1u; grow_umbels();}
+@compute @workgroup_size(1)
+fn place_parsley() {draw.instances=1u; grow_parsley();}
+@compute @workgroup_size(1)
+fn place_mulleins() {draw.instances=1u; grow_mulleins();}
+@compute @workgroup_size(1)
+fn place_whorls() {draw.instances=1u; grow_whorls();}
+@compute @workgroup_size(1)
+fn place_towers() {draw.instances=1u; grow_towers();}
+@compute @workgroup_size(1)
+fn place_composites() {draw.instances=1u; grow_composites();}
+@compute @workgroup_size(1)
+fn place_rosettes() {draw.instances=1u; grow_rosettes();}
+@compute @workgroup_size(1)
+fn place_legumes() {draw.instances=1u; grow_legumes();}
+@compute @workgroup_size(1)
+fn place_vines() {draw.instances=1u; grow_vines();}
+@compute @workgroup_size(1)
+fn place_mustards() {draw.instances=1u; grow_mustards();}
+@compute @workgroup_size(1)
+fn place_chicories() {draw.instances=1u; grow_chicories();}
+@compute @workgroup_size(1)
+fn place_greens() {draw.instances=1u; grow_greens();}
+@compute @workgroup_size(1)
+fn place_beds() {draw.instances=1u; grow_beds();}
+@compute @workgroup_size(1)
+fn place_hedges() {draw.instances=1u; grow_hedges();}
+@compute @workgroup_size(1)
+fn place_mist() {draw.instances=1u; grow_mist();}
+@compute @workgroup_size(1)
+fn place_sunny() {draw.instances=1u; grow_sunny();}
+@compute @workgroup_size(1)
+fn place_campions() {draw.instances=1u; grow_bellflowers();}
+@compute @workgroup_size(1)
+fn place_allotment() {draw.instances=1u; grow_allotment();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

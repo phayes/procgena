@@ -1,0 +1,27 @@
+name: Sweet Rocket
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- woodland
+- edge
+- hedgerow
+- garden
+- biennial
+- scented
+- lavender
+- purple
+- raceme
+- wildlife
+- farm
+- cutout
+aliases:
+- Hesperis matronalis
+flora:
+  default_seed: 723396
+  recipe:
+    species: Sweet Rocket

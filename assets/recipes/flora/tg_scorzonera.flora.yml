@@ -1,0 +1,26 @@
+name: Scorzonera
+group: Crops
+tags:
+- crop
+- europe
+- uk
+- sunny
+- garden
+- allotment
+- cultivated
+- field
+- perennial
+- lanceolate
+- yellow
+- ligulate
+- rosette
+- wildlife
+- farm
+- edible
+- cutout
+aliases:
+- Scorzonera hispanica
+flora:
+  default_seed: 746170
+  recipe:
+    species: Scorzonera

@@ -1,0 +1,27 @@
+name: Asparagus 'Connover's Colossal'
+group: Crops
+tags:
+- crop
+- europe
+- uk
+- asia
+- china
+- sunny
+- well-drained
+- allotment
+- garden
+- perennial
+- spear
+- feathery
+- yellow-green
+- berry
+- wildlife
+- farm
+- edible
+- cutout
+aliases:
+- Asparagus officinalis
+flora:
+  default_seed: 729765
+  recipe:
+    species: Asparagus 'Connover's Colossal'

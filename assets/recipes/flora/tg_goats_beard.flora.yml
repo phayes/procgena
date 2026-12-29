@@ -1,0 +1,28 @@
+name: Goat's-Beard
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- meadow
+- grassy
+- verge
+- roadside
+- pasture
+- biennial
+- yellow
+- linear
+- clasping
+- clock
+- wildlife
+- farm
+- cutout
+aliases:
+- Tragopogon pratensis
+flora:
+  default_seed: 737099
+  recipe:
+    species: Goat's-Beard
