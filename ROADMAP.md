@@ -1080,8 +1080,9 @@ to omit an unsupported v1 shader graph.
 - Measure cold generation, memory, transitions and overdraw on the mixed
   forest and a ground-cover control before changing default worlds.
 - Describe more field plants as data. 758 of them are drawn from
-  [plans](flora/README.md#plants-described-by-plans). The species that
-  TreeGen draws and Flora doesn't are listed in
+  [plans](flora/README.md#plants-described-by-plans), and 113 by shaders of
+  their own, some of them simpler than TreeGen's. The settings that TreeGen
+  has and Flora doesn't are listed in
   [pending.json](flora/tools/pending.json).
 - Finish the days of the year. The 402 species with a calendar can be drawn
   on [any day](flora/README.md#days-of-the-year). Still missing are the dry
@@ -1091,10 +1092,9 @@ to omit an unsupported v1 shader graph.
   leaves by default. Trees and shrubs grow *sprigs* (`detail: sprigs`) by
   default: modelled twigs, small branches, single leaves, flowers, fruit and
   cones, placed many times over the crown. [flora/README.md](flora/README.md)
-  lists the four species and the settings that keep cards. Studio's specimen
-  preview, its Ecotope and Biome viewers (with LODlets) and file export draw
-  them. Next, add them to Bevy and impostors, find a lighter model for leaves
-  with hundreds of leaflets, and give pears a shape of their own.
+  lists the settings that keep cards. Studio's specimen preview, its Ecotope
+  and Biome viewers (with LODlets) and file export draw them. Next, add them
+  to Bevy and impostors, and give the pears on a tree a shape of their own.
 - Place single fruits and vegetables. The 40 `produce` recipes, whole or cut
   open, are drawn by Studio and Bevy and can be exported. Ecotopes can't
   place them yet, and they have no impostors.

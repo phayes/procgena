@@ -146,7 +146,7 @@ ours:
   tg_japanese_larch: shape of the shoots
   tg_tamarack: shape of the shoots
   tg_garden_rose: leaves
-  tg_grapevine: leaves
+  tg_grapevine: leaves and grape stalks
   tg_western_sword_fern: modelled fronds
   tg_ant_tree: flowers
   tg_babul: flowers
@@ -176,6 +176,11 @@ ours:
   tg_wild_strawberry: leaves
   tg_virginia_wild_strawberry: leaves
   tg_garden_strawberry: leaflets
+  tg_garden_pea: flower stalks
+  tg_common_bean: flower stalks
+  tg_lentil: flower stalks
+  tg_chickpea: flower stalks
+  tg_grain_sorghum: grain stalks
 plants:
   tg_golden_rain_tree:
     version: 2.31.0

@@ -351,6 +351,13 @@ fn bush_leaf(at:vec3f,d:f32) {
 fn strig(at:vec3f,out:vec3f,t:f32) -> vec3f {
     return at+out*sin(1.5*t)+UP*(0.012*sin(PI*t)-0.15*t*t);
 }
+// The same on the straight pieces that the string is drawn with.
+const STRIG_ROWS=4u;
+fn on_strig(at:vec3f,out:vec3f,t:f32) -> vec3f {
+    let row=min(floor(t*f32(STRIG_ROWS)),f32(STRIG_ROWS)-1.0);
+    let step=1.0/f32(STRIG_ROWS);
+    return mix(strig(at,out,row*step),strig(at,out,(row+1.0)*step),t*f32(STRIG_ROWS)-row);
+}
 
 // The side shoots of a gooseberry or currant bush, with their leaves and fruit.
 fn bush(s:Shoot,i:u32,wood:vec3f,phase:f32) {
@@ -383,10 +390,10 @@ fn bush(s:Shoot,i:u32,wood:vec3f,phase:f32) {
         let many=select(6u,8u,red);
         let node=mix(root,tip,0.3);
         let out=polar(d+1.5,0.05,0.0);
-        begin_strand(4u,0.003,mix(base(),accent(),0.2),0.3,BARK,strig(node,out,0.0),strig(node,out,1.0),0.0);
-        for(var k=0u;k<=4u;k++) {mark(k,strig(node,out,0.25*f32(k)),UP,0.0);}
+        begin_strand(STRIG_ROWS,0.003,mix(base(),accent(),0.2),0.3,BARK,strig(node,out,0.0),strig(node,out,1.0),0.0);
+        for(var k=0u;k<=STRIG_ROWS;k++) {mark(k,strig(node,out,f32(k)/f32(STRIG_ROWS)),UP,0.0);}
         for(var k=0u;k<many;k++) {
-            let from_at=strig(node,out,0.3+0.7*f32(k)/f32(many-1u));
+            let from_at=on_strig(node,out,0.3+0.7*f32(k)/f32(many-1u));
             let at=beyond(from_at,f32(k)*TURN,0.0135,-0.002);
             stem(from_at,at,0.0011,0.0009,mix(base(),accent(),0.2),4u);
             fruit(at,select(0.0145,0.0125,red)*(1.0-0.045*f32(k)),phase);

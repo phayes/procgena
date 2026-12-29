@@ -63,7 +63,7 @@ densities directly into point entries would change both density and spacing.
 
 ## Source and data contract
 
-[ProcThreeTree 2.17.2](https://github.com/SamG-Coder/ProcThreeTree/tree/255c8568de9326f328588ce5be78ea827061c4a4)
+[ProcThreeTree 2.31.0](https://github.com/SamG-Coder/ProcThreeTree/tree/514ea2f9926d839d377fef7f5620336e8c9c1f63)
 is the pinned reference. The [extractor](../flora/tools/extract.mjs) reads
 the botanical catalogue, resolves species defaults and collects donor,
 crown, leaf, shrub, meadow and other plant parameters. Its output contains

@@ -87,8 +87,6 @@ fn venation() -> vec2f {
         case CABBAGE:{return vec2f(6.0,0.32);}
         case LETTUCE:{return vec2f(7.0,0.3);}
         case BEET:{return vec2f(8.0,0.2);}
-        // The same as the grooves in our own leaflets.
-        case STRAWBERRY:{return vec2f(11.0,0.32);}
         case RAPESEED,RADISH:{return vec2f(6.0,0.2);}
         case SOY,PEA:{return vec2f(7.0,0.2);}
         case BEAN,PEPPER:{return vec2f(6.0,0.26);}
@@ -99,13 +97,50 @@ fn venation() -> vec2f {
     }
 }
 
+// The shape of the strawberry's leaflets, which are our own: `strawberryLeaflet` in
+// flora/tools/plan-crops.mjs. Change both together.
+const LEAFLET_HALF=0.36;
+const LEAFLET_VEINS=11.0;
+const LEAFLET_TOOTH=0.17;
+const LEAFLET_BARE=0.32;
+const LEAFLET_TIP=0.72;
+const LEAFLET_CLIMB=0.32;
+const LEAFLET_POINT=0.8;
+
+// Where a side vein of such a leaflet leaves the middle and where it ends, both as the distance
+// from the foot and from the middle. `v` is its number as a share of all, from the foot on. This
+// follows `toothed_half` in `flora_leaf_halves.wesl`.
+fn leaflet_vein(v:f32) -> vec3f {
+    let t=v+LEAFLET_CLIMB*sin(PI*v)*(1.0-0.4*v);
+    let widest=1.0/(1.0+LEAFLET_TIP);
+    let half=LEAFLET_HALF*t*power(1.0-t,LEAFLET_TIP)/(widest*power(1.0-widest,LEAFLET_TIP));
+    // It runs into the gap below a tooth.
+    let deep=LEAFLET_TOOTH*smoothstep(0.6*LEAFLET_BARE,LEAFLET_BARE+0.15,t)*max(half,0.6*LEAFLET_HALF);
+    return vec3f(min(v,t-LEAFLET_POINT*half),t-LEAFLET_POINT*deep,max(0.002,half-deep));
+}
+// The place on such a leaflet that uses this part of the texture: how far it is from the foot, how
+// far from the middle to the edge, and the number of the vein there, which isn't whole between two.
+fn on_leaflet(uv:vec2f) -> vec3f {
+    // As `on_sheet` in `flora_leaf_halves.wesl` lays it out.
+    let along=saturate((uv.y-0.5)/0.441);
+    let aside=abs(uv.x-0.5)/0.45;
+    var low=0.0;
+    var high=1.0;
+    for(var i=0u;i<10u;i++) {
+        let v=0.5*(low+high);
+        let vein=leaflet_vein(v);
+        if mix(vein.x,vein.y,min(1.0,aside/vein.z))<along {low=v;} else {high=v;}
+    }
+    return vec3f(along,min(1.0,aside/leaflet_vein(low).z),LEAFLET_VEINS*0.5*(low+high));
+}
+
 // A broad leaf with side veins. Leaves of gourds use `uv.x` for the angle around the stalk and
 // `uv.y` for the distance from it.
 fn veined_finish(uv:vec2f) -> Finish {
     let f=p.crop_form;
     let palmate=f<=COURGETTE;
     let u=uv.x;
-    let v=uv.y;
+    var v=uv.y;
     // Read the noise in the flat layout of the leaf, so that it doesn't bend into rings.
     var flat=uv;
     if palmate {
@@ -120,6 +155,16 @@ fn veined_finish(uv:vec2f) -> Finish {
     var half=2.0*abs(u-0.5);
     var main=0.8*half;
     var thick=1.0-0.62*v;
+    // The strawberry's leaflets only cover the upper half of the picture. The lower one is for stems.
+    let ours=f==STRAWBERRY && v>0.49;
+    var place=vec3f(0.0);
+    if ours {
+        place=on_leaflet(uv);
+        v=place.x;
+        half=place.y;
+        main=0.8*abs(u-0.5)/(0.45*LEAFLET_HALF);
+        thick=1.0-0.62*v;
+    }
     if palmate {
         let lobe=5.0*u-2.5;
         half=2.0*abs(lobe-round(lobe));
@@ -130,7 +175,8 @@ fn veined_finish(uv:vec2f) -> Finish {
 
     // Side veins leave each main vein at an angle and run out to the margin.
     let pairs=venation();
-    var branch=pairs.x*(v-pairs.y*half*(0.8+0.42*half))+select(0.0,0.37,u<0.5 && f!=STRAWBERRY)+0.16*mottle;
+    var branch=pairs.x*(v-pairs.y*half*(0.8+0.42*half))+select(0.0,0.37,u<0.5)+0.16*mottle;
+    if ours {branch=place.z;}
     if palmate {branch=6.2*v*(cos(0.52*half)-1.1*sin(0.52*half))+0.1*mottle;}
     let off=abs(branch-round(branch));
     let vein=exp(-power(off/(0.046*(1.25-0.75*half)),1.4))*(1.0-0.35*half);

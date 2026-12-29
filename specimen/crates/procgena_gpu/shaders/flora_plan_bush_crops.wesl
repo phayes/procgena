@@ -113,7 +113,9 @@ fn pods(node:vec3f,a:f32,j:u32,f:u32) {
         pod(top,fall,side,long,r,skin,n::POD);
         bead(top,fall,0.62*r,0.5*r,green*0.95,5u,3u);
         if k==0u && j+3u>count_at(n::NODES) && !soy {
-            pea_flower(shift(top,side,0.012,0.03),side,select(select(0.026,0.017,fine),0.034,f==PEA),
+            let bloom=shift(top,side,0.012,0.03);
+            stem(top,bloom,0.0016,0.0012,green,ZERO,3u);
+            pea_flower(bloom,side,select(select(0.026,0.017,fine),0.034,f==PEA),
                 select(ink(0xf7f3eeu),ink(0xe2b4dcu),f==CHICKPEA));
         }
     }

@@ -2,12 +2,12 @@
 // `strawberry` and `vine` in plants/crop-geometry.js of ProcThreeTree 2.31.0. See
 // flora/LICENSE-TreeGen. The toothed leaflets of the strawberry are our own.
 import package::surface::{PI, UP, unit};
-import package::flora_plan_data::{word, rand, vary, around};
+import package::flora_plan_data::{word, rand, state, vary, around};
 import package::flora_plan_brush::{begin_layout, begin_stem, end_layout, count_at, radial, shift, buds, ripe, dry, blade,
     blade_with, Whim};
 import package::flora_plants_plan::{TAU, TURN};
-import package::flora_plan_herb::ink;
-import package::flora_plan_growth::{golden, arched_leaf};
+import package::flora_plan_herb::{ink, either_way};
+import package::flora_plan_growth::{golden, own_leaf};
 import package::flora_plan_crop_parts::{green, yield_colour, begin_crop, stand, tube, bead, stem, stalk, along, Arc,
     tendril, Coil, produce, broad, pod, blossom, BERRY, CUCUMBER, SQUASH, MELON, PUMPKIN, ZERO};
 import package::flora_plan_values::garden_crops as n;
@@ -146,6 +146,21 @@ fn raceme(foot:vec3f,lean:f32,a:f32,out:vec3f) {
 
 // Strawberry --------------------------------------------------------------------------------
 
+// One of our own leaflets. Its tip is `length` further along the level direction `side` than its
+// foot, and `rise` higher. For `outer`, see `toothed_half`.
+fn strawberry_leaflet(at:vec3f,side:vec3f,length:f32,rise:f32,outer:f32,colour:vec3f) {
+    // The leaf takes the first random number for its fold, and how far it bends over is the second.
+    // Only one of them counts for the rest of the plant.
+    let kept=state;
+    rand();
+    let after=state;
+    let bend=atan(0.2+0.16*either_way());
+    state=kept;
+    let start=atan2(rise,length)+bend;
+    own_leaf(at,side*cos(start)+UP*sin(start),sqrt(length*length+rise*rise)*cos(bend),2.0*bend,outer,colour,n::LEAFLET);
+    state=after;
+}
+
 fn strawberry(i:u32,count:u32,a:f32,out:vec3f) {
     let t=(f32(i)+0.4)/f32(count);
     let root=shift(ZERO,out,0.068,0.012);
@@ -158,10 +173,9 @@ fn strawberry(i:u32,count:u32,a:f32,out:vec3f) {
         let side=radial(a+1.26*k);
         let foot=shift(hand,side,0.035,0.018);
         tube(hand,foot,0.006,0.004,green,6u);
-        // The leaflets are our own. Each takes one random number more, for its shape.
         let size=select(0.304,0.365,k==0.0)*vary(0.48);
-        arched_leaf(foot,side,size,0.122-0.211*t,0.08,k,green*vary(0.64),n::LEAFLET);
-        rand();
+        // `radial` goes round the other way than `outer` counts.
+        strawberry_leaflet(foot,side,size,0.122-0.211*t,-k,green*vary(0.64));
     }
     if buds() || i%3u!=0u {return;}
 
