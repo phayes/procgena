@@ -1,0 +1,28 @@
+name: Bohemian Sedge
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- asia
+- japan
+- china
+- wetland
+- pond
+- mud
+- shore
+- ditch
+- sedge
+- annual
+- tufted
+- yellow
+- green
+- bohemia
+- cutout
+aliases:
+- Carex bohemica
+flora:
+  default_seed: 762961
+  recipe:
+    species: Bohemian Sedge

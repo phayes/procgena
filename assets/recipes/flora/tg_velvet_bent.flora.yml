@@ -1,0 +1,28 @@
+name: Velvet Bent
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- uk
+- wetland
+- acid
+- bog
+- meadow
+- pasture
+- perennial
+- creeping
+- fine
+- airy
+- purple
+- bohemia
+- cutout
+aliases:
+- Agrostis canina
+flora:
+  default_seed: 764505
+  recipe:
+    species: Velvet Bent

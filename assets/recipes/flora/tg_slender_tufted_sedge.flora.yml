@@ -1,0 +1,26 @@
+name: Slender Tufted-Sedge
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- uk
+- wetland
+- marsh
+- fen
+- riverbank
+- meadow
+- sedge
+- perennial
+- upright
+- dark
+- spikes
+- bohemia
+- cutout
+aliases:
+- Carex acuta
+flora:
+  default_seed: 763154
+  recipe:
+    species: Slender Tufted-Sedge

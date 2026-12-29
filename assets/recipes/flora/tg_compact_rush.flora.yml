@@ -1,0 +1,27 @@
+name: Compact Rush
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- uk
+- wetland
+- damp
+- meadow
+- pasture
+- bog
+- ditch
+- rush
+- perennial
+- tufted
+- upright
+- brown
+- bohemia
+- cutout
+aliases:
+- Juncus conglomeratus
+flora:
+  default_seed: 764119
+  recipe:
+    species: Compact Rush

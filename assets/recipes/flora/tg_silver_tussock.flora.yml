@@ -1,0 +1,24 @@
+name: Silver Tussock
+group: Grasses
+tags:
+- grass
+- groundcover
+- oceania
+- new-zealand
+- grassland
+- coastal
+- mountain
+- scrub
+- perennial
+- evergreen
+- tufted
+- silver
+- pale
+- arching
+- cutout
+aliases:
+- Poa cita
+flora:
+  default_seed: 827037
+  recipe:
+    species: Silver Tussock

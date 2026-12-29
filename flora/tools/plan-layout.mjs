@@ -52,15 +52,16 @@ export const strip = (points) => grid(points - 1, 1)
 /**
  * The plan of a tufted grass. `head` is the space for a flower stem with its leaves, and
  * `stem` that for a leaf. `lush` holds how many more leaves and flower stems the lush variant
- * has, and `seeded` how many more flower stems the one in seed has. The shader also gets `tall`,
- * the height of the species in metres.
+ * has, and `seeded` how many more flower stems the one in seed has. `rounded` is for numbers that
+ * are rounded to the nearest instead of up. The shader also gets `tall`, the height of the
+ * species in metres.
  */
-export function grass(kind, s, { numbers, head, lush, seeded, ...more }) {
+export function grass(kind, s, { numbers, head, lush, seeded, rounded, ...more }) {
     return layout(kind, s, {
         ...more,
         stems: s.count,
         numbers: { rise: s.rise, arch: s.arch, panicle: s.panicle, tall: s.height, ...numbers },
-        tuft: { heads: s.heads, lush, seeded, short: 0.58, pieces: Math.ceil(head.pieces), vertices: Math.ceil(head.vertices) },
+        tuft: { heads: s.heads, lush, seeded, rounded, short: 0.58, pieces: Math.ceil(head.pieces), vertices: Math.ceil(head.vertices) },
     })
 }
 

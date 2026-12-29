@@ -1,0 +1,26 @@
+name: Greater Tussock-Sedge
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- uk
+- wetland
+- marsh
+- fen
+- swamp
+- woodland
+- sedge
+- perennial
+- arching
+- brown
+- tufted
+- bohemia
+- cutout
+aliases:
+- Carex paniculata
+flora:
+  default_seed: 763347
+  recipe:
+    species: Greater Tussock-Sedge

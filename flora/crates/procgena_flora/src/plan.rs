@@ -149,6 +149,8 @@ pub struct Tuft {
     pub lush: [f64; 2],
     /// How many times as many flower heads the `seeded` variant has.
     pub seeded: f64,
+    /// Rounds both numbers to the nearest whole number, instead of up.
+    pub rounded: bool,
     /// Height of the `short` variant, as a fraction of the height of the others.
     pub short: f64,
     /// The most surfaces and vertices for each flower head with its stem.

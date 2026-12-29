@@ -1,0 +1,32 @@
+name: Hare's-Tail Cottongrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- north-america
+- usa
+- canada
+- asia
+- japan
+- china
+- uk
+- wetland
+- bog
+- peat
+- acid
+- moorland
+- sedge
+- perennial
+- tufted
+- white
+- fine
+- bohemia
+- cutout
+aliases:
+- Eriophorum vaginatum
+flora:
+  default_seed: 763540
+  recipe:
+    species: Hare's-Tail Cottongrass

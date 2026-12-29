@@ -1,0 +1,29 @@
+name: Marsh Meadow-Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- north-america
+- usa
+- canada
+- asia
+- china
+- wetland
+- marsh
+- riverbank
+- meadow
+- ditch
+- perennial
+- spreading
+- loose
+- golden
+- bohemia
+- cutout
+aliases:
+- Poa palustris
+flora:
+  default_seed: 764698
+  recipe:
+    species: Marsh Meadow-Grass

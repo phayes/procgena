@@ -9,6 +9,8 @@ import { mints } from './plan-mints.mjs'
 import { nettles } from './plan-nettles.mjs'
 import { pastures } from './plan-pasture.mjs'
 import { meadowGrasses } from './plan-cz-grasses.mjs'
+import { wetlands } from './plan-cz-wetlands.mjs'
+import { tussocks } from './plan-nz-tussocks.mjs'
 import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
@@ -64,7 +66,7 @@ const centres = numbers('centres')
 const pictured = Object.keys(wildPlans).filter((species) => nativeLeaf({ species, detail: 'closeup' })?.herb)
 const plans = {
     ...planData(wildPlans, outlines, new Set(pictured)), ...mints(cover), ...nettles(cover),
-    ...pastures(cover), ...meadowGrasses(cover),
+    ...pastures(cover), ...meadowGrasses(cover), ...wetlands(cover), ...tussocks(cover),
 }
 
 // Include only real botanical records. Missing recipes must fail here since

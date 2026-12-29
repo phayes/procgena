@@ -272,7 +272,12 @@ impl Packer<'_> {
             } else {
                 1.
             };
-            (self.plan.stems.unwrap_or(0.) * density * more).ceil() as u32
+            let count = self.plan.stems.unwrap_or(0.) * density * more;
+            if tuft.rounded && density > 0. {
+                js_round(count).max(1.) as u32
+            } else {
+                count.ceil() as u32
+            }
         } else if density > 0. {
             js_round(self.plan.stems.unwrap_or(5.) * density).max(1.) as u32
         } else {
@@ -288,7 +293,12 @@ impl Packer<'_> {
                 "seeded" => tuft.seeded,
                 _ => 1.,
             };
-            (tuft.heads * self.density() * more).ceil() as u32
+            let count = tuft.heads * self.density() * more;
+            if tuft.rounded {
+                js_round(count) as u32
+            } else {
+                count.ceil() as u32
+            }
         })
     }
 
