@@ -113,6 +113,10 @@ pub struct Season {
     pub full_density: f64,
     /// Length of its leaves on this day, as a share of their full length. Never 0.
     pub leaf_scale: f64,
+    /// Whether the `habit` that the recipe asks for leaves the tree without flowers and fruit
+    /// all year, as it does for a dead one. The habit of a dated recipe can't tell, because
+    /// a natural tree has the habit `winter` while it rests.
+    pub barren: bool,
     // Share of the full height.
     height: f64,
     flowers: f64,
@@ -358,6 +362,21 @@ fn turns(p: &Recipe) -> bool {
 }
 
 impl Recipe {
+    /// Whether a tree of this recipe has no flowers or fruit, because its `habit` leaves it
+    /// dead, damaged or bare. On a dated recipe, this goes by the habit before it was dated.
+    #[must_use]
+    pub fn is_barren(&self) -> bool {
+        self.season.as_ref().map_or_else(
+            || {
+                matches!(
+                    self.habit.as_str(),
+                    "winter" | "dead" | "charred" | "uprooted"
+                )
+            },
+            |season| season.barren,
+        )
+    }
+
     /// Returns the recipe with the height, leaves and colours that the plant has on its `day`,
     /// and with its `season`. Without a day, and for a species without a calendar, that is the
     /// same recipe.
@@ -383,6 +402,7 @@ impl Recipe {
         Plant { p: self, c: row }.grow(&mut recipe, &mut season);
         season.full_density = self.density;
         season.leaf_scale = recipe.leaf_size / self.leaf_size;
+        season.barren = self.is_barren();
 
         // Flowers and fruit that the recipe adds have the same dates as the species' own.
         match recipe.organ.as_str() {
@@ -522,6 +542,7 @@ impl Season {
             variant: None,
             full_density: 1.,
             leaf_scale: 1.,
+            barren: false,
             height,
             flowers,
             seed,
@@ -683,10 +704,15 @@ impl Plant<'_> {
         } else {
             q.leaf = mix(&p.leaf, &c.autumn, self.turned(s));
         }
-        if s.resting && !s.open_or_seeding() {
-            q.habit = "winter".into();
-        }
         q.density *= s.leaves.max(s.flowers).max(s.seed);
+        if s.resting && !s.open_or_seeding() {
+            // Trees with a habit of their own, such as pollarded ones, keep their shape.
+            if p.habit == "natural" {
+                q.habit = "winter".into();
+            } else {
+                q.density = 0.;
+            }
+        }
 
         match p.species.as_str() {
             "Common Ninebark" => {

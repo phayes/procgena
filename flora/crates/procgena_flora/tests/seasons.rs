@@ -105,6 +105,25 @@ fn a_plant_without_a_day_stays_as_it_is() {
 }
 
 #[test]
+fn a_tree_keeps_the_habit_that_it_was_given() {
+    let dated = |habit: &str, day: u32| {
+        let mut options = read(&json!({"species": "Staghorn Sumac", "day": day}));
+        options.recipe.habit = habit.into();
+        options.on_its_day().recipe
+    };
+
+    // Resting in spring, with the fruit of last year.
+    assert!(!dated("natural", 100).is_barren());
+    let pollarded = dated("pollarded", 100);
+    assert_eq!(pollarded.habit, "pollarded");
+    assert_eq!(pollarded.density, 0.);
+    assert_eq!(dated("pollarded", 200).habit, "pollarded");
+    // A tree that is bare by choice stays so in summer.
+    assert!(dated("winter", 200).is_barren());
+    assert!(dated("dead", 200).is_barren());
+}
+
+#[test]
 fn only_plants_with_a_calendar_have_a_day() {
     for species in species() {
         let fields = [

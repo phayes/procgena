@@ -1,7 +1,7 @@
 //! Large or clustered fruit that a tree bears on its shoots or old wood, such as jackfruit, figs
 //! and rowan berries. `profiles.json` says which species have it, and [`FORMS`] how each form
 //! is built.
-use super::blooms::{barren, linear};
+use super::blooms::linear;
 use procgena_flora::{Recipe, profile, seasonal_organs};
 use serde_json::Value;
 
@@ -162,7 +162,7 @@ pub(crate) fn harvest(r: &Recipe) -> Option<Harvest> {
             return None;
         }
     }
-    let bare = barren(r) || matches!(r.habit.as_str(), "sapling" | "pollarded");
+    let bare = r.is_barren() || matches!(r.habit.as_str(), "sapling" | "pollarded");
     if !spec.is_object() || !r.uses_sprigs() || r.organ != "native" || bare || density <= 0.05 {
         return None;
     }

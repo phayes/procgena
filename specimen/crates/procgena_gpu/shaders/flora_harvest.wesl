@@ -9,7 +9,7 @@ import package::flora_common::{p, axes, deposit_leaf, radial, rng, unit, PI, UP}
 import package::flora_limb::{axis_at, wooded};
 import package::flora_sprig_harvest::{harvest, harvest_model, SAUSAGE, TRUNK, TWIG, VERSIONS};
 import package::flora_sprig_mesh::sprig_draws;
-import package::flora_sprigs::{placement_capacity, placements, Placement};
+import package::flora_sprigs::{placement_capacity, placements, shoot_at, Placement};
 import package::streams::axis_angle;
 
 // Number of the first cluster, past those of all leaves and flower heads.
@@ -105,7 +105,7 @@ fn on_shoots() {
                 continue;
             }
             if pass_ == 1u && next < n && i == u32((f32(next) + 0.5) * f32(able) / f32(n)) {
-                place(at, unit(vec3f(at.x, 0, at.z) + vec3f(1e-5, 0, 0)), id, u32(draw() * 5.999));
+                place(shoot_at(id, 1.0), unit(vec3f(at.x, 0, at.z) + vec3f(1e-5, 0, 0)), id, u32(draw() * 5.999));
                 next++;
             }
             i++;
