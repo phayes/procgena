@@ -1,0 +1,28 @@
+name: Creeping Buttercup
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- japan
+- china
+- uk
+- damp
+- meadow
+- ditch
+- pasture
+- perennial
+- yellow
+- creeping
+- trifoliate
+- bohemia
+- cutout
+aliases:
+- Ranunculus repens
+flora:
+  default_seed: 773383
+  recipe:
+    species: Creeping Buttercup

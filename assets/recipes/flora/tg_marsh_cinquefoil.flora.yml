@@ -1,0 +1,34 @@
+name: Marsh Cinquefoil
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- asia
+- japan
+- china
+- czechia
+- marsh
+- bog
+- pond
+- margin
+- wetland
+- perennial
+- red
+- purple
+- pinnate
+- toothed
+- wildlife
+- farm
+- cutout
+aliases:
+- Comarum palustre
+flora:
+  default_seed: 737292
+  recipe:
+    species: Marsh Cinquefoil

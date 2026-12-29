@@ -13,8 +13,44 @@ import package::flora_plants_epiphytes::epiphyte;
 import package::flora_plants_ground::{moss,ground};
 import package::flora_plants_meadow::meadow;
 import package::flora_plants_plan::grow_plan;
-import package::flora_plan_surfaces::draw_piece;
+import package::flora_plan_surfaces::{draw_piece, measure_piece, fit_plant};
 import package::flora_plan_tiers::grow_tiers;
+import package::flora_plan_nettles::grow_nettles;
+import package::flora_plan_pasture::grow_pasture;
+import package::flora_plan_meadow::grow_meadow_grass;
+import package::flora_plan_wetland::grow_wetland;
+import package::flora_plan_tussock::grow_tussock;
+import package::flora_plan_spires::grow_spires;
+import package::flora_plan_bulbs::grow_bulbs;
+import package::flora_plan_orchids::grow_orchids;
+import package::flora_plan_glades::grow_glades;
+import package::flora_plan_woodland::grow_woodland;
+import package::flora_plan_fields::grow_fields;
+import package::flora_plan_margins::grow_margins;
+import package::flora_plan_ponds::grow_ponds;
+import package::flora_plan_lilies::grow_lilies;
+import package::flora_plan_alpines::grow_alpines;
+import package::flora_plan_fronds::grow_fronds;
+import package::flora_plan_flax::grow_flax;
+import package::flora_plan_bells::grow_bells;
+import package::flora_plan_umbels::grow_umbels;
+import package::flora_plan_parsley::grow_parsley;
+import package::flora_plan_mulleins::grow_mulleins;
+import package::flora_plan_whorls::grow_whorls;
+import package::flora_plan_towers::grow_towers;
+import package::flora_plan_composites::grow_composites;
+import package::flora_plan_rosettes::grow_rosettes;
+import package::flora_plan_legumes::grow_legumes;
+import package::flora_plan_vines::grow_vines;
+import package::flora_plan_mustards::grow_mustards;
+import package::flora_plan_chicories::grow_chicories;
+import package::flora_plan_greens::grow_greens;
+import package::flora_plan_beds::grow_beds;
+import package::flora_plan_hedges::grow_hedges;
+import package::flora_plan_mist::grow_mist;
+import package::flora_plan_sunny::grow_sunny;
+import package::flora_plan_campions::grow_bellflowers;
+import package::flora_plan_allotment::grow_allotment;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 import package::flora_scrub::scrub;
 import package::flora_vines::vine;
@@ -49,10 +85,93 @@ fn place_plan() {
     if word(PLANT_TIERS)!=0u {grow_tiers();} else {grow_plan();}
 }
 
+// The first pass for plans with a layout, by its kind.
+@compute @workgroup_size(1)
+fn place_nettles() {draw.instances=1u; grow_nettles();}
+@compute @workgroup_size(1)
+fn place_pasture() {draw.instances=1u; grow_pasture();}
+@compute @workgroup_size(1)
+fn place_meadow() {draw.instances=1u; grow_meadow_grass();}
+@compute @workgroup_size(1)
+fn place_wetland() {draw.instances=1u; grow_wetland();}
+@compute @workgroup_size(1)
+fn place_tussock() {draw.instances=1u; grow_tussock();}
+@compute @workgroup_size(1)
+fn place_spires() {draw.instances=1u; grow_spires();}
+@compute @workgroup_size(1)
+fn place_bulbs() {draw.instances=1u; grow_bulbs();}
+@compute @workgroup_size(1)
+fn place_orchids() {draw.instances=1u; grow_orchids();}
+@compute @workgroup_size(1)
+fn place_glades() {draw.instances=1u; grow_glades();}
+@compute @workgroup_size(1)
+fn place_woodland() {draw.instances=1u; grow_woodland();}
+@compute @workgroup_size(1)
+fn place_fields() {draw.instances=1u; grow_fields();}
+@compute @workgroup_size(1)
+fn place_margins() {draw.instances=1u; grow_margins();}
+@compute @workgroup_size(1)
+fn place_ponds() {draw.instances=1u; grow_ponds();}
+@compute @workgroup_size(1)
+fn place_lilies() {draw.instances=1u; grow_lilies();}
+@compute @workgroup_size(1)
+fn place_alpines() {draw.instances=1u; grow_alpines();}
+@compute @workgroup_size(1)
+fn place_fronds() {draw.instances=1u; grow_fronds();}
+@compute @workgroup_size(1)
+fn place_flax() {draw.instances=1u; grow_flax();}
+@compute @workgroup_size(1)
+fn place_bells() {draw.instances=1u; grow_bells();}
+@compute @workgroup_size(1)
+fn place_umbels() {draw.instances=1u; grow_umbels();}
+@compute @workgroup_size(1)
+fn place_parsley() {draw.instances=1u; grow_parsley();}
+@compute @workgroup_size(1)
+fn place_mulleins() {draw.instances=1u; grow_mulleins();}
+@compute @workgroup_size(1)
+fn place_whorls() {draw.instances=1u; grow_whorls();}
+@compute @workgroup_size(1)
+fn place_towers() {draw.instances=1u; grow_towers();}
+@compute @workgroup_size(1)
+fn place_composites() {draw.instances=1u; grow_composites();}
+@compute @workgroup_size(1)
+fn place_rosettes() {draw.instances=1u; grow_rosettes();}
+@compute @workgroup_size(1)
+fn place_legumes() {draw.instances=1u; grow_legumes();}
+@compute @workgroup_size(1)
+fn place_vines() {draw.instances=1u; grow_vines();}
+@compute @workgroup_size(1)
+fn place_mustards() {draw.instances=1u; grow_mustards();}
+@compute @workgroup_size(1)
+fn place_chicories() {draw.instances=1u; grow_chicories();}
+@compute @workgroup_size(1)
+fn place_greens() {draw.instances=1u; grow_greens();}
+@compute @workgroup_size(1)
+fn place_beds() {draw.instances=1u; grow_beds();}
+@compute @workgroup_size(1)
+fn place_hedges() {draw.instances=1u; grow_hedges();}
+@compute @workgroup_size(1)
+fn place_mist() {draw.instances=1u; grow_mist();}
+@compute @workgroup_size(1)
+fn place_sunny() {draw.instances=1u; grow_sunny();}
+@compute @workgroup_size(1)
+fn place_campions() {draw.instances=1u; grow_bellflowers();}
+@compute @workgroup_size(1)
+fn place_allotment() {draw.instances=1u; grow_allotment();}
+
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {
     draw_piece(id.x);
 }
+
+// A measured plant takes these two passes before it is drawn. The first finds its bounds, and
+// the second works out the scale for it.
+@compute @workgroup_size(8)
+fn measure_plan(@builtin(global_invocation_id) id:vec3u) {
+    measure_piece(id.x);
+}
+@compute @workgroup_size(1)
+fn scale_plan() {fit_plant();}
 
 @compute @workgroup_size(1)
 fn finish_plan() {

@@ -1,0 +1,29 @@
+name: Pale Yellow-Eyed Grass
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- south-america
+- chile
+- sunny
+- garden
+- border
+- gravel
+- perennial
+- pale
+- yellow
+- iris
+- striped
+- fan
+- wildlife
+- farm
+- cutout
+aliases:
+- Sisyrinchium striatum
+flora:
+  default_seed: 750995
+  recipe:
+    species: Pale Yellow-Eyed Grass

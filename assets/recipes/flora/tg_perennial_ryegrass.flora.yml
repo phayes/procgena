@@ -1,0 +1,25 @@
+name: Perennial Ryegrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- uk
+- grassland
+- pasture
+- meadow
+- turf
+- roadside
+- perennial
+- tufted
+- folded
+- glossy
+- bohemia
+- cutout
+aliases:
+- Lolium perenne
+flora:
+  default_seed: 762382
+  recipe:
+    species: Perennial Ryegrass

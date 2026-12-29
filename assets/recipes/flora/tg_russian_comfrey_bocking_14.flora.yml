@@ -1,0 +1,27 @@
+name: Russian Comfrey (Bocking 14)
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- farm
+- garden
+- field
+- margin
+- damp
+- herb
+- perennial
+- summer
+- purple
+- blue
+- pink
+- wildlife
+- cutout
+aliases:
+- Symphytum × uplandicum
+flora:
+  default_seed: 717220
+  recipe:
+    species: Russian Comfrey (Bocking 14)

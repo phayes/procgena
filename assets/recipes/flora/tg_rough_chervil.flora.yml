@@ -1,0 +1,30 @@
+name: Rough Chervil
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- hedge
+- bank
+- woodland
+- edge
+- verge
+- shade
+- biennial
+- white
+- pinnate
+- purple
+- spotted
+- umbel
+- wildlife
+- farm
+- cutout
+aliases:
+- Chaerophyllum temulum
+flora:
+  default_seed: 754469
+  recipe:
+    species: Rough Chervil

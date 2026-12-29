@@ -1,0 +1,33 @@
+name: Purple Loosestrife
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- oceania
+- australia
+- asia
+- japan
+- china
+- czechia
+- wetland
+- ditch
+- pond
+- riverbank
+- marsh
+- perennial
+- reddish
+- purple
+- whorls
+- lanceolate
+- wildlife
+- farm
+- cutout
+aliases:
+- Lythrum salicaria
+flora:
+  default_seed: 732660
+  recipe:
+    species: Purple Loosestrife

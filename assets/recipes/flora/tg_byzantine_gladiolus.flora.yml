@@ -1,0 +1,26 @@
+name: Byzantine Gladiolus
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- garden
+- border
+- grassland
+- perennial
+- corm
+- magenta
+- sword
+- spike
+- wildlife
+- farm
+- cutout
+aliases:
+- Gladiolus communis subsp. byzantinus
+flora:
+  default_seed: 749258
+  recipe:
+    species: Byzantine Gladiolus

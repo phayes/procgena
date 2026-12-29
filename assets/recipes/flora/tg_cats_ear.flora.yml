@@ -1,0 +1,28 @@
+name: Cat's-Ear
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- lawn
+- dry
+- grassland
+- pasture
+- verge
+- perennial
+- yellow
+- hairy
+- forked
+- rosette
+- wildlife
+- farm
+- cutout
+aliases:
+- Hypochaeris radicata
+flora:
+  default_seed: 742117
+  recipe:
+    species: Cat's-Ear

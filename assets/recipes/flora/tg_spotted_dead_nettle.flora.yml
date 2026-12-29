@@ -1,0 +1,32 @@
+name: Spotted Dead-Nettle
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- woodland
+- edge
+- hedge
+- damp
+- shade
+- garden
+- perennial
+- creeping
+- pink
+- purple
+- spotted
+- hooded
+- wildlife
+- farm
+- cutout
+aliases:
+- Lamium maculatum
+flora:
+  default_seed: 744047
+  recipe:
+    species: Spotted Dead-Nettle

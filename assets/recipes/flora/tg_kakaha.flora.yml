@@ -1,0 +1,22 @@
+name: Kakaha
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- forest
+- wetland
+- swamp
+- mountain
+- evergreen
+- perennial
+- orange
+- fruit
+- silver
+- strap
+aliases:
+- Astelia fragrans
+flora:
+  default_seed: 830897
+  recipe:
+    species: Kakaha

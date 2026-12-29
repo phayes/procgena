@@ -1,0 +1,27 @@
+name: Yellow Rattle
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- grassland
+- meadow
+- pasture
+- hayfield
+- annual
+- yellow
+- opposite
+- toothed
+- hemiparasite
+- wildlife
+- farm
+- cutout
+aliases:
+- Rhinanthus minor
+flora:
+  default_seed: 728221
+  recipe:
+    species: Yellow Rattle

@@ -1,0 +1,27 @@
+name: Martagon Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- woodland
+- meadow
+- limestone
+- perennial
+- bulb
+- summer
+- pink
+- spotted
+- whorled
+- bohemia
+- cutout
+aliases:
+- Lilium martagon
+flora:
+  default_seed: 766821
+  recipe:
+    species: Martagon Lily

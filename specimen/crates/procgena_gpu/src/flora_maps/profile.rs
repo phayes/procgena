@@ -127,7 +127,26 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
         "bamboo" | "marine" | "succulent" | "epiphyte" | "marsh"
     ) || matches!(
         host["nature"]["form"].as_str(),
-        Some("banana" | "ti" | "cane" | "tulip" | "cattail" | "espeletia")
+        Some(
+            "banana"
+                | "ti"
+                | "cane"
+                | "tulip"
+                | "cattail"
+                | "espeletia"
+                | "alpineLyallii"
+                | "alpineHortensia"
+                | "alpineCirratum"
+                | "alpineIxioides"
+                | "alpineSemicordata"
+                | "alpineAurea"
+                | "alpineFragrans"
+                | "alpineCorymbifera"
+                | "alpineSpeciosum"
+                | "alpineRossii"
+                | "harakeke"
+                | "wharariki"
+        )
     );
     if words[48] == 0 {
         words[61] = bits(0.5);

@@ -1,0 +1,33 @@
+name: Cuckooflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- asia
+- japan
+- china
+- czechia
+- damp
+- meadow
+- pasture
+- stream
+- bank
+- perennial
+- pink
+- violet
+- pinnate
+- wildlife
+- farm
+- cutout
+aliases:
+- Cardamine pratensis
+flora:
+  default_seed: 734011
+  recipe:
+    species: Cuckooflower

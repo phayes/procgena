@@ -1,0 +1,23 @@
+name: New Zealand Harebell
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- mountain
+- grassland
+- alpine
+- rocky
+- perennial
+- flowering
+- blue
+- white
+- bells
+- star
+- low-growing
+aliases:
+- Wahlenbergia albomarginata
+flora:
+  default_seed: 831862
+  recipe:
+    species: New Zealand Harebell

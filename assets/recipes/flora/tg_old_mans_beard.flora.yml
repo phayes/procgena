@@ -1,0 +1,28 @@
+name: Old Man's Beard
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- chalk
+- hedge
+- scrub
+- woodland
+- edge
+- climber
+- woody
+- white
+- pinnate
+- plumes
+- wildlife
+- farm
+- cutout
+aliases:
+- Clematis vitalba
+flora:
+  default_seed: 745977
+  recipe:
+    species: Old Man's Beard

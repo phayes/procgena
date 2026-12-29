@@ -84,7 +84,7 @@ fn plants_default_to_modelled_leaves() {
             cards.push(name);
         }
     }
-    assert_eq!(modelled, 363);
+    assert_eq!(modelled, 571);
     assert!(cards.is_empty(), "{cards:?} still use cards");
 
     // An explicit `balanced` setting overrides the default and keeps leaf cards.

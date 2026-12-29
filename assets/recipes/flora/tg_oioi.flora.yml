@@ -1,0 +1,25 @@
+name: Oioi
+group: Grasses
+tags:
+- grass
+- groundcover
+- oceania
+- new-zealand
+- wetland
+- coastal
+- marsh
+- rush
+- perennial
+- evergreen
+- jointed
+- upright
+- grey
+- green
+- brown
+- cutout
+aliases:
+- Apodasmia similis
+flora:
+  default_seed: 827423
+  recipe:
+    species: Oioi

@@ -1,0 +1,29 @@
+name: Salad Burnet
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- africa
+- south-africa
+- dry
+- grassland
+- chalk
+- bank
+- garden
+- herb
+- perennial
+- crimson
+- pinnate
+- round
+- wildlife
+- farm
+- cutout
+aliases:
+- Poterium sanguisorba
+flora:
+  default_seed: 754662
+  recipe:
+    species: Salad Burnet

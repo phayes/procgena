@@ -1,0 +1,34 @@
+name: Great Willowherb
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- japan
+- china
+- india
+- africa
+- south-africa
+- czechia
+- wetland
+- ditch
+- riverbank
+- pond
+- margin
+- perennial
+- magenta
+- pink
+- opposite
+- toothed
+- wildlife
+- farm
+- cutout
+aliases:
+- Epilobium hirsutum
+flora:
+  default_seed: 747907
+  recipe:
+    species: Great Willowherb

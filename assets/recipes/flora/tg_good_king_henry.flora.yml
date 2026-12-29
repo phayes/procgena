@@ -1,0 +1,26 @@
+name: Good King Henry
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- farmyard
+- verge
+- disturbed
+- ground
+- herb
+- perennial
+- green
+- triangular
+- spike
+- wildlife
+- farm
+- cutout
+aliases:
+- Blitum bonus-henricus
+flora:
+  default_seed: 717992
+  recipe:
+    species: Good King Henry

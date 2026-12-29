@@ -1,0 +1,27 @@
+name: Mountain Melick
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- asia
+- japan
+- china
+- uk
+- woodland
+- shade
+- rocky
+- slopes
+- perennial
+- nodding
+- purple
+- arching
+- bohemia
+- cutout
+aliases:
+- Melica nutans
+flora:
+  default_seed: 761417
+  recipe:
+    species: Mountain Melick

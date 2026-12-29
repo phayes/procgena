@@ -1,0 +1,28 @@
+name: Sanicle
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- shady
+- woodland
+- hedge
+- bank
+- moist
+- perennial
+- pink
+- palmate
+- umbel
+- burrs
+- wildlife
+- farm
+- cutout
+aliases:
+- Sanicula europaea
+flora:
+  default_seed: 740380
+  recipe:
+    species: Sanicle

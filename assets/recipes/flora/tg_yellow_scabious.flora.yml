@@ -1,0 +1,28 @@
+name: Yellow Scabious
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- dry
+- grassland
+- slope
+- chalk
+- sunny
+- perennial
+- yellow
+- cream
+- opposite
+- pinnate
+- bohemia
+- cutout
+aliases:
+- Scabiosa ochroleuca
+flora:
+  default_seed: 768944
+  recipe:
+    species: Yellow Scabious

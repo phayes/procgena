@@ -786,14 +786,22 @@ fn small_plants_with_toothed_leaves_fit_their_buffers() {
 /// Every plant with a plan draws something, in every state it can be in and with the settings
 /// that make it largest. A plant that needs more room than its plan promises has no triangles
 /// at all.
+///
+/// `PROCGENA_FLORA_SPECIES` picks the species: parts of names, separated by commas. Without it,
+/// all are checked.
 #[test]
 #[ignore = "requires a GPU"]
 fn planned_plants_fit_their_buffers() {
     let (d, q) = device();
     let generator = Generator::new(&d);
+    let words = std::env::var("PROCGENA_FLORA_SPECIES").unwrap_or_default();
+    let words: Vec<_> = words.split(',').collect();
     let mut largest = (0, String::new());
     let mut emptiest = (1_f64, String::new());
     for species in procgena_flora::plan::planned_species() {
+        if !words.iter().any(|word| species.contains(word)) {
+            continue;
+        }
         let info = procgena_flora::profile(species).unwrap();
         for variant in info["catalogue"]["variants"].as_array().unwrap() {
             for settings in [
@@ -808,6 +816,10 @@ fn planned_plants_fit_their_buffers() {
                 input["variant"] = variant.clone();
                 if input["detail"].is_null() {
                     input["detail"] = "closeup".into();
+                }
+                // Herbs that are scaled as a whole have no density.
+                if info["settings"]["density"].is_null() {
+                    input.as_object_mut().unwrap().remove("density");
                 }
                 let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
                 recipe.flora = procgena_flora::import_treegen(&input.to_string())

@@ -1,0 +1,31 @@
+name: Tufted Vetch
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- japan
+- china
+- czechia
+- meadow
+- hedge
+- verge
+- grassland
+- climber
+- perennial
+- violet
+- purple
+- pinnate
+- tendrils
+- wildlife
+- farm
+- cutout
+aliases:
+- Vicia cracca
+flora:
+  default_seed: 723010
+  recipe:
+    species: Tufted Vetch

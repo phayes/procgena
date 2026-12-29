@@ -1,0 +1,26 @@
+name: Chinese Artichoke
+group: Crops
+tags:
+- crop
+- europe
+- uk
+- asia
+- china
+- garden
+- cultivated
+- field
+- allotment
+- perennial
+- tuberous
+- red-purple
+- whorled
+- wildlife
+- farm
+- edible
+- cutout
+aliases:
+- Stachys affinis
+flora:
+  default_seed: 719922
+  recipe:
+    species: Chinese Artichoke

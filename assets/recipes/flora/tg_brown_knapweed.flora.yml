@@ -1,0 +1,24 @@
+name: Brown Knapweed
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- meadow
+- pasture
+- verge
+- grassland
+- perennial
+- pink
+- purple
+- lanceolate
+- bohemia
+- cutout
+aliases:
+- Centaurea jacea
+flora:
+  default_seed: 768751
+  recipe:
+    species: Brown Knapweed

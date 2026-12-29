@@ -3,7 +3,10 @@
 use super::{Bounds, GpuMesh, Materials, Specimen, Vertex};
 use procgena_flora::{FloraOptions, FloraRecipe, GameLevel, Settings, growth_settings};
 use procgena_texture::TextureOptions;
-use std::sync::OnceLock;
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock},
+};
 use wgpu::{util::DeviceExt, *};
 
 mod plans;
@@ -78,11 +81,9 @@ impl Request {
         }
         let extra = (p.shoots as f64 * p.buds).ceil() as u32;
         let stride = if fern { 0 } else { woody::stride(&p, extra) };
-        let plan = if plant && p.close {
-            plans::pack(&p)
-        } else {
-            None
-        };
+        // A measured plant has no cards, so it is a mesh at every level of detail.
+        let plan = plant.then(|| plans::pack(&p)).flatten();
+        let plan = plan.filter(|plan| p.close || plan.measured);
         let axes = if let Some(plan) = &plan {
             plan.limbs
         } else if plant {
@@ -599,7 +600,7 @@ pub fn flora_limits(o: &FloraOptions, lower: bool) -> ([u32; 2], [f32; 3], f32) 
     )
 }
 
-const ENTRIES: [&str; 34] = [
+const ENTRIES: [&str; 36] = [
     "start_tree",
     "grow_crown",
     "count_sprays",
@@ -634,8 +635,11 @@ const ENTRIES: [&str; 34] = [
     "place_plan",
     "draw_plan",
     "finish_plan",
+    "measure_plan",
+    "scale_plan",
 ];
-// The first of the three passes for a plant with a plan.
+// The first of the three passes for a plant with a plan. A measured plant has the last two
+// entries as well, between the first pass and the second.
 const PLACE_PLAN: usize = 31;
 // Pieces that one workgroup of the second of these passes draws.
 const PIECES_PER_GROUP: u64 = 8;
@@ -647,6 +651,8 @@ pub struct Flora {
     pipeline_layout: PipelineLayout,
     modules: [OnceLock<ShaderModule>; 2],
     kernels: [OnceLock<ComputePipeline>; ENTRIES.len()],
+    // The first pass for plans of each layout kind, which take the place of `PLACE_PLAN`.
+    layouts: Mutex<HashMap<&'static str, ComputePipeline>>,
     sprigs: OnceLock<sprigs::Kernels>,
 }
 impl Flora {
@@ -678,6 +684,7 @@ impl Flora {
             pipeline_layout,
             modules: Default::default(),
             kernels: std::array::from_fn(|_| OnceLock::new()),
+            layouts: Default::default(),
             sprigs: OnceLock::new(),
         }
     }
@@ -693,16 +700,27 @@ impl Flora {
     }
 
     fn pipeline(&self, d: &Device, i: usize) -> &ComputePipeline {
-        self.kernels[i].get_or_init(|| {
-            d.create_compute_pipeline(&ComputePipelineDescriptor {
-                label: Some(ENTRIES[i]),
-                module: self.module(d, i >= FINISH_PLANTS),
-                entry_point: Some(ENTRIES[i]),
-                layout: Some(&self.pipeline_layout),
-                compilation_options: Default::default(),
-                cache: None,
-            })
+        self.kernels[i].get_or_init(|| self.compile(d, i >= FINISH_PLANTS, ENTRIES[i]))
+    }
+
+    fn compile(&self, d: &Device, plants: bool, entry: &str) -> ComputePipeline {
+        d.create_compute_pipeline(&ComputePipelineDescriptor {
+            label: Some(entry),
+            module: self.module(d, plants),
+            entry_point: Some(entry),
+            layout: Some(&self.pipeline_layout),
+            compilation_options: Default::default(),
+            cache: None,
         })
+    }
+
+    /// The pass that places a plan of the layout `kind`. Its entry point is `place_<kind>`.
+    fn layout_pipeline(&self, d: &Device, kind: &'static str) -> ComputePipeline {
+        let mut layouts = self.layouts.lock().unwrap();
+        layouts
+            .entry(kind)
+            .or_insert_with(|| self.compile(d, true, &format!("place_{kind}")))
+            .clone()
     }
 
     /// Records the commands that grow the plant in `spec`, at its lower
@@ -819,8 +837,18 @@ impl Flora {
                 pass.set_bind_group(0, &group, &[]);
                 pass.dispatch_workgroups(n, 1, 1);
             };
-            if r.plan.is_some() {
-                run(&mut pass, PLACE_PLAN, 1);
+            if let Some(plan) = &r.plan {
+                if let Some(kind) = plan.layout {
+                    pass.set_pipeline(&self.layout_pipeline(d, kind));
+                    pass.set_bind_group(0, &group, &[]);
+                    pass.dispatch_workgroups(1, 1, 1);
+                } else {
+                    run(&mut pass, PLACE_PLAN, 1);
+                }
+                if plan.measured {
+                    run(&mut pass, PLACE_PLAN + 3, pieces as u32);
+                    run(&mut pass, PLACE_PLAN + 4, 1);
+                }
                 run(&mut pass, PLACE_PLAN + 1, pieces as u32);
                 run(&mut pass, PLACE_PLAN + 2, 1);
             } else if r.plant {

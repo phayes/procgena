@@ -1,0 +1,29 @@
+name: Creeping Bent
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- asia
+- china
+- india
+- czechia
+- damp
+- grassland
+- pasture
+- marsh
+- turf
+- perennial
+- creeping
+- stolons
+- red
+- wildlife
+- farm
+- cutout
+aliases:
+- Agrostis stolonifera
+flora:
+  default_seed: 740766
+  recipe:
+    species: Creeping Bent

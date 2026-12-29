@@ -1,0 +1,25 @@
+name: Wharariki
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- coastal
+- mountain
+- scrub
+- rocky
+- slope
+- flax
+- evergreen
+- perennial
+- flowering
+- yellow
+- green
+- fan
+- arching
+aliases:
+- Phormium colensoi
+flora:
+  default_seed: 828002
+  recipe:
+    species: Wharariki

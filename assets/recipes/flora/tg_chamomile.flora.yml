@@ -1,0 +1,28 @@
+name: Chamomile
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- short
+- turf
+- grassland
+- lawn
+- sunny
+- herb
+- perennial
+- white
+- yellow
+- aromatic
+- feathery
+- wildlife
+- farm
+- cutout
+aliases:
+- Chamaemelum nobile
+flora:
+  default_seed: 725905
+  recipe:
+    species: Chamomile

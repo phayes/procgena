@@ -1,0 +1,29 @@
+name: White Bryony
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- hedge
+- scrub
+- chalk
+- woodland
+- edge
+- climber
+- perennial
+- tendrils
+- white
+- green
+- lobed
+- berries
+- wildlife
+- farm
+- cutout
+aliases:
+- Bryonia dioica
+flora:
+  default_seed: 747135
+  recipe:
+    species: White Bryony

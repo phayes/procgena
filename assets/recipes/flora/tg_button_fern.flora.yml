@@ -1,0 +1,21 @@
+name: Button Fern
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- temperate
+- woodland
+- scrub
+- dry
+- shade
+- evergreen
+- fern
+- small
+- round
+aliases:
+- Pellaea rotundifolia
+flora:
+  default_seed: 825686
+  recipe:
+    species: Button Fern

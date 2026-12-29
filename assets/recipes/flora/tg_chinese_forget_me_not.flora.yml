@@ -1,0 +1,26 @@
+name: Chinese Forget-Me-Not
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- garden
+- border
+- sunny
+- summer
+- blue
+- hairy
+- lanceolate
+- wildlife
+- farm
+- cutout
+aliases:
+- Cynoglossum amabile
+flora:
+  default_seed: 727063
+  recipe:
+    species: Chinese Forget-Me-Not

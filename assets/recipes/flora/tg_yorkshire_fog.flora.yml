@@ -1,0 +1,27 @@
+name: Yorkshire Fog
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- czechia
+- grassland
+- meadow
+- pasture
+- woodland
+- verge
+- perennial
+- tufted
+- hairy
+- pink
+- purple
+- wildlife
+- farm
+- cutout
+aliases:
+- Holcus lanatus
+flora:
+  default_seed: 753118
+  recipe:
+    species: Yorkshire Fog

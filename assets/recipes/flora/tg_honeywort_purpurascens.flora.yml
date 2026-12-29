@@ -1,0 +1,25 @@
+name: Honeywort 'Purpurascens'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- garden
+- border
+- annual
+- purple
+- blue
+- bracts
+- tubular
+- wildlife
+- farm
+- cutout
+aliases:
+- Cerinthe major
+flora:
+  default_seed: 741152
+  recipe:
+    species: Honeywort 'Purpurascens'

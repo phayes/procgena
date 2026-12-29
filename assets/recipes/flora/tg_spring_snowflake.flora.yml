@@ -1,0 +1,27 @@
+name: Spring Snowflake
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- woodland
+- floodplain
+- damp
+- meadow
+- perennial
+- bulb
+- winter
+- spring
+- white
+- green
+- nodding
+- bohemia
+- cutout
+aliases:
+- Leucojum vernum
+flora:
+  default_seed: 767014
+  recipe:
+    species: Spring Snowflake

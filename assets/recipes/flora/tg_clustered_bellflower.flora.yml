@@ -1,0 +1,30 @@
+name: Clustered Bellflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- japan
+- china
+- czechia
+- chalk
+- bank
+- grassland
+- meadow
+- sunny
+- perennial
+- violet
+- blue
+- clusters
+- wildlife
+- farm
+- cutout
+aliases:
+- Campanula glomerata
+flora:
+  default_seed: 736906
+  recipe:
+    species: Clustered Bellflower

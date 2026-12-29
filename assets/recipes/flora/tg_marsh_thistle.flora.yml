@@ -1,0 +1,26 @@
+name: Marsh Thistle
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- wet
+- meadow
+- marsh
+- ditch
+- woodland
+- perennial
+- purple
+- spiny
+- winged
+- bohemia
+- cutout
+aliases:
+- Cirsium palustre
+flora:
+  default_seed: 769137
+  recipe:
+    species: Marsh Thistle

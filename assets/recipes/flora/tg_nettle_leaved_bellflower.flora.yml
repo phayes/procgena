@@ -1,0 +1,26 @@
+name: Nettle-Leaved Bellflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- woodland
+- hedge
+- bank
+- shade
+- perennial
+- violet
+- toothed
+- bells
+- wildlife
+- farm
+- cutout
+aliases:
+- Campanula trachelium
+flora:
+  default_seed: 735362
+  recipe:
+    species: Nettle-Leaved Bellflower

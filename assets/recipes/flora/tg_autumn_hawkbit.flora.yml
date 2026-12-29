@@ -1,0 +1,28 @@
+name: Autumn Hawkbit
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- meadow
+- pasture
+- grassland
+- verge
+- path
+- perennial
+- yellow
+- branched
+- lobed
+- rosette
+- wildlife
+- farm
+- cutout
+aliases:
+- Scorzoneroides autumnalis
+flora:
+  default_seed: 736713
+  recipe:
+    species: Autumn Hawkbit

@@ -89,6 +89,10 @@ pub struct Plan {
     /// Builds the plant in tiers. Then `basal`, `leaves`, `branches` and `head` aren't used,
     /// and lengths are fractions of the plant's height instead of metres.
     pub tiers: Option<Tiers>,
+    /// Builds the plant with a layout that only its relatives share. Then the fields above
+    /// aren't used, except `girdle` and `stems`, and lengths are fractions of the plant's
+    /// height instead of metres.
+    pub layout: Option<Layout>,
     /// How many times as many stems a plant in full flower has. 1.5 if left out.
     pub crowd: Option<f64>,
     /// Colours of a plant that has faded, if they aren't the usual ones.
@@ -106,9 +110,65 @@ pub struct Plan {
 pub struct Fading {
     /// How far the `faded` variant is on the way to these colours, from 0 to 1.
     pub amount: f64,
+    /// The same for the variants `ripe` and `dry` of a crop. 0.8 if left out.
+    pub ripe: Option<f64>,
+    pub dry: Option<f64>,
     pub leaf: String,
     pub petal: String,
     pub core: String,
+}
+
+/// A way to build a plant that only a few species share, with a shader of its own in
+/// `procgena_gpu`: `flora_plan_<kind>.wesl`. That shader says what the numbers, the colours and
+/// the blades are for. All plans of one kind have the same names.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct Layout {
+    pub kind: String,
+    /// Amounts, and 0 or 1 for things that a species has or lacks.
+    pub numbers: BTreeMap<String, f64>,
+    /// Shapes of leaves and petals.
+    pub blades: BTreeMap<String, Ribbon>,
+    /// Colours besides those of the recipe, as codes such as `#ffcc4a`.
+    pub colours: BTreeMap<String, String>,
+    /// How far a windswept plant leans at its tips, as a fraction of its spread.
+    pub drift: f64,
+    pub space: LayoutSpace,
+    /// The shader draws the plant at any size, and it is then scaled to the height and spread of
+    /// the recipe. [`Plan::stems`] is the number of leaves and stalks that bend on their own,
+    /// whatever the density.
+    pub measured: bool,
+    /// Makes the plant a tufted grass.
+    pub tuft: Option<Tuft>,
+}
+
+/// A grass whose leaves grow from the ground, apart from the stems with its flower heads.
+/// [`Plan::stems`] is then the number of leaves, and [`LayoutSpace`] has the space for each.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Tuft {
+    /// Number of flower heads.
+    pub heads: f64,
+    /// How many times as many leaves, and flower heads, the `lush` variant has.
+    pub lush: [f64; 2],
+    /// How many times as many flower heads the `seeded` variant has.
+    pub seeded: f64,
+    /// Rounds both numbers to the nearest whole number, instead of up.
+    pub rounded: bool,
+    /// Height of the `short` variant, as a fraction of the height of the others.
+    pub short: f64,
+    /// The most surfaces and vertices for each flower head with its stem.
+    pub pieces: u64,
+    pub vertices: u64,
+}
+
+/// The most that a plant can consist of: surfaces, and vertices to draw them. Each pair is
+/// first for the whole plant, whatever its number of stems, and then for each of its stems.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LayoutSpace {
+    pub pieces: [u64; 2],
+    pub vertices: [u64; 2],
 }
 
 /// Upright square stems with leaves in opposite pairs, and tiers of flowers above them, as in
@@ -218,6 +278,8 @@ pub struct Ribbon {
     pub ripple: Option<f64>,
     /// How deep the teeth are, one for every two `rows`.
     pub serration: Option<f64>,
+    /// The number of teeth of a saw-like edge. Takes the place of `serration`.
+    pub teeth: Option<f64>,
     /// How far the middle of the tip is cut back, as a fraction of the length.
     pub notch: Option<f64>,
     /// Pieces along and across. 8 and 4 if left out.
@@ -227,6 +289,8 @@ pub struct Ribbon {
     pub panel: Option<f64>,
     /// The colour at the tip.
     pub tip: Option<Tint>,
+    /// The colour of a narrow rim.
+    pub margin: Option<Tint>,
 }
 
 /// A rosette of leaves at the foot of the plant.

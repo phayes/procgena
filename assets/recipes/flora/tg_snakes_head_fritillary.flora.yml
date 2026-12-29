@@ -1,0 +1,26 @@
+name: Snake's-Head Fritillary
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- meadow
+- floodplain
+- damp
+- grassland
+- perennial
+- spring
+- purple
+- chequered
+- bulb
+- wildlife
+- farm
+- cutout
+aliases:
+- Fritillaria meleagris
+flora:
+  default_seed: 720115
+  recipe:
+    species: Snake's-Head Fritillary

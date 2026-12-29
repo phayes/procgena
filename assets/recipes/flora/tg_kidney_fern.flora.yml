@@ -1,0 +1,21 @@
+name: Kidney Fern
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- shade
+- forest
+- epiphyte
+- evergreen
+- fern
+- carpet
+- round
+aliases:
+- Hymenophyllum nephrophyllum
+flora:
+  default_seed: 825300
+  recipe:
+    species: Kidney Fern

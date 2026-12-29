@@ -1,0 +1,27 @@
+name: Garlic Cress
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- edge
+- moist
+- shade
+- garden
+- herb
+- perennial
+- white
+- clasping
+- raceme
+- wildlife
+- farm
+- cutout
+aliases:
+- Peltaria alliacea
+flora:
+  default_seed: 718378
+  recipe:
+    species: Garlic Cress

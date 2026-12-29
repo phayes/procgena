@@ -1,0 +1,32 @@
+name: Fringed Water-Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- japan
+- china
+- czechia
+- pond
+- lake
+- canal
+- sheltered
+- water
+- aquatic
+- floating
+- heart
+- shaped
+- fringed
+- yellow
+- wildlife
+- farm
+- cutout
+aliases:
+- Nymphoides peltata
+flora:
+  default_seed: 745784
+  recipe:
+    species: Fringed Water-Lily

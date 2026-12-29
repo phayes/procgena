@@ -1,0 +1,29 @@
+name: Greater Bird's-Foot Trefoil
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- wet
+- meadow
+- marsh
+- ditch
+- damp
+- grassland
+- perennial
+- legume
+- golden
+- yellow
+- upright
+- wildlife
+- farm
+- cutout
+aliases:
+- Lotus pedunculatus
+flora:
+  default_seed: 730151
+  recipe:
+    species: Greater Bird's-Foot Trefoil

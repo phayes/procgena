@@ -1,0 +1,28 @@
+name: Common Bent
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- acid
+- grassland
+- heath
+- meadow
+- turf
+- perennial
+- fine
+- airy
+- purple
+- wildlife
+- farm
+- cutout
+aliases:
+- Agrostis capillaris
+flora:
+  default_seed: 753504
+  recipe:
+    species: Common Bent

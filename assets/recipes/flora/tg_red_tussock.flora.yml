@@ -1,0 +1,26 @@
+name: Red Tussock
+group: Grasses
+tags:
+- grass
+- groundcover
+- oceania
+- new-zealand
+- alpine
+- mountain
+- grassland
+- wetland
+- scrub
+- perennial
+- evergreen
+- tufted
+- tall
+- copper
+- red
+- arching
+- cutout
+aliases:
+- Chionochloa rubra
+flora:
+  default_seed: 826458
+  recipe:
+    species: Red Tussock

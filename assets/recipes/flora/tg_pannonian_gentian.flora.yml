@@ -1,0 +1,25 @@
+name: Pannonian Gentian
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- mountain
+- meadow
+- heath
+- alpine
+- perennial
+- summer
+- purple
+- spotted
+- opposite
+- bohemia
+- cutout
+aliases:
+- Gentiana pannonica
+flora:
+  default_seed: 772032
+  recipe:
+    species: Pannonian Gentian

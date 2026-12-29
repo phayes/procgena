@@ -1,0 +1,25 @@
+name: Yellow Wood Anemone
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- woodland
+- stream
+- damp
+- shade
+- perennial
+- spring
+- yellow
+- whorled
+- toothed
+- bohemia
+- cutout
+aliases:
+- Anemone ranunculoides
+flora:
+  default_seed: 765084
+  recipe:
+    species: Yellow Wood Anemone

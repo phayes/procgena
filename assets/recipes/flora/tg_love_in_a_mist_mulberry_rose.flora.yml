@@ -1,0 +1,26 @@
+name: Love-in-a-Mist 'Mulberry Rose'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- garden
+- border
+- well-drained
+- beds
+- annual
+- pink
+- feathery
+- seedpods
+- wildlife
+- farm
+- cutout
+aliases:
+- Nigella damascena
+flora:
+  default_seed: 750609
+  recipe:
+    species: Love-in-a-Mist 'Mulberry Rose'

@@ -4,7 +4,44 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { bellflowers } from './plan-bells.mjs'
+import { layoutConstants } from './plan-layout.mjs'
 import { mints } from './plan-mints.mjs'
+import { nettles } from './plan-nettles.mjs'
+import { pastures } from './plan-pasture.mjs'
+import { meadowGrasses } from './plan-cz-grasses.mjs'
+import { wetlands } from './plan-cz-wetlands.mjs'
+import { tussocks } from './plan-nz-tussocks.mjs'
+import { spires } from './plan-cz-spires.mjs'
+import { bulbs } from './plan-cz-bulbs.mjs'
+import { orchids } from './plan-uk-blades.mjs'
+import { glades } from './plan-cz-glades.mjs'
+import { woodlands } from './plan-cz-woodland.mjs'
+import { fields } from './plan-cz-meadows.mjs'
+import { margins } from './plan-uk-margins.mjs'
+import { ponds } from './plan-uk-pond.mjs'
+import { lilies } from './plan-nz-lilies.mjs'
+import { alpines } from './plan-nz-alpines.mjs'
+import { groundFerns } from './plan-nz-fronds.mjs'
+import { flaxes } from './plan-nz-flax.mjs'
+import { parsleys } from './plan-parsley.mjs'
+import { mulleins } from './plan-mulleins.mjs'
+import { umbels } from './plan-umbels.mjs'
+import { whorls } from './plan-whorls.mjs'
+import { towers } from './plan-towers.mjs'
+import { composites } from './plan-composites.mjs'
+import { rosettes } from './plan-rosettes.mjs'
+import { legumes } from './plan-legumes.mjs'
+import { vines } from './plan-vines.mjs'
+import { mustards } from './plan-mustards.mjs'
+import { chicories } from './plan-chicories.mjs'
+import { greens } from './plan-greens.mjs'
+import { beds } from './plan-beds.mjs'
+import { hedges } from './plan-hedges.mjs'
+import { mists } from './plan-mist.mjs'
+import { sunnies } from './plan-sunny.mjs'
+import { campions } from './plan-campions.mjs'
+import { allotments } from './plan-allotment.mjs'
 import { planData } from './plans.mjs'
 
 const revision = '514ea2f9926d839d377fef7f5620336e8c9c1f63'
@@ -62,7 +99,22 @@ const centres = numbers('centres')
 
 // Field plants described as data. Their profile holds no measurements for other generators.
 const pictured = Object.keys(wildPlans).filter((species) => nativeLeaf({ species, detail: 'closeup' })?.herb)
-const plans = { ...planData(wildPlans, outlines, new Set(pictured)), ...mints(cover) }
+const plans = planData(wildPlans, outlines, new Set(pictured))
+// Plants that ProcThreeTree draws with code of their own, by the catalogue that has their recipes.
+for (const [recipes, families] of [
+    [cover, [
+        mints, nettles, bellflowers, umbels, parsleys, mulleins, whorls, towers, composites, rosettes, legumes, vines,
+        mustards, chicories, greens, beds, hedges, mists, sunnies,
+        campions, allotments,
+        pastures, meadowGrasses, wetlands, tussocks, spires, bulbs, orchids, glades, woodlands, fields, margins, ponds,
+    ]],
+    [nature, [lilies, alpines, groundFerns, flaxes]],
+])
+    for (const family of families)
+        for (const [name, plan] of Object.entries(family(recipes))) {
+            if (plans[name]) throw Error('Two plans for ' + name)
+            plans[name] = plan
+        }
 
 // The flowers or fruit that a tree carries as whole heads, or undefined if it has none.
 // Flora always draws them in full, so leave out what only applies to ProcThreeTree's reduced
@@ -234,6 +286,8 @@ const rows = Object.entries(profiles).map(([name, value]) =>
 writeFileSync(out, JSON.stringify(header, null, 2).slice(0, -2)
     + ',\n"profiles": {\n' + rows.join(',\n') + '\n}\n}\n')
 
+for (const [kind, text] of Object.entries(layoutConstants(plans)))
+    writeFileSync(new URL(`../../specimen/crates/procgena_gpu/shaders/flora_plan_values/${kind}.wesl`, import.meta.url), text)
 for (const name of Object.keys(plans)) if (!profiles[name]) throw Error('A plan for a missing plant: ' + name)
 writeFileSync(new URL('../crates/procgena_flora/data/plans.json', import.meta.url),
     '{\n' + Object.entries(plans).map(([name, plan]) => JSON.stringify(name) + ': ' + JSON.stringify(plan)).join(',\n') + '\n}\n')

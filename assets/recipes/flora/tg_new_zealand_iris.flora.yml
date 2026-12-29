@@ -1,0 +1,23 @@
+name: New Zealand Iris
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- coastal
+- forest
+- streambank
+- rocky
+- evergreen
+- perennial
+- flowering
+- white
+- orange
+- fruit
+- tufted
+aliases:
+- Libertia ixioides
+flora:
+  default_seed: 829932
+  recipe:
+    species: New Zealand Iris

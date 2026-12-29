@@ -1,0 +1,29 @@
+name: Thorow-Wax 'Griffithii'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- garden
+- border
+- arable
+- field
+- margin
+- annual
+- chartreuse
+- lime
+- green
+- perfoliate
+- umbel
+- wildlife
+- farm
+- cutout
+aliases:
+- Bupleurum rotundifolium
+flora:
+  default_seed: 752732
+  recipe:
+    species: Thorow-Wax 'Griffithii'

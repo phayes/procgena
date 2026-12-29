@@ -51,11 +51,21 @@ const PLANT_DRIFT=34u;
 const PLANT_TIERS=35u;
 const PLANT_CORE_COLOUR=36u;
 const PLANT_FADE=39u;
+const PLANT_HEADS=40u;
 // Bits of `PLANT_FLAGS`: all flowers are closed, leaves have a picture of their own, and
-// drooping leaves come to rest on the ground.
+// drooping leaves come to rest on the ground. The next ones say that the plant is ripe, dried
+// up, lush, which gives grasses more leaves and fewer flowers, sparse, or in full flower. The
+// pieces of a `MEASURED` plant can have any size: the plant is scaled to its height at the end,
+// and its texture has four quarters for the four materials instead of only the last one.
 const IN_BUD=1u;
 const LEAF_PICTURE=2u;
 const RESTS=4u;
+const RIPE=8u;
+const DRY=16u;
+const LUSH=32u;
+const SPARSE=64u;
+const PEAK=128u;
+const MEASURED=256u;
 
 const TIERS_N=0u;
 const TIERS_SIZE=1u;
@@ -100,6 +110,9 @@ const RIBBON_COLS=7u;
 const RIBBON_PANEL=8u;
 const RIBBON_HAS_TIP=9u;
 const RIBBON_TIP=10u;
+const RIBBON_TEETH=13u;
+const RIBBON_HAS_MARGIN=14u;
+const RIBBON_MARGIN=15u;
 
 const BASAL_N=0u;
 const BASAL_CROWNS=1u;
@@ -334,7 +347,14 @@ const RANDOM_AGAIN=64u;
 // SPATHE and HOOD: the two halves of a pulpit. a: its foot, and its size. b: the way it faces.
 // RIBBON: a leaf of the ribbon record `data`. a: where it starts, and its length. b: the way
 //   it grows, and its width. c: its upper side, and how far its tip rises. d: how high its
-//   middle arches, how far it is twisted, and where its ripples start.
+//   middle arches, how far it is twisted, and where its ripples start. d.w: 1 if it has the
+//   colour `tip` at its tip.
+// BEAD: a: its middle, and its radius. b: its axis, and half its length. The sides, the rows
+//   and the shape, one of those of `flora_plan_brush`, are the bytes of `data`.
+// OWN: a surface that one layout has for itself. The rows, the columns, the material and the
+//   number of the surface in `flora_plan_own` are the bytes of `data`. In a measured plant,
+//   which has nothing but these, `CLOSED` is set in it if the first and the last column are
+//   one edge.
 struct Piece {
     a:vec4f, b:vec4f, c:vec4f, d:vec4f,
     colour:vec3f, data:u32,
@@ -344,7 +364,9 @@ struct Piece {
     // What the piece is, as a class of `flora_rig`.
     class_of:u32,
     state:u32,
+    tip:vec3f, extra:f32,
 }
+const CLOSED=0x800000u;
 const STEM=1u;
 const TUBE=2u;
 const SHEET=3u;
@@ -353,6 +375,11 @@ const KNOB=5u;
 const SPATHE=6u;
 const HOOD=7u;
 const RIBBON=8u;
+const BEAD=9u;
+const OWN=10u;
+
+// One point of a surface, with its place in the picture of its material.
+struct Sample {pos:vec3f, uv:vec2f, colour:vec3f}
 
 struct Stem {
     root:vec3f, reach:f32,
@@ -386,7 +413,18 @@ fn stem_point(s:Stem,t:f32) -> vec3f {
 }
 
 // Metres of the finished plant for each metre in the plan.
-fn plan_scale() -> f32 {return p.height/number(PLANT_HEIGHT);}
+fn plan_scale() -> f32 {return select(p.height/number(PLANT_HEIGHT),1.0,measured());}
+fn measured() -> bool {return (word(PLANT_FLAGS)&MEASURED)!=0u;}
+
+// How a measured plant gets its final size: `centre` moves to the origin, and everything is
+// scaled after that. `scale_plan` leaves both in the first record of `stems`.
+struct Fit {centre:vec3f, scale:vec3f}
+fn fit() -> Fit {return Fit(stems.list[0].root,stems.list[0].out);}
+fn fitted(at:vec3f,f:Fit) -> vec3f {
+    var q=(at-f.centre)*f.scale;
+    q.x+=q.y*p.lean;
+    return q;
+}
 
 const STEP=0x6d2b79f5u;
 var<private> state:u32;

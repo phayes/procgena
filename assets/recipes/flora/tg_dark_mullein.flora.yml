@@ -1,0 +1,26 @@
+name: Dark Mullein
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- grassland
+- bank
+- roadside
+- margin
+- perennial
+- summer
+- yellow
+- purple
+- spike
+- bohemia
+- cutout
+aliases:
+- Verbascum nigrum
+flora:
+  default_seed: 771646
+  recipe:
+    species: Dark Mullein

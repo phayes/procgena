@@ -1,0 +1,28 @@
+name: Cock's-Foot
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- asia
+- china
+- india
+- czechia
+- grassland
+- meadow
+- pasture
+- roadside
+- perennial
+- tufted
+- folded
+- clustered
+- wildlife
+- farm
+- cutout
+aliases:
+- Dactylis glomerata
+flora:
+  default_seed: 749451
+  recipe:
+    species: Cock's-Foot

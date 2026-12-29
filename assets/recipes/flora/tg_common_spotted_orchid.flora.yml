@@ -1,0 +1,31 @@
+name: Common Spotted Orchid
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- meadow
+- grassland
+- chalk
+- woodland
+- edge
+- perennial
+- orchid
+- spotted
+- lilac
+- purple
+- spike
+- wildlife
+- farm
+- cutout
+aliases:
+- Dactylorhiza fuchsii
+flora:
+  default_seed: 726484
+  recipe:
+    species: Common Spotted Orchid

@@ -1,0 +1,25 @@
+name: Globe Artichoke 'Gros Vert de Laon'
+group: Crops
+tags:
+- crop
+- europe
+- uk
+- sunny
+- sheltered
+- garden
+- allotment
+- perennial
+- grey-green
+- lobed
+- purple
+- thistle
+- wildlife
+- farm
+- edible
+- cutout
+aliases:
+- Cynara scolymus
+flora:
+  default_seed: 743468
+  recipe:
+    species: Globe Artichoke 'Gros Vert de Laon'

@@ -1,0 +1,32 @@
+name: Flowering Rush
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- india
+- czechia
+- pond
+- canal
+- shallow
+- water
+- margin
+- aquatic
+- perennial
+- pink
+- umbel
+- sword
+- leaves
+- wildlife
+- farm
+- cutout
+aliases:
+- Butomus umbellatus
+flora:
+  default_seed: 728993
+  recipe:
+    species: Flowering Rush

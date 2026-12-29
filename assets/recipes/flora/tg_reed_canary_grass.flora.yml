@@ -1,0 +1,35 @@
+name: Reed Canary-Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- north-america
+- usa
+- canada
+- mexico
+- asia
+- japan
+- china
+- uk
+- africa
+- madagascar
+- wetland
+- riverbank
+- marsh
+- floodplain
+- ditch
+- perennial
+- tall
+- broad
+- upright
+- purple
+- bohemia
+- cutout
+aliases:
+- Phalaris arundinacea
+flora:
+  default_seed: 764312
+  recipe:
+    species: Reed Canary-Grass

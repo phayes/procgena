@@ -1,0 +1,29 @@
+name: Narrow-Leaved Everlasting-Pea
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- bank
+- hedge
+- grassland
+- woodland
+- edge
+- climber
+- perennial
+- rose
+- pink
+- tendrils
+- winged
+- wildlife
+- farm
+- cutout
+aliases:
+- Lathyrus sylvestris
+flora:
+  default_seed: 754083
+  recipe:
+    species: Narrow-Leaved Everlasting-Pea

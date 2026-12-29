@@ -1,0 +1,26 @@
+name: Water Figwort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- wetland
+- riverbank
+- pond
+- ditch
+- perennial
+- maroon
+- brown
+- winged
+- opposite
+- wildlife
+- farm
+- cutout
+aliases:
+- Scrophularia auriculata
+flora:
+  default_seed: 736134
+  recipe:
+    species: Water Figwort

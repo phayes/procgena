@@ -1,0 +1,20 @@
+name: Hen and Chickens Fern
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- shade
+- understorey
+- evergreen
+- fern
+- lacy
+- plantlets
+aliases:
+- Asplenium bulbiferum
+flora:
+  default_seed: 824721
+  recipe:
+    species: Hen and Chickens Fern

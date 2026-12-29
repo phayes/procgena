@@ -1,0 +1,23 @@
+name: Giant Vegetable Sheep
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- alpine
+- mountain
+- rocky
+- scree
+- evergreen
+- cushion
+- silver
+- grey
+- woolly
+- red
+- low-growing
+aliases:
+- Raoulia eximia
+flora:
+  default_seed: 830511
+  recipe:
+    species: Giant Vegetable Sheep

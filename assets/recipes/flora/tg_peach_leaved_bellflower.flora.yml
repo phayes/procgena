@@ -1,0 +1,25 @@
+name: Peach-Leaved Bellflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- woodland
+- edge
+- clearing
+- grassland
+- perennial
+- summer
+- blue
+- bells
+- lanceolate
+- bohemia
+- cutout
+aliases:
+- Campanula persicifolia
+flora:
+  default_seed: 770874
+  recipe:
+    species: Peach-Leaved Bellflower

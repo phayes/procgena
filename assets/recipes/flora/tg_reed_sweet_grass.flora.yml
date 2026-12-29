@@ -1,0 +1,28 @@
+name: Reed Sweet-Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- wetland
+- riverbank
+- marsh
+- ditch
+- reedbed
+- perennial
+- upright
+- broad
+- purple
+- wildlife
+- farm
+- cutout
+aliases:
+- Glyceria maxima
+flora:
+  default_seed: 738450
+  recipe:
+    species: Reed Sweet-Grass

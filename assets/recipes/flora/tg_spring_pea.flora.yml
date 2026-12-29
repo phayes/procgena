@@ -1,0 +1,26 @@
+name: Spring Pea
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- woodland
+- forest
+- clearing
+- damp
+- perennial
+- spring
+- purple
+- blue
+- legume
+- compound
+- bohemia
+- cutout
+aliases:
+- Lathyrus vernus
+flora:
+  default_seed: 766628
+  recipe:
+    species: Spring Pea

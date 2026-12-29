@@ -1,0 +1,26 @@
+name: Cardoon
+group: Crops
+tags:
+- crop
+- europe
+- uk
+- sunny
+- well-drained
+- garden
+- field
+- perennial
+- silver
+- pinnate
+- spiny
+- violet-purple
+- thistle
+- wildlife
+- farm
+- edible
+- cutout
+aliases:
+- Cynara cardunculus
+flora:
+  default_seed: 742889
+  recipe:
+    species: Cardoon

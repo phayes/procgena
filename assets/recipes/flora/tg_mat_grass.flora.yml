@@ -1,0 +1,28 @@
+name: Mat-Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- czechia
+- north-america
+- usa
+- canada
+- uk
+- acid
+- heath
+- grassland
+- mountain
+- pasture
+- perennial
+- tufted
+- stiff
+- purple
+- bohemia
+- cutout
+aliases:
+- Nardus stricta
+flora:
+  default_seed: 761996
+  recipe:
+    species: Mat-Grass

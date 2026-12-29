@@ -1,0 +1,23 @@
+name: Chatham Island Forget-me-not
+group: Herb
+tags:
+- herb
+- oceania
+- new-zealand
+- coastal
+- beach
+- dunes
+- island
+- evergreen
+- perennial
+- flowering
+- blue
+- broad
+- glossy
+- ribbed
+aliases:
+- Myosotidium hortensia
+flora:
+  default_seed: 829546
+  recipe:
+    species: Chatham Island Forget-me-not

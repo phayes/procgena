@@ -1,0 +1,22 @@
+name: Pūkio
+group: Grasses
+tags:
+- grass
+- groundcover
+- oceania
+- new-zealand
+- wetland
+- riparian
+- swamp
+- sedge
+- perennial
+- evergreen
+- weeping
+- green
+- cutout
+aliases:
+- Carex secta
+flora:
+  default_seed: 827616
+  recipe:
+    species: Pūkio

@@ -1,0 +1,33 @@
+name: Common Vetch
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- japan
+- china
+- india
+- meadow
+- farmland
+- grassland
+- field
+- margins
+- annual
+- herb
+- climbing
+- pink
+- purple
+- legume
+- tendrils
+- wildlife
+- farm
+- cutout
+aliases:
+- Vicia sativa
+flora:
+  default_seed: 719536
+  recipe:
+    species: Common Vetch

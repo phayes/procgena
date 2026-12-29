@@ -1,0 +1,24 @@
+name: Hard Tussock
+group: Grasses
+tags:
+- grass
+- groundcover
+- oceania
+- new-zealand
+- mountain
+- dry
+- grassland
+- scrub
+- perennial
+- evergreen
+- tufted
+- stiff
+- brown
+- straw
+- cutout
+aliases:
+- Festuca novae-zelandiae
+flora:
+  default_seed: 826844
+  recipe:
+    species: Hard Tussock
