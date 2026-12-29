@@ -101,6 +101,39 @@ continuation in its fork or shoot count. Height controls the total length
 of the path before bending. Start controls the fraction spent on the stem.
 The stem count determines how many leaders grow.
 
+## Cut and pruned plants
+
+`recipe.cutHeight` saws the stems of a tree or shrub off at a height in metres. A low cut
+leaves a stump, or a coppiced stool with the stems of a shrub. A high one makes a pollard.
+
+| Setting | What it does |
+|---|---|
+| `cutAngle` | Slope of the cut in degrees. |
+| `cutBranches` | `keep` leaves the branches that grow below the cut. `clear` takes them away. |
+| `regrowthYears` | Years of new shoots since the cut, 3 unless you change it. Set it to 0 for a bare stump. Palms and dead trees grow none. |
+| `cutColour`, `cutWeathering` | Colour of the heartwood, and how grey and cracked it is. |
+| `heightCap`, `widthCap`, `depthCap` | Size in metres of a box that the plant is pruned to, such as a hedge. 0 leaves that side free. Palms can't be pruned. |
+| `vigour` | Below 1, the plant is smaller and thinner than usual. |
+| `leafLow`, `leafHigh` | Leaves grow only between these two shares of the height. |
+
+Every cut ends in a flat face with the end grain of its species: its rings, heartwood and
+bark. The face has a material and maps of its own in Studio, in Bevy and in exports. Its
+triangles have material 3 and the class `Cut end` in `procgena_gpu::flora_rig`.
+
+New twigs need room beyond that of the whole plant. A few trees with very many small leaves,
+such as mountain beech and silky oak, have little left with `sprigs`. When you cut or prune
+them, they get fewer leaves on every shoot, and larger ones to make up for it.
+
+To compare the wood and the end grain with ProcThreeTree, record both and run the tests on
+them:
+
+```sh
+node flora/tools/wood.mjs <checkout> /tmp/wood '{"cutHeight": 2}' "English Oak"
+PROCGENA_FLORA_WOOD=/tmp/wood cargo test -p procgena_gpu wood_matches_treegen -- --ignored
+node flora/tools/cuts.mjs <checkout> /tmp/cuts "English Oak"
+PROCGENA_FLORA_CUTS=/tmp/cuts cargo test -p procgena_gpu cut_ends_match_treegen -- --ignored
+```
+
 ## Plants described by plans
 
 Many wildflowers and other small plants are described as data instead of code. The *plan*

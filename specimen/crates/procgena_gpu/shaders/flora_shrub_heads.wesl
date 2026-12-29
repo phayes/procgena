@@ -8,6 +8,7 @@ import package::flora_sprig_heads::{
 };
 import package::flora_sprig_mesh::sprig_draws;
 import package::flora_sprigs::{placement_capacity, placements, shoot_at, Placement};
+import package::flora_trim::{is_added, stays};
 import package::streams::axis_angle;
 
 // Number of the first head, past those of all leaves.
@@ -57,7 +58,7 @@ fn on_shoot(id: u32, m: u32, organ: u32, state: ptr<function, u32>) {
         let t = select(head.seat, 0.12 + 0.86 * (f32(k) + 0.7 * rng(state)) / f32(head.sites), along);
         let at = shoot_at(id, t);
         // Fruit on a drooping shoot would otherwise lie on the ground.
-        if at.y < head.low || (head.apart > 0.0 && crowded(at, head.apart)) {
+        if !stays(id, at) || at.y < head.low || (head.apart > 0.0 && crowded(at, head.apart)) {
             continue;
         }
 
@@ -107,7 +108,8 @@ fn place_heads() {
         for (var id = 1u; id < p.axis_count; id++) {
             var state = p.seed + 7919u * id + 60607u * (organ + 1u);
             // `flora_shrub.wesl` numbers the shoots of a fork from 1.
-            if axes[id].segments == 0u {
+            // Twigs that broke out after a cut are too young to flower.
+            if axes[id].segments == 0u || is_added(id) {
                 continue;
             }
             if axes[id].bells != 0u {

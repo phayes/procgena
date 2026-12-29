@@ -37,6 +37,7 @@ pub fn class_name(kind: u32) -> &'static str {
         "Flare",
         "Fruit",
         "Cone",
+        "Cut end",
     ]
     .get(kind as usize)
     .copied()

@@ -137,7 +137,11 @@ fn spired(p: &Settings) -> bool {
                 | "Scots Pine"
                 | "Jack Pine"
         );
-    (p.native_fir() || c["pointed"] == true) && !p.bush && !domed && p.habit != "pollarded"
+    (p.native_fir() || c["pointed"] == true)
+        && !p.bush
+        && !domed
+        && p.habit != "pollarded"
+        && !super::cuts::is_pruned(p)
 }
 
 // Stems of a tree that branches from the ground like a shrub, or 0 for a single trunk.

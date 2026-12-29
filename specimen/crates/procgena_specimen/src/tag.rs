@@ -85,6 +85,9 @@ pub mod tags {
     /// bare wood and bark carries this tag and [`BARK`](self::BARK)
     /// together.
     pub const WOOD: Tag = Tag::new("wood");
+    /// The flat face that is left where a living tree or shrub was sawn through. It shows
+    /// the end grain, and carries [`WOOD`](self::WOOD) as well.
+    pub const CUT_END: Tag = Tag::new("cut_end");
     /// Any part of a procgena_mushroom mushroom. Each also carries one of
     /// [`CAP`](self::CAP), [`STEM`](self::STEM) or
     /// [`ANNULUS`](self::ANNULUS).

@@ -23,7 +23,8 @@ import package::flora_sprig_organs::{grow_organ, organ_length};
 import package::flora_sprig_petals::{grow_truss, grow_trussless, trussless};
 import package::flora_sprig_twiglets::grow_twiglet;
 import package::flora_sprig_twigs::{grow_spray, SPRAY_LEAVES};
-import package::streams::{qmul, axis_angle};
+import package::flora_trim::{box_share, into_box, is_pruned, prune_copy, stays, SAWN};
+import package::streams::{qmul, axis_angle, between};
 import package::surface::{Point, rotate};
 import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
 
@@ -244,7 +245,7 @@ fn grow_twiglets(id: u32) {
         if shoot {
             blade = leaf_on(twig, i, count, turn, &state);
         }
-        if blade.twig && !(shoot && is_shed(i, turn)) {
+        if blade.twig && !(shoot && (is_shed(i, turn) || is_thinned(i, count, turn))) {
             grow_twiglet(blade, i);
         }
     }
@@ -257,6 +258,35 @@ fn is_shed(i: u32, turn: f32) -> bool {
     let rank = f32(i) + fract(3.0 * turn);
     let kept = 1.0 - p.s.leafless;
     return kept < 1.0 && floor((rank + 1.0) * kept) == floor(rank * kept);
+}
+
+// Whether a twiglet takes the place of leaf `i` of a shoot. Twiglets are spread evenly along the
+// shoot, from a place that `turn` sets.
+fn is_twiglet(i: u32, turn: f32) -> bool {
+    let rank = f32(i) + fract(turn);
+    return p.s.twig_style != 0u && floor((rank + 1.0) * p.s.twig_chance) > floor(rank * p.s.twig_chance);
+}
+
+// Whether leaf or twiglet `i` of `count` is left out of a plant that would not fit in memory
+// with all of them. The last of each kind stays, at the tip of the shoot, and the others that
+// stay are spread evenly from there. `Detail::leaves` in `src/flora/sprigs.rs` counts them.
+fn is_thinned(i: u32, count: u32, turn: f32) -> bool {
+    let kept = p.s.leaf_share;
+    if kept >= 1.0 {
+        return false;
+    }
+    let twig = is_twiglet(i, turn);
+    var later = 0u;
+    for (var j = i + 1u; j < count; j++) {
+        later += u32(is_twiglet(j, turn) == twig);
+    }
+    return later > 0u && floor(f32(later) * kept) == floor(f32(later - 1u) * kept);
+}
+
+// How much longer leaves grow to cover for those that `is_thinned` leaves out. The limit keeps
+// the look of the species.
+fn leaf_growth() -> f32 {
+    return select(1.0, min(1.25, 1.0 / sqrt(p.s.leaf_share)), p.s.leaf_share < 1.0);
 }
 
 // Seed each sprig model by its index so changing the tree seed preserves its shape.
@@ -289,7 +319,7 @@ fn grow_leafy_shoot(id: u32) {
             // `place_sprigs` puts each version where its picture belongs.
             blade.tile = id % VERSIONS;
         }
-        if !blade.twig && (blade.tile < 2u || !opens()) && !is_shed(i, turn) {
+        if !blade.twig && (blade.tile < 2u || !opens()) && !is_shed(i, turn) && !is_thinned(i, count, turn) {
             unfold_leaf(blade, i);
         }
     }
@@ -381,11 +411,12 @@ fn leaf_on(twig: Twig, i: u32, count: u32, turn: f32, state: ptr<function, u32>)
     if opens() && rng(state) < p.s.bloom {
         blade.tile = 2u + tile;
         blade.size *= p.s.bloom_scale;
-    } else if p.s.twig_style != 0u {
-        // Spread the twiglets evenly along the shoot.
-        let rank = f32(i) + fract(turn);
-        blade.twig = floor((rank + 1.0) * p.s.twig_chance) > floor(rank * p.s.twig_chance);
-        blade.size *= p.s.twig_span * select(p.s.twig_leaf, 1.0, blade.twig);
+    } else {
+        blade.size *= leaf_growth();
+        if p.s.twig_style != 0u {
+            blade.twig = is_twiglet(i, turn);
+            blade.size *= p.s.twig_span * select(p.s.twig_leaf, 1.0, blade.twig);
+        }
     }
     return blade;
 }
@@ -459,6 +490,10 @@ fn place_sprigs() {
         if p.bush == 0u && axes[id].level < 3u && axes[id].leaf_count == 0u {
             continue;
         }
+        // A twig that a cut goes through leaves a bare stub.
+        if !stays(id, axis_at(id, 0.5)) || axes[id].saw.state == SAWN {
+            continue;
+        }
         let origin = axes[id].points[0].xyz;
         var state = axes[id].leaf_seed;
         let fit = fit_shoot(id, &state);
@@ -527,6 +562,20 @@ fn end_of(kind: u32) -> vec3f {
     return length_of(kind / VERSIONS % LENGTHS) * vec3f(cos(slope), sin(slope), 0);
 }
 
+// The lowest and highest corners of a box around model `kind` where `place` puts it.
+fn extent_of(kind: u32, place: Placement) -> array<vec3f, 2> {
+    let draw = sprig_draws[kind];
+    var low = vec3f(3.4e38);
+    var high = vec3f(-3.4e38);
+    for (var i = 0u; i < draw.vertices; i++) {
+        let local = sprig_vertices[draw.first + i].position;
+        let at = place.position + place.scale * rotate(place.rotation, local);
+        low = min(low, at);
+        high = max(high, at);
+    }
+    return array(low, high);
+}
+
 // Once the shade from overhead leaves is known, darken the sprig in `slot` of the
 // placements and expand the specimen's bounds to include its twig and leaves.
 fn settle_sprig(slot: u32) {
@@ -534,7 +583,7 @@ fn settle_sprig(slot: u32) {
     if kind >= kinds() || slot % placement_capacity() >= sprig_draws[kind].instances {
         return;
     }
-    let place = placements[slot];
+    var place = placements[slot];
     let reach = place.scale * rotate(place.rotation, end_of(kind));
     var shade = 0.0;
     for (var i = 0u; i < 3u; i++) {
@@ -550,17 +599,30 @@ fn settle_sprig(slot: u32) {
     placements[slot].tint = tint * shade;
     placements[slot].shade = shade;
 
-    let draw = sprig_draws[kind];
-    if draw.vertices == 0u {
+    if sprig_draws[kind].vertices == 0u {
         return;
     }
-    var low = vec3f(3.4e38);
-    var high = vec3f(-3.4e38);
-    for (var i = 0u; i < draw.vertices; i++) {
-        let local = sprig_vertices[draw.first + i].position;
-        let at = place.position + place.scale * rotate(place.rotation, local);
-        low = min(low, at);
-        high = max(high, at);
+    let grown = extent_of(kind, place);
+    var low = grown[0];
+    var high = grown[1];
+    if is_pruned() {
+        let kept = prune_copy(place.position, reach);
+        place.position = kept.start;
+        place.scale *= kept.share;
+        place.rotation = qmul(between(unit(reach), kept.way), place.rotation);
+        let bent = extent_of(kind, place);
+
+        // Leaves that spread from the end of the twig may still reach out of the box, and a
+        // long twig may not fit in a small one.
+        let share = box_share(bent[1] - bent[0]);
+        low = mix(place.position, bent[0], share);
+        high = mix(place.position, bent[1], share);
+        let shift = into_box(low, high, grown[0], grown[1]);
+        low += shift;
+        high += shift;
+        placements[slot].position = place.position + shift;
+        placements[slot].scale = place.scale * share;
+        placements[slot].rotation = place.rotation;
     }
     let lows = encode_ordered_vec3f(-low);
     let highs = encode_ordered_vec3f(high);

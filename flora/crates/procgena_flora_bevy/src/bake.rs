@@ -116,7 +116,8 @@ pub fn pipeline(d: &Device) -> RenderPipeline {
 /// axes.
 const VIEW_STRIDE: u64 = 48;
 
-/// Bake `parts` into `targets`, framing every view around `sphere`: a
+/// Bake `parts`, bark first, into `targets`. Each is drawn as the surface at
+/// the same place in `surfaces`, framing every view around `sphere`: a
 /// uniform buffer of four `f32`, the centre and the radius, which the
 /// frame exceeds by [`FRAME_MARGIN`]. A sphere with a zero radius bakes
 /// nothing.
@@ -125,9 +126,9 @@ pub fn encode(
     e: &mut CommandEncoder,
     pipeline: &RenderPipeline,
     sphere: &Buffer,
-    parts: &[ExternalMesh; 2],
+    parts: &[ExternalMesh],
     targets: [&TextureView; 2],
-    surfaces: [Surface; 2],
+    surfaces: &[Surface],
 ) {
     // Bound in place of a missing normal map, which the shader then ignores.
     let flat = d
@@ -201,8 +202,7 @@ pub fn encode(
         ..Default::default()
     });
     pass.set_pipeline(pipeline);
-    for (i, part) in parts.iter().enumerate() {
-        let surface = &surfaces[i];
+    for (part, surface) in parts.iter().zip(surfaces) {
         let [address_mode_u, address_mode_v] = surface.repeat.map(|repeat| {
             if repeat {
                 AddressMode::Repeat

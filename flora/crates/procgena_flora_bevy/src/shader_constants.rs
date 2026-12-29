@@ -10,13 +10,18 @@ pub const FRAMES: u32 = 6;
 /// vertices.
 pub const WORKGROUP: u32 = 64;
 
-/// Words in each indexed indirect draw of a split mesh's draw buffer. The
-/// wood draw comes first, then the leaf draw.
+/// The surfaces that a plant is split into, each with a material of its own:
+/// bark, leaves and the wood of cut ends, in this order. Only plants whose
+/// stems are cut have the last one.
+pub const SURFACES: u32 = 3;
+
+/// Words in each indexed indirect draw of a split mesh's draw buffer, which
+/// holds one draw for each of the `SURFACES`.
 pub const DRAW_WORDS: u32 = 5;
 
 /// The word of a split mesh's draw buffer that holds the live count of
-/// source vertices, after the two draws.
-pub const LIVE_COUNT: u32 = 2 * DRAW_WORDS;
+/// source vertices, after the draws.
+pub const LIVE_COUNT: u32 = SURFACES * DRAW_WORDS;
 
 /// Bake flag: the part's back faces are drawn, lit from behind.
 pub const DOUBLE_SIDED: u32 = 1;

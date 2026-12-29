@@ -124,6 +124,16 @@ pub(crate) fn cleft(r: &Recipe) -> Option<f64> {
     foliage["cleft"].as_f64().filter(|_| form == "bilobed")
 }
 
+/// The colour of the plant's bark in the condition that it is in, as `#rrggbb`.
+pub(super) fn bark_colour(r: &Recipe) -> &str {
+    match r.habit.as_str() {
+        "dead" => "#897b66",
+        "charred" => "#342e2b",
+        "snow" => "#c9c9c2",
+        _ => &r.bark,
+    }
+}
+
 /// What the leaves, petals and stems of a small plant are like: the bits of `tissue` in
 /// `flora_nature.wesl`. `host` is the plant's profile.
 fn tissue(host: &Value) -> u32 {
@@ -227,20 +237,20 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
     if words[48] == 0 {
         words[61] = bits(0.5);
         if weathered && matches!(r.habit.as_str(), "dead" | "charred" | "moss" | "snow") {
-            let (colour, weather, scar, lichen, rough) = match r.habit.as_str() {
-                "dead" => ("#897b66", 0.97, 1., 0.66, 0.95),
+            let (weather, scar, lichen, rough) = match r.habit.as_str() {
+                "dead" => (0.97, 1., 0.66, 0.95),
                 "charred" => {
                     words[18] = bits(1.88);
-                    ("#342e2b", 0.09, 0.81, 0., 0.97)
+                    (0.09, 0.81, 0., 0.97)
                 }
                 "snow" => {
                     words[32..35].copy_from_slice(&srgb("#e7edf3").map(bits));
                     words[40..43].copy_from_slice(&srgb("#f7fcff").map(bits));
-                    ("#c9c9c2", r.weathering, r.scars, r.lichen, 0.93)
+                    (r.weathering, r.scars, r.lichen, 0.93)
                 }
-                _ => (r.bark.as_str(), 1., r.scars, 1., 0.91),
+                _ => (1., r.scars, 1., 0.91),
             };
-            words[36..39].copy_from_slice(&srgb(colour).map(bits));
+            words[36..39].copy_from_slice(&srgb(bark_colour(r)).map(bits));
             words[15] = bits(scar);
             words[16] = bits(weather);
             words[17] = bits(rough);

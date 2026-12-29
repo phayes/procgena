@@ -32,6 +32,12 @@ fn axis_angle(axis: vec3f, angle: f32) -> vec4f {
     return vec4f(axis * sin(0.5 * angle), cos(0.5 * angle));
 }
 
+// The shortest turn from direction `a` to direction `b`. Both must have length 1 and must not
+// point exactly opposite ways.
+fn between(a: vec3f, b: vec3f) -> vec4f {
+    return normalize(vec4f(cross(a, b), 1.0 + dot(a, b)));
+}
+
 fn frame(tangent: vec3f) -> vec4f {
     if tangent.y > 0.99999905 { return vec4f(0, 0, 0, 1); }
     if tangent.y < -0.99999905 { return vec4f(0, 0, -1, 0); }
