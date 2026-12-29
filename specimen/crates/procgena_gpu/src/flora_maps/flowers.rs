@@ -1617,7 +1617,10 @@ pub(crate) fn flower(r: &Recipe) -> Option<Flower> {
         {
             None
         }
-        "native" => species(&r.species).or_else(|| unnamed(r, host)),
+        "native" => species(&r.species)
+            .or_else(|| unnamed(r, host))
+            // Some shrubs only have models of their flowers on the days that they open.
+            .or_else(|| super::shrub_heads(r)?.dated_flower()),
         _ => None,
     }
 }
@@ -1642,6 +1645,11 @@ fn unnamed(r: &Recipe, host: &serde_json::Value) -> Option<Flower> {
 }
 
 impl Flower {
+    /// The flower of shrubs whose species has no model: a pale tube, or five open petals.
+    pub fn usual(tube: bool) -> Self {
+        if tube { FUNNEL } else { OPEN }
+    }
+
     /// The words that describe the flower to the shaders, in the order of `Paint` in
     /// `flora_paint_common.wesl`.
     pub fn words(&self) -> [u32; 15] {

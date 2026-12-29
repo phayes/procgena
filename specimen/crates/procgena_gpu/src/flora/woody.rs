@@ -584,9 +584,9 @@ pub(super) fn organ(p: &Settings) -> u32 {
         "rhododendron" | "wattle" | "firebush" | "silk" | "brush" => 8,
         _ => 0,
     };
-    // The flowers and fruit of a tree with a season grow apart from its leaves, which can be
-    // out at other times.
-    if own != 0 && p.season.is_some() && !p.bush {
+    // The flowers and fruit of a plant with a season grow apart from its leaves, which can be
+    // out at other times. `shrub_flowers` sees to other shrubs.
+    if own != 0 && p.season.is_some() && (!p.bush || cane(p)) {
         return 11;
     }
     own
@@ -625,6 +625,12 @@ pub(super) fn shrub_bloom(p: &Settings) -> u32 {
 pub(super) fn shrub_flowers(p: &Settings) -> u32 {
     let heads = crate::flora_maps::shrub_heads(p).is_some();
     if p.organ == "none" || p.shape != "bloom" || p.density == 0. || heads {
+        return 0;
+    }
+    // Every shrub with a season has whole heads. Only its cards need these flowers.
+    if let Some(season) = &p.season
+        && (p.uses_sprigs() || !season.showing())
+    {
         return 0;
     }
     let measured = Measured::of(p);
@@ -1039,7 +1045,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
             matches!(name, "Staghorn Sumac"),                   // sumac
             matches!(name, "American Elderberry"),              // elder
             matches!(name, "Black Chokeberry"),                 // choke
-            matches!(name, "Winterberry"),                      // bare
+            matches!(name, "Winterberry") && p.season.is_none(), // bare
             matches!(name, "Serviceberry"),                     // service
             matches!(name, "Common Ninebark"),                  // ninebark
         ]

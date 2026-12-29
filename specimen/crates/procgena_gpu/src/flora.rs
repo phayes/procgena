@@ -76,9 +76,16 @@ impl Request {
         let fern = plant || !recipe.planes.is_empty();
         let mut p = growth_settings(&recipe);
         p.recipe.branches = woody::limbs(&p);
+        // Shrubs can flower and fruit while they are bare.
+        if p.bush && p.season.as_ref().is_some_and(|season| season.leaves == 0.) {
+            p.recipe.density = 0.;
+        }
         // A bare tree has nothing for sprigs to model, unless it flowers or fruits on its day.
-        let maps =
-            |p| crate::flora_maps::bloom(p).is_some() || crate::flora_maps::harvest(p).is_some();
+        let maps = |p| {
+            crate::flora_maps::bloom(p).is_some()
+                || crate::flora_maps::harvest(p).is_some()
+                || crate::flora_maps::shrub_heads(p).is_some()
+        };
         let leafy = p.density > 0. || (p.season.is_some() && maps(&p));
         let sprigs = (recipe.uses_sprigs() && leafy).then(|| sprigs::Kind::of(&p));
         if fern {

@@ -30,9 +30,11 @@ pub struct Organs {
     pub fruit: Option<Value>,
     /// Fruit that stands in whole heads, as the flowers before it did.
     pub fruit_heads: Option<Value>,
+    /// The `flower` and `fruit` of a shrub, written like `style` in its profile.
+    pub shrub: Option<Value>,
 }
 
-/// The flowers and fruit that a tree of this species shows on its days, or `None` if its
+/// The flowers and fruit that a plant of this species shows on its days, or `None` if its
 /// profile holds them all. Pass the exact species name.
 #[must_use]
 pub fn seasonal_organs(species: &str) -> Option<&'static Organs> {
@@ -147,6 +149,13 @@ impl Season {
     #[must_use]
     pub fn spent(&self) -> bool {
         self.flowers == 0. && self.seed > 0.
+    }
+
+    // Whether a small plant has its leaves, and perhaps buds or flowers, but nothing of last
+    // year and no seed heads.
+    pub(crate) fn fresh(&self) -> bool {
+        let old = self.resting || self.stubble > 0. || self.thatch > 0.;
+        !old && !self.rosette && !self.spent()
     }
 
     // As `showing`, without buds.

@@ -42,6 +42,37 @@ fn parts(
     mesh.read_parts(d, q)
 }
 
+#[test]
+#[ignore = "temporary"]
+fn dump_days() {
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    for (species, recipe) in plants() {
+        for day in [20, 100, 150, 175, 200, 320] {
+            let dated = on_day(&recipe, Some(day));
+            let season: Season = dated.flora.on_its_day().recipe.season.unwrap();
+            let (_, sprigs) = parts(&generator, &d, &q, &dated).unwrap();
+            println!(
+                "{species} {day}: leaves {} open {} fruit {} density {}",
+                season.leaves,
+                season.open_flowers(),
+                season.ripe_fruit(),
+                dated.flora.on_its_day().recipe.density
+            );
+            for (i, s) in sprigs.iter().enumerate() {
+                let mut kinds = std::collections::BTreeMap::new();
+                for v in &s.vertices {
+                    let kind = flora_rig::binding(v).kind;
+                    *kinds.entry(flora_rig::class_name(kind)).or_insert(0) += 1;
+                }
+                if !s.placements.is_empty() || !s.vertices.is_empty() {
+                    println!("   model {i}: {} places, {kinds:?}", s.placements.len());
+                }
+            }
+        }
+    }
+}
+
 /// Every plant with a calendar draws something on every tenth day, and fits the buffers made
 /// for it. A mesh or sprig model that doesn't fit is left empty.
 #[test]
@@ -76,11 +107,11 @@ fn every_plant_grows_on_every_tenth_day() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// A tree keeps its wood all year, and shows leaves, flowers and fruit on the days that its
-/// calendar gives.
+/// Trees and shrubs keep their wood all year, and show leaves, flowers and fruit on the days
+/// that their calendars give.
 #[test]
 #[ignore = "requires a GPU"]
-fn trees_change_with_the_day() {
+fn woody_plants_change_with_the_day() {
     let (d, q) = device();
     let generator = Generator::new(&d);
     let wood = |(vertices, _): &Parts| {
@@ -99,7 +130,8 @@ fn trees_change_with_the_day() {
     };
     for (species, recipe) in plants() {
         let profile = procgena_flora::profile(species).unwrap();
-        if profile["plantKind"] != "tree" || !recipe.flora.recipe.uses_sprigs() {
+        let shrub = profile["plantKind"] == "shrub";
+        if !(shrub || profile["plantKind"] == "tree") || !recipe.flora.recipe.uses_sprigs() {
             continue;
         }
         let bare = parts(&generator, &d, &q, &on_day(&recipe, Some(20))).unwrap();
@@ -126,7 +158,8 @@ fn trees_change_with_the_day() {
             }
             let organs = shows(&grown, &["Flower", "Fruit"]);
             let due = season.showing();
-            let has_any = season.clusters || procgena_flora::seasonal_organs(species).is_some();
+            let has_any =
+                shrub || season.clusters || procgena_flora::seasonal_organs(species).is_some();
             if has_any && season.open_flowers() + season.ripe_fruit() > 0. {
                 assert!(organs, "{species} shows nothing on day {day}");
             }
