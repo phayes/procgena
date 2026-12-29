@@ -861,7 +861,7 @@ pub(super) fn tunnel_ink(seed: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flora_maps::{Painter, encode};
+    use crate::flora_maps::{Painter, Part, encode};
     use futures_lite::future::block_on;
     use procgena_flora::FloraOptions;
 
@@ -943,7 +943,7 @@ mod tests {
                 &mut encoder,
                 &options,
                 None,
-                false,
+                Part::Bark,
                 None,
                 false,
             )

@@ -45,7 +45,9 @@ flora:
 TreeGen `detail` chooses the authored form of the plant. Grasses, flowers,
 crops and ferns default to `closeup`, which builds every blade, petal and
 leaflet as geometry and reserves one atlas quadrant for their pigments.
-The lower mesh reuses the three projected views in that atlas. Set
+The lower mesh reuses the three projected views in that atlas. When Studio
+shows such a plant on its own, it paints only the pigments, which don't
+need the plant to be grown again. Set
 `detail: balanced` to draw the whole plant as crossed cards, which use all
 four views. An imported TreeGen recipe that leaves out `detail` gets the
 same defaults.

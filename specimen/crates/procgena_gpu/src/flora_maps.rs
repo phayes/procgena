@@ -270,7 +270,7 @@ fn paint_words(
 /// identical maps, even if their other settings differ.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PaintKey {
-    foliage: bool,
+    part: Part,
     species: String,
     // These choose the shader that paints.
     asset: String,
@@ -280,32 +280,63 @@ pub struct PaintKey {
     settings: Vec<u32>,
 }
 
+/// Which of a plant's maps to paint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Part {
+    Bark,
+    Foliage,
+    /// Only the leaf and stem tissue in the foliage maps of a fern or field plant.
+    Swatch,
+}
+
 /// The key of the maps that [`Painter::encode`] paints for `o`'s foliage or bark, to tell
 /// whether a change of settings needs new ones.
 ///
 /// Returns `None` for maps that may depend on any setting: the foliage of ferns and field
-/// plants, which is a picture of the whole plant, and bark that comes from a separate texture.
+/// plants, which holds pictures of the whole plant, and bark that comes from a separate
+/// texture. For the first of these, [`swatch_key`] may have a key.
 #[must_use]
 pub fn paint_key(o: &FloraOptions, foliage: bool) -> Option<PaintKey> {
-    let r = o.recipe.on_its_day();
-    let pictured = foliage && r.asset != "nature" && !r.planes.is_empty();
-    if pictured || !foliage && !o.bark_texture.is_empty() {
+    if foliage && holds_pictures(&o.recipe.on_its_day()) || !foliage && !o.bark_texture.is_empty() {
         return None;
     }
+    Some(key(o, if foliage { Part::Foliage } else { Part::Bark }))
+}
+
+/// The key of the maps that [`Painter::paint_swatch`] paints for `o`, to tell whether a change
+/// of settings needs new ones.
+///
+/// Returns `None` for plants that have no swatch. Only ferns and field plants modelled up close
+/// at the full level of detail have one.
+#[must_use]
+pub fn swatch_key(o: &FloraOptions) -> Option<PaintKey> {
+    let r = o.recipe.on_its_day();
+    let close = r.detail == "closeup" && o.game_level == procgena_flora::GameLevel::Full;
+    (close && holds_pictures(&r)).then(|| key(o, Part::Swatch))
+}
+
+/// Whether a plant's foliage maps hold pictures of the whole plant, for its flat cards.
+fn holds_pictures(r: &procgena_flora::Recipe) -> bool {
+    r.asset != "nature" && !r.planes.is_empty()
+}
+
+fn key(o: &FloraOptions, part: Part) -> PaintKey {
+    let r = o.recipe.on_its_day();
+    let foliage = part != Part::Bark;
     let target = if foliage {
         Target::Foliage
     } else {
         Target::Bark
     };
-    Some(PaintKey {
-        foliage,
+    PaintKey {
+        part,
         tunnels: barks::tunnels(&r, o.default_seed).filter(|_| !foliage),
         last_mip: last_albedo_mip(o, None, foliage),
         settings: paint_words(o, target, None, false, &o.recipe),
         species: r.species.clone(),
         asset: r.asset.clone(),
         shape: r.shape.clone(),
-    })
+    }
 }
 
 /// The flower, fruit or cone in a plant's leaf pictures: the value of `organ` in
@@ -336,8 +367,8 @@ pub fn painter_fingerprint() -> [u8; 8] {
 
 /// The text of every shader that the [`Painter`] paints procedural textures
 /// with: bark, rock, end grain, foliage and the others, and their mipmaps.
-/// The shader for a plant's own cut stems ([`Painter::encode_cut_ends`]) isn't
-/// included.
+/// The shaders for a plant's own cut stems ([`Painter::encode_cut_ends`]) and
+/// swatch ([`Painter::paint_swatch`]) aren't included.
 #[must_use]
 pub fn painter_shaders() -> [&'static str; 4] {
     [MATERIAL, FERN, NEEDLES, MIPS]
@@ -422,6 +453,7 @@ pub struct Painter {
     broadleaf: OnceLock<ComputePipeline>,
     needles: OnceLock<ComputePipeline>,
     fern: OnceLock<ComputePipeline>,
+    swatch: OnceLock<ComputePipeline>,
     nature: OnceLock<ComputePipeline>,
     cactus: OnceLock<ComputePipeline>,
     cuts: OnceLock<[ComputePipeline; 2]>,
@@ -458,7 +490,7 @@ impl Painter {
             e,
             &options.paint_settings(),
             None,
-            false,
+            Part::Bark,
             Some(options),
             height,
         )
@@ -489,14 +521,7 @@ impl Painter {
         let mut e = d.create_command_encoder(&Default::default());
         let maps = self.encode(d, &mut e, o, bark, foliage)?;
         q.submit([e.finish()]);
-        Ok([
-            maps.albedo.create_view(&TextureViewDescriptor {
-                mip_level_count: Some(last_albedo_mip(o, bark, foliage) + 1),
-                ..Default::default()
-            }),
-            maps.detail.create_view(&Default::default()),
-            maps.normal.create_view(&Default::default()),
-        ])
+        Ok(maps.views(last_albedo_mip(o, bark, foliage)))
     }
 
     /// Records the commands that paint a plant's bark or foliage maps.
@@ -523,7 +548,46 @@ impl Painter {
             let bark = bark.ok_or_else(|| format!("Unknown texture {}", o.bark_texture))?;
             return self.paint_texture(d, e, bark);
         }
-        encode(self, d, e, o, bark, foliage, None, false)
+        let part = if foliage { Part::Foliage } else { Part::Bark };
+        encode(self, d, e, o, bark, part, None, false)
+    }
+
+    /// Paints and submits the swatch of leaf and stem tissue that the mesh of a fern or field
+    /// plant takes its texture from up close, returning views of the albedo, detail and normal
+    /// maps, in that order.
+    ///
+    /// These can replace the plant's foliage maps for the mesh at the full level of detail, and
+    /// take much less time to paint. Don't use them for its flat cards, which show pictures of
+    /// the plant that a swatch doesn't have.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `o` is invalid, when the plant has no swatch (see [`swatch_key`]), or when the
+    /// maps can't be painted on this device.
+    pub fn paint_swatch(
+        &self,
+        d: &Device,
+        q: &Queue,
+        o: &FloraOptions,
+    ) -> Result<[TextureView; 3], String> {
+        let mut e = d.create_command_encoder(&Default::default());
+        let maps = self.encode_swatch(d, &mut e, o)?;
+        q.submit([e.finish()]);
+        Ok(maps.views(last_albedo_mip(o, None, true)))
+    }
+
+    /// Records the commands of [`Painter::paint_swatch`].
+    pub(crate) fn encode_swatch(
+        &self,
+        d: &Device,
+        e: &mut CommandEncoder,
+        o: &FloraOptions,
+    ) -> Result<GpuMaps, String> {
+        o.validate()?;
+        if swatch_key(o).is_none() {
+            return Err("The plant has no swatch".into());
+        }
+        encode(self, d, e, o, None, Part::Swatch, None, false)
     }
 
     /// Paints a plant's bark or foliage maps and reads them back. `bark`
@@ -634,6 +698,7 @@ const MATERIAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_maps.wgsl")
 const MIPS: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_mips.wgsl"));
 const FERN: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_fern_maps.wgsl"));
 pub(crate) const CUTS: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_cut_maps.wgsl"));
+pub(crate) const SWATCH: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_swatch_maps.wgsl"));
 const RGBA: TextureFormat = TextureFormat::Rgba8Unorm;
 const FIELD: TextureFormat = TextureFormat::Rgba16Float;
 
@@ -715,10 +780,11 @@ fn encode(
     e: &mut CommandEncoder,
     o: &FloraOptions,
     bark: Option<&TextureOptions>,
-    foliage: bool,
+    part: Part,
     surface: Option<&TextureOptions>,
     height: bool,
 ) -> Result<GpuMaps, String> {
+    let foliage = part != Part::Bark;
     let n = size(o, None, foliage);
     check_size(d, n)?;
     let target = if foliage {
@@ -780,6 +846,10 @@ fn encode(
             Snow => (&painter.snow, "surface_snow"),
         };
         cache.get_or_init(|| kernel(d, shader, entry))
+    } else if part == Part::Swatch {
+        painter
+            .swatch
+            .get_or_init(|| kernel(d, &module(d, SWATCH), "swatch"))
     } else if repeats(r) {
         painter
             .cactus
@@ -801,9 +871,9 @@ fn encode(
     let mut entries = vec![view(0, &base), view(1, &fields), controls];
     entries.extend(tunnels.as_ref().map(|ink| buf(7, ink)));
     run(d, e, pipeline, &entries, groups);
-    if foliage && r.asset != "nature" && !r.planes.is_empty() {
+    if part == Part::Foliage && holds_pictures(r) {
         project_fern(painter, d, e, o, bark, &params, [&base, &fields], n)?;
-    } else if foliage
+    } else if part == Part::Foliage
         && r.asset != "nature"
         && matches!(r.shape.as_str(), "needle" | "pine" | "scale")
     {
@@ -1136,7 +1206,24 @@ impl GpuMaps {
         }
     }
 
-    fn download(self, d: &Device, q: &Queue, mut e: CommandEncoder) -> Result<Maps, String> {
+    /// Views of the albedo, down to the mip level `last_mip`, detail and normal maps.
+    fn views(&self, last_mip: u32) -> [TextureView; 3] {
+        [
+            self.albedo.create_view(&TextureViewDescriptor {
+                mip_level_count: Some(last_mip + 1),
+                ..Default::default()
+            }),
+            self.detail.create_view(&Default::default()),
+            self.normal.create_view(&Default::default()),
+        ]
+    }
+
+    pub(crate) fn download(
+        self,
+        d: &Device,
+        q: &Queue,
+        mut e: CommandEncoder,
+    ) -> Result<Maps, String> {
         let row = (self.size * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
         let bytes = u64::from(row) * u64::from(self.size);
         let mut total = bytes * 3;

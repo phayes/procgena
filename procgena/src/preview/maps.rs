@@ -2,7 +2,7 @@
 use image::RgbaImage;
 use procgena_core::library::{Card, Library, LibraryRecipe};
 use procgena_core::recipe::Recipe;
-use procgena_gpu::flora_maps::{PaintKey, paint_key};
+use procgena_gpu::flora_maps::{PaintKey, paint_key, swatch_key};
 use procgena_texture::{TextureOptions, TextureRecipe};
 use std::collections::HashMap;
 use wgpu::{util::DeviceExt, *};
@@ -183,6 +183,7 @@ impl Maps {
         let shared = match generated(name) {
             Ok((o, PlantSurface::Bark)) => paint_key(&o, false),
             Ok((o, PlantSurface::Leaf)) => paint_key(&o, true),
+            Ok((o, PlantSurface::Swatch)) => swatch_key(&o),
             Ok((_, PlantSurface::CutWood)) | Err(_) => None,
         };
         if let Some(shared) = shared {
@@ -247,8 +248,10 @@ impl Maps {
                 })
             } else {
                 generated(name).and_then(|(o, surface)| {
-                    if surface == PlantSurface::CutWood {
-                        return self.paint_cut_ends(d, q, &o);
+                    match surface {
+                        PlantSurface::CutWood => return self.paint_cut_ends(d, q, &o),
+                        PlantSurface::Swatch => return self.flora.paint_swatch(d, q, &o),
+                        PlantSurface::Bark | PlantSurface::Leaf => {}
                     }
                     let leaf = surface == PlantSurface::Leaf;
                     let bark = generated_bark(&self.library, &o, leaf)?;
@@ -363,8 +366,23 @@ fn texture(
 pub enum PlantSurface {
     Bark,
     Leaf,
+    /// The leaf and stem tissue of a fern or field plant, without the pictures of the whole
+    /// plant that its `Leaf` map has too.
+    Swatch,
     /// The wood where a stem is cut.
     CutWood,
+}
+
+/// Gives a fern or field plant a texture that takes much less time to paint than its own, if
+/// `materials` are those of its mesh at full detail. Don't use this for a mesh that is also
+/// drawn at a lower level with the same materials.
+pub fn use_swatch(materials: &mut procgena_gpu::Materials) {
+    if let Some(name) = &mut materials.leaf
+        && let Some(settings) = name.strip_prefix("flora/leaf/")
+        && generated(name).is_ok_and(|(o, _)| swatch_key(&o).is_some())
+    {
+        *name = format!("flora/swatch/{settings}");
+    }
 }
 
 /// The plant whose generated map has this key, such as `flora/bark/` and the
@@ -377,6 +395,7 @@ pub fn generated(key: &str) -> Result<(procgena_flora::FloraOptions, PlantSurfac
     let surface = match kind {
         "bark" => PlantSurface::Bark,
         "leaf" => PlantSurface::Leaf,
+        "swatch" => PlantSurface::Swatch,
         "cut" => PlantSurface::CutWood,
         _ => return Err("Invalid flora texture".into()),
     };

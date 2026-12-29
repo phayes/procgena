@@ -867,10 +867,9 @@ fn grow_to_show(
             alone: Some(vine),
         });
     }
-    Ok(Grown {
-        shown: grow_again(generator, device, encoder, &spec, library, last)?,
-        alone: None,
-    })
+    let mut shown = grow_again(generator, device, encoder, &spec, library, last)?;
+    maps::use_swatch(&mut shown.materials);
+    Ok(Grown { shown, alone: None })
 }
 
 /// Records the commands that grow `spec`, as [`Generator::encode`] does,

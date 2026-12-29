@@ -221,7 +221,8 @@ fn glb(
                                 .readback_cut_ends(d, q, &options)
                                 .and_then(|maps| maps.ok_or("The plant is not cut".into()))
                         } else {
-                            let leaf = surface == PlantSurface::Leaf;
+                            // The leaf map has all that a swatch has, in the same place.
+                            let leaf = surface != PlantSurface::Bark;
                             let bark = super::maps::generated_bark(library, &options, leaf)
                                 .map_err(io::Error::other)?;
                             painter.readback(d, q, &options, bark.as_ref(), leaf)

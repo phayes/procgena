@@ -83,7 +83,7 @@ impl Screen {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let library = self.renderer.stage.maps.library();
         let spec = super::super::viewed(&self.preview.main.specimen);
-        super::super::grow(
+        let mut materials = super::super::grow(
             &self.renderer.generator,
             &self.device,
             &mut encoder,
@@ -91,7 +91,9 @@ impl Screen {
             library,
         )
         .unwrap()
-        .materials
+        .materials;
+        super::super::maps::use_swatch(&mut materials);
+        materials
     }
 }
 
@@ -135,6 +137,21 @@ fn a_plant_wears_its_own_textures_at_once_if_they_look_the_same() {
     screen.frame();
     assert!(screen.renderer.repaint.is_none());
     assert_eq!(screen.worn().surface, screen.own().surface);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn a_field_plant_keeps_its_texture_while_only_its_shape_changes() {
+    let mut screen = Screen::new("tg_new_england_aster");
+    screen.frame();
+    let leaf = screen.worn().leaf.unwrap();
+    assert!(leaf.starts_with("flora/swatch/"), "{leaf}");
+    let density = &screen.preview.main.specimen.value["recipe"]["density"];
+    let density = density.as_f64().unwrap();
+    screen.set("density", density * 0.9);
+    screen.frame();
+    assert!(screen.renderer.repaint.is_none());
+    assert_eq!(screen.worn().leaf, screen.own().leaf);
 }
 
 #[test]

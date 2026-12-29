@@ -21,6 +21,7 @@ pub fn kind_shaders(kind: &str) -> Vec<&'static str> {
             crate::flora::SOURCE,
             crate::flora::BOTANICAL,
             flora_maps::CUTS,
+            flora_maps::SWATCH,
         ],
         "stone" => procgena_stone::shaders::COMPILED_WGSL
             .iter()
