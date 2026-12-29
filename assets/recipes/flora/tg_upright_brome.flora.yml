@@ -1,0 +1,27 @@
+name: Upright Brome
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- asia
+- china
+- dry
+- chalk
+- limestone
+- grassland
+- slopes
+- perennial
+- tufted
+- erect
+- awned
+- wildlife
+- farm
+- cutout
+aliases:
+- Bromopsis erecta
+flora:
+  default_seed: 754855
+  recipe:
+    species: Upright Brome

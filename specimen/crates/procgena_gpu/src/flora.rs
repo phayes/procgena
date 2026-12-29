@@ -568,7 +568,7 @@ pub fn flora_limits(o: &FloraOptions, lower: bool) -> ([u32; 2], [f32; 3], f32) 
     )
 }
 
-const ENTRIES: [&str; 31] = [
+const ENTRIES: [&str; 32] = [
     "start_tree",
     "grow_crown",
     "count_sprays",
@@ -600,8 +600,10 @@ const ENTRIES: [&str; 31] = [
     "place_plan",
     "draw_plan",
     "finish_plan",
+    "place_pasture",
 ];
-// The first of the three passes for a plant with a plan.
+// The first of the three passes for a plant with a plan. A `Layout` of its own takes the place
+// of the first one. These come after the last pass.
 const PLACE_PLAN: usize = 28;
 // Pieces that one workgroup of the second of these passes draws.
 const PIECES_PER_GROUP: u64 = 8;
@@ -785,8 +787,12 @@ impl Flora {
                 pass.set_bind_group(0, &group, &[]);
                 pass.dispatch_workgroups(n, 1, 1);
             };
-            if r.plan.is_some() {
-                run(&mut pass, PLACE_PLAN, 1);
+            if let Some(plan) = &r.plan {
+                let place = plan.layout.map_or(PLACE_PLAN, |layout| {
+                    // The order is that of `Layout`.
+                    PLACE_PLAN + 3 + layout as usize
+                });
+                run(&mut pass, place, 1);
                 run(&mut pass, PLACE_PLAN + 1, pieces as u32);
                 run(&mut pass, PLACE_PLAN + 2, 1);
             } else if r.plant {

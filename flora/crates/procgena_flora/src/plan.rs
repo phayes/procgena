@@ -98,6 +98,71 @@ pub struct Plan {
     /// The colour of the stems, if it follows from the plant's other colours. Takes the
     /// place of `stem_colour`.
     pub stem: Option<Tint>,
+
+    /// Builds the plant with a shader of its own. Then only `leaf_picture` of the other fields
+    /// is used.
+    pub model: Option<Model>,
+}
+
+/// A plant that is too different from others for the fields of a [`Plan`]. A shader of its own
+/// arranges its stems, leaves and flowers, and this holds the measurements for it. Lengths are
+/// fractions of the plant's height.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Model {
+    pub layout: Layout,
+    /// Which of the plants that share the layout this is. The layout's shader names them.
+    pub form: u32,
+    /// Number of stems, or of leaves in the tuft of a grass.
+    pub stems: Count,
+    /// Number of flower heads, for a grass.
+    pub heads: Option<Count>,
+    /// How far the leaves and flowers have turned to straw, from 0 to 1, in the variants of
+    /// these names.
+    pub fade: BTreeMap<String, f64>,
+    /// Height of the `short` variant compared with the others. 1 if left out.
+    pub short: Option<f64>,
+    /// Measurements and colours, in the order that the layout's shader names them.
+    pub numbers: Vec<f64>,
+    pub colours: Vec<String>,
+    /// The shapes of the leaves and petals, in the same way.
+    pub ribbons: Vec<Ribbon>,
+    pub room: Room,
+}
+
+/// The shader that arranges a [`Model`]. Each draws similar plants, and is called `place_` with
+/// the name of the layout.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[repr(u32)]
+pub enum Layout {
+    /// Grasses of pastures and streams.
+    Pasture,
+}
+
+/// How many stems or flower heads a [`Model`] has, before the recipe's `density`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Count {
+    pub n: f64,
+    /// Rounds up. Otherwise the number is rounded to the nearest one, and is at least 1.
+    #[serde(default)]
+    pub up: bool,
+    /// How many times as many there are in the variants of these names.
+    #[serde(default)]
+    pub times: BTreeMap<String, f64>,
+}
+
+/// The most that a [`Model`] can need, each as `[pieces, vertices]`. A piece is one leaf, petal
+/// or straight bit of stem. A plant that needs more than this isn't drawn at all.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct Room {
+    /// What the plant needs once, however many stems and heads it has.
+    pub plant: [u64; 2],
+    /// What each stem and each head needs.
+    pub stem: [u64; 2],
+    pub head: [u64; 2],
 }
 
 /// How the colours of a plant change as its flowers fade.
