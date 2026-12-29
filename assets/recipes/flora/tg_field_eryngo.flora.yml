@@ -1,0 +1,25 @@
+name: Field Eryngo
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- dry
+- grassland
+- pasture
+- roadside
+- sunny
+- perennial
+- spiny
+- white
+- green
+- bohemia
+- cutout
+aliases:
+- Eryngium campestre
+flora:
+  default_seed: 769523
+  recipe:
+    species: Field Eryngo

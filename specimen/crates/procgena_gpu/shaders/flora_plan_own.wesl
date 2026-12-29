@@ -8,6 +8,8 @@ import package::flora_plan_bulbs::{LILY_TEPAL, SNOW_TEPAL, BULB_BELL, MAY_LEAF, 
 import package::flora_plan_orchids::{PATTERNED, patterned};
 import package::flora_plan_glades::{LOBED_FAN, GLADE_PETAL, SPUR, PASQUE_TEPAL, glade_sample};
 import package::flora_plan_woodland::{VIOLET_LEAF, PARIS_LEAF, VINCA_PETAL, woodland_sample};
+import package::flora_plan_fields::{RIBBED_LEAF, SCABIOUS_LIP, field_sample};
+import package::flora_plan_ponds::{LILY_PAD, lily_pad};
 import package::flora_plan_nettles::{nettle_leaf, nettle_calyx, nettle_lip};
 
 const NETTLE_LEAF=1u;
@@ -27,6 +29,8 @@ fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
         case PATTERNED:{return patterned(q,row,column);}
         case LOBED_FAN,GLADE_PETAL,SPUR,PASQUE_TEPAL:{return glade_sample(q,row,column);}
         case VIOLET_LEAF,PARIS_LEAF,VINCA_PETAL:{return woodland_sample(q,row,column);}
+        case RIBBED_LEAF,SCABIOUS_LIP:{return field_sample(q,row,column);}
+        case LILY_PAD:{return lily_pad(q,row,column);}
         default:{return Sample(q.a.xyz,vec2f(0.0),q.colour);}
     }
 }

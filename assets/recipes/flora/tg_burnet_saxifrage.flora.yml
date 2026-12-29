@@ -1,0 +1,26 @@
+name: Burnet-Saxifrage
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- dry
+- grassland
+- pasture
+- chalk
+- verge
+- perennial
+- white
+- umbel
+- pinnate
+- bohemia
+- cutout
+aliases:
+- Pimpinella saxifraga
+flora:
+  default_seed: 770488
+  recipe:
+    species: Burnet-Saxifrage

@@ -1,0 +1,31 @@
+name: Yellow Water-Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- china
+- czechia
+- pond
+- lake
+- canal
+- slow
+- river
+- aquatic
+- floating
+- oval
+- yellow
+- solitary
+- cup
+- wildlife
+- farm
+- cutout
+aliases:
+- Nuphar lutea
+flora:
+  default_seed: 746556
+  recipe:
+    species: Yellow Water-Lily

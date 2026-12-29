@@ -1,0 +1,36 @@
+name: Broad-Leaved Pondweed
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- mexico
+- asia
+- japan
+- china
+- czechia
+- pond
+- lake
+- canal
+- slow
+- river
+- aquatic
+- floating
+- oval
+- leathery
+- green
+- spike
+- wildlife
+- farm
+- cutout
+aliases:
+- Potamogeton natans
+flora:
+  default_seed: 737678
+  recipe:
+    species: Broad-Leaved Pondweed

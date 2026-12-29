@@ -1,0 +1,34 @@
+name: Water Plantain
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- japan
+- china
+- india
+- czechia
+- pond
+- ditch
+- wet
+- mud
+- shallow
+- water
+- aquatic
+- perennial
+- rosette
+- white
+- whorled
+- panicle
+- wildlife
+- farm
+- cutout
+aliases:
+- Alisma plantago-aquatica
+flora:
+  default_seed: 738643
+  recipe:
+    species: Water Plantain

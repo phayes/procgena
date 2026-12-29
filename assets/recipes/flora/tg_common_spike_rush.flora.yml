@@ -1,0 +1,37 @@
+name: Common Spike-Rush
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- mexico
+- asia
+- japan
+- china
+- india
+- czechia
+- marsh
+- pond
+- edge
+- shallow
+- water
+- aquatic
+- perennial
+- sedge
+- brown
+- spikelet
+- cylindrical
+- wildlife
+- farm
+- cutout
+aliases:
+- Eleocharis palustris
+flora:
+  default_seed: 738064
+  recipe:
+    species: Common Spike-Rush

@@ -1,0 +1,29 @@
+name: Frogbit
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- pond
+- ditch
+- sheltered
+- still
+- water
+- aquatic
+- floating
+- rosette
+- white
+- yellow
+- stolons
+- wildlife
+- farm
+- cutout
+aliases:
+- Hydrocharis morsus-ranae
+flora:
+  default_seed: 749837
+  recipe:
+    species: Frogbit

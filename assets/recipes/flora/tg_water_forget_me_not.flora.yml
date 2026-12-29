@@ -1,0 +1,29 @@
+name: Water Forget-Me-Not
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- stream
+- bank
+- wet
+- meadow
+- pond
+- aquatic
+- perennial
+- blue
+- pink
+- buds
+- curled
+- cyme
+- wildlife
+- farm
+- cutout
+aliases:
+- Myosotis scorpioides
+flora:
+  default_seed: 729572
+  recipe:
+    species: Water Forget-Me-Not

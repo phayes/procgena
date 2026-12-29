@@ -44,7 +44,7 @@ var<private> knot_count:u32;
 
 // Three rows of samples, which is enough to find the normals of the middle one, and the
 // normals of two rows.
-const WIDEST=72u;
+const WIDEST=81u;
 var<private> samples:array<array<Sample,WIDEST>,3>;
 var<private> normals:array<array<vec3f,WIDEST>,2>;
 

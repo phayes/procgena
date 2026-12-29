@@ -1,0 +1,37 @@
+name: Spiked Water-Milfoil
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- asia
+- japan
+- china
+- india
+- africa
+- south-africa
+- czechia
+- pond
+- lake
+- canal
+- slow
+- river
+- aquatic
+- submerged
+- feathery
+- whorled
+- red
+- spike
+- wildlife
+- farm
+- cutout
+aliases:
+- Myriophyllum spicatum
+flora:
+  default_seed: 740573
+  recipe:
+    species: Spiked Water-Milfoil

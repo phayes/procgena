@@ -25,6 +25,9 @@ import package::flora_plan_bulbs::grow_bulbs;
 import package::flora_plan_orchids::grow_orchids;
 import package::flora_plan_glades::grow_glades;
 import package::flora_plan_woodland::grow_woodland;
+import package::flora_plan_fields::grow_fields;
+import package::flora_plan_margins::grow_margins;
+import package::flora_plan_ponds::grow_ponds;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -77,6 +80,12 @@ fn place_orchids() {draw.instances=1u; grow_orchids();}
 fn place_glades() {draw.instances=1u; grow_glades();}
 @compute @workgroup_size(1)
 fn place_woodland() {draw.instances=1u; grow_woodland();}
+@compute @workgroup_size(1)
+fn place_fields() {draw.instances=1u; grow_fields();}
+@compute @workgroup_size(1)
+fn place_margins() {draw.instances=1u; grow_margins();}
+@compute @workgroup_size(1)
+fn place_ponds() {draw.instances=1u; grow_ponds();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

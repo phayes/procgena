@@ -1,0 +1,36 @@
+name: Bogbean
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- asia
+- japan
+- china
+- czechia
+- bog
+- fen
+- pool
+- margin
+- peat
+- aquatic
+- perennial
+- trifoliate
+- white
+- fringed
+- pink
+- buds
+- wildlife
+- farm
+- cutout
+aliases:
+- Menyanthes trifoliata
+flora:
+  default_seed: 738836
+  recipe:
+    species: Bogbean
