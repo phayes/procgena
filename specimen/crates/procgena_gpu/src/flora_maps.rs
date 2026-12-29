@@ -24,7 +24,7 @@ use procgena_texture::Pattern;
 pub use procgena_texture::TextureOptions;
 pub(crate) use profile::{Blossom, blossom, cleft};
 use shrub_heads::petal_colour;
-pub(crate) use shrub_heads::shrub_heads;
+pub(crate) use shrub_heads::{OUTER_SHARE, PER_CENTIMETRE, shrub_heads};
 pub(crate) use sprays::sprayed_leaves;
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
