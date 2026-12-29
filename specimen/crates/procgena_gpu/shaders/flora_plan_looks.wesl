@@ -1,0 +1,58 @@
+// Markings and lobes of the leaves, petals, fruit and stalks that `flora_plan_growth` draws. Each
+// has a number, its `look`, and 0 is a plain one. `looks` in flora/tools/plan-growth.mjs has the
+// same numbers. After ProcThreeTree 2.31.0, nature/. See flora/LICENSE-TreeGen.
+import package::surface::{PI, UP, unit};
+import package::flora_plan_brush::power;
+import package::flora_plan_herb::ink;
+
+const PLAIN=0u;
+
+const WHITE=vec3f(1.0,0.955973,0.871367);
+
+// Leaves and petals -------------------------------------------------------------------------
+
+const PALE_VEINS=1u;
+const DOMED=2u;
+const PEBBLED=3u;
+
+// The width of a leaf at `v` of its length, as a share of what its shape gives.
+fn look_width(look:u32,v:f32) -> f32 {
+    return 1.0;
+}
+// Its colour `c` with the markings at `t` of the way to the tip and `x` across, from -1 to 1.
+// `mark` is the colour that the plant gave for them.
+fn look_paint(look:u32,t:f32,x:f32,c:vec3f,mark:vec3f) -> vec3f {
+    switch look {
+        case PALE_VEINS:{return mix(c,mark,0.16*max(0.0,cos(24.0*t-7.0*abs(x))));}
+        case DOMED:{return c*(1.0+0.07*cos(22.0*t-8.0*abs(x)));}
+        case PEBBLED:{return mix(c,WHITE,0.1*(0.5+0.5*cos(40.0*t)*cos(17.0*x)));}
+        default:{return c;}
+    }
+}
+
+// Round parts -------------------------------------------------------------------------------
+
+const DRUPELET=1u;
+const STRAWBERRY=2u;
+const STRIPED=3u;
+const SHADED=4u;
+
+// The radius of a ball at the angle `a` and the height `z`, from -1 to 1, as a share of the
+// usual one.
+fn look_radius(look:u32,z:f32,a:f32) -> f32 {
+    switch look {
+        case STRAWBERRY:{return 0.9+0.36*z;}
+        default:{return 1.0;}
+    }
+}
+// Its colour at `t` of the way from its foot to its top.
+fn look_skin(look:u32,t:f32,a:f32,c:vec3f,mark:vec3f) -> vec3f {
+    switch look {
+        case DRUPELET:{return mix(c*(0.82+0.3*t),mark,0.3*t*t);}
+        case STRAWBERRY:{return c*(0.86+0.24*t);}
+        // Veins that glow through a pale skin.
+        case STRIPED:{return mix(c*(0.86+0.22*t),WHITE,select(0.0,0.28,cos(8.0*a)>0.5));}
+        case SHADED:{return c*(0.75+0.4*t);}
+        default:{return c*(0.79+0.31*t);}
+    }
+}

@@ -2,7 +2,8 @@
 // herb.js. See flora/LICENSE-TreeGen. One invocation per flowering shoot.
 import package::flora_common::{reserve,p, radial, unit, PI, UP};
 import package::flora_plants_forms as f;
-import package::flora_plants_leaves::{spray, Serrate};
+import package::flora_leaf_halves::Serrate;
+import package::flora_plants_leaves::spray;
 import package::flora_plants_surfaces::{Sample,quad,part,attach, base, accent, TURN, TAU, phase, rand, jitter, vary, form, count, variant, width, ring, tube, lamina, ribbon, bead, bloom};
 
 fn core() -> vec3f {return bitcast<vec3f>(p.plant[4].xyz);}

@@ -8,7 +8,6 @@ import package::flora_plants_flowers::flowers;
 import package::flora_plants_arid::{cactus, succulent};
 import package::flora_plants_canopy::{bamboo,tropical,plantation,climber};
 import package::flora_plants_water::{carnivore,water,marsh};
-import package::flora_plants_edible::berries;
 import package::flora_plants_epiphytes::epiphyte;
 import package::flora_plants_ground::{moss,ground};
 import package::flora_plants_meadow::meadow;
@@ -48,6 +47,8 @@ import package::flora_plan_fields::grow_fields;
 import package::flora_plan_margins::grow_margins;
 import package::flora_plan_ponds::grow_ponds;
 import package::flora_plan_lilies::grow_lilies;
+import package::flora_plan_berries::grow_berry_plants;
+import package::flora_plan_kitchen::grow_kitchen_herbs;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -146,6 +147,10 @@ fn place_margins() {draw.instances=1u; grow_margins();}
 fn place_ponds() {draw.instances=1u; grow_ponds();}
 @compute @workgroup_size(1)
 fn place_lilies() {draw.instances=1u; grow_lilies();}
+@compute @workgroup_size(1)
+fn place_berries() {draw.instances=1u; grow_berry_plants();}
+@compute @workgroup_size(1)
+fn place_kitchen() {draw.instances=1u; grow_kitchen_herbs();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {
@@ -235,11 +240,6 @@ fn grow_water(@builtin(workgroup_id) group:vec3u) {
 @compute @workgroup_size(1)
 fn grow_climber(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { climber(group.x); }
-}
-
-@compute @workgroup_size(1)
-fn grow_berries(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { berries(group.x); }
 }
 
 @compute @workgroup_size(1)

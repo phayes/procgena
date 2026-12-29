@@ -2,7 +2,8 @@
 // See flora/LICENSE-TreeGen. Distances here are in units of mature height.
 import package::flora_common::{p, UP, PI, unit, radial, reserve};
 import package::flora_plants_forms as f;
-import package::flora_plants_leaves::{spray, Serrate};
+import package::flora_leaf_halves::Serrate;
+import package::flora_plants_leaves::spray;
 import package::flora_plants_surfaces::{attach, base, accent, STEP, TURN, TAU, phase, state, rand, jitter, vary, form, count, variant, spread, tube, part, sample_at, Sample, quad, lamina, ribbon, bead, ring, bloom};
 
 const ZERO=vec3f(0.0);
