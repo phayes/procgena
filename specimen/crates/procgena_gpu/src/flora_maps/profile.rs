@@ -144,6 +144,7 @@ fn tissue(host: &Value) -> u32 {
         form == "lithops",
         form == "lettuce",
         host["nature"]["collection"] == "epiphytes",
+        form == "alpineEximia",
     ]
     .iter()
     .enumerate()

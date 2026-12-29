@@ -1,6 +1,6 @@
 // TreeGen nature/texture.js. Nature plants share four opaque tiles.
 // Their colours come from the mesh and the maps supply relief and grain.
-import package::flora_paint_common::{p, Texel, PI, noise, cells};
+import package::flora_paint_common::{p, Texel, PI, noise, cells, rand};
 
 // The bit of `p.traits` for plants with the toothed or lobed leaves of `flora_leaf_halves.wesl`.
 const FOLDED_LEAVES: u32 = 134217728u;
@@ -20,7 +20,36 @@ const GLOSSY:u32=16u;
 const STONES:u32=32u;
 const LETTUCE:u32=64u;
 const FRECKLED:u32=128u;
+// Cushions of close packed woolly rosettes.
+const WOOLLY:u32=256u;
 fn is(bit:u32)->bool {return (p.tissue&bit)!=0u;}
+
+// Rosettes along each side of the tile.
+const ROSETTES:i32=30;
+// The brightness and height of close packed rosettes, soft tufts with a slightly darker heart.
+fn rosettes(uv:vec2f)->vec2f {
+    let across=ROSETTES+2;
+    let at=uv*f32(ROSETTES)+1.0;
+    let cell=vec2i(floor(at));
+
+    // The distances to the two nearest hearts.
+    var nearest=9.0;
+    var second=9.0;
+    for(var y=max(0,cell.y-2);y<=min(across-1,cell.y+2);y++) {
+        for(var x=max(0,cell.x-2);x<=min(across-1,cell.x+2);x++) {
+            let k=u32(2*(y*across+x));
+            let stray=0.5*(vec2f(rand(p.seed+29u,k),rand(p.seed+29u,k+1u))-0.5);
+            let heart=vec2f(f32(x)+0.5*f32(y%2),f32(y)+0.5)+stray;
+            let d=distance(heart,at);
+            second=min(second,max(nearest,d));
+            nearest=min(nearest,d);
+        }
+    }
+
+    let seam=min(1.0,(second-nearest)*2.2);
+    let pit=max(0.0,1.0-nearest*3.6);
+    return vec2f(0.85+0.11*seam-0.09*pit,0.4+0.17*seam-0.07*pit);
+}
 
 fn nature_pixel(pixel:vec2u)->Texel {
     let tile=u32(pixel.x>=p.size/2u)+2u*u32(pixel.y>=p.size/2u);
@@ -83,6 +112,10 @@ fn nature_pixel(pixel:vec2u)->Texel {
                 let dark=min(1.0,4.0*channel)*saturate((uv.y-0.53)*6.0);
                 shade+=0.11*cloud-dark*(0.33-0.18*grain);
                 elevation-=0.054*dark;
+            } else if is(WOOLLY) {
+                let wool=rosettes(uv+vec2f(0.012*cloud,0.012*warp));
+                shade=wool.x+0.16*grain;
+                elevation=wool.y+0.16*grain;
             } else if waxy {
                 elevation=0.5+0.06*grain+0.04*cloud;
                 shade=0.97+0.05*grain+0.05*cloud;
