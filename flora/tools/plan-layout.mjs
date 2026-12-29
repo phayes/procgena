@@ -1,6 +1,6 @@
-// What the plan files of single layouts share, with `grass` for tufted grasses. A layout is a way to build a plant that has a
-// shader of its own, `flora_plan_<kind>.wesl` in `procgena_gpu`. `Layout` in
-// `procgena_flora::plan` explains the format.
+// What the plan files of single layouts share, with `grass` for tufted grasses. A layout is a way
+// to build a plant that has a shader of its own, `flora_plan_<kind>.wesl` in `procgena_gpu`.
+// `Layout` in `procgena_flora::plan` explains the format.
 
 /** The space for one surface of `rows` by `cols` squares. */
 export const grid = (rows, cols) => ({ pieces: 1, vertices: 6 * rows * cols })

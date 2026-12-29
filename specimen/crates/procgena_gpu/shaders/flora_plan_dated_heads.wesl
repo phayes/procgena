@@ -1,7 +1,8 @@
 // The buds, flowers and seed heads of the herbs of `flora_plan_dated_herbs`. After ProcThreeTree
 // 2.31.0, plants/herb.js. See flora/LICENSE-TreeGen.
 //
-// This draws random numbers in the order of the original. Lengths are in metres.
+// This draws random numbers in the same order as ProcThreeTree, so that equal seeds give equal
+// plants. Lengths are in metres.
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, colour_at, rand, ray, around};
 import package::flora_plan_brush::{tube, bead, blade, count_at, on, power, buds, leaf_colour, petal_colour, core_colour};

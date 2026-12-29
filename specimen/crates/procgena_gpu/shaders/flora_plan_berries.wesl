@@ -80,7 +80,8 @@ fn fruit_parts(at:vec3f,r:f32,phase:f32) {
     let centre=at-UP*(0.94*h);
     if f==RASPBERRY || f==BLACKBERRY {
         drupelets(centre,r,h,c,phase);
-        // The original gives every corner of its fruit a random brightness.
+        // Skip the random numbers that ProcThreeTree uses for the brightness of every corner of
+        // its fruit.
         state+=77u*STEP;
         fruit_calyx(at,UP,r,5u,1.25,0.24,0.3,phase);
     } else if f==WOODBERRY {
@@ -348,10 +349,11 @@ fn bush_leaf(at:vec3f,d:f32) {
     lobed_fan(end,d,0.95*r,base(),tilt,-0.02,n::OWN_LEAF);
 }
 
+// The point at the share `t` along the curved stalk that a string of currants hangs on.
 fn berry_stalk(at:vec3f,out:vec3f,t:f32) -> vec3f {
     return at+out*sin(1.5*t)+UP*(0.012*sin(PI*t)-0.15*t*t);
 }
-// The same on the straight pieces that the string is drawn with.
+// The same point on the stalk as it is drawn, with straight pieces instead of a curve.
 const BERRY_STALK_ROWS=4u;
 fn on_berry_stalk(at:vec3f,out:vec3f,t:f32) -> vec3f {
     let row=min(floor(t*f32(BERRY_STALK_ROWS)),f32(BERRY_STALK_ROWS)-1.0);

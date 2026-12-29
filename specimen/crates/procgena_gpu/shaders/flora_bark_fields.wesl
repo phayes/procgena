@@ -17,7 +17,7 @@ const HEALED: u32 = 2u;
 const SOCKET_COLUMNS: u32 = 4u;
 const SOCKET_ROWS: u32 = 3u;
 
-// Divisor for the grain lean, rounded as in the source.
+// Divisor for the grain lean: a full turn in radians, rounded as in ProcThreeTree.
 const LEAN_DIVISOR: f32 = 6.283185;
 
 // A healed branch socket, positioned within its own cell.
@@ -92,7 +92,7 @@ fn wrap(cell: f32, count: f32) -> f32 {
 }
 
 // Scales a feature count by the groove size, keeping it a whole period.
-// Halves round up as on the CPU. WGSL's `round` takes them to the even number.
+// Halves round up, as in ProcThreeTree. WGSL's `round` would take them to the even number.
 fn period(count: f32) -> u32 {
     return u32(max(floor(count / p.groove_scale + 0.5), 2.0));
 }

@@ -10,7 +10,7 @@ const ZERO=vec3f(0);
 fn moss(i:u32) {
     let a=f32(i)*TURN+phase;
     let q=sqrt(f32(i)/f32(count()));
-    // This random number has no use.
+    // Skip one random number. The ones after it decide the shape of the moss.
     _=rand();
     let foot=radial(a)*q*0.579;
     let h=(1.0-0.25*q)*(0.68+0.32*rand());

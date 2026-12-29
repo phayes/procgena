@@ -235,7 +235,7 @@ fn finish_bark(pixel: vec2u, uv: vec2f, s: BarkSample) -> Texel {
     let micro = micro_strength();
     let wear = micro * form.wear;
 
-    // The CPU draws one random number per texel, in row order.
+    // ProcThreeTree draws one random number per texel, row by row.
     var g: Grains;
     g.dust = rand(p.seed, pixel.y * p.size + pixel.x) - 0.5;
     g.fibre = noise(position, 98u, 18u) - 0.5;

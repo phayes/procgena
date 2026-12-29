@@ -841,7 +841,7 @@ fn fit_plant() {
     stems.list[0].root=vec3f(0.5*(low.x+high.x),low.y,0.5*(low.z+high.z));
     stems.list[0].out=vec3f(wide,up,wide);
 
-    // The limbs bend at the same places as before.
+    // Fit the limbs to the final size too, so that they still bend at the same places.
     let size=fit();
     for(var i=1u;i<=p.axis_count;i++) {
         var b=draw.bones[i];

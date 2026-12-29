@@ -153,7 +153,8 @@ fn heads(r: &Recipe) -> Option<Bloom<'_>> {
     } else {
         "native"
     };
-    // Leaves that flowers never grew among bring no flowers.
+    // Heads marked `shaped` only show among the leaf shapes that have flowers. A recipe that
+    // gives the tree another leaf shape has none.
     let flowering = matches!(
         r.shape.as_str(),
         "bloom"

@@ -1,7 +1,8 @@
 // The flower heads of the meadow and prairie herbs of `flora_plan_herbs`, and what all plants of
 // that layout share. After ProcThreeTree 2.31.0, plants/herb.js. See flora/LICENSE-TreeGen.
 //
-// This draws random numbers in the order of the original. Lengths are in metres.
+// This draws random numbers in the same order as ProcThreeTree, so that equal seeds give equal
+// plants. Lengths are in metres.
 import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;

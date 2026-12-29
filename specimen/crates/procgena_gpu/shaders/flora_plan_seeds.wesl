@@ -2,9 +2,9 @@
 // each branch, or a dense cylinder, or a round burr. After ProcThreeTree 2.31.0,
 // plants/seed-heads.js. See flora/LICENSE-TreeGen.
 //
-// This draws random numbers in the order of the original. plan-swards.mjs has the numbers of
-// each species. Spikelets, awns and hairs are in metres there, so they are life size on a plant
-// of any height.
+// This draws random numbers in the same order as ProcThreeTree, so that equal seeds give equal
+// plants. flora/tools/plan-swards.mjs has the numbers of each species. Spikelets, awns and hairs
+// are in metres there, so they are life size on a plant of any height.
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{number, colour_at, rand, vary, around};
 import package::flora_plants_plan::{straight as rod, TAU, TURN, FLOWER, FLOWER_STALK};

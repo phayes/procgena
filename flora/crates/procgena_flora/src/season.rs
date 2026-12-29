@@ -288,7 +288,8 @@ struct Row {
     fruit: Option<String>,
     berries: Option<[u32; 2]>,
 
-    // These are explained in calendar.mjs.
+    // Only a few species have these. `only` and `lists` in `flora/tools/calendar.mjs` say what
+    // each one means.
     opens: Option<[i32; 4]>,
     browns: Option<(i32, String)>,
     last_fruit: Option<i32>,
@@ -323,7 +324,8 @@ fn ramp(day: i32, from: i32, to: i32) -> f64 {
 
 /// Mixes two hex colours the way light mixes, and returns a hex colour.
 fn mix(a: &str, b: &str, t: f64) -> String {
-    // Three.js rounds these constants, and equal colours need the same ones.
+    // These are the rounded sRGB constants of Three.js. More exact ones would give slightly
+    // other colours than ProcThreeTree.
     let linear = |v: f64| {
         if v < 0.04045 {
             v * 0.0773993808

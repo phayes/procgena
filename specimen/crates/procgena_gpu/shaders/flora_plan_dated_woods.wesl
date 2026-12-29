@@ -4,8 +4,8 @@
 // Many of these are drawn by a plan of another kind on the days with leaves or flowers alone,
 // see `Recipe::plan` in `procgena_flora`. Here they have only what the other days need.
 //
-// This draws random numbers in the order of the original. Lengths are in metres on a plant of
-// catalogue height.
+// This draws random numbers in the same order as ProcThreeTree, so that equal seeds give equal
+// plants. Lengths are in metres on a plant of catalogue height.
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data as d;
 import package::flora_plan_data::{word, number, colour_at, rand, ray, Piece, Sample};

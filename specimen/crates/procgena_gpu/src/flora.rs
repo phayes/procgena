@@ -681,13 +681,13 @@ const ENTRIES: [&str; 16] = [
     "measure_plan",
     "scale_plan",
 ];
-// The first of the three passes for a plant with a plan. A measured plant has the last two
-// entries as well, between the first pass and the second.
+// Index of `place_plan` in `ENTRIES`. A plant with a plan runs it, then `draw_plan` and
+// `finish_plan`. A measured plant also runs `measure_plan` and `scale_plan` after `place_plan`.
 const PLACE_PLAN: usize = 11;
-// Pieces that one workgroup of the second of these passes draws.
+// Pieces that one workgroup of `draw_plan` draws.
 const PIECES_PER_GROUP: u64 = 8;
-// The last pass for a field plant without a plan. This entry and those after it belong to the
-// module for field plants.
+// Index of `finish_plants` in `ENTRIES`, the last pass for a field plant without a plan. This
+// entry and those after it belong to the shader module for field plants.
 const FINISH_PLANTS: usize = 10;
 pub struct Flora {
     layout: BindGroupLayout,

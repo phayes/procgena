@@ -16,7 +16,7 @@ const { produceGroups, produceRows } = await import(
     pathToFileURL(resolve(checkout, 'src/nature/produce-catalog.js')))
 const folder = new URL('../../assets/recipes/produce/', import.meta.url)
 
-// The forms whose names differ from upstream's.
+// Our names for the forms that ProcThreeTree calls something else.
 const forms = {
     banana: 'banana_hand', finger: 'banana_finger', dragon: 'dragon_fruit', beanpod: 'bean_pod',
 }

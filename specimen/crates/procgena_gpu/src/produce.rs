@@ -339,9 +339,9 @@ fn materials(options: ProduceOptions) -> Materials {
     }
 }
 
-/// The settings to paint the maps with that `key`, a material's
-/// [`leaf`](Materials::leaf), names. `None` when the key names other maps
-/// than those of a fruit or vegetable.
+/// The settings to paint a material's maps with. Pass the material's
+/// [`leaf`](Materials::leaf) as `key`. Returns `None` if the maps aren't
+/// those of a fruit or vegetable.
 pub fn map_options(key: &str) -> Option<ProduceOptions> {
     serde_json::from_str(key.strip_prefix(MAP_KEY)?).ok()
 }
