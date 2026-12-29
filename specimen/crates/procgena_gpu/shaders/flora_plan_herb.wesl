@@ -75,7 +75,7 @@ fn herb(surface:u32,rows:u32,cols:u32,material:u32,o:Herb) {
 // The same for a surface whose first and last column are one edge.
 fn closed_herb(surface:u32,rows:u32,cols:u32,material:u32,o:Herb) {
     var kinds=array<u32,4>(STEM,BLADE,FLOWER,FLOWER);
-    put(Piece(o.a,o.b,o.c,o.d,o.colour,rows|(cols<<8u)|(material<<16u)|d::CLOSED|(surface<<24u),
+    put(Piece(o.a,o.b,o.c,o.d,o.colour,d::rows_word(rows)|(cols<<8u)|(material<<16u)|d::CLOSED|(surface<<24u),
         d::OWN,limb,kinds[material],state,o.tip,o.extra));
 }
 
@@ -376,7 +376,7 @@ fn corolla_sample(q:Piece,at:Spot) -> Sample {
 // The points of all these surfaces ----------------------------------------------------------
 
 fn spot(q:Piece,row:u32,column:u32) -> Spot {
-    return Spot(f32(row)/f32(q.data&255u),f32(column)/f32((q.data>>8u)&255u),row,column);
+    return Spot(f32(row)/f32(d::own_rows(q)),f32(column)/f32((q.data>>8u)&255u),row,column);
 }
 fn herb_sample(q:Piece,row:u32,column:u32) -> Sample {
     let at=spot(q,row,column);

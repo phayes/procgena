@@ -355,7 +355,8 @@ const RANDOM_AGAIN=64u;
 // BEAD: a: its middle, and its radius. b: its axis, and half its length. The sides, the rows
 //   and the shape, one of those of `flora_plan_brush`, are the bytes of `data`.
 // OWN: a surface that one layout has for itself. The rows, the columns, the material and the
-//   number of the surface in `flora_plan_own` are the bytes of `data`. In a measured plant,
+//   number of the surface in `flora_plan_own` are the bytes of `data`. More than 255 rows need
+//   `rows_word`. In a measured plant,
 //   which has nothing but these and leaves, `CLOSED` is set in it if the first and the last
 //   column are one edge.
 // LEAF: a toothed or lobed leaf of `flora_plan_leaves`, with the shape at `data`. a: where it
@@ -374,6 +375,10 @@ struct Piece {
     tip:vec3f, extra:f32,
 }
 const CLOSED=0x800000u;
+// The number of rows of an `OWN` piece, which can have up to 8191. `rows_word` gives the bits of
+// `data` for it. The high ones are above the material, which has two bits.
+fn rows_word(rows:u32) -> u32 {return (rows&255u)|((rows>>8u)<<18u);}
+fn own_rows(q:Piece) -> u32 {return (q.data&255u)|((q.data>>10u)&0x1f00u);}
 const STEM=1u;
 const TUBE=2u;
 const SHEET=3u;

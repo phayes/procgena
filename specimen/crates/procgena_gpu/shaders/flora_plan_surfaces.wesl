@@ -802,7 +802,7 @@ fn measure_piece(id:u32) {
         widen_bounds();
     }
     if piece.kind!=d::OWN {return;}
-    for(var row=0u;row<=(piece.data&255u);row++) {
+    for(var row=0u;row<=d::own_rows(piece);row++) {
         for(var i=0u;i<=((piece.data>>8u)&255u);i++) {
             let at=own_sample(piece,row,i).pos;
             lowest=min(lowest,at);
@@ -880,7 +880,7 @@ fn draw_piece(id:u32) {
         }
         case d::OWN:{
             is_closed=(piece.data&d::CLOSED)!=0u;
-            surface=Surface(OWN,piece.data&255u,(piece.data>>8u)&255u,(piece.data>>16u)&127u,piece.a.xyz,1.0,UP,0.0,
+            surface=Surface(OWN,d::own_rows(piece),(piece.data>>8u)&255u,(piece.data>>16u)&3u,piece.a.xyz,1.0,UP,0.0,
                 piece.colour,0.0,piece.colour,0.0,0u,0u,0u);
             draw_surface();
         }

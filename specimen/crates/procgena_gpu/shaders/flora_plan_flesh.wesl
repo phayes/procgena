@@ -2,7 +2,7 @@
 // layouts of measured plants. After ProcThreeTree 2.31.0, nature/organs.js. See
 // flora/LICENSE-TreeGen. Their tables come from flora/tools/plan-flesh.mjs.
 import package::surface::{PI, UP, unit};
-import package::flora_plan_data::{number, rand, Piece, Sample};
+import package::flora_plan_data::{number, rand, state, Piece, Sample, STEP};
 import package::flora_plants_plan::TAU;
 import package::flora_plan_brush::power;
 import package::flora_plan_herb::{ink, varied, herb, closed_herb, Herb, Spot, spot};
@@ -33,6 +33,7 @@ const EGG=3u;
 const LANCE=4u;
 const HOOD=5u;
 const EARED=6u;
+const PALMATE=7u;
 
 // Markings of these leaves.
 const FLECKED=1u;
@@ -50,6 +51,8 @@ const HOODED=12u;
 const PAINTED=13u;
 const JEWELLED=14u;
 const FELT=15u;
+// Patches that need the random state, see `marbled`.
+const MARBLED=16u;
 
 // A broad leaf from `at` along `dir`, of this length without its basal lobes. `vein` is the
 // colour of its midrib, and `shape` a table from `lamina`.
@@ -85,6 +88,13 @@ fn margin(table:u32,t:f32,wide:bool) -> vec2f {
     let outline=u32(number(table+LAMINA_OUTLINE));
     if outline==OVAL {
         return vec2f(t+0.06*(1.0-t)*min(1.0,5.0*t),a*power(sin(PI*power(t,b)),c)*(1.0+d*cos(44.0*t)));
+    }
+    if outline==PALMATE {
+        // Five lobes with an open gap at the stalk. The edge runs around from there to the tip.
+        let q=2.72*power(1.0-t,0.95);
+        let c=cos(0.62*q);
+        let r=(0.62+0.38*c*c)*(1.0-a+a*cos(5.7*q));
+        return vec2f(r*cos(q),max(0.0,0.92*r*sin(q)));
     }
     if outline==EARED {
         if t<0.2 {return vec2f(-0.36*power(5.0*t,1.4),0.06+2.5*t);}
@@ -124,6 +134,7 @@ fn on_midrib(table:u32,t:f32) -> f32 {
         case HEART:{return power((t-0.16)/0.84,1.15);}
         case LOPSIDED:{return power(t,1.15);}
         case EARED:{return max(0.0,(t-0.14)/0.86);}
+        case PALMATE:{return power((t-0.3)/0.7,1.1);}
         default:{return t;}
     }
 }
@@ -160,7 +171,19 @@ fn lamina_sample(q:Piece,at:Spot) -> Sample {
 
     var c=q.colour*(0.93+0.1*cos(9.0*t+2.0*x)-0.05*edge);
     if number(table+LAMINA_VEINED)>0.0 && edge<0.03 {c=mix(c,q.tip,0.8);}
-    return Sample(pos,vec2f(at.u,at.t),lamina_paint(u32(number(table+LAMINA_LOOK)),t,x,at.row,c,q.tip));
+    let look=u32(number(table+LAMINA_LOOK));
+    if look==MARBLED {return Sample(pos,vec2f(at.u,at.t),marbled(q,at,c));}
+    return Sample(pos,vec2f(at.u,at.t),lamina_paint(look,t,x,at.row,c,q.tip));
+}
+// Uneven patches of the second colour of the plant. `q.tip.x` says how strong they are. Just before
+// the colour of this leaf, 84 random numbers must have been drawn for them.
+fn marbled(q:Piece,at:Spot,c:vec3f) -> vec3f {
+    let first=q.state-87u*STEP;
+    state=first+(7u*at.row+at.column)*STEP;
+    let fine=rand();
+    state=first+(7u*(at.row/2u)+select(0u,6u,2u*at.column>((q.data>>8u)&255u)))*STEP;
+    let coarse=rand();
+    return mix(c,accent(),0.85*saturate(2.6*(1.7*q.tip.x*(0.65*fine+0.35*coarse)-0.62)));
 }
 fn lamina_paint(look:u32,t:f32,x:f32,row:u32,c:vec3f,vein:vec3f) -> vec3f {
     let edge=abs(x);

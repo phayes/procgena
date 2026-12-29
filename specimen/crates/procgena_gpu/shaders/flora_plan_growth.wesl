@@ -15,7 +15,7 @@ import package::flora_plan_brush::{turned, power};
 import package::flora_plan_herb::{polar, either_way, varied, herb, closed_herb, Herb, Spot, spot, next_hoop, on_hoop,
     sheet_point, sheet_light, ball, HAIR, BARK, LEAF, PETAL, FRUIT};
 import package::flora_plan_herb_shapes::Shape;
-import package::flora_plan_looks::{look_paint, look_rim,look_radius, look_skin, PLAIN};
+import package::flora_plan_looks::{look_paint, look_rim, look_radius, look_skin, look_bark, PLAIN};
 
 // The numbers of these surfaces in `flora_plan_own`.
 const FIRST_GROWTH=16u;
@@ -243,7 +243,11 @@ fn mark_of(q:Piece,row:u32) -> Mark {
 // points at a distance of `REACH` along the path on both sides for the direction.
 const REACH=0.001;
 fn begin_tube(rows:u32,cols:u32,colour:vec3f,material:u32) {
-    closed_herb(TRACED,rows,cols,material,Herb(vec4f(0.0),vec4f(0.0),vec4f(0.0),vec4f(0.0),colour,vec3f(0.0),0.0));
+    begin_tube_as(rows,cols,colour,material,PLAIN,vec3f(0.0));
+}
+// The same with markings. `look` is a number of `look_bark`, and `paint` the colour for them.
+fn begin_tube_as(rows:u32,cols:u32,colour:vec3f,material:u32,look:u32,paint:vec3f) {
+    closed_herb(TRACED,rows,cols,material,Herb(vec4f(0.0),vec4f(0.0),vec4f(0.0),vec4f(0.0),colour,paint,f32(look)));
     link_marks(rows);
 }
 // Tells the last piece where its points are, which are the pieces after it.
@@ -254,7 +258,7 @@ fn link_marks(rows:u32) {
 fn traced_sample(q:Piece,at:Spot) -> Sample {
     let m=mark_of(q,at.row);
     if at.column==0u {next_hoop(at.row,m.middle,m.ahead);}
-    return Sample(on_hoop(TAU*at.u,m.r),vec2f(at.u,at.t),q.colour*(0.78+0.26*at.t));
+    return Sample(on_hoop(TAU*at.u,m.r),vec2f(at.u,at.t),look_bark(u32(q.extra),at.t,TAU*(at.u%1.0),q.colour,q.tip));
 }
 
 // Begins a flat ribbon of `rows` squares from `first` to `last`, which narrows by `taper`. Call

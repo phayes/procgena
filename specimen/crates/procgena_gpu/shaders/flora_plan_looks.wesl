@@ -204,6 +204,7 @@ const BUD=19u;
 const SPADIX=20u;
 const FLOAT=21u;
 const DROP=22u;
+const FROSTED=23u;
 
 // The radius of a ball at the angle `a` and the height `z`, from -1 to 1, as a share of the
 // usual one. `mark` is the colour that the plant gave for its markings. For `LINT` and `COBBLE`
@@ -237,6 +238,7 @@ fn look_skin(look:u32,t:f32,a:f32,c:vec3f,mark:vec3f) -> vec3f {
         case SHADED:{return c*(0.75+0.4*t);}
         case ONE_TONE:{return c;}
         case DROP:{return c*(0.85+0.3*t);}
+        case FROSTED:{return mix(c,mark,0.28*t)*(0.9+0.2*t);}
         // Packed flowers in ten rings, each turned against the next.
         case SPADIX:{return c*(1.02+0.1*cos(5.0*a+floor(10.0*t+0.5)*PI));}
         case GROOVED:{return c*(0.94+0.1*t+0.07*cos(6.0*a));}
@@ -253,4 +255,15 @@ fn look_skin(look:u32,t:f32,a:f32,c:vec3f,mark:vec3f) -> vec3f {
         case BLOOMY:{return mix(c,mark,0.22*t)*(0.8+0.3*t);}
         default:{return c*(0.79+0.31*t);}
     }
+}
+
+// Stalks ------------------------------------------------------------------------------------
+
+const CULM=1u;
+
+// The colour of a stalk at `t` of its length and the angle `a` around it.
+fn look_bark(look:u32,t:f32,a:f32,c:vec3f,mark:vec3f) -> vec3f {
+    // A shiny cane, with stripes in the marking's colour.
+    if look==CULM {return select(c,mark,cos(4.0*a)>0.7)*(0.86+0.15*t+0.09*cos(3.0*a+2.0*t));}
+    return c*(0.78+0.26*t);
 }

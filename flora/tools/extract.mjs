@@ -45,6 +45,8 @@ import { traps } from './plan-traps.mjs'
 import { wilds } from './plan-wilds.mjs'
 import { outcrops } from './plan-outcrops.mjs'
 import { treeFerns } from './plan-tree-ferns.mjs'
+import { climbers } from './plan-climbers.mjs'
+import { bamboos } from './plan-bamboos.mjs'
 import { parsleys } from './plan-parsley.mjs'
 import { mulleins } from './plan-mulleins.mjs'
 import { umbels } from './plan-umbels.mjs'
@@ -130,7 +132,7 @@ for (const [recipes, families] of [
     [nature, [
         lilies, alpines, groundFerns, flaxes,
         berries, kitchen, wayside, garden, plantation, moss, understory, thicket, succulents,
-        jungle, warmOrchids, epiphytes, tropics, waters, traps, wilds, outcrops, treeFerns,
+        jungle, warmOrchids, epiphytes, tropics, waters, traps, wilds, outcrops, treeFerns, climbers, bamboos,
     ]],
 ])
     for (const family of families)
