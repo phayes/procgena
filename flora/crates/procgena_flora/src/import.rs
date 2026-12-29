@@ -87,8 +87,17 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
     data["integers"]
         .as_array_mut()
         .unwrap()
-        .extend([json!("stems"), json!("shoots")]);
+        .extend(["stems", "shoots", "day", "cutback", "siteDay"].map(Value::from));
+    data["nullable"]
+        .as_array_mut()
+        .unwrap()
+        .extend(["day", "cutback", "siteDay"].map(Value::from));
     let mut ranges = data["bounds"].take();
+    for family in ranges.as_object_mut().unwrap().values_mut() {
+        for key in ["day", "cutback", "siteDay"] {
+            family[key] = json!([1, 365]);
+        }
+    }
     ranges["tree"]["stems"] = json!([1, 16]);
     ranges["tree"]["stemAngle"] = json!([0, 90]);
     ranges["tree"]["shoots"] = json!([0, 12]);
@@ -110,6 +119,15 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
                 profile["settings"]["stemForm"] = json!("native");
                 profile["settings"]["newGrowth"] = json!(0);
             }
+        }
+        // Plants with a calendar can be drawn on any day of the year.
+        let days = [
+            ("day", crate::has_calendar(species)),
+            ("cutback", crate::has_dead_stems(species)),
+            ("siteDay", crate::has_dead_stems(species)),
+        ];
+        for (key, _) in days.into_iter().filter(|(_, applies)| *applies) {
+            profile["settings"][key] = Value::Null;
         }
         // Use `closeup` by default so grasses, flowers, crops and ferns have shaped leaves.
         if profile["settings"]["planes"].is_string() {
@@ -258,6 +276,9 @@ pub(super) fn hash(recipe: &Recipe, h: &mut ContentHasher) {
                 | "shoots"
                 | "leafCard"
                 | "branching"
+                | "day"
+                | "cutback"
+                | "siteDay"
         ) && (v == &DATA["profiles"][&recipe.species]["settings"][key]
             || (v.is_number()
                 && v.as_f64() == DATA["profiles"][&recipe.species]["settings"][key].as_f64()))
@@ -338,6 +359,38 @@ pub fn import_treegen_base(text: &str) -> Result<Import, String> {
     read(text, true)
 }
 
+// TreeGen keeps the day of a plant and that of its spring cut together in `phenology`, and
+// passes over those that don't apply to the plant.
+fn read_dates(
+    dates: &Value,
+    info: &Value,
+    input: &mut Map<String, Value>,
+    diagnostics: &mut Vec<String>,
+) -> Result<(), String> {
+    if matches!(dates, Value::Null | Value::Bool(false)) {
+        return Ok(());
+    }
+    if !dates["day"].is_number() {
+        return Err("Expected a number at recipe.phenology.day".into());
+    }
+    for key in ["day", "cutback", "siteDay"] {
+        let value = match &dates[key] {
+            Value::Null | Value::Bool(false) => continue,
+            // The usual day of the cut is 20 March.
+            Value::Bool(true) if key == "cutback" => json!(79),
+            value => value.clone(),
+        };
+        if info["settings"].get(key).is_some() {
+            input.insert(key.into(), value);
+        } else {
+            diagnostics.push(format!(
+                "Ignored recipe.phenology.{key}, which doesn't change this plant"
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn read(text: &str, allow_base: bool) -> Result<Import, String> {
     if text.len() > 3 * 1024 * 1024 {
         return Err("TreeGen project exceeds 3 MiB".into());
@@ -388,6 +441,9 @@ fn read(text: &str, allow_base: bool) -> Result<Import, String> {
         .and_then(Value::as_str)
         .ok_or("Expected recipe.species")?;
     let info = require_profile(species)?;
+    if let Some(dates) = input.remove("phenology") {
+        read_dates(&dates, info, &mut input, &mut diagnostics)?;
+    }
     let mut resolved = info["settings"].clone();
     let unknown: Vec<_> = input
         .keys()

@@ -12,5 +12,15 @@ Royal Botanic Gardens, Kew (2026), under
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Procgena retains
 these as scene suggestions, combined with the other catalogue tags.
 See the [upstream notes](https://github.com/SamG-Coder/ProcThreeTree/blob/255c8568de9326f328588ce5be78ea827061c4a4/docs/library/countries.md).
+
+The dates on which plants leaf, flower, fruit and die back are ProcThreeTree's own
+estimates, from version 2.31.0. For the plants of Michigan, it cites
+[Michigan Flora Online](https://michiganflora.net), the plant lists of
+[Wildtype](https://wildtypeplants.com), [Detroit Abloom](https://detroitabloom.com) and
+[Bloomfield Township](https://bloomfieldtwpmi.gov), the
+[NC State Extension Plant Toolbox](https://plants.ces.ncsu.edu),
+[Kent Conservation District](https://kentconservation.org) and
+[Prairie Moon Nursery](https://prairiemoon.com). None of their text is included.
+
 Reference photographs, study images and the underlying range database are
 excluded.

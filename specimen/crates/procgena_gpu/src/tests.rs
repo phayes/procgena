@@ -607,6 +607,7 @@ fn full(key: &str) -> procgena_flora::FloraRecipe {
 }
 
 mod sprigs;
+mod sums;
 
 #[test]
 #[ignore = "requires a GPU"]
