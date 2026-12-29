@@ -1081,9 +1081,11 @@ to omit an unsupported v1 shader graph.
   forest and a ground-cover control before changing default worlds.
 - Describe more field plants as data. 758 of them are drawn from
   [plans](flora/README.md#plants-described-by-plans), and 113 by shaders of
-  their own, some of them simpler than TreeGen's. The settings that TreeGen
-  has and Flora doesn't are listed in
-  [pending.json](flora/tools/pending.json).
+  their own, some of them simpler than TreeGen's. Seven settings that
+  TreeGen has and Flora doesn't are still to come: `spines`, `stemCount`,
+  `stemThickness`, `branchCount`, `subBranches`, `bladeCount` and
+  `bladeScale`. [pending.json](flora/tools/pending.json) lists them for the
+  tools.
 - Replace leaf cards with modelled leaves. The 573 field plants use modelled
   leaves by default. Trees and shrubs grow *sprigs* (`detail: sprigs`) by
   default: modelled twigs, small branches, single leaves, flowers, fruit and
@@ -1091,6 +1093,10 @@ to omit an unsupported v1 shader graph.
   lists the settings that keep cards. Studio's specimen preview, its Ecotope
   and Biome viewers (with LODlets) and file export draw them. Next, add them
   to Bevy and impostors, and give the pears on a tree a shape of their own.
+- Finish cut and pruned plants. Trees and shrubs can be cut, coppiced,
+  pollarded and pruned to a box, as [flora/README.md](flora/README.md#cut-and-pruned-plants)
+  describes. Next, show end grain on lopped and broken ends too, and tighten
+  the triangle estimates that decide how many leaves the fullest trees keep.
 - Place single fruits and vegetables. The 40 `produce` recipes, whole or cut
   open, are drawn by Studio and Bevy and can be exported. Ecotopes can't
   place them yet, and they have no impostors.
