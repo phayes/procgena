@@ -4,6 +4,8 @@ import package::flora_paint_common::{p, Texel, PI, noise, cells};
 
 // The bit of `p.traits` for plants whose leaves `flora_plants_leaves.wesl` builds.
 const FOLDED_LEAVES: u32 = 134217728u;
+// The bit of `p.traits` for plants whose stems hide under small overlapping leaves.
+const SCALE_STEMS: u32 = 2147483648u;
 
 fn nature_pixel(pixel:vec2u)->Texel {
     let tile=u32(pixel.x>=p.size/2u)+2u*u32(pixel.y>=p.size/2u);
@@ -41,7 +43,21 @@ fn nature_pixel(pixel:vec2u)->Texel {
                 shade-=freckles*1.27;
             }
         }
-        default:{elevation+=0.22*grain;shade+=0.11*grain;}
+        default:{
+            if (p.traits&SCALE_STEMS)==0u {
+                elevation+=0.22*grain;
+                shade+=0.11*grain;
+            } else {
+                // Rows of scales, each row moved by half a scale, with a pale rounded rim.
+                let row=uv.y*12.0;
+                let y=fract(row);
+                let x=abs((fract(uv.x*2.0+0.5*(floor(row)%2.0))-0.5)*2.0);
+                let edge=0.25+0.6*(1.0-x*x);
+                let rim=max(0.0,1.0-abs(y-edge)*7.0);
+                shade+=0.34*y-0.12-0.62*rim*select(-0.35,1.0,y>edge);
+                elevation=0.45+0.3*(1.0-y)+0.12*grain-0.25*rim;
+            }
+        }
     }
     let height=saturate(0.5+(elevation-0.5)*(p.veins/0.74));
     let pigment=vec4f(shade,shade+0.015*cloud,shade-0.02*warp,1.0);

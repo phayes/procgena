@@ -12,6 +12,9 @@ import package::flora_plants_edible::berries;
 import package::flora_plants_epiphytes::epiphyte;
 import package::flora_plants_ground::{moss,ground};
 import package::flora_plants_meadow::meadow;
+import package::flora_scrub::scrub;
+import package::flora_vines::vine;
+import package::flora_rock_daisy::rock_daisy;
 
 import package::flora_common::{draw, vertices};
 
@@ -117,4 +120,19 @@ fn grow_epiphyte(@builtin(workgroup_id) group:vec3u) {
 @compute @workgroup_size(1)
 fn grow_marsh(@builtin(workgroup_id) group:vec3u) {
     if start(group.x) { marsh(group.x); }
+}
+
+@compute @workgroup_size(1)
+fn grow_scrub(@builtin(workgroup_id) group:vec3u) {
+    if start(group.x) { scrub(group.x); }
+}
+
+@compute @workgroup_size(1)
+fn grow_vine(@builtin(workgroup_id) group:vec3u) {
+    if start(group.x) { vine(group.x); }
+}
+
+@compute @workgroup_size(1)
+fn grow_rock_daisy(@builtin(workgroup_id) group:vec3u) {
+    if start(group.x) { rock_daisy(group.x); }
 }

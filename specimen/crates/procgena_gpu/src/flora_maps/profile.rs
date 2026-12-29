@@ -194,6 +194,7 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
         joined,
         b("angled"),
         b("basalRibs"),
+        host["nature"]["form"] == "whipcord",
     ]
     .iter()
     .enumerate()

@@ -780,6 +780,56 @@ fn small_plants_with_toothed_leaves_fit_their_buffers() {
     }
 }
 
+/// Dense shrubs, climbers and rock daisies fit in their buffers whatever their seed and variant,
+/// and don't reserve several times what they need.
+#[test]
+#[ignore = "requires a GPU"]
+fn shrubs_and_climbers_fit_their_buffers() {
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    for key in [
+        "tg_koromiko",
+        "tg_napuka",
+        "tg_whipcord_hebe",
+        "tg_kakabeak",
+        "tg_matagouri",
+        "tg_wire_netting_bush",
+        "tg_marlborough_rock_daisy",
+        "tg_puawananga",
+        "tg_kiekie",
+    ] {
+        let recipe = crate::test_library::flora(key);
+        let info = procgena_flora::profile(&recipe.flora.recipe.species).unwrap();
+        let mut most = 0.0f32;
+        for variant in info["catalogue"]["variants"].as_array().unwrap() {
+            for seed in 1..=6 {
+                let mut recipe = (*recipe).clone();
+                recipe.flora.game_level = procgena_flora::GameLevel::Full;
+                recipe.flora.recipe.variant = variant.as_str().unwrap().into();
+                recipe.flora.recipe.seed = seed;
+                let mut encoder = d.create_command_encoder(&Default::default());
+                let mesh = generator
+                    .encode_flora(&d, &mut encoder, &Specimen::of(&recipe), None, false)
+                    .unwrap();
+                q.submit([encoder.finish()]);
+                let name = format!("{key}, {variant}, seed {seed}");
+                let vertices = mesh
+                    .read_vertices(&d, &q)
+                    .unwrap_or_else(|error| panic!("{name}: {error}"));
+                let sound = |v: &Vertex| {
+                    v.position.iter().all(|x| x.is_finite())
+                        && glam::Vec3::from(v.normal).is_normalized()
+                };
+                assert!(vertices.iter().all(sound), "{name}");
+                let space = mesh.vertices.size() as usize / size_of::<Vertex>();
+                most = most.max(vertices.len() as f32 / space as f32);
+            }
+        }
+        eprintln!("{key}: up to {most:.2} of its buffer");
+        assert!(most > 0.35, "{key}");
+    }
+}
+
 #[test]
 #[ignore = "requires a GPU"]
 fn maple_stems_and_authored_branch_cards() {

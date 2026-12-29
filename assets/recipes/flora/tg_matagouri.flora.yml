@@ -1,0 +1,22 @@
+name: Matagouri
+group: Scrub
+tags:
+- scrub
+- oceania
+- new-zealand
+- dry
+- grassland
+- riverbed
+- mountain
+- thorny
+- spiny
+- grey
+- flowering
+- white
+- leaves
+aliases:
+- Discaria toumatou
+flora:
+  default_seed: 828967
+  recipe:
+    species: Matagouri

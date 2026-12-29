@@ -1,0 +1,21 @@
+name: Puawānanga
+group: Climber
+tags:
+- climber
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- woodland
+- edge
+- evergreen
+- vine
+- white
+- flowering
+- spring
+aliases:
+- Clematis paniculata
+flora:
+  default_seed: 826072
+  recipe:
+    species: Puawānanga

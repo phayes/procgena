@@ -1,0 +1,21 @@
+name: Kākābeak
+group: Scrub
+tags:
+- scrub
+- oceania
+- new-zealand
+- coastal
+- cliff
+- forest
+- edge
+- evergreen
+- flowering
+- red
+- pinnate
+- legume
+aliases:
+- Clianthus puniceus
+flora:
+  default_seed: 828774
+  recipe:
+    species: Kākābeak

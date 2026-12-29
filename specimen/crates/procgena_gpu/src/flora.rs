@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
 
 mod plants;
+mod scrub;
 mod sprigs;
 mod tree_ferns;
 mod twiglets;
@@ -569,7 +570,7 @@ pub fn flora_limits(o: &FloraOptions, lower: bool) -> ([u32; 2], [f32; 3], f32) 
     )
 }
 
-const ENTRIES: [&str; 28] = [
+const ENTRIES: [&str; 31] = [
     "start_tree",
     "grow_crown",
     "count_sprays",
@@ -598,6 +599,9 @@ const ENTRIES: [&str; 28] = [
     "grow_berries",
     "grow_epiphyte",
     "grow_marsh",
+    "grow_scrub",
+    "grow_vine",
+    "grow_rock_daisy",
 ];
 // The two water families share an entry point. Indices after the
 // finishing pass are the botanical family codes from plants::family.
