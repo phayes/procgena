@@ -205,11 +205,9 @@ fn glb(
                             .ok_or_else(|| io::Error::other("Invalid generated map dimensions"))
                     };
                     let mut normal = image(generated.normal)?;
-                    if piece.is_some() {
-                        // The painted green channel points down the picture, and glTF's up.
-                        for texel in normal.pixels_mut() {
-                            texel[1] = 255 - texel[1];
-                        }
+                    // The painted green channel points down the picture, and glTF's up.
+                    for texel in normal.pixels_mut() {
+                        texel[1] = 255 - texel[1];
                     }
                     let normal = embed(normal)?;
                     let orm = embed(image(generated.orm)?)?;
