@@ -40,6 +40,7 @@ struct Leaf {
     margin: [f32; 4],
     patches: [f32; 4],
     streaks: [f32; 4],
+    centre: [f32; 4],
     lines: [u32; 4],
 }
 
@@ -99,11 +100,14 @@ impl Painter {
             return Err(format!("Unsupported map size {size}"));
         }
 
-        // The outline and the veins of each plant.
+        // The outline and the veins of each plant, then its flower.
         let mut lines = vec![];
         let leaves: Vec<_> = plants
             .iter()
-            .map(|plant| leaf(*plant, &mut lines))
+            .flat_map(|plant| {
+                let leaf = leaf(*plant, &mut lines);
+                [leaf, flower(*plant, leaf, options.flower_colors.of(*plant))]
+            })
             .collect();
         let buffer = |contents: &[u8], usage| {
             d.create_buffer_init(&util::BufferInitDescriptor {
@@ -209,7 +213,27 @@ fn leaf(plant: VinePlant, lines: &mut Vec<Line>) -> Leaf {
         margin: optional(traits.margin),
         patches: optional(traits.patch),
         streaks: optional(traits.splash),
+        centre: [0.0; 4],
         lines: [first, main_at, side_at, lines.len() as u32],
+    }
+}
+
+/// What the flowers of `plant` look like, whose leaves look like `leaf`. Bracts are leaves in the
+/// colour of the flower.
+fn flower(plant: VinePlant, leaf: Leaf, colour: Option<u32>) -> Leaf {
+    let (Some(own), Some(colour)) = (plant.traits().flower, colour) else {
+        return leaf;
+    };
+    let base = srgb(colour);
+    let dark = base.map(|c| c * 0.72);
+    let [r, g, b] = own.eye.map_or(dark, srgb);
+    Leaf {
+        base,
+        roughness: 0.7,
+        vein: dark,
+        rib: 0.55,
+        centre: [r, g, b, super::form(own.form) as f32],
+        ..leaf
     }
 }
 

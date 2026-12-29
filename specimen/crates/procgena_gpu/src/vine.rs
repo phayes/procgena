@@ -19,7 +19,7 @@ use crate::{Bounds, GpuMesh, Materials, Vertex};
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec3, vec3};
 use procgena_flora::GameLevel;
-use procgena_flora::vine::{VineHabit, VineMix, VineOptions, VinePlant};
+use procgena_flora::vine::{FlowerForm, VineHabit, VineMix, VineOptions, VinePlant};
 use procgena_specimen::gpu::{
     params::{ParamSlots, params_and_arena},
     scan::{SCAN_PARAMS_SIZE, ScanLevel, Scanner, dispatch_groups, plan_scan, sums_words},
@@ -30,21 +30,25 @@ use std::sync::OnceLock;
 use wgpu::util::DeviceExt;
 
 /// The shaders that grow a vine, in the order of [`Shader`].
-const SHADERS: [&str; 6] = [
+const SHADERS: [&str; 8] = [
     include_str!(concat!(env!("OUT_DIR"), "/vine_host.wgsl")),
     include_str!(concat!(env!("OUT_DIR"), "/vine_climb.wgsl")),
+    include_str!(concat!(env!("OUT_DIR"), "/vine_edges.wgsl")),
     include_str!(concat!(env!("OUT_DIR"), "/vine_sites.wgsl")),
     include_str!(concat!(env!("OUT_DIR"), "/vine_shoots.wgsl")),
     include_str!(concat!(env!("OUT_DIR"), "/vine_leaves.wgsl")),
+    include_str!(concat!(env!("OUT_DIR"), "/vine_flowers.wgsl")),
     include_str!(concat!(env!("OUT_DIR"), "/vine_emit.wgsl")),
 ];
 #[derive(Clone, Copy)]
 enum Shader {
     Host,
     Climb,
+    Edges,
     Sites,
     Shoots,
     Leaves,
+    Flowers,
     Emit,
 }
 
@@ -86,7 +90,7 @@ pub struct VineDisc {
 /// ([`VineOptions::start`]).
 #[derive(Clone, Copy, Debug)]
 pub struct VineInput<'a> {
-    /// What it grows on.
+    /// What it grows on. Its up axis is y.
     pub host: &'a VineHost,
     /// Points from which it climbs: at most [`MAX_VINE_ROOTS`].
     pub roots: &'a [VineRoot],
@@ -107,6 +111,7 @@ const POINT_BUDGET: u32 = 200_000;
 // The sizes of the lists below are also in the shaders that use them.
 const MOST_STEMS: u32 = 768;
 const STEM_DISCS: u32 = 6000;
+const EDGE_DISCS: u32 = 4096;
 const MOST_CANDIDATES: u32 = 131_072;
 const MOST_SITES: u32 = 32_768;
 const SITE_SHOOTS: u32 = 3 * MOST_SITES;
@@ -164,11 +169,11 @@ enum Count {
     Candidates = 3,
     Sites = 4,
     Leaves = 7,
+    Triangles = 8,
     Spacing = 9,
     Tongue = 10,
     Sparse = 11,
     Cover = 12,
-    Draw = 16,
 }
 const COUNT_WORDS: u32 = 32;
 
@@ -233,6 +238,8 @@ enum Pass {
     Begin,
     MarkDiscs,
     ListDiscs,
+    SeekEdges,
+    ListEdges,
     Measure,
     Scatter,
     GridKeys,
@@ -253,6 +260,7 @@ enum Pass {
     Branch,
     MarkLeaves,
     Unfold,
+    Flourish,
     CrowdKeys,
     ThinOut,
     ClearShade,
@@ -268,7 +276,7 @@ const PASSES: usize = Pass::Emit as usize + 1;
 impl Pass {
     /// Its shader, its entry point and the invocations in a workgroup.
     fn source(self) -> (Shader, &'static str, u32) {
-        use Shader::{Climb, Emit, Host, Leaves, Shoots, Sites};
+        use Shader::{Climb, Edges, Emit, Flowers, Host, Leaves, Shoots, Sites};
         match self {
             Self::Code => (Host, "code", 64),
             Self::Link => (Host, "link", 64),
@@ -281,6 +289,8 @@ impl Pass {
             Self::Begin => (Sites, "begin", 1),
             Self::MarkDiscs => (Sites, "mark_discs", 64),
             Self::ListDiscs => (Sites, "list_discs", 64),
+            Self::SeekEdges => (Edges, "seek_edges", 64),
+            Self::ListEdges => (Edges, "list_edges", 64),
             Self::Measure => (Sites, "measure", 64),
             Self::Scatter => (Sites, "scatter", 64),
             Self::GridKeys => (Sites, "grid_keys", 64),
@@ -301,6 +311,7 @@ impl Pass {
             Self::Branch => (Shoots, "branch", 64),
             Self::MarkLeaves => (Leaves, "mark_leaves", 64),
             Self::Unfold => (Leaves, "unfold", 64),
+            Self::Flourish => (Flowers, "flourish", 64),
             Self::CrowdKeys => (Leaves, "crowd_keys", 64),
             Self::ThinOut => (Leaves, "thin_out", 64),
             Self::ClearShade => (Leaves, "clear_shade", 64),
@@ -369,7 +380,7 @@ impl Program {
             (Region::Sites, SPOT_WORDS * MOST_SITES),
             (Region::Stems, STEM_WORDS * MOST_STEMS),
             (Region::Buds, BUD_WORDS * STEM_BUDS * MOST_STEMS),
-            (Region::Discs, SPOT_WORDS * STEM_DISCS),
+            (Region::Discs, SPOT_WORDS * (STEM_DISCS + EDGE_DISCS)),
             (Region::Owners, MOST_POINTS),
             (
                 Region::Feet,
@@ -506,8 +517,9 @@ impl Program {
         self.run(Pass::SetStates, MOST_SITES, turn);
     }
 
-    /// Every step from the host to the triangles, of which there is room for `room`.
-    fn write(&mut self, host: &VineHost, setup: &Setup, room: u32) {
+    /// Every step from the host up to the number of triangles. `edges` is whether the vine starts
+    /// from the edges of the host, and `flowers` whether any of its plants flower.
+    fn write(&mut self, host: &VineHost, setup: &Setup, edges: bool, flowers: bool) {
         let zero = Turn::default();
         self.run(Pass::Begin, 1, zero);
         self.build_tree(host.triangles.len() as u32);
@@ -527,9 +539,14 @@ impl Program {
         let stem_points = setup.stem_points();
         self.scan(stem_points);
         self.run(Pass::ListDiscs, stem_points, zero);
+        if edges {
+            self.run(Pass::SeekEdges, EDGE_DISCS + 1, zero);
+            self.scan(EDGE_DISCS);
+            self.run(Pass::ListEdges, EDGE_DISCS, zero);
+        }
 
         // Starting points over the discs.
-        let discs = setup.given_discs + STEM_DISCS;
+        let discs = setup.given_discs + STEM_DISCS + EDGE_DISCS;
         self.run(Pass::Measure, discs + 1, zero);
         self.scan(discs);
         self.run(Pass::Scatter, MOST_CANDIDATES, zero);
@@ -562,16 +579,15 @@ impl Program {
         self.grow(SITE_SHOOTS, MOST_BRANCHES, true);
 
         // Leaves. If they cost too much, take away starting points and count again.
-        self.unfold();
+        self.unfold(flowers);
         self.run(Pass::SpaceOut, 1, [PARTS, 0, 0, 0, 0, 0, 0, 0]);
         self.thin_sites();
-        self.unfold();
+        self.unfold(flowers);
         self.run(Pass::Trim, MOST_LEAVES, zero);
         self.run(Pass::Light, MOST_LEAVES, zero);
         self.run(Pass::MarkTriangles, PARTS + 1, zero);
         self.scan(PARTS);
-        self.run(Pass::Finish, 1, [room, 0, 0, 0, 0, 0, 0, 0]);
-        self.run(Pass::Emit, room, zero);
+        self.run(Pass::Finish, 1, zero);
     }
 
     /// Grows `n` shoots from slot `first` on: those of the starting points, or their branches.
@@ -586,12 +602,16 @@ impl Program {
         self.run(Pass::Grow, n, turn);
     }
 
-    /// Lays out the leaves of the shoots that stay, and counts the triangles at full detail.
-    fn unfold(&mut self) {
+    /// Lays out the leaves and flowers of the shoots that stay, and counts the triangles at full
+    /// detail.
+    fn unfold(&mut self, flowers: bool) {
         let zero = Turn::default();
         self.run(Pass::MarkLeaves, MOST_POINTS + 1, zero);
         self.scan(MOST_POINTS);
         self.run(Pass::Unfold, MOST_POINTS, zero);
+        if flowers {
+            self.run(Pass::Flourish, MOST_POINTS, zero);
+        }
         self.run(Pass::CrowdKeys, MOST_LEAVES, zero);
         let keys = [(Region::Ranks, 16), (Region::Keys, 24)].map(|(region, bits)| SortKey {
             offset: self.at(region),
@@ -691,25 +711,28 @@ impl Vines {
         })
     }
 
-    /// Records the commands that grow the vine `options` where `input` says, at its lower level
-    /// when `lower` is set.
+    /// Grows the vine `options` where `input` says, at its lower level when `lower` is set. Waits
+    /// for the GPU to count the vine's triangles, so that the mesh takes no more room than they
+    /// need.
     ///
     /// # Errors
     ///
     /// Fails when the options or the input are invalid, when nothing says where the vine starts,
-    /// and when the host is too large for the device.
-    pub(crate) fn encode(
+    /// when nothing fits there, when the host is too large for the device, and when the device is
+    /// lost.
+    pub(crate) fn grow(
         &self,
         device: &wgpu::Device,
-        encoder: &mut wgpu::CommandEncoder,
+        queue: &wgpu::Queue,
         options: &VineOptions,
         input: &VineInput,
         lower: bool,
     ) -> Result<GpuMesh, String> {
         options.validate()?;
         check(input)?;
-        if input.roots.is_empty() && input.area.is_empty() && !options.start.foot {
-            return Err("Choose where the vine grows: give it roots or an area".into());
+        let automatic = input.roots.is_empty() && input.area.is_empty();
+        if automatic && !options.start.foot && !options.start.edges {
+            return Err("Choose where the vine grows: at the foot or the edges of its host, or from roots or an area that you give it".into());
         }
 
         // The settings, and room for everything that grows.
@@ -718,14 +741,18 @@ impl Vines {
         let align = limits.min_uniform_buffer_offset_alignment;
         let mut program = Program::new(input.host, setup.stem_points(), align);
         setup.regions = program.regions;
-        let room = room(options, setup.detail);
-        program.write(input.host, &setup, room);
+        let flowers = options.flowers > 0.0
+            && options
+                .mix
+                .plants()
+                .any(|(p, _)| p.traits().flower.is_some());
+        let edges = automatic && options.start.edges;
+        program.write(input.host, &setup, edges, flowers);
         let limit = limits
             .max_storage_buffer_binding_size
             .min(limits.max_buffer_size);
-        let vertex_bytes = u64::from(room) * 3 * size_of::<Vertex>() as u64;
-        if vertex_bytes > limit || u64::from(program.words) * 4 > limit {
-            return Err("The vine or its host is too large for this device".into());
+        if u64::from(program.words) * 4 > limit {
+            return Err("The host is too large for this device".into());
         }
 
         let buffer = |label, size, usage| {
@@ -749,9 +776,7 @@ impl Vines {
             u64::from(program.words) * 4,
             U::COPY_SRC | U::COPY_DST,
         );
-        let vertices = buffer("Vine", vertex_bytes, U::VERTEX | U::COPY_SRC);
         let bounds = Bounds::default().buffer(device);
-        let draw = buffer("Vine draw", 16, U::INDIRECT | U::COPY_SRC | U::COPY_DST);
         let stem_points = u64::from(setup.stem_points());
         let storage = [
             &filled("Vine tables", bytemuck::cast_slice(&tables), U::STORAGE),
@@ -772,11 +797,11 @@ impl Vines {
                 u64::from(MOST_LEAVES) * LEAF_BYTES,
                 U::empty(),
             ),
-            &vertices,
-            &bounds,
         ];
+        let settings = filled("Vine settings", bytemuck::bytes_of(&setup), U::UNIFORM);
 
         // The host goes into the word buffer.
+        let mut encoder = device.create_command_encoder(&Default::default());
         let host = input.host;
         for (region, contents) in [
             (Region::Positions, bytemuck::cast_slice(&host.positions)),
@@ -787,7 +812,7 @@ impl Vines {
             encoder.copy_buffer_to_buffer(&staging, 0, &arena, at, staging.size());
         }
 
-        let settings = filled("Vine settings", bytemuck::bytes_of(&setup), U::UNIFORM);
+        // Every pass has the same bindings, but only the last one writes vertices.
         let Program {
             slots,
             steps,
@@ -795,34 +820,39 @@ impl Vines {
             ..
         } = program;
         let slots = slots.finish(device);
-        let mut entries = vec![
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: &slots,
-                    offset: 0,
-                    size: std::num::NonZeroU64::new(size_of::<Turn>() as u64),
-                }),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: settings.as_entire_binding(),
-            },
-        ];
-        entries.extend(
-            (2..)
-                .zip(storage)
-                .map(|(binding, buffer)| wgpu::BindGroupEntry {
-                    binding,
-                    resource: buffer.as_entire_binding(),
-                }),
-        );
-        let groups = Groups {
-            grow: device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let bind = |vertices: &wgpu::Buffer| {
+            let mut entries = vec![
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &slots,
+                        offset: 0,
+                        size: std::num::NonZeroU64::new(size_of::<Turn>() as u64),
+                    }),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: settings.as_entire_binding(),
+                },
+            ];
+            let storage = storage.into_iter().chain([vertices, &bounds]);
+            entries.extend(
+                (2..)
+                    .zip(storage)
+                    .map(|(binding, buffer)| wgpu::BindGroupEntry {
+                        binding,
+                        resource: buffer.as_entire_binding(),
+                    }),
+            );
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("Vine"),
                 layout: &self.layout,
                 entries: &entries,
-            }),
+            })
+        };
+        let none = buffer("No vine yet", size_of::<Vertex>() as u64, U::empty());
+        let groups = Groups {
+            grow: bind(&none),
             scan: params_and_arena(
                 device,
                 &self.scanner.layout,
@@ -839,14 +869,31 @@ impl Vines {
             ),
             most: limits.max_compute_workgroups_per_dimension,
         };
-        self.record(device, encoder, &groups, &steps);
+        self.record(device, &mut encoder, &groups, &steps);
+        let count = regions[Region::Counts as usize] + Count::Triangles as u32;
+        let triangles = read_word(device, queue, encoder, &arena, u64::from(count) * 4)?;
+        if triangles == 0 {
+            return Err("Nothing of the vine fits where it should grow".into());
+        }
 
-        let counts = u64::from(regions[Region::Counts as usize] + Count::Draw as u32) * 4;
-        encoder.copy_buffer_to_buffer(&arena, counts, &draw, 0, 16);
+        // Write the triangles.
+        let vertex_bytes = u64::from(triangles) * 3 * size_of::<Vertex>() as u64;
+        if vertex_bytes > limit {
+            return Err("The vine is too large for this device".into());
+        }
+        let vertices = buffer("Vine", vertex_bytes, U::VERTEX | U::COPY_SRC);
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        pass.set_pipeline(self.pipeline(device, Pass::Emit));
+        pass.set_bind_group(0, &bind(&vertices), &[0]);
+        let batches = triangles.div_ceil(Pass::Emit.source().2);
+        dispatch_groups(&mut pass, batches, groups.most);
+        drop(pass);
+        queue.submit([encoder.finish()]);
         Ok(GpuMesh {
             vertices,
-            vertex_count: room * 3,
-            indirect: Some(draw),
+            vertex_count: triangles * 3,
+            indirect: None,
             bounds,
             materials: materials(options),
             sprigs: None,
@@ -888,6 +935,37 @@ impl Vines {
             }
         }
     }
+}
+
+/// Submits the commands of `encoder` and returns the word at the byte `at` of `buffer` once they
+/// have run.
+fn read_word(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    mut encoder: wgpu::CommandEncoder,
+    buffer: &wgpu::Buffer,
+    at: u64,
+) -> Result<u32, String> {
+    let staging = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Vine size"),
+        size: 4,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    encoder.copy_buffer_to_buffer(buffer, at, &staging, 0, 4);
+    queue.submit([encoder.finish()]);
+    let (tx, rx) = std::sync::mpsc::channel();
+    staging.map_async(wgpu::MapMode::Read, .., move |result| {
+        let _ = tx.send(result);
+    });
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .map_err(|e| e.to_string())?;
+    rx.recv()
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let bytes = staging.get_mapped_range(..).map_err(|e| e.to_string())?;
+    Ok(bytemuck::pod_read_unaligned(&bytes))
 }
 
 /// The bindings of the passes, scans and sorts, and the most workgroups in a row.
@@ -940,19 +1018,15 @@ fn linear(hex: u32) -> Vec3 {
 /// The pale stem picture darkens what it covers. This makes up for it.
 const STEM_TONE: f32 = 1.5;
 
-/// The triangles that there is room for at a level of detail. `Full` has its budget and a little
-/// more, as thinning is not exact. Lower levels keep the same leaves, with fewer triangles each.
-fn room(options: &VineOptions, detail: u32) -> u32 {
-    if detail == 0 {
-        return BUDGET + BUDGET / 20;
+/// The number of a form of flowers in the shaders.
+fn form(form: FlowerForm) -> u32 {
+    match form {
+        FlowerForm::Cup => 1,
+        FlowerForm::Pinwheel => 2,
+        FlowerForm::Bracts => 3,
+        FlowerForm::Trumpet => 4,
+        FlowerForm::Petals => 5,
     }
-    let share = |(plant, _): (VinePlant, f32)| {
-        let blade = |detail| shapes::blade(plant.traits(), detail).len() as f32;
-        blade(detail as usize) / blade(0)
-    };
-    // Stems and shoots keep at most half of their triangles.
-    let most = options.mix.plants().map(share).fold(0.5, f32::max);
-    (BUDGET as f32 * 1.05 * most) as u32
 }
 
 /// The rows that shaders read (`tables` in `vine_common.wesl`), and the settings.
@@ -1010,11 +1084,28 @@ fn tables(options: &VineOptions, input: &VineInput, lower: bool) -> (Vec<[f32; 4
             row(linear(traits.bark) * STEM_TONE, notch),
             row(young, 0.0),
             row(linear(traits.leaf) * 1.1 * STEM_TONE, 0.0),
-            [0.0; 4],
-            [0.0; 4],
         ]);
         corners += 3 * blade.len() as u32;
-        blades.extend(blade.iter().flatten().map(|p| [p.x, p.y, 0.0, 0.0]));
+        blades.extend(blade);
+
+        // Its flowers.
+        let Some(flower) = traits.flower else {
+            rows.extend([[0.0; 4]; 2]);
+            continue;
+        };
+        let shape = shapes::flower(traits, flower.form, detail);
+        let full = shapes::flower(traits, flower.form, 0).len();
+        rows.extend([
+            [
+                form(flower.form) as f32,
+                flower.size,
+                flower.count as f32,
+                flower.bloom,
+            ],
+            [corners as f32, shape.len() as f32, full as f32, 0.0],
+        ]);
+        corners += 3 * shape.len() as u32;
+        blades.extend(shape);
     }
     let row = |v: [f32; 3], w: f32| [v[0], v[1], v[2], w];
     for root in input.roots {
@@ -1023,7 +1114,7 @@ fn tables(options: &VineOptions, input: &VineInput, lower: bool) -> (Vec<[f32; 4
     for disc in input.area {
         rows.extend([row(disc.position, disc.radius), row(disc.normal, 0.0)]);
     }
-    rows.extend(blades);
+    rows.extend(blades.iter().flatten().map(|p| [p.x, p.y, 0.0, 0.0]));
 
     // Room for the points of each generation of climbing stems.
     let [mut slot, mut point] = [0; 2];

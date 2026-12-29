@@ -48,6 +48,8 @@ fn main() {
         "vine_host",
         "vine_climb",
         "vine_sites",
+        "vine_edges",
+        "vine_flowers",
         "vine_shoots",
         "vine_leaves",
         "vine_emit",

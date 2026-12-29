@@ -6,8 +6,10 @@ import package::vine_common::{
     turn, setup, arena, tallies, points, shoots, leaves, region, count, set_count, load, store,
     Leaf, Plant, plant, unit, flat_on, child, random, jitter, cell_key, unpack_way, pack_way, place_of,
     first_shoot_point, stem_at, has_stalk, STEM_LIVE, MARKS, KEYS, RANKS, LIST, OWNERS, POINT_COUNT,
-    LEAF_COUNT, TRIANGLE_COUNT, KEEP, SITE_STATE, STAYS, SHADE, SHADE_MASK, LEAFY, UP,
+    LEAF_COUNT, TRIANGLE_COUNT, KEEP, SITE_STATE, STAYS, SHADE, SHADE_MASK, LEAFY, UP, ROW, FLOWERS,
+    ITEM_COUNT,
 };
+import package::vine_flowers::flower_parts;
 import package::vine_light::light_at;
 import package::vine_parts::{stem_triangles, shoot_triangles, leaf_triangles};
 
@@ -17,6 +19,8 @@ const MOST_LEAVES: u32 = 131072u;
 const MOST_SHOOTS: u32 = 131072u;
 const MOST_STEMS: u32 = 768u;
 
+// The passes below treat the parts of flowers as leaves, and say where they differ.
+//
 // Marks the leaves at each point of the shoots.
 @compute @workgroup_size(64)
 fn mark_leaves(@builtin(global_invocation_id) id: vec3u) {
@@ -25,7 +29,8 @@ fn mark_leaves(@builtin(global_invocation_id) id: vec3u) {
     if id.x < MOST_POINTS && (points[first_shoot_point() + id.x].w & LEAFY) != 0u {
         let shoot = shoots[(arena[region(OWNERS) + id.x] & 0x7fffffffu) - 1u];
         if shoot.live > 0u && atomicLoad(&tallies[SITE_STATE + shoot.site]) == STAYS {
-            n = select(1u, 2u, plant(shoot.flags & 15u).pair);
+            let kind = plant(shoot.flags & 15u);
+            n = select(1u, 2u, kind.pair) + flower_parts(shoot, kind, first_shoot_point() + id.x - shoot.first);
         }
     }
     arena[region(MARKS) + id.x] = n;
@@ -34,16 +39,25 @@ fn mark_leaves(@builtin(global_invocation_id) id: vec3u) {
 @compute @workgroup_size(64)
 fn unfold(@builtin(global_invocation_id) id: vec3u) {
     let marks = region(MARKS);
-    if id.x == 0u { set_count(LEAF_COUNT, min(arena[marks + MOST_POINTS], MOST_LEAVES)); }
+    if id.x == 0u {
+        set_count(ITEM_COUNT, arena[marks + MOST_POINTS]);
+        set_count(LEAF_COUNT, min(arena[marks + MOST_POINTS], MOST_LEAVES));
+    }
     if id.x >= MOST_POINTS { return; }
     let first = arena[marks + id.x];
-    let n = arena[marks + id.x + 1u] - first;
-    if n == 0u || first + n > MOST_LEAVES { return; }
+    let end = arena[marks + id.x + 1u];
+    if first == end || first >= MOST_LEAVES { return; }
+    if end > MOST_LEAVES {
+        // The list is full. What is left of it stays empty.
+        for (var i = first; i < MOST_LEAVES; i++) { leaves[i].kept = 0u; }
+        return;
+    }
 
     let owner = arena[region(OWNERS) + id.x];
     let slot = (owner & 0x7fffffffu) - 1u;
     let shoot = shoots[slot];
     let kind = plant(shoot.flags & 15u);
+    let n = select(1u, 2u, kind.pair);
     let at = first_shoot_point() + id.x;
     let p = place_of(points[at]);
     let out = unpack_way(points[at].w);
@@ -78,10 +92,18 @@ fn unfold(@builtin(global_invocation_id) id: vec3u) {
 fn crowd_keys(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= count(LEAF_COUNT) { return; }
     let leaf = leaves[id.x];
-    arena[region(KEYS) + id.x] = cell_key(leaf.foot, setup.crowd_cell) & 0xffffffu;
-    arena[region(RANKS) + id.x] = shoots[leaf.shoot].rank;
     arena[region(LIST) + id.x] = id.x;
+
+    // Flowers don't take the place of leaves. They all go in a cell of their own.
+    let is_leaf = leaf.kept != 0u && (leaf.row & FLOWERS) == 0u;
+    arena[region(KEYS) + id.x] = NO_CELL;
+    arena[region(RANKS) + id.x] = 0u;
+    if is_leaf {
+        arena[region(KEYS) + id.x] = min(cell_key(leaf.foot, setup.crowd_cell) & 0xffffffu, NO_CELL - 1u);
+        arena[region(RANKS) + id.x] = shoots[leaf.shoot].rank;
+    }
 }
+const NO_CELL: u32 = 0xffffffu;
 
 // Takes away the leaves that have too many others before them in their cell.
 @compute @workgroup_size(64)
@@ -89,7 +111,8 @@ fn thin_out(@builtin(global_invocation_id) id: vec3u) {
     if id.x < setup.crowd_quota || id.x >= count(LEAF_COUNT) { return; }
     let leaf = arena[region(LIST) + id.x];
     let before = arena[region(LIST) + id.x - setup.crowd_quota];
-    if arena[region(KEYS) + leaf] == arena[region(KEYS) + before] { leaves[leaf].kept = 0u; }
+    let cell = arena[region(KEYS) + leaf];
+    if cell != NO_CELL && cell == arena[region(KEYS) + before] { leaves[leaf].kept = 0u; }
 }
 
 @compute @workgroup_size(64)
@@ -101,6 +124,8 @@ fn clear_shade(@builtin(global_invocation_id) id: vec3u) {
 @compute @workgroup_size(64)
 fn cast_shade(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= count(LEAF_COUNT) || leaves[id.x].kept == 0u { return; }
+    // Thin petals cast no shade.
+    if (leaves[id.x].row & FLOWERS) != 0u { return; }
     let cell = cell_key(leaves[id.x].at, setup.light_cell) & SHADE_MASK;
     atomicAdd(&tallies[SHADE + cell], plant(leaves[id.x].row).fingers);
 }
@@ -108,7 +133,15 @@ fn cast_shade(@builtin(global_invocation_id) id: vec3u) {
 @compute @workgroup_size(64)
 fn light(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= count(LEAF_COUNT) || leaves[id.x].kept == 0u { return; }
-    leaves[id.x].light = light_at(leaves[id.x].at, unpack_way(leaves[id.x].out));
+    let leaf = leaves[id.x];
+    let out = unpack_way(leaf.out);
+    let is_flower = (leaf.row & FLOWERS) != 0u;
+    var p = leaf.at;
+    if is_flower { p = place_of(points[leaf.shoot]) + out * 0.03; }
+    let light = light_at(p, out);
+    leaves[id.x].light = light;
+    // Shoots flower where the sun reaches them.
+    if is_flower && light < 0.62 && leaf.young < 0.75 { leaves[id.x].kept = 0u; }
 }
 
 // Marks the triangles of each stem, then of each shoot, then of each leaf, at full detail with
@@ -128,7 +161,7 @@ fn mark_triangles(@builtin(global_invocation_id) id: vec3u) {
     } else {
         let i = id.x - MOST_STEMS - MOST_SHOOTS;
         if i < count(LEAF_COUNT) && leaves[i].kept != 0u {
-            n = leaf_triangles(plant(leaves[i].row), leaves[i].size, detail);
+            n = leaf_triangles(plant(leaves[i].row & ROW), leaves[i].row, leaves[i].size, detail);
         }
     }
     arena[region(MARKS) + id.x] = n;
@@ -142,16 +175,14 @@ fn trim(@builtin(global_invocation_id) id: vec3u) {
     let wood = f32(arena[region(MARKS) + bare]);
     let green = f32(arena[region(MARKS) + bare + MOST_LEAVES]) - wood;
     let share = (f32(setup.budget) - wood) / max(1.0, green);
-    if share < 1.0 && random(child(leaves[id.x].shoot, id.x), 3u).x > 0.99 * share { leaves[id.x].kept = 0u; }
+    // A flower goes with all its parts.
+    let leaf = leaves[id.x];
+    let own = select(id.x, MOST_LEAVES, (leaf.row & FLOWERS) != 0u);
+    if share < 1.0 && random(child(leaf.shoot, own), 3u).x > 0.99 * share { leaves[id.x].kept = 0u; }
 }
 
-// Writes the draw command. The vertices have room for `turn.a` triangles.
+// Notes how many triangles the vine has.
 @compute @workgroup_size(1)
 fn finish() {
-    let triangles = min(arena[region(MARKS) + MOST_STEMS + MOST_SHOOTS + MOST_LEAVES], turn.a);
-    set_count(TRIANGLE_COUNT, triangles);
-    set_count(16u, 3u * triangles);
-    set_count(17u, 1u);
-    set_count(18u, 0u);
-    set_count(19u, 0u);
+    set_count(TRIANGLE_COUNT, arena[region(MARKS) + MOST_STEMS + MOST_SHOOTS + MOST_LEAVES]);
 }

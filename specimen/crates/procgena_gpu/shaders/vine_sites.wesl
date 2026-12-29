@@ -9,13 +9,14 @@ import package::vine_common::{
     turn, setup, tables, arena, tallies, points, region, count, set_count, load_spot, store_spot,
     store, load, load3, Spot, SPOT_WORDS, cast_ray, nearest, unit, child, random, cell_key,
     unpack_way, stem_at, place_of, STEM_LIVE, USED, UP, TAU, PI, MARKS, DISCS, CANDIDATES,
-    SITES, CANDIDATE_STATE, TONGUE_STATE, UNDECIDED, STAYS, GOES, DISC_COUNT, CANDIDATE_COUNT,
+    SITES, CANDIDATE_STATE, TONGUE_STATE, UNDECIDED, STAYS, GOES, STEM_DISC_COUNT, DISC_COUNT, CANDIDATE_COUNT,
     SITE_COUNT, SPACING, TONGUE, COVER, KEEP, SPARSE, first_shoot_point,
 };
 import package::vine_grid::{Grid, KEYS_IN_GRID, NOTHING, walk_around, next_near};
 
 // As in src/vine.rs.
 const STEM_DISCS: u32 = 6000u;
+const EDGE_DISCS: u32 = 4096u;
 const MOST_CANDIDATES: u32 = 131072u;
 const MOST_SITES: u32 = 32768u;
 
@@ -58,7 +59,11 @@ fn list_discs(@builtin(global_invocation_id) id: vec3u) {
     let all = first_shoot_point();
     let marks = region(MARKS);
     let total = arena[marks + all];
-    if id.x == 0u { set_count(DISC_COUNT, setup.given_discs + min(total, STEM_DISCS)); }
+    if id.x == 0u {
+        let discs = setup.given_discs + min(total, STEM_DISCS);
+        set_count(STEM_DISC_COUNT, discs);
+        set_count(DISC_COUNT, discs);
+    }
     if id.x >= all || arena[marks + id.x + 1u] == arena[marks + id.x] { return; }
     var at = arena[marks + id.x];
     if total > STEM_DISCS {
@@ -80,7 +85,7 @@ fn list_discs(@builtin(global_invocation_id) id: vec3u) {
         Spot(place_of(point), unpack_way(point.w), child(id.x, 11u), bitcast<u32>(radius)));
 }
 
-// Disc number `i`: the given ones, then those along the stems.
+// Disc number `i`: the given ones, then those along the stems, then those along edges.
 fn disc(i: u32) -> Spot {
     if i < setup.given_discs {
         let row = tables[setup.discs_at + 2u * i];
@@ -93,7 +98,7 @@ fn disc(i: u32) -> Spot {
 // Counts the points to try on each disc.
 @compute @workgroup_size(64)
 fn measure(@builtin(global_invocation_id) id: vec3u) {
-    let most = setup.given_discs + STEM_DISCS;
+    let most = setup.given_discs + STEM_DISCS + EDGE_DISCS;
     if id.x > most { return; }
     var tries = 0u;
     if id.x < count(DISC_COUNT) {
@@ -107,7 +112,7 @@ fn measure(@builtin(global_invocation_id) id: vec3u) {
 @compute @workgroup_size(64)
 fn scatter(@builtin(global_invocation_id) id: vec3u) {
     let marks = region(MARKS);
-    let discs = setup.given_discs + STEM_DISCS;
+    let discs = setup.given_discs + STEM_DISCS + EDGE_DISCS;
     let total = arena[marks + discs];
     let tries = min(total, MOST_CANDIDATES);
     if id.x == 0u { set_count(CANDIDATE_COUNT, tries); }

@@ -120,11 +120,9 @@ fn vines_grow_on_a_wall() {
         let options = library.resolve::<VineRecipe>(key).unwrap().vine.clone();
         let mut sheet = image::RgbaImage::new(4 * N, N);
         for (column, (input, at, width)) in (0i64..).zip(shots) {
-            let mut e = device.create_command_encoder(&Default::default());
             let vine = generator
-                .encode_vine(&device, &mut e, &options, &input, false)
+                .grow_vine(&device, &q, &options, &input, false)
                 .unwrap();
-            q.submit([e.finish()]);
             let mut view = View {
                 yaw: 0.45,
                 pitch: 0.2,

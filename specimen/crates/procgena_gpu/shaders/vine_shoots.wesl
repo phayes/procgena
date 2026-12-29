@@ -9,9 +9,10 @@ import package::vine_common::{
     turn, setup, arena, tallies, points, shoots, region, count, set_count, load_spot, load, store,
     Spot, SPOT_WORDS, Shoot, Plant, plant, cast_ray, nearest, unit, flat_on, child, random, jitter,
     make_point, place_of, unpack_way, pack_way, first_shoot_point, MARKS, SITES, OWNERS, COVER_KEYS, COVER_LIST,
-    COVER_STARTS, SITE_COUNT, POINT_COUNT, BRANCH_COUNT, COVER, KEEP, SPARSE, SPACING, SITE_STATE,
+    COVER_STARTS, SITE_COUNT, POINT_COUNT, BRANCH_COUNT, ITEM_COUNT, COVER, KEEP, SPARSE, SPACING, SITE_STATE,
     STAYS, CREEPS, BRANCHES, HANGS, CLIMBS, USED, LEAFY, UP, PI,
 };
+import package::vine_edges::over_edge;
 import package::vine_grid::{Grid, NOTHING, walk_around, next_near};
 
 // As in src/vine.rs.
@@ -19,6 +20,7 @@ const MOST_SITES: u32 = 32768u;
 const SITE_SHOOTS: u32 = 98304u;
 const MOST_BRANCHES: u32 = 32768u;
 const MOST_POINTS: u32 = 262144u;
+const MOST_LEAVES: u32 = 131072u;
 
 // Whether leaves should cover the surface at `p`.
 fn covered(p: vec3f) -> bool {
@@ -31,35 +33,6 @@ fn covered(p: vec3f) -> bool {
         if distance(load_spot(region(SITES) + SPOT_WORDS * other).p, p) < grid.width { return true; }
     }
     return false;
-}
-
-// The way from `p` to the nearest edge within `reach` where the surface drops away, or zero.
-fn over_edge(p: vec3f, reach: f32, turned: f32) -> vec3f {
-    let distances = array<f32, 7>(0.05, 0.1, 0.18, 0.3, 0.5, 0.8, 1.2);
-    var best = vec3f(0.0);
-    var near = max(0.15, reach);
-    for (var k = 0u; k < 12u; k++) {
-        let a = turned * PI + f32(k) * PI / 6.0;
-        let way = vec3f(cos(a), 0.0, sin(a));
-        // How far the way is clear, then whether there is anything below it.
-        var clear = 0.0;
-        for (var j = 0u; j < 8u; j++) {
-            let d = distances[max(j, 1u) - 1u];
-            if j > 0u && (d >= near || d > clear) { break; }
-            let level = j == 0u;
-            let start = p + UP * 0.05 + way * select(d, 0.0, level);
-            let hit = cast_ray(start,select(-UP, way, level), select(0.3, min(near, 1.2) + 0.01, level));
-            if level {
-                clear = hit.distance;
-                continue;
-            }
-            if hit.found || setup.ground > p.y - 0.25 { continue; }
-            near = d;
-            best = way;
-            break;
-        }
-    }
-    return best;
 }
 
 // The plant's row for a starting point. Plants gather in drifts, and a shoot may still belong to
@@ -195,7 +168,9 @@ fn mark_room(@builtin(global_invocation_id) id: vec3u) {
 // marks. Its cost may be `setup.budget` triangles, or `setup.point_budget` points with `turn.b`.
 @compute @workgroup_size(1)
 fn space_out() {
-    let total = f32(arena[region(MARKS) + turn.a]);
+    var total = f32(arena[region(MARKS) + turn.a]);
+    // The marks leave out the leaves that didn't fit in their list.
+    if turn.b == 0u { total *= max(1.0, f32(count(ITEM_COUNT)) / f32(MOST_LEAVES)); }
     let most = f32(select(setup.budget, setup.point_budget, turn.b != 0u));
     let counts = region(0u);
     if total <= most {

@@ -1,6 +1,8 @@
+mod settings;
+
 use super::*;
 use crate::Generator;
-use procgena_flora::vine::VineRecipe;
+use procgena_flora::vine::{VinePlant, VineRecipe, VineStyle};
 use std::collections::HashSet;
 use wgpu::naga;
 
@@ -96,12 +98,10 @@ impl Bench {
     }
 
     fn grow(&self, options: &VineOptions, input: &VineInput, lower: bool) -> Grown {
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         let mesh = self
             .generator
-            .encode_vine(&self.device, &mut encoder, options, input, lower)
+            .grow_vine(&self.device, &self.queue, options, input, lower)
             .unwrap();
-        self.queue.submit([encoder.finish()]);
         let named = map_options(mesh.materials.leaf.as_deref().unwrap()).unwrap();
         let plants = |o: &VineOptions| o.mix.plants().map(|(p, _)| p).collect::<Vec<_>>();
         assert_eq!(plants(&named), plants(options));
@@ -136,6 +136,18 @@ impl Grown {
 
     fn leaves(&self) -> usize {
         self.count(2, 0..u32::MAX)
+    }
+
+    /// How many single flowers there are, when all of them are of this form.
+    fn flowers(&self, form: FlowerForm) -> usize {
+        let parts = self.count(3, 0..u32::MAX);
+        match form {
+            // Three bracts and a heart.
+            FlowerForm::Bracts => parts / 4,
+            // Eight share a stalk.
+            FlowerForm::Petals => parts * 8 / 9,
+            _ => parts,
+        }
     }
 
     fn bounds(&self) -> [Vec3; 2] {
@@ -226,6 +238,163 @@ fn ivy_on_a_wall_matches_the_reference() {
     let [low, high] = grown.bounds();
     assert!(low.y > 1.6 && low.y < 2.4, "hangs down to {}", low.y);
     assert!(high.y > 3.0 && high.y < 3.25, "rises to {}", high.y);
+}
+
+/// What a plant of ProcThreeTree grows on the sample wall, on average over its seeds 1 to 8.
+struct Reference {
+    key: &'static str,
+    climbs: bool,
+    shoots: f32,
+    /// Counts each leaflet.
+    leaves: f32,
+    flowers: f32,
+    /// Its lowest and highest points.
+    heights: [f32; 2],
+}
+
+const fn reference(
+    key: &'static str,
+    climbs: bool,
+    [shoots, leaves, flowers]: [f32; 3],
+    heights: [f32; 2],
+) -> Reference {
+    Reference {
+        key,
+        climbs,
+        shoots,
+        leaves,
+        flowers,
+        heights,
+    }
+}
+
+const REFERENCES: [Reference; 14] = [
+    reference("english_ivy", false, [411.0, 3722.0, 0.0], [2.04, 3.09]),
+    reference("english_ivy", true, [890.0, 7824.0, 0.0], [-0.05, 2.79]),
+    reference(
+        "variegated_ivy",
+        true,
+        [1200.0, 11131.0, 0.0],
+        [-0.03, 2.79],
+    ),
+    reference("boston_ivy", true, [251.0, 1298.0, 0.0], [-0.02, 2.87]),
+    reference(
+        "virginia_creeper",
+        false,
+        [186.0, 4918.0, 0.0],
+        [2.01, 3.16],
+    ),
+    reference(
+        "virginia_creeper",
+        true,
+        [415.0, 11483.0, 0.0],
+        [-0.06, 2.84],
+    ),
+    reference(
+        "creeping_jenny",
+        false,
+        [1015.0, 21529.0, 416.0],
+        [1.99, 3.09],
+    ),
+    reference("golden_pothos", false, [189.0, 877.0, 0.0], [2.05, 3.16]),
+    reference("golden_pothos", true, [401.0, 2000.0, 0.0], [-0.09, 2.84]),
+    reference("star_jasmine", false, [366.0, 4720.0, 2248.0], [2.09, 3.15]),
+    reference("star_jasmine", true, [790.0, 9135.0, 4151.0], [-0.05, 2.79]),
+    reference(
+        "bougainvillea",
+        false,
+        [351.0, 3296.0, 3592.0],
+        [2.19, 3.30],
+    ),
+    reference(
+        "trailing_petunia",
+        false,
+        [541.0, 6673.0, 1881.0],
+        [2.04, 3.18],
+    ),
+    reference("ivy_geranium", false, [393.0, 3401.0, 3169.0], [2.10, 3.22]),
+];
+
+/// Every plant grows about as many shoots, leaves and flowers as ProcThreeTree's, over the same
+/// heights. Its lower level has the same leaves with at most a third of the triangles.
+#[test]
+#[ignore = "requires a GPU"]
+fn every_plant_matches_the_reference() {
+    let bench = Bench::new();
+    let host = wall();
+    let discs = ledge();
+    let mut wrong = vec![];
+    for own in REFERENCES {
+        let options = recipe(own.key);
+        let input = VineInput {
+            host: &host,
+            roots: if own.climbs { &[FOOT] } else { &[] },
+            area: if own.climbs { &[] } else { &discs },
+            ground: 0.0,
+        };
+        let traits = VinePlant::ALL
+            .into_iter()
+            .find(|p| p.key() == own.key)
+            .unwrap()
+            .traits();
+        let label = format!(
+            "{} {}",
+            own.key,
+            if own.climbs { "climbs" } else { "hangs" }
+        );
+
+        let mut sums = [0.0f32; 5];
+        let mut triangles = [0; 2];
+        for default_seed in 1..=8 {
+            let options = VineOptions {
+                default_seed,
+                ..options.clone()
+            };
+            let full = bench.grow(&options, &input, false);
+            check_vertices(&full, &label);
+            let [low, high] = full.bounds();
+            let flowers = traits.flower.map_or(0, |f| full.flowers(f.form));
+            let leaves = full.leaves() * traits.fingers as usize;
+            let grown = [full.shoots(), leaves, flowers].map(|n| n as f32);
+            for (sum, n) in sums
+                .iter_mut()
+                .zip(grown.into_iter().chain([low.y, high.y]))
+            {
+                *sum += n / 8.0;
+            }
+
+            let lower = bench.grow(&options, &input, true);
+            check_vertices(&lower, &label);
+            assert_eq!(lower.leaves(), full.leaves(), "{label}");
+            triangles[0] += full.vertices.len() / 24;
+            triangles[1] += lower.vertices.len() / 24;
+        }
+
+        let [shoots, leaves, flowers, low, high] = sums;
+        let ratios = [
+            shoots / own.shoots,
+            leaves / own.leaves,
+            if own.flowers > 0.0 {
+                flowers / own.flowers
+            } else {
+                1.0
+            },
+        ];
+        let share = triangles[1] as f32 / triangles[0] as f32;
+        eprintln!(
+            "{label}: {ratios:.2?} of the reference, from {low:.2} to {high:.2}, {triangles:?} triangles ({share:.2})"
+        );
+        if !ratios.iter().all(|r| (0.8..1.25).contains(r)) {
+            wrong.push(format!("{label} grows {ratios:.2?} of the reference"));
+        }
+        if (low - own.heights[0]).abs() > 0.2 || (high - own.heights[1]).abs() > 0.15 {
+            wrong.push(format!("{label} grows from {low} to {high}"));
+        }
+        if share > 0.34 {
+            wrong.push(format!("{label} keeps {share} of its triangles"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// With any seed, ivy hangs from the whole ledge without bare gaps, and stays near its area.
@@ -372,7 +541,7 @@ fn climbing_ivy_keeps_to_the_outside_of_its_wall() {
         ground: 0.0,
     };
     let options = VineOptions {
-        style: procgena_flora::vine::VineStyle::Climb,
+        style: VineStyle::Climb,
         climb_height: 2.0,
         ..recipe("english_ivy")
     };

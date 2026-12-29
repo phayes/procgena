@@ -102,7 +102,8 @@ const FEET: u32 = 22u;
 fn region(i: u32) -> u32 { return setup.regions[i / 4u][i % 4u]; }
 
 // Words of the region `COUNTS`, in the order of `Count` in src/vine.rs.
-const ALL: u32 = 0u;
+// The discs that are given and those along the stems, without those along edges.
+const STEM_DISC_COUNT: u32 = 0u;
 const ROOTS: u32 = 1u;
 const DISC_COUNT: u32 = 2u;
 const CANDIDATE_COUNT: u32 = 3u;
@@ -116,7 +117,8 @@ const TONGUE: u32 = 10u;
 const SPARSE: u32 = 11u;
 const COVER: u32 = 12u;
 const KEEP: u32 = 13u;
-const SHOOT_COUNT: u32 = 14u;
+// Leaves and parts of flowers, also those that there is no room for.
+const ITEM_COUNT: u32 = 14u;
 
 fn count(i: u32) -> u32 { return arena[region(COUNTS) + i]; }
 fn set_count(i: u32, n: u32) { arena[region(COUNTS) + i] = n; }
@@ -281,12 +283,22 @@ struct Plant {
     // The colour of a young leaf over that of an old one.
     young: vec3f,
     green: vec3f,
-    // 0 for none.
+    // The form of its flowers: `CUP` and those after it, or 0 for none.
     flower: u32,
     flower_size: f32,
     flower_count: u32,
+    // The share of its leaves that have flowers beside them.
     bloom: f32,
+    // The first corner and the triangles of a flower or a bract, and its triangles at full detail.
+    face: u32,
+    face_triangles: u32,
+    full_face_triangles: u32,
 }
+const CUP: u32 = 1u;
+const PINWHEEL: u32 = 2u;
+const BRACTS: u32 = 3u;
+const TRUMPET: u32 = 4u;
+const PETALS: u32 = 5u;
 fn plant(row: u32) -> Plant {
     let a = tables[8u * row];
     let b = tables[8u * row + 1u];
@@ -295,8 +307,10 @@ fn plant(row: u32) -> Plant {
     let e = tables[8u * row + 4u];
     let f = tables[8u * row + 5u];
     let g = tables[8u * row + 6u];
+    let h = tables[8u * row + 7u];
     return Plant(a.x, u32(a.y), a.z, a.w, b.x, b.y, b.z, b.w > 0.5, u32(c.x), u32(c.y), u32(c.z),
-        u32(c.w), d.xyz, d.w, e.xyz, f.xyz, u32(g.x), g.y, u32(g.z), g.w);
+        u32(c.w), d.xyz, d.w, e.xyz, f.xyz, u32(g.x), g.y, u32(g.z), g.w,
+        u32(h.x), u32(h.y), u32(h.z));
 }
 const HANGS: u32 = 0u;
 const CLIMBS: u32 = 1u;
@@ -325,6 +339,7 @@ struct Shoot {
 const CREEPS: u32 = 16u;
 const BRANCHES: u32 = 32u;
 
+// A leaf, or a part of a flower.
 struct Leaf {
     at: vec3f,
     // Which way its face and its tip point.
@@ -335,16 +350,27 @@ struct Leaf {
     // The outward direction of the shoot there.
     out: u32,
     size: f32,
-    // The shoot and the plant's row.
+    // Its shoot. For a part of a flower, the point that the flower grows at.
     shoot: u32,
+    // The plant's row, then `FACE`, `BRACT` or `TUBE` for a part of a flower.
     row: u32,
-    // How young it is, from 0 to 1, how bright, and how much light it gets.
+    // How young it is, from 0 to 1, how bright, and how much light it gets. For a part of a flower,
+    // the first is a random number that all its parts share.
     young: f32,
     shade: f32,
     light: f32,
     // Whether it grows.
     kept: u32,
 }
+
+const ROW: u32 = 15u;
+// Five petals on a stalk of their own.
+const FACE: u32 = 16u;
+// One papery leaf of a flower.
+const BRACT: u32 = 32u;
+// Only a stalk, from `foot` to `at`.
+const TUBE: u32 = 64u;
+const FLOWERS: u32 = 112u;
 
 // A blade this long has a visible stalk.
 fn has_stalk(p: Plant, size: f32) -> bool { return size > 0.045 && p.petiole >= 0.3; }

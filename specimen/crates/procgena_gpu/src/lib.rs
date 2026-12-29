@@ -414,27 +414,29 @@ impl Generator {
             .encode(device, encoder, spec, bark, lower)
     }
 
-    /// Records the commands that grow the vine `options` over the host that
-    /// `input` names, at its lower level when `lower` is set. The vine is in
-    /// the host's coordinates, and grows from the seed in `options`.
+    /// Grows the vine `options` over the host that `input` names, at its lower
+    /// level when `lower` is set. The vine is in the host's coordinates, and
+    /// grows from the seed in `options`.
     ///
-    /// The mesh is empty when nothing fits where the vine may grow.
+    /// This submits its own commands to `queue`, and blocks until the GPU has
+    /// counted the vine's triangles. The mesh can be used at once.
     ///
     /// # Errors
     ///
     /// Fails when `options` or `input` are invalid, when nothing says where
-    /// the vine starts, and when the host is too large for the device.
-    pub fn encode_vine(
+    /// the vine starts, when nothing fits there, when the host is too large
+    /// for the device, and when the device is lost.
+    pub fn grow_vine(
         &self,
         device: &wgpu::Device,
-        encoder: &mut wgpu::CommandEncoder,
+        queue: &wgpu::Queue,
         options: &procgena_flora::vine::VineOptions,
         input: &VineInput,
         lower: bool,
     ) -> Result<GpuMesh, String> {
         self.8
             .get_or_init(|| vine::Vines::new(device))
-            .encode(device, encoder, options, input, lower)
+            .grow(device, queue, options, input, lower)
     }
 
     /// Optional intermediate mesh for instanced scenes. Export and the
