@@ -1,0 +1,34 @@
+name: Mountain Sorrel
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- canada
+- asia
+- japan
+- china
+- mountain
+- scree
+- damp
+- alpine
+- rocky
+- herb
+- perennial
+- green
+- red
+- kidney
+- winged
+- wildlife
+- farm
+- cutout
+aliases:
+- Oxyria digyna
+flora:
+  default_seed: 732853
+  recipe:
+    species: Mountain Sorrel

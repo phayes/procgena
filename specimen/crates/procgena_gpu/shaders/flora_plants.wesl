@@ -21,6 +21,8 @@ import package::flora_plan_umbels::grow_umbels;
 import package::flora_plan_parsley::grow_parsley;
 import package::flora_plan_spires::grow_spires;
 import package::flora_plan_whorls::grow_whorls;
+import package::flora_plan_towers::grow_towers;
+import package::flora_plan_composites::grow_composites;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -65,6 +67,10 @@ fn place_parsley() {draw.instances=1u; grow_parsley();}
 fn place_spires() {draw.instances=1u; grow_spires();}
 @compute @workgroup_size(1)
 fn place_whorls() {draw.instances=1u; grow_whorls();}
+@compute @workgroup_size(1)
+fn place_towers() {draw.instances=1u; grow_towers();}
+@compute @workgroup_size(1)
+fn place_composites() {draw.instances=1u; grow_composites();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

@@ -1,0 +1,28 @@
+name: Common Fleabane
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- asia
+- india
+- damp
+- meadow
+- ditch
+- pond
+- margin
+- perennial
+- yellow
+- woolly
+- clasping
+- wildlife
+- farm
+- cutout
+aliases:
+- Pulicaria dysenterica
+flora:
+  default_seed: 731695
+  recipe:
+    species: Common Fleabane

@@ -1,0 +1,31 @@
+name: Zinnia 'Persian Carpet Mix'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- mexico
+- sunny
+- border
+- garden
+- cutting
+- beds
+- annual
+- mixed
+- bicolour
+- gold
+- orange
+- red
+- opposite
+- wildlife
+- farm
+- cutout
+aliases:
+- Zinnia elegans
+flora:
+  default_seed: 753311
+  recipe:
+    species: Zinnia 'Persian Carpet Mix'

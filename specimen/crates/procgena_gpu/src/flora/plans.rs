@@ -346,6 +346,7 @@ impl Packer<'_> {
             "ripe" => 8,
             "dry" => 16,
             "sparse" => 32,
+            "peak" => 64,
             _ => 0,
         };
         let drift = match (&plan.layout, &plan.tiers) {

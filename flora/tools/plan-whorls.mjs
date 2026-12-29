@@ -40,15 +40,30 @@ function whorl(kind, s) {
     const seed = valerian ? all(bead(5, 3), times(5, blade(blades.awn))) : times(2, bead(5, 3))
     const cluster = (forks, flowers) => times(forks, all(tube(4), times(flowers, all(tube(3), either(open, seed, bead(6, 3))))))
     const stalk = tube(valerian ? 6 : 4)
-    const ring = times(numbers.ring, blade(blades.ringLeafWide))
-    const divided = all(tube(4), times(2 * numbers.pairs, blade(blades.pairLeafWide)), blade(blades.endLeafWide))
-    const branches = woodruff || cross ? 0 : 2 * Math.ceil(nodes * (1.1 - branching))
+    const ring = times(numbers.ring, blade(blades[s.bladeWidth * 1.14 > 0.0079 ? 'ringLeafWide' : 'ringLeaf']))
+    // The lowest and highest place that a node can have on its stem.
+    const place = (j) => [-0.225, 0.225].map((shift) => {
+        const u = j === nodes ? 1 : (j + shift) / nodes
+        return u - numbers.crowding * Math.sin(2 * Math.PI * u)
+    })
+    const every = Array.from({ length: nodes }, (_, j) => place(j + 1))
+    // A divided leaf at the place `t`. Those further up are smaller, and have fewer wide leaflets.
+    const divided = (t) => {
+        const width = s.bladeWidth * (1.11 - 0.95 * t * t)
+        const sized = (w, name) => blade(blades[w > 0.0079 ? name + 'Wide' : name])
+        const pairs = Array.from({ length: numbers.pairs }, (_, j) =>
+            times(2, sized(width * (0.7 + 0.45 * (0.24 + (0.66 * j) / numbers.pairs)) * (dwarf ? 0.4 : 1), 'pairLeaf')))
+        return all(tube(4), ...pairs, sized(width, 'endLeaf'))
+    }
+    const leaves = valerian ? all(...every.filter(([low]) => low < 0.85).map(([low]) => times(2, divided(low))))
+        : times(cross ? nodes : nodes - 1, ring)
+    const branches = woodruff || cross ? 0 : 2 * every.slice(0, -1).filter(([, high]) => high >= branching).length
     const branch = all(times(2, stalk), when(lady, all(ring, stalk, cluster(2, 3))),
         cluster(numbers.clusterForks, numbers.clusterFlowers))
     return layout('whorls', s, {
         crowd: 1.4, drift: 0.2, fading: { amount: 0.52, leaf: '#b58a4b', petal: '#e2bd94', core: '#855634' }, numbers, blades,
         colours: { stalk: dwarf ? '#ac4544' : '#c3ce70' },
-        stem: all(times(nodes, all(stalk, valerian ? times(2, divided) : ring)), when(dwarf, times(5, blade(blades.basalLeaf))),
+        stem: all(times(nodes, stalk), leaves, when(dwarf, times(5, blade(blades.basalLeaf))),
             times(branches, branch), when(cross, times(16, all(tube(4), cluster(2, 4)))),
             cluster(numbers.topForks, numbers.topFlowers)),
     })

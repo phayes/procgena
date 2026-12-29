@@ -1,0 +1,27 @@
+name: Calendula
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- sunny
+- border
+- garden
+- field
+- margin
+- annual
+- yellow
+- orange
+- pot
+- marigold
+- wildlife
+- farm
+- cutout
+aliases:
+- Calendula officinalis
+flora:
+  default_seed: 722817
+  recipe:
+    species: Calendula

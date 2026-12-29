@@ -1,0 +1,28 @@
+name: Amaranth 'Love Lies Bleeding'
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- south-america
+- ecuador
+- sunny
+- cultivated
+- garden
+- border
+- annual
+- red
+- tassels
+- pendant
+- panicle
+- wildlife
+- farm
+- cutout
+aliases:
+- Amaranthus caudatus
+flora:
+  default_seed: 749065
+  recipe:
+    species: Amaranth 'Love Lies Bleeding'

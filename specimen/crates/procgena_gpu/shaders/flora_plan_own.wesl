@@ -2,16 +2,22 @@
 // code that shapes it.
 import package::flora_plan_data::{Piece, Sample};
 import package::flora_plan_nettles::{nettle_leaf, nettle_calyx, nettle_lip};
+import package::flora_plan_towers::fan_leaf;
+import package::flora_plan_composites::painted_ray;
 
 const NETTLE_LEAF=1u;
 const NETTLE_CALYX=2u;
 const NETTLE_LIP=3u;
+const FAN_LEAF=4u;
+const PAINTED_RAY=5u;
 
 fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
     switch q.data>>24u {
         case NETTLE_LEAF:{return nettle_leaf(q,row,column);}
         case NETTLE_CALYX:{return nettle_calyx(q,row,column);}
         case NETTLE_LIP:{return nettle_lip(q,row,column);}
+        case FAN_LEAF:{return fan_leaf(q,row,column);}
+        case PAINTED_RAY:{return painted_ray(q,row,column);}
         default:{return Sample(q.a.xyz,vec2f(0.0),q.colour);}
     }
 }

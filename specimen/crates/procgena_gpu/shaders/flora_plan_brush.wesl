@@ -28,6 +28,7 @@ fn ripe() -> bool {return flag(d::RIPE);}
 fn dry() -> bool {return flag(d::DRY);}
 fn fade() -> f32 {return number(d::PLANT_FADE);}
 fn sparse() -> bool {return flag(d::SPARSE);}
+fn peak() -> bool {return flag(d::PEAK);}
 // How far the wind moves the tip of a stem, as a fraction of the height. `wind` is the plan's
 // own number, for layouts where it doesn't depend on the spread.
 fn drift() -> f32 {return wind()*p.spread;}
