@@ -1,6 +1,6 @@
 // Draws far meshes, which replace the voxels of many plants at once.
 import package::lodlets::gbuffer::{Stored, store};
-import lodlets::far::{FarCorner, far_corner, far_surface};
+import lodlets::draw::far::{FarCorner, far_corner, far_surface};
 
 @vertex
 fn vertex(@builtin(instance_index) instance: u32, @builtin(vertex_index) index: u32) -> FarCorner {

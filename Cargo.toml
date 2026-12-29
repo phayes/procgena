@@ -40,8 +40,9 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-# Bevy, wgpu, glam and Pecania are the versions /opt/lodlets uses: change them
-# together, with the `[patch.crates-io]` section below and ../bevy_egui.
+# wgpu, naga, glam and Pecania are the versions LODlets uses: change them together,
+# with the `[patch.crates-io]` section below. Bevy and ../bevy_egui must use the
+# same revision of Bevy and the same wgpu.
 bevy = { git = "https://github.com/phayes/bevy", rev = "61e62ea87cfcea4537450f8ba0a26e5814431a27", default-features = false }
 bevy_ecs = { git = "https://github.com/phayes/bevy", rev = "61e62ea87cfcea4537450f8ba0a26e5814431a27", default-features = false }
 bevy_reflect = { git = "https://github.com/phayes/bevy", rev = "61e62ea87cfcea4537450f8ba0a26e5814431a27", default-features = false }
@@ -55,8 +56,13 @@ serde_json = "1"
 serde-saphyr = "2.2"
 serde_path_to_error = "0.1.20"
 wgpu = { version = "31", default-features = false }
-pecania = { git = "https://github.com/phayes/pecania", rev = "df934d6e18769ad20c68754550561d7cc7f2d220" }
-lodlets = { git = "https://github.com/phayes/lodlets", rev = "cd8c0ec5f004b0a410866927b58a1bbe9f7c5965", default-features = false }
+# LODlets names this branch, and naming a revision here would build a second copy.
+# Cargo.lock holds it at the commit in LODlets' own Cargo.lock: later ones need
+# another wgpu.
+pecania = { git = "https://github.com/phayes/pecania", branch = "master" }
+lodlets = { git = "https://github.com/phayes/lodlets", rev = "35ad9e121151b72acd9453e41c63f387ac0049a8" }
+lodlets_wesl = { git = "https://github.com/phayes/lodlets", rev = "35ad9e121151b72acd9453e41c63f387ac0049a8" }
+lodlets_wgpu = { git = "https://github.com/phayes/lodlets", rev = "35ad9e121151b72acd9453e41c63f387ac0049a8" }
 
 # Every crate must share one copy of this wgpu fork. Cargo ignores this
 # section in dependencies, so a game that uses these crates needs the same

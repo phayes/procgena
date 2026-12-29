@@ -32,7 +32,7 @@ pub(super) fn family(info: &Value) -> u32 {
 }
 
 /// Whether a plant is drawn as crossed cards instead of a mesh.
-fn on_cards(p: &Recipe) -> bool {
+pub(super) fn on_cards(p: &Recipe) -> bool {
     p.asset.is_empty() && p.detail != "closeup"
 }
 

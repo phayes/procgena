@@ -2,18 +2,15 @@
 use super::bakes::{Model, Models};
 use crate::preview::{
     eye::Eye,
-    render::{DEPTH, FORMAT, Quality, SHADOW_SIZE, Sample, View},
+    render::{DEPTH, FORMAT, SHADOW_SIZE, Sample, View},
 };
-use ::lodlets::{
-    ViewQuality,
-    draw::{
-        self, Bindings, Camera, Counts, Formats, FrameSettings, FrameView, HandoffMode, Loader,
-        Look, Material, Object, ObjectId, Pattern, PreviousUniform, Program, Programs, Renderer,
-        ShadowProgram, Streaming, Targets, Totals, ViewId, ViewUniform, VoxelProgram, seed,
-    },
-};
-use bevy::math::Vec3;
+use ::lodlets::ViewQuality;
 use glam::{DMat4, Mat4, UVec2, Vec2};
+use lodlets_wgpu::draw::{
+    self, Bindings, Camera, Counts, Formats, FrameSettings, FrameView, HandoffMode, Loader, Look,
+    Material, Object, ObjectId, Pattern, PreviousUniform, Program, Programs, Renderer,
+    ShadowProgram, Streaming, Targets, Totals, ViewId, ViewUniform, VoxelProgram, seed,
+};
 use procgena_gpu::Generator;
 use std::{
     collections::{BTreeSet, HashSet},
@@ -36,6 +33,9 @@ const MOVING: f32 = 8.;
 
 const MESHLETS_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/lodlets_meshlets.wgsl"));
 const VOXELS_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/lodlets_voxels.wgsl"));
+/// The same for GPUs with [`Features::SHADER_EARLY_DEPTH_TEST`].
+const VOXELS_EARLY_WGSL: &str =
+    include_str!(concat!(env!("OUT_DIR"), "/lodlets_voxels_early_depth.wgsl"));
 const FAR_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/lodlets_far.wgsl"));
 const LIT_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/lodlets_lit.wgsl"));
 const SHADOWS_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/lodlets_shadows.wgsl"));
@@ -54,13 +54,24 @@ pub struct Placed {
     pub transform: Mat4,
 }
 
+/// The camera of a frame, and how detailed models are in it.
+#[derive(Clone, Copy)]
+pub struct Shot {
+    /// The matrix from metres into the camera's own space, then the one from
+    /// there into clip space. Depth is reversed. Rays may be parallel.
+    pub camera: (DMat4, Mat4),
+    /// The matrix from stage units to clip space, for the same camera.
+    pub stage: Mat4,
+    pub quality: ViewQuality,
+}
+
 /// What the shadows of a scene depend on, apart from its objects. The camera and
 /// the voxels loaded so far only decide how detailed the models that cast them
 /// are.
 #[derive(Clone, Copy, PartialEq)]
 struct Cast {
     sun: (DMat4, Mat4),
-    quality: Quality,
+    quality: ViewQuality,
 }
 
 /// Draws one picture of a scene, frame after frame.
@@ -101,6 +112,11 @@ pub struct Viewer {
     seen: Option<(Camera, Mat4)>,
     /// Whether some voxels were still loading in the last frame.
     loading: bool,
+    /// How many frames the GPU hasn't reported on yet.
+    unreported: usize,
+    /// How many more reports must arrive until one is about the current models
+    /// and voxels.
+    outdated: usize,
     /// How many sizes of voxels have been loaded so far.
     loaded: u64,
     /// How much a recent frame drew.
@@ -126,36 +142,47 @@ impl Viewer {
     pub fn new(device: &Device, queue: &Queue, generator: Arc<Generator>) -> Self {
         let meshlets = Program {
             source: MESHLETS_WGSL.into(),
-            camera: ["vertex", "solid", "tested"],
+            vertex: "vertex",
+            solid: "solid",
+            tested: "tested",
             shadow: Some(ShadowProgram {
                 vertex: "shadow",
                 holes: "shadow_tested",
-                clamped: ["shadow_clamped", "shadow_depth"],
+                clamped_vertex: "shadow_clamped",
+                clamped_depth: "shadow_depth",
             }),
             always_fades: false,
             resources: None,
         };
         let patterned = Program {
-            camera: ["vertex", "patterned_solid", "patterned_tested"],
+            solid: "patterned_solid",
+            tested: "patterned_tested",
             ..meshlets.clone()
         };
         let thin = Program {
-            camera: ["vertex", "thin_solid", "thin_tested"],
+            solid: "thin_solid",
+            tested: "thin_tested",
             ..meshlets.clone()
         };
         let programs = Programs {
+            placements: None,
             meshlets,
             far: Program {
+                // One pixel shader does for both, because `always_fades` is set.
                 source: FAR_WGSL.into(),
-                camera: ["vertex", "camera", "camera"],
+                vertex: "vertex",
+                solid: "camera",
+                tested: "camera",
                 shadow: None,
                 always_fades: true,
                 resources: None,
             },
             voxels: VoxelProgram {
                 source: VOXELS_WGSL.into(),
+                early_depth: Some(VOXELS_EARLY_WGSL.into()),
                 vertex: "vertex",
-                camera: ["clipped", "camera"],
+                clipped: "clipped",
+                camera: "camera",
                 shadow: "shadow",
                 resources: None,
             },
@@ -228,6 +255,8 @@ impl Viewer {
             last: None,
             seen: None,
             loading: false,
+            unreported: 0,
+            outdated: 0,
             loaded: 0,
             drawn: None,
             counts: Counts::default(),
@@ -345,15 +374,25 @@ impl Viewer {
     /// changed, such as another model.
     pub fn refresh(&mut self) {
         self.last = None;
+        // Reports come in the order of their frames, so the first to count is that
+        // of the next frame.
+        self.outdated = self.unreported + 1;
     }
 
     /// Whether more frames of the same view would look the same.
     pub fn settled(&self) -> bool {
-        self.last.is_some() && self.still >= SETTLED && !self.loading
+        self.last.is_some() && self.still >= SETTLED && self.is_complete()
+    }
+
+    /// Whether the last frame had all the voxels it needs. After
+    /// [`refresh`](Self::refresh) this takes a few frames, because the GPU reports
+    /// late which voxels a frame needs. Keep drawing until then.
+    pub fn is_complete(&self) -> bool {
+        self.outdated == 0 && !self.loading
     }
 
     /// Starts a frame, and returns which part of each pixel it shows. Pass the
-    /// view and its perspective camera.
+    /// view and its perspective camera, if it has one.
     pub fn advance(&mut self, view: (View, Option<Eye>)) -> Sample {
         self.still = match self.last.replace(view) {
             Some(last) if last == view => self.still + 1,
@@ -370,8 +409,8 @@ impl Viewer {
     }
 
     /// Draws the models without light, and their shadows on `shadow`, which
-    /// keeps what is on it already. The stage's origin is at `origin` in the
-    /// scene, and `sun` is what [`View::sunlight`] returns for the shadow map.
+    /// keeps what is on it already. `sun` is what [`View::sunlight`] returns for
+    /// the shadow map. `paint` colours models by how they are drawn.
     ///
     /// # Errors
     ///
@@ -380,14 +419,17 @@ impl Viewer {
         &mut self,
         (device, queue): (&Device, &Queue),
         encoder: &mut CommandEncoder,
-        (view, sample): (View, Sample),
-        (eye, origin): (Eye, Vec3),
+        (shot, sample): (Shot, Sample),
+        paint: bool,
         (sun, shadow): ((DMat4, Mat4), &TextureView),
     ) -> Result<(), String> {
         self.images.clear(encoder);
 
         // Load the voxels that earlier frames wanted.
-        self.drawn = self.renderer.collect(|_| true).pop().or(self.drawn);
+        let mut reports = self.renderer.collect(|_| true);
+        self.unreported = self.unreported.saturating_sub(reports.len());
+        self.outdated = self.outdated.saturating_sub(reports.len());
+        self.drawn = reports.pop().or(self.drawn);
         let limits = Streaming {
             memory_bytes: VOXEL_BYTES,
             ..Default::default()
@@ -403,7 +445,7 @@ impl Viewer {
 
         // Describe the camera and the shadow map, in metres.
         let size = UVec2::from(self.images.size);
-        let (from_world, lens) = eye.camera(self.images.size, origin);
+        let (from_world, lens) = shot.camera;
         let shifted = Mat4::from_translation(sample.shift.extend(0.)) * lens;
         let camera = Camera {
             clip_from_world: lens * from_world.as_mat4(),
@@ -411,7 +453,7 @@ impl Viewer {
         };
         let cast_for = Cast {
             sun,
-            quality: view.quality,
+            quality: shot.quality,
         };
         let sun = Camera::shadow(sun.0, sun.1, UVec2::splat(SHADOW_SIZE));
         let last = self.seen.map_or(camera, |(camera, _)| camera);
@@ -419,8 +461,7 @@ impl Viewer {
         queue.write_buffer(&self.views, 0, bytemuck::cast_slice(&views));
         let previous = PreviousUniform::new(&last);
         queue.write_buffer(&self.previous, 0, bytemuck::bytes_of(&previous));
-        let from_stage = eye.stage(self.images.size);
-        let before = self.seen.replace((camera, from_stage));
+        let before = self.seen.replace((camera, shot.stage));
         self.images.before = before.map(|(_, clip)| clip);
 
         // Shadows barely change with the camera, so draw them again only once it
@@ -431,11 +472,17 @@ impl Viewer {
             self.cast_for = None;
         }
         self.scene.advance();
-        let rests = self.images.before == Some(from_stage);
-        let casts = self.cast_for != Some(cast_for) || rests && (self.still <= 1 || self.loading);
+        let rests = self.images.before == Some(shot.stage);
+        let casts =
+            self.cast_for != Some(cast_for) || rests && (self.still <= 1 || !self.is_complete());
         #[cfg(test)]
         let casts = casts || self.recast;
-        let Some(pipelines) = self.loader.pipelines().filter(|_| !self.scene.is_empty()) else {
+        if self.scene.is_empty() {
+            // Nothing to draw needs no voxels, and gets no report.
+            self.outdated = 0;
+            return Ok(());
+        }
+        let Some(pipelines) = self.loader.pipelines() else {
             return Ok(());
         };
 
@@ -444,7 +491,7 @@ impl Viewer {
             let ready = model.as_ref()?.ready()?;
             // Debug colours come from the plain shader.
             let shaders = ready.shaders.iter().map(|shader| {
-                let shader = shader.as_ref().filter(|_| !view.paint);
+                let shader = shader.as_ref().filter(|_| !paint);
                 Material::Shader(shader.unwrap_or(&pipelines.meshlets.matte).clone())
             });
             Some(Look {
@@ -455,20 +502,15 @@ impl Viewer {
         });
         let looks = looks.collect();
 
-        let quality = match view.quality {
-            Quality::High => ViewQuality::HIGH,
-            Quality::Medium => ViewQuality::MEDIUM,
-            Quality::Low => ViewQuality::LOW,
-        };
         let settings = FrameSettings {
-            quality: quality.checked(),
+            quality: shot.quality.checked(),
             sharpness: 0.,
             skip_hidden: true,
-            paint: view.paint,
+            paint,
             store_shadows: false,
             crowds: true,
             // More passes only help where trees stand about ten deep.
-            voxel_passes: 1,
+            voxel_passes: Some(1),
             list_bytes: 64 << 20,
         };
         #[cfg(test)]
@@ -517,6 +559,7 @@ impl Viewer {
         let gpu = (device, &**pipelines);
         self.renderer
             .record(gpu, encoder, &mut frame, (bindings, true), &canvas);
+        self.unreported += 1;
 
         // Add the shadows to those of everything else.
         let stored = [BindingResource::TextureView(cast)];
@@ -725,7 +768,7 @@ struct Canvas<'a> {
     timer: Option<&'a super::timer::Timer>,
 }
 
-impl ::lodlets::draw::Canvas for Canvas<'_> {
+impl draw::Canvas for Canvas<'_> {
     #[cfg(test)]
     fn begin<'e>(&self, encoder: &'e mut CommandEncoder, view: usize) -> RenderPass<'e> {
         let name = ["camera", "shadow"][usize::from(view > 0)];
@@ -749,7 +792,7 @@ impl ::lodlets::draw::Canvas for Canvas<'_> {
     }
 
     #[cfg(test)]
-    fn mark(&self, encoder: &mut CommandEncoder, done: &'static str) {
+    fn mark(&self, _: &mut CommandEncoder, done: &'static str) {
         if let Some(timer) = self.timer {
             timer.name(match done {
                 "choose and draw meshlets" => ["camera meshlets", "shadow meshlets"],

@@ -2,11 +2,14 @@
 //! and which parts become voxels at a distance.
 use crate::preview::maps::Maps;
 use ::lodlets::{
-    GeneratedMesh, GeneratedModel, GeneratedPlacement, GpuModel, Lod, Material, ModelBaker,
-    ModelConfig, ModelLayout, ModelPlan, SharedVoxels, TagPolicy, TriangleCount, TriangleMaterial,
-    Use, Vertex, VoxletSettings,
+    Lod, Material, ModelConfig, ModelLayout, ModelPlan, SharedVoxels, TagPolicy, Use, Vertex,
+    VoxletSettings,
 };
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
+use lodlets_wgpu::{
+    GeneratedMesh, GeneratedModel, GeneratedPlacement, GpuModel, ModelBaker, TriangleCount,
+    TriangleMaterial,
+};
 use procgena_gpu::{GpuMesh, Materials, PlacedSprig, flora_rig};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use wgpu::{util::DeviceExt, *};

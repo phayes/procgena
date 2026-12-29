@@ -53,6 +53,34 @@ cargo run --locked -p procgena -- --ecotope --recipe tg_coastal_forest
 cargo run --locked -p procgena -- --biome --recipe tg_coastal_glade
 ```
 
+## See a plant at different levels of detail
+
+Ecotopes and Biomes draw plants with LODlets, which use fewer triangles and
+then small cubes as a plant gets smaller on screen. Open **LODlets** in the
+viewport bar to see the open plant this way.
+
+The button is there for plants whose leaves, flowers and fruit are all
+modelled. Plants that show some of them as flat pictures (cards) don't have
+it. The **Full detail** setting decides this: for trees and shrubs, choose
+**Sprigs**.
+
+Studio builds the plant's LODlet first, which can take a few minutes for a
+large tree. The menu says **Building LODlet…** and the usual view stays until
+it is ready. Finished ones are saved, so the next time is quick. You can keep
+moving the camera and editing while the menu is open. Each edit builds the
+LODlet again. Press the button again or **Escape** to return to the usual view.
+
+- **High**, **Medium** and **Low** are the settings that **Quality** has for an
+  Ecotope. The sliders below change them one by one, and the menu then says
+  **Custom**. None of them build the LODlet again.
+- **Show detail levels** colours triangles orange and cubes blue.
+- **Override viewing distance** draws the plant with the detail it has from
+  that many metres away, while the camera stays where it is. Use it to look
+  at a distant plant up close.
+
+**Parts**, **Wire** and **Isolate** need the usual view, so they are off while
+the LODlet is shown.
+
 ## Edit an Ecotope
 
 Choose **Ecotopes** in the Library or open a forest or a meadow.
@@ -514,7 +542,7 @@ trees are in the separate **Fruit** library.
 | Orbit, pan, zoom | Drag, right or middle drag, scroll |
 | Fit | Double-click or F |
 | Isolate the selected group | I |
-| Clear selection | Esc |
+| Close the LODlets menu, else clear selection | Esc |
 | Turntable | Space |
 | Browse seeds, reroll | B, R |
 | Save, save as | Cmd/Ctrl S, Cmd/Ctrl Shift S |

@@ -104,6 +104,7 @@ struct Editor {
     /// The recipes on screen that couldn't be read for a thumbnail.
     unreadable: std::collections::HashSet<RecipeId>,
     inspector: ui::Inspector,
+    lodlets: ui::LodletsMenu,
     group: String,
     dialog: Dialog,
     rotating: bool,
@@ -350,6 +351,7 @@ impl Editor {
             seeds_visible: false,
             unreadable: default(),
             inspector: default(),
+            lodlets: default(),
             search: String::new(),
             reveal: true,
             library_height: 0.,

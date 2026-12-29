@@ -1097,8 +1097,9 @@ to omit an unsupported v1 shader graph.
   leaves by default. Trees and shrubs grow *sprigs* (`detail: sprigs`) by
   default: modelled twigs, small branches, single leaves, flowers, fruit and
   cones, placed many times over the crown. [flora/README.md](flora/README.md)
-  lists the settings that keep cards. Studio's specimen preview, its Ecotope
-  and Biome viewers (with LODlets) and file export draw them. Next, add them
+  lists the settings that keep cards. Studio's specimen preview (as meshes or
+  with LODlets), its Ecotope and Biome viewers (with LODlets) and file export
+  draw them. Next, add them
   to Bevy and impostors, and give the pears on a tree a shape of their own.
 - Finish cut and pruned plants. Trees and shrubs can be cut, coppiced,
   pollarded and pruned to a box, as [flora/README.md](flora/README.md#cut-and-pruned-plants)

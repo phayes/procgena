@@ -23,7 +23,8 @@ use crate::preview::{
     render::{Pick, Quality},
     terrain,
 };
-use ::lodlets::{ViewQuality, draw::FrameSettings};
+use ::lodlets::ViewQuality;
+use lodlets_wgpu::draw::FrameSettings;
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -63,7 +64,7 @@ fn tuned(text: &str) -> FrameSettings {
         paint: false,
         store_shadows: false,
         crowds: true,
-        voxel_passes: 1,
+        voxel_passes: Some(1),
         list_bytes: 64 << 20,
     };
     for (key, value) in pairs {
@@ -76,7 +77,7 @@ fn tuned(text: &str) -> FrameSettings {
             "shadow_triangle_error" => quality.shadow_triangle_error = value,
             "shadow_voxel_size" => quality.shadow_voxel_size = value,
             "skip_hidden" => settings.skip_hidden = value > 0.,
-            "passes" => settings.voxel_passes = value as usize,
+            "passes" => settings.voxel_passes = Some(value as usize),
             "crowds" => settings.crowds = value > 0.,
             "empty" => (),
             "shadow_switch" => quality.shadow_switch = value,

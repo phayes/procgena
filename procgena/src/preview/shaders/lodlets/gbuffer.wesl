@@ -1,5 +1,5 @@
 // What every pixel of a placed object stores, before `lit.wesl` lights it.
-import lodlets_core::surface::Surface;
+import lodlets::surface::Surface;
 
 struct Stored {
     // Linear colour, then how metallic the surface is.

@@ -62,6 +62,10 @@ pub struct Materials {
     pub surface: Option<String>,
     pub leaf: Option<String>,
     pub cutoff: f32,
+    /// Whether some leaves, flowers or fruit of a tree, shrub or other plant are cards: flat
+    /// surfaces that show a picture with its background cut out. Always false for vines and
+    /// everything that isn't a plant.
+    pub cards: bool,
 }
 
 // Shared with generate.wesl and Studio's stage.wgsl. Keep the placement

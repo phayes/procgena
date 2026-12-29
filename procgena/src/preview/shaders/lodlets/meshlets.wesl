@@ -1,11 +1,11 @@
 // Draws the triangles of placed objects.
 import package::lodlets::gbuffer::{Stored, store};
 import package::pattern::{Pattern, patterned};
-import lodlets_core::surface::Surface;
-import meshlets::corner::{
+import lodlets::draw::meshlets::{
     Corner, ShadowCorner, casts_no_shadow, clamped_shadow_corner, corner, given_away, is_hole,
-    shadow_corner, surface,
+    object_words, shadow_corner, surface,
 };
+import lodlets::surface::Surface;
 
 @vertex
 fn vertex(@builtin(instance_index) instance: u32, @builtin(vertex_index) index: u32) -> Corner {
@@ -27,7 +27,7 @@ fn tested(in: Corner, @builtin(front_facing) front: bool) -> Stored {
 }
 
 // How much light passes through the thin parts of the object.
-fn transmission(in: Corner) -> f32 { return bitcast<f32>(in.custom.x); }
+fn transmission(in: Corner) -> f32 { return bitcast<f32>(object_words(in).x); }
 
 // The same two for leaves, and other materials that let light through.
 @fragment

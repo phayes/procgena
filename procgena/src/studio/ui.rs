@@ -3,6 +3,8 @@ mod ecotope;
 mod inspector;
 pub(super) use inspector::Inspector;
 mod library;
+mod lodlets;
+pub(super) use lodlets::LodletsMenu;
 mod terrain;
 mod viewport;
 mod world;
@@ -12,7 +14,7 @@ pub(super) use world::WorldView;
 use super::Library;
 use super::library::settle_links;
 use super::{Dialog, Editor, FLORA_SEEDS, seed_offset};
-use crate::preview::Preview;
+use crate::preview::{Preview, View};
 use crate::recipes::{RecipeId, TERRAIN, family, kinds, metadata, validate};
 use bevy_egui::egui::{self, *};
 use procgena_core::library::{BUILTIN, Layer, Reference};
@@ -321,10 +323,14 @@ impl Editor {
         });
     }
 
-    fn shortcuts(&mut self, ctx: &Context) {
+    /// Handles the keys pressed in this frame. Pass whether the picture shows a
+    /// plant drawn with LODlets, which has no parts to isolate.
+    fn shortcuts(&mut self, ctx: &Context, lodlet: bool) {
         if ctx.egui_wants_keyboard_input() || !matches!(self.dialog, Dialog::None) {
             return;
         }
+        // Escape closes one thing at a time, and an open list closes itself.
+        let listing = Popup::is_any_open(ctx);
         ctx.input(|input| {
             if input.modifiers.command {
                 if input.key_pressed(Key::Z) {
@@ -339,9 +345,13 @@ impl Editor {
                 }
             } else if input.modifiers.is_none() {
                 if input.key_pressed(Key::Escape) {
-                    self.inspector = Inspector::default();
+                    if !self.lodlets.is_open() {
+                        self.inspector = Inspector::default();
+                    } else if !listing {
+                        self.lodlets.close();
+                    }
                 }
-                if self.view.focus != 0 && input.key_pressed(Key::I) {
+                if self.view.focus != 0 && !lodlet && input.key_pressed(Key::I) {
                     self.view.isolate = !self.view.isolate;
                 }
                 if input.key_pressed(Key::F) {
@@ -481,7 +491,8 @@ impl Editor {
     }
 
     pub fn show(&mut self, ctx: &Context, preview: &Preview) -> Vec2 {
-        self.shortcuts(ctx);
+        self.shortcuts(ctx, self.shows_lodlet(preview));
+        self.follow_plant(preview);
         let dock_id = Id::new("hide studio panels");
         let mut focus = ctx
             .data(|data| data.get_temp::<bool>(dock_id))
@@ -649,6 +660,7 @@ impl Editor {
             })
             .inner;
         self.modal(ctx, preview);
+        self.view.plant = self.lodlets.plant();
         size
     }
 }
@@ -841,7 +853,7 @@ mod tests {
                     if editing {
                         ui.text_edit_singleline(&mut editor.search).request_focus();
                     }
-                    editor.shortcuts(&ctx);
+                    editor.shortcuts(&ctx, false);
                 },
             );
             output.textures_delta.clear();

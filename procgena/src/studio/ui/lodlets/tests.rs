@@ -1,0 +1,522 @@
+use super::*;
+use crate::preview::PreviewPlugin;
+use crate::studio::editor;
+use bevy::prelude::On;
+use bevy::{
+    app::PluginsState,
+    camera::RenderTarget,
+    core_pipeline::tonemapping::Tonemapping,
+    prelude::{App, AssetPlugin, Assets, Camera2d, Entity, Image as Picture, PluginGroup, With},
+    render::{
+        pipelined_rendering::PipelinedRenderingPlugin,
+        view::screenshot::{Screenshot, ScreenshotCaptured},
+    },
+    window::{ExitCondition, WindowPlugin},
+    winit::WinitPlugin,
+};
+use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
+use image::RgbaImage;
+use std::{
+    path::PathBuf,
+    sync::mpsc::channel,
+    time::{Duration, Instant},
+};
+
+/// Studio's interface without its preview, which reports what a test tells it.
+struct Bench {
+    editor: Editor,
+    ctx: Context,
+    preview: Preview,
+}
+
+impl Bench {
+    /// Opens the built-in plant `key`, and lays everything out.
+    fn new(key: &str) -> Self {
+        let ctx = Context::default();
+        theme(&ctx);
+        let mut own = Self {
+            editor: Editor::new(Library::open(None)),
+            ctx,
+            preview: Preview::new(&mut Default::default(), &mut Default::default()),
+        };
+        own.open("flora", key);
+        own.frame(vec![]);
+        own
+    }
+
+    fn open(&mut self, kind: &str, key: &str) {
+        let id = self.editor.library.find(kind, key, true).unwrap();
+        self.editor.select(id);
+    }
+
+    /// Reports the plant on screen as grown, with or without cards.
+    fn grown(&self, cards: bool, status: Option<PlantStatus>) {
+        let shown = self.editor.displayed();
+        self.preview.pretend(shown, cards, status);
+    }
+
+    /// Runs a few frames, the first with these events. Returns every text on
+    /// screen and its middle.
+    fn frame(&mut self, events: Vec<Event>) -> Vec<(String, Pos2)> {
+        let mut events = Some(events);
+        let mut texts = vec![];
+        for _ in 0..4 {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440., 900.))),
+                events: events.take().unwrap_or_default(),
+                ..Default::default()
+            };
+            let mut output = self.ctx.run_ui(input, |_| {
+                self.editor.visible.clear();
+                self.editor.show(&self.ctx, &self.preview);
+            });
+            output.textures_delta.clear();
+            let shapes = output.shapes.into_iter();
+            texts = shapes
+                .filter_map(|own| match &own.shape {
+                    Shape::Text(text) => Some((
+                        text.galley.text().to_owned(),
+                        text.visual_bounding_rect().center(),
+                    )),
+                    _ => None,
+                })
+                .collect();
+        }
+        texts
+    }
+
+    fn shows(&mut self, text: &str) -> bool {
+        self.frame(vec![]).iter().any(|(own, _)| own == text)
+    }
+
+    fn find(&mut self, text: &str) -> Pos2 {
+        let texts = self.frame(vec![]);
+        let found = texts.iter().find(|(own, _)| own == text);
+        found.unwrap_or_else(|| panic!("no {text} in {texts:?}")).1
+    }
+
+    fn click_at(&mut self, pos: Pos2) {
+        for pressed in [true, false] {
+            let click = Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            self.frame(vec![Event::PointerMoved(pos), click]);
+        }
+    }
+
+    fn click(&mut self, text: &str) {
+        let pos = self.find(text);
+        self.click_at(pos);
+    }
+
+    fn press(&mut self, key: Key) {
+        self.frame(vec![Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }]);
+    }
+
+    fn quality(&self) -> ViewQuality {
+        self.editor.view.plant.expect("the menu is open").quality
+    }
+}
+
+#[test]
+fn the_menu_is_offered_only_for_plants_without_cards() {
+    let mut bench = Bench::new("tg_english_oak_full");
+    assert!(!bench.shows("LODlets"), "before the plant has grown");
+    bench.grown(true, None);
+    assert!(!bench.shows("LODlets"), "with cards");
+    bench.grown(false, None);
+    assert!(bench.shows("LODlets"), "without cards");
+    assert_eq!(bench.editor.view.plant, None);
+
+    // An edited plant keeps the button until it is known to have cards.
+    let edited = bench.editor.library.current().current.seeded(704);
+    bench.editor.library.selected().edit(edited, false);
+    assert!(bench.shows("LODlets"), "while an edited plant grows");
+    bench.grown(true, None);
+    assert!(!bench.shows("LODlets"), "once it has cards");
+
+    // Other kinds never have it.
+    bench.open("flora", "tg_salal");
+    bench.grown(false, None);
+    assert!(bench.shows("LODlets"));
+    for (kind, key) in [("stone", "boulder"), ("vine", "english_ivy")] {
+        bench.open(kind, key);
+        assert!(!bench.shows("LODlets"), "{kind}");
+    }
+}
+
+#[test]
+fn the_menu_stays_open_until_its_button_or_escape_closes_it() {
+    let mut bench = Bench::new("tg_english_oak_full");
+    bench.grown(false, None);
+
+    // The usual view stays while the model is on its way.
+    bench.click("LODlets");
+    let high = PlantLod {
+        quality: ViewQuality::HIGH,
+        distance: None,
+        paint: false,
+    };
+    assert_eq!(bench.editor.view.plant, Some(high));
+    bench.grown(false, Some(PlantStatus::Building));
+    assert!(bench.shows("Building LODlet…"));
+    bench.grown(false, Some(PlantStatus::Drawn));
+    assert!(!bench.shows("Building LODlet…"));
+
+    // Neither orbiting, zooming nor another menu closes it.
+    let canvas = pos2(620., 700.);
+    let yaw = bench.editor.view.yaw;
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    bench.frame(vec![Event::PointerMoved(canvas), button(canvas, true)]);
+    let there = canvas + vec2(60., 0.);
+    bench.frame(vec![Event::PointerMoved(there)]);
+    bench.frame(vec![button(there, false)]);
+    assert_ne!(bench.editor.view.yaw, yaw);
+    bench.click("Light");
+    assert!(bench.shows("Sun angle") && bench.shows("Drawn with LODlets"));
+
+    // Escape closes one menu at a time.
+    bench.press(Key::Escape);
+    assert!(!bench.shows("Sun angle") && bench.shows("Drawn with LODlets"));
+    bench.press(Key::Escape);
+    assert!(!bench.shows("Drawn with LODlets"));
+    assert_eq!(bench.editor.view.plant, None);
+
+    // So does the button, and a plant with cards. Edits and other plants
+    // without cards keep it open.
+    bench.click("LODlets");
+    assert!(bench.editor.view.plant.is_some());
+    bench.click("LODlets");
+    assert_eq!(bench.editor.view.plant, None);
+    bench.click("LODlets");
+    let edited = bench.editor.library.current().current.seeded(704);
+    bench.editor.library.selected().edit(edited, false);
+    bench.frame(vec![]);
+    assert!(bench.editor.view.plant.is_some());
+    bench.open("flora", "tg_salal");
+    bench.grown(false, None);
+    bench.frame(vec![]);
+    assert!(bench.editor.view.plant.is_some());
+    bench.open("flora", "tg_scots_pine");
+    bench.grown(true, None);
+    bench.frame(vec![]);
+    assert_eq!(bench.editor.view.plant, None);
+    assert!(!bench.shows("LODlets"));
+}
+
+#[test]
+fn wires_and_parts_need_the_usual_view() {
+    let mut bench = Bench::new("tg_english_oak_full");
+    bench.grown(false, None);
+    bench.click("Wire");
+    assert_eq!(bench.editor.view.mode, 3);
+
+    // They still work while the model is on its way. Once it is drawn, the
+    // chosen one waits for the menu to close.
+    bench.click("LODlets");
+    let button = bench.find("LODlets");
+    bench.grown(false, Some(PlantStatus::Building));
+    bench.click("Parts");
+    assert_eq!(bench.editor.view.mode, 2);
+    bench.grown(false, Some(PlantStatus::Drawn));
+    bench.click("Wire");
+    assert_eq!(bench.editor.view.mode, 2);
+    assert_eq!(bench.find("LODlets"), button, "the bar moved");
+    bench.editor.view.focus = 1;
+    bench.press(Key::I);
+    assert!(!bench.editor.view.isolate);
+
+    // Colouring the plant leaves Ecotopes and Biomes as they were.
+    bench.click("Show detail levels");
+    assert!(bench.editor.view.plant.unwrap().paint && !bench.editor.view.paint);
+
+    bench.press(Key::Escape);
+    bench.click("Wire");
+    assert_eq!(bench.editor.view.mode, 3);
+}
+
+#[test]
+fn a_changed_setting_makes_a_preset_custom() {
+    let mut bench = Bench::new("tg_english_oak_full");
+    bench.grown(false, Some(PlantStatus::Drawn));
+    bench.click("LODlets");
+    for (name, preset) in PRESETS {
+        bench.click(name);
+        assert_eq!(bench.quality(), preset, "{name}");
+        assert!(!bench.shows("Custom"), "{name}");
+        // The sliders must reach every value of a preset.
+        for own in SETTINGS {
+            let mut quality = preset;
+            assert!(own.range.contains((own.value)(&mut quality)), "{name}");
+        }
+
+        for Setting { label, value, .. } in SETTINGS {
+            // Click near the start of the slider, right of its label.
+            let row = bench.find(label).y;
+            let texts = bench.frame(vec![]);
+            let number = texts
+                .iter()
+                .find(|(text, at)| text.ends_with(" px") && (at.y - row).abs() < 6.);
+            let slider = pos2(number.unwrap().1.x - 82., row);
+            bench.click_at(slider);
+
+            let (mut own, mut other) = (bench.quality(), preset);
+            assert_ne!(value(&mut own), value(&mut other), "{name}: {label}");
+            *value(&mut own) = *value(&mut other);
+            assert_eq!(own, preset, "{label} changes something else");
+            assert!(bench.shows("Custom"), "{name}: {label}");
+            bench.click(name);
+            assert_eq!(bench.quality(), preset);
+        }
+    }
+
+    // The settings last while the menu is closed.
+    bench.press(Key::Escape);
+    bench.click("LODlets");
+    assert_eq!(bench.quality(), ViewQuality::LOW);
+}
+
+#[test]
+fn the_viewing_distance_starts_at_that_of_the_view() {
+    let mut bench = Bench::new("tg_english_oak_full");
+    bench.grown(false, Some(PlantStatus::Drawn));
+    bench.click("LODlets");
+    let before = bench.editor.view;
+    assert_eq!(before.plant.unwrap().distance, None);
+    bench.click("Override viewing distance");
+    let view = bench.editor.view;
+    let chosen = view.plant.unwrap().distance.unwrap();
+    assert!((chosen - distance(view, 10.)).abs() < 0.1, "{chosen}");
+    assert_eq!((view.zoom, view.pan), (before.zoom, before.pan));
+
+    // The closest view is no exception.
+    bench.click("Override viewing distance");
+    bench.editor.view.zoom = 12.;
+    bench.click("Override viewing distance");
+    let view = bench.editor.view;
+    let chosen = view.plant.unwrap().distance.unwrap();
+    assert!((chosen - distance(view, 10.)).abs() < 0.1, "{chosen}");
+
+    // It means nothing for another plant.
+    bench.open("flora", "tg_salal");
+    bench.grown(false, Some(PlantStatus::Drawn));
+    bench.frame(vec![]);
+    assert_eq!(bench.editor.view.plant.unwrap().distance, None);
+}
+
+/// Studio itself, drawn into a picture instead of a window.
+struct Hidden {
+    app: App,
+    output: bevy::prelude::Handle<Picture>,
+}
+
+impl Hidden {
+    fn new() -> Self {
+        let mut app = App::new();
+        let plugins = bevy::prelude::DefaultPlugins
+            .set(WindowPlugin {
+                primary_window: None,
+                exit_condition: ExitCondition::DontExit,
+                ..Default::default()
+            })
+            .set(AssetPlugin::default())
+            .disable::<WinitPlugin>()
+            .disable::<PipelinedRenderingPlugin>();
+        app.add_plugins((plugins, EguiPlugin::default(), PreviewPlugin))
+            .insert_resource(Editor::new(Library::open(None)))
+            .add_systems(EguiPrimaryContextPass, editor);
+        while app.plugins_state() == PluginsState::Adding {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        app.finish();
+        app.cleanup();
+
+        // Point the interface's camera at a picture once it exists.
+        app.update();
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let output = Picture::new_target_texture(1440, 900, format, None);
+        let output = app
+            .world_mut()
+            .resource_mut::<Assets<Picture>>()
+            .add(output);
+        let mut cameras = app.world_mut().query_filtered::<Entity, With<Camera2d>>();
+        let camera = cameras.single(app.world()).unwrap();
+        let target = RenderTarget::Image(output.clone().into());
+        // Only a camera without a window has a tone mapping pass, which egui
+        // can't draw before.
+        let mut camera = app.world_mut().entity_mut(camera);
+        camera.insert((target, Tonemapping::None));
+        Self { app, output }
+    }
+
+    fn editor(&mut self) -> bevy::prelude::Mut<'_, Editor> {
+        self.app.world_mut().resource_mut()
+    }
+
+    fn preview(&self) -> &Preview {
+        self.app.world().resource()
+    }
+
+    /// Runs frames until `done`, for at most two minutes.
+    fn wait(&mut self, what: &str, done: impl Fn(&Preview) -> bool) {
+        let start = Instant::now();
+        // What the preview reports lags a few frames behind the interface.
+        for _ in 0..5 {
+            self.app.update();
+        }
+        while !done(self.preview()) {
+            assert!(start.elapsed().as_secs() < 120, "still waiting for {what}");
+            self.app.update();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn status(&self) -> Option<PlantStatus> {
+        self.preview().plant_status()
+    }
+
+    /// Saves a picture of the whole interface if there is a folder for it.
+    fn shoot(&mut self, folder: Option<&PathBuf>, name: &str) {
+        let Some(folder) = folder else { return };
+        // Menus take a moment to fade in.
+        for _ in 0..20 {
+            self.app.update();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let picture = self.capture();
+        picture
+            .save(folder.join(format!("studio_{name}.png")))
+            .unwrap();
+    }
+
+    /// The interface as it is in the next frame.
+    fn capture(&mut self) -> RgbaImage {
+        let (tx, rx) = channel();
+        let shot = Screenshot::image(self.output.clone());
+        let send = move |shot: On<ScreenshotCaptured>| {
+            let picture = shot.image.clone().try_into_dynamic().unwrap();
+            tx.send(picture.to_rgba8()).unwrap();
+        };
+        self.app.world_mut().spawn(shot).observe(send);
+        for _ in 0..1000 {
+            self.app.update();
+            if let Ok(picture) = rx.try_recv() {
+                return picture;
+            }
+        }
+        panic!("no picture arrives");
+    }
+}
+
+/// How much the colours of two pictures differ on average, from 0 to 255, in the
+/// part of the viewport that no menu covers.
+fn difference(a: &RgbaImage, b: &RgbaImage) -> f32 {
+    let (mut sum, mut count) = (0., 0.);
+    for (x, y) in (300..760).flat_map(|x| (120..800).map(move |y| (x, y))) {
+        let (a, b) = (a.get_pixel(x, y), b.get_pixel(x, y));
+        sum += (0..3).map(|c| f32::from(a[c].abs_diff(b[c]))).sum::<f32>();
+        count += 3.;
+    }
+    sum / count
+}
+
+/// Opens Studio without a window, and follows a plant through the menu. Set
+/// `PROCGENA_SCENE_IMAGES` to a folder to save pictures of it, and
+/// `PROCGENA_PLANTS` to another plant's key. Delete the plant's saved model
+/// first for a picture of the menu while it waits.
+#[test]
+#[ignore = "requires a GPU"]
+fn studio_draws_a_plant_with_lodlets_while_the_menu_is_open() {
+    let folder = std::env::var_os("PROCGENA_SCENE_IMAGES").map(PathBuf::from);
+    let folder = folder.as_ref();
+    let name = std::env::var("PROCGENA_PLANTS").unwrap_or("tg_salal".into());
+    let mut studio = Hidden::new();
+    let open = |studio: &mut Hidden, key: &str| {
+        let mut editor = studio.editor();
+        let id = editor.library.find("flora", key, true).unwrap();
+        editor.select(id);
+        let shown = editor.displayed().clone();
+        studio.wait(key, |own| {
+            own.takes_lodlets(&shown).is_some() && own.dimensions(&shown).is_some()
+        });
+    };
+    let drawn = |own: &Preview| own.plant_status() == Some(PlantStatus::Drawn) && own.settled();
+
+    // Closed, then waiting for the model, then drawn with it.
+    open(&mut studio, &name);
+    assert!(studio.editor().lodlets.offered);
+    assert_eq!(studio.status(), None);
+    studio.shoot(folder, "closed");
+    studio.editor().lodlets.open = true;
+    studio.app.update();
+    studio.app.update();
+    assert_eq!(studio.status(), Some(PlantStatus::Building));
+    studio.shoot(folder, "building");
+
+    // The first picture of the model isn't a coarse one that gets finer later.
+    let start = Instant::now();
+    while studio.status() != Some(PlantStatus::Drawn) {
+        assert!(start.elapsed().as_secs() < 200, "the model never comes");
+        studio.app.update();
+    }
+    let first = studio.capture();
+    studio.wait("the model", drawn);
+    let settled = studio.capture();
+    let change = difference(&first, &settled);
+    studio.editor().lodlets.distance = Some(200.);
+    studio.wait("a coarse picture", drawn);
+    let coarse = difference(&studio.capture(), &settled);
+    eprintln!("{change} at first, {coarse} for a coarse picture");
+    assert!(change < 0.4 * coarse, "{change} of {coarse}");
+    studio.editor().lodlets.distance = None;
+    studio.wait("the finer picture", drawn);
+    studio.shoot(folder, "drawn");
+
+    // Other settings don't bake again.
+    studio.editor().lodlets.quality = ViewQuality::LOW;
+    studio.editor().lodlets.distance = Some(60.);
+    for _ in 0..5 {
+        studio.app.update();
+        assert_eq!(studio.status(), Some(PlantStatus::Drawn));
+    }
+    studio.wait("the far view", drawn);
+    studio.shoot(folder, "far");
+
+    // An edit does.
+    let seed = studio.editor().library.current().current.seed();
+    let edited = studio.editor().library.current().current.seeded(seed + 1);
+    studio.editor().library.selected().edit(edited, false);
+    for _ in 0..3 {
+        studio.app.update();
+    }
+    assert_eq!(studio.status(), Some(PlantStatus::Building));
+    studio.wait("the edited model", drawn);
+
+    // Closing the menu brings back the usual view, even before the model is there.
+    studio.editor().library.selected().undo();
+    studio.app.update();
+    studio.editor().lodlets.open = false;
+    studio.wait("the usual view", |own| own.plant_status().is_none());
+    assert!(studio.editor().lodlets.offered);
+
+    // A plant with cards closes it.
+    studio.editor().lodlets.open = true;
+    open(&mut studio, "tg_western_sword_fern_balanced");
+    studio.app.update();
+    assert!(!studio.editor().lodlets.open && !studio.editor().lodlets.offered);
+    studio.shoot(folder, "cards");
+}

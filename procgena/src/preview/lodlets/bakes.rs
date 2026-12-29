@@ -1,8 +1,9 @@
 //! Bakes the models of scenes on a background thread, and keeps them on disk.
 use super::model::{self, Textures};
 use crate::preview::{grow, maps::Maps, viewed};
-use ::lodlets::{
-    ModelBaker, ModelFile,
+use ::lodlets::ModelFile;
+use lodlets_wgpu::{
+    ModelBaker,
     draw::{DrawModel, Kind, Loader, Program, Resources, Shader, Source},
 };
 use procgena_core::{
@@ -150,6 +151,18 @@ fn key(library: &Library, item: &Specimen) -> Result<DerivedKey, String> {
         .finish())
 }
 
+impl Job {
+    /// Fails once no scene wants the model anymore. Call this on the thread that
+    /// makes it.
+    fn check_wanted(&self) -> Result<(), String> {
+        // That thread holds the model too.
+        if self.model.strong_count() < 2 {
+            return Err("No scene needs this model anymore".into());
+        }
+        Ok(())
+    }
+}
+
 /// What the background thread works with.
 struct Worker {
     device: Device,
@@ -267,10 +280,7 @@ impl Worker {
             }
             while self.maps.waiting() {
                 std::thread::sleep(Duration::from_millis(20));
-                // Only this thread still holds a model that no scene wants.
-                if job.model.strong_count() < 2 {
-                    return Err("No scene needs this model anymore".into());
-                }
+                job.check_wanted()?;
                 if let (_, Some(error)) = self.maps.poll(device, queue) {
                     return Err(error);
                 }
@@ -282,6 +292,8 @@ impl Worker {
             empty => empty.insert(ModelBaker::new(device, queue).map_err(describe)?),
         };
         let gpu = (&*device, &*queue);
+        // This is the longest step, and can't be stopped.
+        job.check_wanted()?;
         let model = model::bake(baker, gpu, (job.item.kind, &mesh), &textures)?;
         baker.read(&model, [0; 16]).map_err(describe)
     }

@@ -1,21 +1,22 @@
 use super::{
-    Viewer,
+    Model, Placed, Viewer,
     model::{Textures, bake, kinds},
 };
 use crate::preview::{
     Subject,
     ecotope::{Prepared, Scene, Upload},
-    grow,
+    grow, grow_to_show,
     maps::Maps,
-    render::{Frame, Pick, Quality, Stage, View},
+    render::{Frame, Pick, PlantLod, Quality, Stage, Target, View},
     viewed,
 };
 use crate::recipes::{self, ECOTOPE};
-use ::lodlets::draw::HandoffMode;
+use ::lodlets::ViewQuality;
 use futures_lite::future::block_on;
-use glam::Vec3;
+use glam::{Mat4, Vec3};
 use image::RgbaImage;
-use procgena_gpu::{Generator, Specimen};
+use lodlets_wgpu::draw::HandoffMode;
+use procgena_gpu::{Generator, GpuMesh, Specimen};
 use std::{
     collections::BTreeSet,
     path::PathBuf,
@@ -356,7 +357,7 @@ fn ecotopes_are_drawn_with_models() {
 fn specimens_bake_into_models() {
     let (d, q) = device();
     let (generator, mut maps) = (Generator::new(&d), Maps::default());
-    let baker = ::lodlets::ModelBaker::new(&d, &q).unwrap();
+    let baker = lodlets_wgpu::ModelBaker::new(&d, &q).unwrap();
     eprintln!("ray tracing: {}", baker.uses_ray_tracing());
     let names = std::env::var("PROCGENA_BAKES")
         .unwrap_or("flora/tg_english_oak flora/tg_salal stone/boulder".into());
@@ -393,5 +394,272 @@ fn specimens_bake_into_models() {
         let start = Instant::now();
         let file = baker.read(&model, [0; 16]).unwrap().to_bytes().unwrap();
         eprintln!("  saved: {} MB in {:?}", file.len() >> 20, start.elapsed());
+    }
+}
+
+/// Draws one plant as Studio's viewer does, with and without its model.
+struct Pot {
+    gpu: (Device, Queue),
+    stage: Stage,
+    viewer: Viewer,
+    mesh: GpuMesh,
+    model: Arc<Model>,
+    frame: Frame<'static>,
+}
+
+impl Pot {
+    /// Grows the built-in plant `key` at full detail, and waits for its model.
+    fn new(key: &str) -> Self {
+        let (d, q) = device();
+        let generator = Arc::new(Generator::new(&d));
+        let stage = Stage::new(&d);
+        let mut viewer = Viewer::new(&d, &q, generator.clone());
+        let library = stage.maps.library().clone();
+        let layer = procgena_core::library::Layer::BuiltIn;
+        let spec = Specimen::resolve(&library, "flora", key, layer).unwrap();
+
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let host = Default::default();
+        let grown = grow_to_show(
+            (&d, &q),
+            &generator,
+            &mut encoder,
+            &spec,
+            host,
+            &library,
+            None,
+        );
+        let mesh = grown.unwrap().shown;
+        assert!(!mesh.materials.cards, "{key} has cards");
+        let (tx, rx) = channel();
+        mesh.measure(&d, &mut encoder, move |own| tx.send(own).unwrap());
+        q.submit([encoder.finish()]);
+        d.poll(PollType::wait_indefinitely()).unwrap();
+        let frame = Frame::plant(&rx.recv().unwrap().unwrap());
+
+        let start = Instant::now();
+        let model = viewer.models.request(&library, &spec, &mesh.materials);
+        let model = model.unwrap();
+        while model.is_pending() {
+            assert!(start.elapsed().as_secs() < 300, "{key}: too slow");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(model.error(), None, "{key}");
+        eprintln!("{key}: model ready after {:?}", start.elapsed());
+        Self {
+            gpu: (d, q),
+            stage,
+            viewer,
+            mesh,
+            model,
+            frame,
+        }
+    }
+
+    /// Draws the plant's mesh, or its model if the view asks for one.
+    fn draw(&mut self, view: View) -> RgbaImage {
+        let (d, q) = &self.gpu;
+        let size = [960, 960];
+        let output = crate::preview::tests::readable_output(d, size);
+        let texture = output.create_view(&Default::default());
+        self.viewer.resize(d, size);
+        self.viewer.refresh();
+        self.viewer.show(&[Placed {
+            model: self.model.clone(),
+            pick_id: 0,
+            copy: 0,
+            transform: Mat4::IDENTITY,
+        }]);
+        for _ in 0..2000 {
+            let mut encoder = d.create_command_encoder(&Default::default());
+            let (stage, mesh) = (&mut self.stage, &self.mesh);
+            if view.plant.is_some() {
+                let viewer = &mut self.viewer;
+                let gpu = (d, q);
+                let frame = self.frame;
+                let drawn =
+                    stage.draw_plant(gpu, &mut encoder, mesh, viewer, &texture, view, None, frame);
+                drawn.unwrap();
+            } else {
+                let target = Target::new(d, size);
+                stage.draw(q, d, &mut encoder, mesh, &target, &texture, view, None);
+            }
+            q.submit([encoder.finish()]);
+            d.poll(PollType::wait_indefinitely()).unwrap();
+            let (loaded, error) = stage.maps.poll(d, q);
+            assert_eq!(error, None);
+            let waits = loaded || stage.maps.waiting();
+            if !waits && (view.plant.is_none() || self.viewer.settled()) {
+                return read(d, q, &output);
+            }
+        }
+        panic!("the picture never settles");
+    }
+
+    /// The view without the plant, but with the same frame.
+    fn draw_empty(&mut self, view: View) -> RgbaImage {
+        let mesh = &mut self.mesh;
+        let count = std::mem::take(&mut mesh.vertex_count);
+        let kept = (mesh.indirect.take(), mesh.sprigs.take());
+        let picture = self.draw(View {
+            plant: None,
+            ..view
+        });
+        self.mesh.vertex_count = count;
+        (self.mesh.indirect, self.mesh.sprigs) = kept;
+        picture
+    }
+}
+
+/// The left, top, right and bottom edge of these pixels.
+fn edges(pixels: &[[u32; 2]]) -> [u32; 4] {
+    let along = |axis: usize| pixels.iter().map(move |at| at[axis]);
+    let low = |axis| along(axis).min().unwrap();
+    let high = |axis| along(axis).max().unwrap();
+    [low(0), low(1), high(0), high(1)]
+}
+
+/// The mean position of these pixels, then their standard deviation from it,
+/// across and down.
+fn extent(pixels: &[[u32; 2]]) -> [f32; 4] {
+    let mean = |values: &dyn Fn(&[u32; 2]) -> f32| {
+        pixels.iter().map(|at| f64::from(values(at))).sum::<f64>() as f32 / pixels.len() as f32
+    };
+    let [x, y] = [0, 1].map(|axis| mean(&|at| at[axis] as f32));
+    let [wide, tall] = [(0, x), (1, y)]
+        .map(|(axis, middle)| mean(&|at| (at[axis] as f32 - middle).powi(2)).sqrt());
+    [x, y, wide, tall]
+}
+
+#[test]
+fn a_plant_that_cannot_grow_is_not_building() {
+    use crate::preview::{PlantStatus, Preview};
+    let preview = Preview::new(&mut Default::default(), &mut Default::default());
+    let layer = procgena_core::library::Layer::BuiltIn;
+    let spec = Specimen::resolve(&preview.library, "flora", "tg_salal", layer).unwrap();
+    preview.pretend(&spec, false, Some(PlantStatus::Building));
+    preview.feedback.lock().unwrap().baking = 1;
+
+    let subject = preview.subject(&spec);
+    preview.feedback.lock().unwrap().fail(subject, "too tall");
+    assert_eq!(
+        preview.plant_status(),
+        Some(PlantStatus::Failed("too tall".into()))
+    );
+    assert_eq!(preview.feedback.lock().unwrap().baking, 0);
+}
+
+/// Set `PROCGENA_SCENE_IMAGES` to a folder to save the pictures, and
+/// `PROCGENA_PLANTS` to a list of plants to draw those instead.
+#[test]
+#[ignore = "requires a GPU"]
+fn a_plant_is_drawn_alone_with_its_model() {
+    let folder = std::env::var_os("PROCGENA_SCENE_IMAGES").map(PathBuf::from);
+    // A tree and a shrub with sprigs, and a fern whose leaves are always modelled.
+    let names = "tg_english_oak_full tg_salal tg_western_sword_fern";
+    let names = std::env::var("PROCGENA_PLANTS").unwrap_or(names.into());
+    for name in names.split_whitespace() {
+        let mut pot = Pot::new(name);
+        let save = |label: &str, picture: &RgbaImage| {
+            if let Some(folder) = &folder {
+                picture
+                    .save(folder.join(format!("{name}_{label}.png")))
+                    .unwrap();
+            }
+        };
+        let view = |quality, distance| View {
+            pan: [0.1, -0.05],
+            plant: Some(PlantLod {
+                quality,
+                distance,
+                paint: false,
+            }),
+            ..Default::default()
+        };
+        let high = view(ViewQuality::HIGH, None);
+        let empty = pot.draw_empty(high);
+        let usual = pot.draw(View {
+            plant: None,
+            ..high
+        });
+        save("normal", &usual);
+
+        // The model takes up the same part of the picture as the mesh, whatever
+        // the quality and the distance.
+        let mut check = |label: &str, view: View| {
+            let picture = pot.draw(view);
+            save(label, &picture);
+            let [own, theirs] = [&picture, &usual].map(|picture| covered(picture, &empty));
+            let share = own.len() as f32 / theirs.len() as f32;
+            let drawn = pot.viewer.drawn().unwrap();
+            let work = (drawn.meshlets.triangles, drawn.voxels[0]);
+            eprintln!("{name} {label}: {work:?}, fills {share:.2} of what the mesh does");
+            assert!((share - 1.).abs() < 0.2, "{name} {label}: {share}");
+            let [own, theirs] = [own, theirs].map(|pixels| edges(&pixels));
+            for (own, theirs) in own.into_iter().zip(theirs) {
+                assert!(own.abs_diff(theirs) < 40, "{name} {label}: {own} {theirs}");
+            }
+            (picture, work)
+        };
+        let (near, (all, _)) = check("High", high);
+        let (_, (some, _)) = check("Medium", view(ViewQuality::MEDIUM, None));
+        let (_, (few, _)) = check("Low", view(ViewQuality::LOW, None));
+        assert!(few <= some && some <= all, "{name}: {all}, {some}, {few}");
+        let painted = PlantLod {
+            paint: true,
+            ..high.plant.unwrap()
+        };
+        let (levels, _) = check(
+            "levels",
+            View {
+                plant: Some(painted),
+                ..high
+            },
+        );
+        assert_ne!(levels, near, "{name}: the levels have no colours");
+
+        // The distance of the view itself changes nothing. A larger one leaves
+        // fewer triangles, until only voxels are left. The camera stays put.
+        let Frame::Plant { size, .. } = pot.frame else {
+            unreachable!()
+        };
+        let own = crate::preview::distance(high, size);
+        let mut last = u64::MAX;
+        for times in [0.0625, 1., 4., 16., 64.] {
+            let label = format!("from_{:.1}m", own * times);
+            let far = view(ViewQuality::HIGH, Some(own * times));
+            let picture = pot.draw(far);
+            save(&label, &picture);
+            let drawn = pot.viewer.drawn().unwrap();
+            let triangles = drawn.meshlets.triangles;
+            eprintln!(
+                "{name} {label}: {triangles} triangles, {:?} voxel parts",
+                drawn.voxels
+            );
+            // Large cubes lose the thin tips of leaves, so compare whole shapes.
+            // They can also move these by up to half a cube.
+            let most = 15_f32.max(ViewQuality::HIGH.voxel_size * times / 2.);
+            let [here, there] = [&picture, &near].map(|picture| extent(&covered(picture, &empty)));
+            eprintln!("  middle and spread {here:.1?}, usually {there:.1?}");
+            for (here, there) in here.into_iter().zip(there) {
+                assert!(
+                    (here - there).abs() < most,
+                    "{name} {label}: {here} {there}"
+                );
+            }
+            if times == 1. {
+                assert_eq!(triangles, all, "{name}");
+            }
+            assert!(
+                triangles < last || last == 0,
+                "{name}: {triangles} of {last}"
+            );
+            assert!(
+                triangles > 0 || times >= 1.,
+                "{name}: no triangles up close"
+            );
+            last = triangles;
+        }
+        assert_eq!(last, 0, "{name}: triangles from far away");
     }
 }

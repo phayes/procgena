@@ -15,6 +15,13 @@ const HEADROOM: f32 = 1.5;
 /// up. Low enough that no view of flat ground is lifted.
 const CLOSE_HEADROOM: f32 = 0.25;
 
+/// How many metres from its focus the perspective camera stands to show something
+/// `width` metres wide as large as `view` does. Views with parallel rays have no
+/// camera at a distance, but show things as large as one there would.
+pub fn distance(view: View, width: f32) -> f32 {
+    width * view.half() / LENS
+}
+
 /// A camera on a scene. Positions are in metres from the origin of its stage.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Eye {
@@ -30,9 +37,8 @@ impl Eye {
     /// Looks at `focus` from the direction and distance of `view`. `width` is
     /// the size in metres of the scene that fills the picture at zoom 1.
     pub fn new(view: View, width: f32, focus: Vec3) -> Self {
-        let distance = width * view.half() / LENS;
         Self {
-            at: focus + distance * view.axes()[2],
+            at: focus + distance(view, width) * view.axes()[2],
             focus,
             width,
         }

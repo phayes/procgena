@@ -1,14 +1,15 @@
 use super::{
     atlas::{self, Atlas},
     biome::Survey,
-    eye::Eye,
+    eye::{self, Eye},
     hosts::SampleHost,
-    lodlets::{self, Viewer},
+    lodlets::{self, Shot, Viewer},
     terrain,
 };
+use ::lodlets::ViewQuality;
 use bevy::math::Vec3;
-use glam::{Mat4, Vec2, Vec3Swizzles, camera::rh::proj::directx::orthographic};
-use procgena_gpu::{GpuMesh, Placement, Sprigs, Vertex};
+use glam::{DMat4, Mat4, Vec2, Vec3Swizzles, camera::rh::proj::directx::orthographic};
+use procgena_gpu::{GpuMesh, Measured, Placement, Sprigs, Vertex};
 use std::{
     collections::{BTreeSet, HashMap},
     sync::Mutex,
@@ -54,6 +55,44 @@ pub enum Quality {
     Low,
 }
 
+impl From<Quality> for ViewQuality {
+    fn from(quality: Quality) -> Self {
+        match quality {
+            Quality::High => Self::HIGH,
+            Quality::Medium => Self::MEDIUM,
+            Quality::Low => Self::LOW,
+        }
+    }
+}
+
+/// Settings that draw models in the detail they have in `quality` from `times` as
+/// far away. Shadow maps keep their own limits, but turn into voxels no later than
+/// the camera's view does.
+fn farther(quality: ViewQuality, times: f32) -> ViewQuality {
+    // These are all sizes on the screen, where everything gets smaller in
+    // proportion to its distance.
+    ViewQuality {
+        voxel_switch: quality.voxel_switch * times,
+        far_switch: quality.far_switch * times,
+        triangle_error: quality.triangle_error * times,
+        voxel_size: quality.voxel_size * times,
+        fade_out: quality.fade_out * times,
+        ..quality
+    }
+}
+
+/// How to draw a single plant with LODlets.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlantLod {
+    pub quality: ViewQuality,
+    /// Draws the plant in the detail it has this many metres from the camera,
+    /// without moving the camera. Must be above 0. `None` for the detail that
+    /// suits the view.
+    pub distance: Option<f32>,
+    /// Whether to colour the plant as [`View::paint`] does other scenes.
+    pub paint: bool,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub struct View {
     pub yaw: f32,
@@ -75,9 +114,12 @@ pub struct View {
     pub asset_lod: AssetLod,
     /// Detail of an Ecotope's placed assets.
     pub quality: Quality,
-    /// Whether to colour an Ecotope's placed assets by how they are drawn:
+    /// Whether to colour an Ecotope's or Biome's models by how they are drawn:
     /// triangles in orange and voxels in blue.
     pub paint: bool,
+    /// Draws a single plant with LODlets, once its model is ready. Plants with
+    /// leaf cards and everything else ignore it.
+    pub plant: Option<PlantLod>,
     /// Whether to draw a 1.75 m person silhouette on the ground for scale.
     pub figure: bool,
     /// Where the silhouette stands: ground X and Z in metres, in the same
@@ -109,6 +151,7 @@ impl Default for View {
             asset_lod: AssetLod::default(),
             quality: Quality::default(),
             paint: false,
+            plant: None,
             figure: false,
             figure_at: None,
             host: SampleHost::default(),
@@ -231,24 +274,66 @@ impl View {
         (view, lens)
     }
 
+    /// The camera with parallel rays that shows a single specimen. Returns the
+    /// matrix into its own space, then the one from there into clip space.
+    ///
+    /// The stage's origin is at `origin`, and one stage unit is `scale` long.
+    fn parallel(self, size: [u32; 2], scale: f32, origin: Vec3) -> (DMat4, Mat4) {
+        let eye = origin + 3. * scale * direction(self.yaw, self.pitch);
+        let view = glam::dcamera::rh::view::look_at_mat4(
+            eye.as_dvec3(),
+            origin.as_dvec3(),
+            glam::DVec3::Y,
+        );
+        let size = Vec2::from(size.map(|v| v as f32));
+        let half = self.half() * scale;
+        let Vec2 { x, y } = half * size / size.min_element();
+        let [dx, dy] = self.pan.map(|pan| pan * half);
+        // Swapping the near and far distances reverses the depth.
+        let (far, near) = (6. * scale, 0.1 * scale);
+        let lens = orthographic(-x - dx, x - dx, -y + dy, y + dy, far, near);
+        (view, lens)
+    }
+
+    /// The matrix from stage units to clip space.
+    fn stage(self, size: [u32; 2], eye: Option<Eye>) -> Mat4 {
+        eye.map_or_else(
+            || {
+                let (view, lens) = self.parallel(size, 1., Vec3::ZERO);
+                lens * view.as_mat4()
+            },
+            |eye| eye.stage(size),
+        )
+    }
+
+    /// How LODlets shows this view of `frame`.
+    fn shot(self, size: [u32; 2], frame: Frame<'_>) -> Shot {
+        let eye = frame.eye(self);
+        let (origin, (scale, _)) = (frame.origin(), frame.lit());
+        let plant = self.plant.filter(|_| matches!(frame, Frame::Plant { .. }));
+        let quality = plant.map_or_else(
+            || self.quality.into(),
+            |plant| match plant.distance {
+                Some(distance) => farther(plant.quality, distance / eye::distance(self, scale)),
+                None => plant.quality,
+            },
+        );
+        Shot {
+            camera: match eye {
+                Some(eye) => eye.camera(size, origin),
+                None => self.parallel(size, scale, origin),
+            },
+            stage: self.stage(size, eye),
+            quality,
+        }
+    }
+
     fn uniform(self, [w, h]: [u32; 2], at: [f32; 2], frame: Frame<'_>, sample: Sample) -> Camera {
         let own = frame.eye(self);
         let eye = own.map_or(direction(self.yaw, self.pitch), |own| own.axes()[2]);
         let sun = direction(self.sun, SUN_PITCH);
-        let (view, distance) = if let Some(own) = own {
-            (own.stage([w, h]), own.distance() / own.width)
-        } else {
-            let (w, h) = (w as f32, h as f32);
-            let half = self.half();
-            let x = half * w / w.min(h);
-            let y = half * h / w.min(h);
-            let dx = self.pan[0] * half;
-            let dy = self.pan[1] * half;
-            // Swapping the near and far distances reverses the depth.
-            let lens = orthographic(-x - dx, x - dx, -y + dy, y + dy, 6., 0.1);
-            let view = glam::camera::rh::view::look_at_mat4(eye * 3., Vec3::ZERO, Vec3::Y);
-            (lens * view, 1.)
-        };
+        let view = self.stage([w, h], own);
+        let distance = own.map_or(1., |own| own.distance() / own.width);
         let view = Mat4::from_translation(sample.shift.extend(0.)) * view;
         let position = own.map_or(eye.extend(0.), |own| (own.at / own.width).extend(1.));
         let (w, h) = (w as f32, h as f32);
@@ -333,6 +418,14 @@ pub(super) fn screen(at: [f32; 2], size: [u32; 2]) -> Vec2 {
 #[derive(Clone, Copy)]
 pub enum Frame<'a> {
     Specimen,
+    /// The same view of a single plant that LODlets draws. The first batch must
+    /// be its mesh.
+    Plant {
+        /// The middle of the mesh, in metres.
+        centre: Vec3,
+        /// The longest side of the mesh, in metres.
+        size: f32,
+    },
     Ecotope,
     Biome {
         span: f32,
@@ -342,6 +435,17 @@ pub enum Frame<'a> {
         /// The perspective camera. Without one, the camera sees parallel rays.
         eye: Option<Eye>,
     },
+}
+
+impl Frame<'static> {
+    /// The frame of a single plant whose mesh measures `own`.
+    pub fn plant(own: &Measured) -> Self {
+        let [low, high] = [own.min, own.max].map(Vec3::from);
+        Self::Plant {
+            centre: 0.5 * (low + high),
+            size: (high - low).max_element(),
+        }
+    }
 }
 
 impl<'a> Frame<'a> {
@@ -364,9 +468,19 @@ impl<'a> Frame<'a> {
     /// The perspective camera that shows the frame, or `None` for parallel rays.
     fn eye(self, view: View) -> Option<Eye> {
         match self {
-            Self::Specimen => None,
+            Self::Specimen | Self::Plant { .. } => None,
             Self::Ecotope => Some(Eye::free(view)),
             Self::Biome { eye, .. } => eye,
+        }
+    }
+
+    /// The stage's origin in metres, from the point that objects count from.
+    fn origin(self) -> Vec3 {
+        match self {
+            Self::Plant { centre, .. } => centre,
+            // Objects stand on the ground, but the origin is higher up.
+            Self::Ecotope => Vec3::Y * super::ecotope::FLAT_CENTRE,
+            Self::Specimen | Self::Biome { .. } => Vec3::ZERO,
         }
     }
 
@@ -375,6 +489,7 @@ impl<'a> Frame<'a> {
     fn lit(self) -> (f32, Vec3) {
         match self {
             Self::Specimen => (1., Vec3::ZERO),
+            Self::Plant { size, .. } => (size, Vec3::ZERO),
             Self::Ecotope => (super::ecotope::WIDTH, Vec3::ZERO),
             Self::Biome {
                 span,
@@ -1134,7 +1249,7 @@ impl Stage {
         .expect("a target draws no models");
     }
 
-    /// Draws the next frame of an Ecotope or Biome with its LODlets models, and
+    /// Draws the next frame of a scene or plant with its LODlets models, and
     /// averages it with earlier ones. Call this again until [`Viewer::settled`]
     /// for a smooth picture.
     ///
@@ -1143,10 +1258,6 @@ impl Stage {
     /// # Errors
     ///
     /// When there are more objects than the device can draw.
-    ///
-    /// # Panics
-    ///
-    /// If `frame` has no perspective camera.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_scene(
         &mut self,
@@ -1163,6 +1274,43 @@ impl Stage {
         self.draw_on(gpu, encoder, batches, canvas, view, pick, frame)
     }
 
+    /// Draws the next frame of a single plant whose model is in `viewer`, as
+    /// [`draw_scene`](Self::draw_scene) does. The picture is framed and lit as
+    /// [`draw`](Self::draw) would, but shaded or in clay whatever the mode and
+    /// without focus on a part. `frame` must describe `mesh`, which only serves
+    /// to pick its parts.
+    ///
+    /// # Errors
+    ///
+    /// When there are more objects than the device can draw.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_plant(
+        &mut self,
+        gpu: (&Device, &Queue),
+        encoder: &mut CommandEncoder,
+        mesh: &GpuMesh,
+        viewer: &mut Viewer,
+        output: &TextureView,
+        view: View,
+        pick: Option<Pick>,
+        frame: Frame<'_>,
+    ) -> Result<(), String> {
+        let batches = [Batch {
+            cast_shadow: false,
+            pick_id: 0,
+            mesh,
+            transforms: self.identity.clone().into(),
+            draw: Draw::Mesh,
+        }];
+        // A model has no separate parts to leave out, so any part can be picked.
+        let view = View {
+            focus: 0,
+            isolate: false,
+            ..view
+        };
+        self.draw_scene(gpu, encoder, &batches, viewer, output, view, pick, frame)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn draw_on(
         &mut self,
@@ -1175,7 +1323,11 @@ impl Stage {
         frame: Frame<'_>,
     ) -> Result<(), String> {
         // Clay would hide the colours of the detail levels.
-        let view = match (&canvas, view.paint) {
+        let paint = match (frame, view.plant) {
+            (Frame::Plant { .. }, Some(plant)) => plant.paint,
+            _ => view.paint,
+        };
+        let view = match (&canvas, paint) {
             (Canvas::Viewer(..), true) => View { mode: 0, ..view },
             _ => view,
         };
@@ -1201,7 +1353,7 @@ impl Stage {
             _ => 0.,
         };
         let shadow_texels = match frame {
-            Frame::Specimen => 0.,
+            Frame::Specimen | Frame::Plant { .. } => 0.,
             _ => self.shadow.texture().width() as f32 / (2. * LIGHT_HALF * frame.lit().0),
         };
         let ground = match frame {
@@ -1240,7 +1392,7 @@ impl Stage {
         let at = pick.as_ref().map_or([0.; 2], |p| p.at);
         let mut camera = view.uniform(size, at, frame, sample);
         match frame {
-            Frame::Specimen => {}
+            Frame::Specimen | Frame::Plant { .. } => {}
             Frame::Ecotope => camera.entry[3] = super::ecotope::WIDTH,
             Frame::Biome { scale, span, .. } => {
                 camera.entry[1] = scale;
@@ -1403,7 +1555,8 @@ impl Stage {
             sprig_groups.push(batches.get(i).filter(|b| b.sprigs().is_some()).map(|b| {
                 let pipelines = &self.sprigs;
                 SprigGroups {
-                    cast: b.cast_shadow.then(|| group(&pipelines.cast, &[0, 1, 5, 7])),
+                    cast: (b.cast_shadow && shown(b))
+                        .then(|| group(&pipelines.cast, &[0, 1, 5, 7])),
                     shade: group(&shading.sprigs, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
                     pick: pick
                         .is_some()
@@ -1651,22 +1804,11 @@ impl Stage {
             }),
             Canvas::Viewer(viewer) => {
                 let gpu = (device, queue);
-                let eye = eye.expect("scenes with models are shown in perspective");
-                // Objects count metres from the ground of an Ecotope, but its
-                // stage has its origin higher up.
-                let origin = match frame {
-                    Frame::Ecotope => Vec3::Y * super::ecotope::FLAT_CENTRE,
-                    _ => Vec3::ZERO,
-                };
                 let (scale, centre) = frame.lit();
-                let sun = view.sunlight(scale, origin + centre);
-                viewer.record(
-                    gpu,
-                    encoder,
-                    (view, sample),
-                    (eye, origin),
-                    (sun, &self.shadow),
-                )?;
+                let sun = view.sunlight(scale, frame.origin() + centre);
+                let shot = view.shot(size, frame);
+                let shadow = (sun, &self.shadow);
+                viewer.record(gpu, encoder, (shot, sample), paint, shadow)?;
                 viewer.begin(device, encoder, light_group.as_ref().unwrap())
             }
         };
@@ -1686,7 +1828,7 @@ impl Stage {
             draw_mesh(&mut pass, batch);
         }
         for (batch, groups) in batches.iter().zip(&sprig_groups) {
-            let group = groups.as_ref().map(|g| &g.shade);
+            let group = groups.as_ref().filter(|_| shown(batch)).map(|g| &g.shade);
             draw_sprigs(&mut pass, batch, &shading.sprigs, group);
         }
         // The figure is depth tested, so nearer specimens hide it.
@@ -1920,5 +2062,47 @@ impl Stage {
     ) -> std::sync::Arc<super::ecotope::solids::Kernels> {
         let new = || std::sync::Arc::new(super::ecotope::solids::Kernels::new(device));
         self.solids.get_or_init(new).clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_distance_changes_detail_but_not_the_camera() {
+        let (size, length) = ([1280, 720], 12.);
+        let frame = Frame::Plant {
+            centre: Vec3::new(0.5, 6., -0.25),
+            size: length,
+        };
+        let shot = |distance| {
+            let view = View {
+                yaw: 0.7,
+                pan: [0.1, -0.2],
+                zoom: 1.5,
+                plant: Some(PlantLod {
+                    quality: ViewQuality::MEDIUM,
+                    distance,
+                    paint: false,
+                }),
+                ..Default::default()
+            };
+            (eye::distance(view, length), view.shot(size, frame))
+        };
+
+        // The distance of the view itself changes nothing.
+        let (own, usual) = shot(None);
+        assert_eq!(usual.quality, ViewQuality::MEDIUM);
+        assert_eq!(shot(Some(own)).1.quality, usual.quality);
+
+        // From ten times as far away, everything may be ten times as coarse.
+        let (_, far) = shot(Some(10. * own));
+        assert_eq!((far.camera, far.stage), (usual.camera, usual.stage));
+        let ratio = |value: fn(&ViewQuality) -> f32| value(&far.quality) / value(&usual.quality);
+        assert!((ratio(|own| own.voxel_switch) - 10.).abs() < 1e-3);
+        assert!((ratio(|own| own.voxel_size) - 10.).abs() < 1e-3);
+        assert!((ratio(|own| own.triangle_error) - 10.).abs() < 1e-3);
+        assert_eq!(ratio(|own| own.shadow_voxel_size), 1.);
     }
 }

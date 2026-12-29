@@ -23,26 +23,28 @@ fn main() {
     println!("cargo:rerun-if-changed=src/preview/atlas_size.rs");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
 
-    // Each module becomes its own wgpu shader module. A Biome's ground binds
-    // the terrain buffers in group 1, the Terrain view in group 0.
-    for (module, biome) in [
-        ("stage", false),
-        ("impostors", false),
-        ("solids", false),
-        ("biome", true),
-        ("downsample", false),
-        ("terrain", false),
-        ("average", false),
-        ("lodlets::lit", false),
-        ("lodlets::meshlets", false),
-        ("lodlets::voxels", false),
-        ("lodlets::far", false),
-        ("lodlets::shadows", false),
+    // Each module becomes its own wgpu shader module, with one feature on or
+    // none. A Biome's ground binds the terrain buffers in group 1, the Terrain
+    // view in group 0. Voxels draw faster on GPUs with early depth tests.
+    for (module, feature) in [
+        ("stage", None),
+        ("impostors", None),
+        ("solids", None),
+        ("biome", Some("biome")),
+        ("downsample", None),
+        ("terrain", None),
+        ("average", None),
+        ("lodlets::lit", None),
+        ("lodlets::meshlets", None),
+        ("lodlets::voxels", None),
+        ("lodlets::voxels", Some("early_depth")),
+        ("lodlets::far", None),
+        ("lodlets::shadows", None),
     ] {
         let mut local = StandardResolver::new(SHADERS);
         // LODlets' packages include Pecania's, at the version LODlets needs.
         if module.starts_with("lodlets::") {
-            for package in lodlets::shader_packages() {
+            for package in lodlets_wesl::shader_packages() {
                 local.add_package(package);
             }
         } else {
@@ -59,11 +61,16 @@ fn main() {
         );
         router.mount_fallback_resolver(local);
         let mut compiler = Compiler::default().with_resolver(router);
-        compiler.options.features.set("biome", biome);
+        for name in ["biome", "early_depth"] {
+            compiler.options.features.set(name, feature == Some(name));
+        }
         let wgsl = compiler
             .compile_module(&format!("package::{module}").parse().unwrap())
             .unwrap_or_else(|e| panic!("linking {module}\n{e}"));
-        let file = format!("{}.wgsl", module.replace("::", "_"));
-        fs::write(out.join(file), wgsl.to_string()).unwrap();
+        let mut file = module.replace("::", "_");
+        if feature == Some("early_depth") {
+            file += "_early_depth";
+        }
+        fs::write(out.join(file + ".wgsl"), wgsl.to_string()).unwrap();
     }
 }

@@ -290,7 +290,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.60.2",
+ "windows-sys 0.59.0",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -450,12 +450,6 @@ name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
-
-[[package]]
-name = "base64"
-version = "0.13.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e1b586273c5702936fe7b7d6896644d8be71e6314cfe09d3167c95f712589e8"
 
 [[package]]
 name = "base64"
@@ -1093,7 +1087,7 @@ version = "0.20.0-dev"
 source = "git+https://github.com/phayes/bevy?rev=61e62ea87cfcea4537450f8ba0a26e5814431a27#61e62ea87cfcea4537450f8ba0a26e5814431a27"
 dependencies = [
  "async-lock",
- "base64 0.23.1",
+ "base64",
  "bevy_animation",
  "bevy_app",
  "bevy_asset",
@@ -1475,7 +1469,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-time",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2632,7 +2626,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2854,7 +2848,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3235,13 +3229,10 @@ version = "1.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3ce1918195723ce6ac74e80542c5a96a40c2b26162c1957a5cd70799b8cacf7"
 dependencies = [
- "base64 0.13.1",
  "byteorder",
  "gltf-json",
- "image",
  "lazy_static",
  "serde_json",
- "urlencoding",
 ]
 
 [[package]]
@@ -3583,8 +3574,6 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
- "zune-core",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -3963,12 +3952,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "libyaml-rs"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2e126dda6f34391ab7b444f9922055facc83c07a910da3eb16f1e4d9c45dc777"
-
-[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4010,43 +3993,51 @@ dependencies = [
 [[package]]
 name = "lodlets"
 version = "0.1.0"
-source = "git+https://github.com/phayes/lodlets?rev=cd8c0ec5f004b0a410866927b58a1bbe9f7c5965#cd8c0ec5f004b0a410866927b58a1bbe9f7c5965"
+source = "git+https://github.com/phayes/lodlets?rev=35ad9e121151b72acd9453e41c63f387ac0049a8#35ad9e121151b72acd9453e41c63f387ac0049a8"
 dependencies = [
  "anyhow",
- "bevy_mikktspace",
  "bytemuck",
  "glam",
- "gltf",
  "half",
  "image",
- "lodlets_core",
- "meshlets",
- "nibe_gpu",
  "pecania",
  "serde",
  "serde_json",
- "tracing",
+ "thiserror 2.0.21",
  "twox-hash",
- "voxlets",
- "wesl",
- "wesl-core",
- "wgpu",
- "workgroup",
- "yaml_serde",
+ "zstd",
 ]
 
 [[package]]
-name = "lodlets_core"
+name = "lodlets_wesl"
 version = "0.1.0"
-source = "git+https://github.com/phayes/lodlets?rev=cd8c0ec5f004b0a410866927b58a1bbe9f7c5965#cd8c0ec5f004b0a410866927b58a1bbe9f7c5965"
+source = "git+https://github.com/phayes/lodlets?rev=35ad9e121151b72acd9453e41c63f387ac0049a8#35ad9e121151b72acd9453e41c63f387ac0049a8"
+dependencies = [
+ "nibe_gpu",
+ "pecania",
+ "wesl",
+ "wesl-core",
+ "workgroup",
+]
+
+[[package]]
+name = "lodlets_wgpu"
+version = "0.1.0"
+source = "git+https://github.com/phayes/lodlets?rev=35ad9e121151b72acd9453e41c63f387ac0049a8#35ad9e121151b72acd9453e41c63f387ac0049a8"
 dependencies = [
  "anyhow",
  "bytemuck",
  "glam",
+ "half",
+ "lodlets",
+ "lodlets_wesl",
+ "nibe_gpu",
+ "pecania",
  "pollster 0.4.0",
+ "tracing",
  "wesl",
- "wesl-core",
  "wgpu",
+ "workgroup",
 ]
 
 [[package]]
@@ -4131,22 +4122,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d1219ed1b7f229ee7104d281dd01d6802fe28bb6e95d292942c4daacdeb798c0"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "meshlets"
-version = "0.1.0"
-source = "git+https://github.com/phayes/lodlets?rev=cd8c0ec5f004b0a410866927b58a1bbe9f7c5965#cd8c0ec5f004b0a410866927b58a1bbe9f7c5965"
-dependencies = [
- "anyhow",
- "bytemuck",
- "glam",
- "lodlets_core",
- "nibe_gpu",
- "pecania",
- "wesl",
- "wesl-core",
- "wgpu",
 ]
 
 [[package]]
@@ -4273,7 +4248,7 @@ dependencies = [
 [[package]]
 name = "nibe_gpu"
 version = "0.2.0"
-source = "git+https://github.com/phayes/nibe?rev=802c7739b13ce2f43057d4ffd3e6c5177d372cbf#802c7739b13ce2f43057d4ffd3e6c5177d372cbf"
+source = "git+https://github.com/phayes/nibe?rev=009b065f9f10c391352f0e7509dd65437d15e072#009b065f9f10c391352f0e7509dd65437d15e072"
 dependencies = [
  "wesl",
  "wesl-core",
@@ -4371,7 +4346,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4902,7 +4877,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5009,7 +4984,7 @@ checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
 [[package]]
 name = "pecania"
 version = "0.1.0"
-source = "git+https://github.com/phayes/pecania?rev=df934d6e18769ad20c68754550561d7cc7f2d220#df934d6e18769ad20c68754550561d7cc7f2d220"
+source = "git+https://github.com/phayes/pecania?branch=master#ba415a34b1bfed0e78be34a6948998702c39fcb2"
 dependencies = [
  "bytemuck",
  "futures-channel",
@@ -5242,6 +5217,8 @@ dependencies = [
  "image",
  "ktx2",
  "lodlets",
+ "lodlets_wesl",
+ "lodlets_wgpu",
  "pecania",
  "procgena_biome",
  "procgena_core",
@@ -6114,7 +6091,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6178,12 +6155,6 @@ checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 dependencies = [
  "twox-hash",
 ]
-
-[[package]]
-name = "ryu"
-version = "1.0.23"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "same-file"
@@ -6254,7 +6225,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "969cde0349344dbbf58b5f9badbfb8f806db13969364eb8007c057ef687007d9"
 dependencies = [
  "annotate-snippets",
- "base64 0.23.1",
+ "base64",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -6668,7 +6639,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.5",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7088,7 +7059,7 @@ version = "3.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ac5cecf619ca81f66a96482db09687c9f7465af65f4300a8c30cca05bd5a59d"
 dependencies = [
- "base64 0.23.1",
+ "base64",
  "log",
  "percent-encoding",
  "rustls",
@@ -7104,17 +7075,11 @@ version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "622dce33c252115466d83f63e9744a18f12b4406aae51a01c15ad8fcf1185eb3"
 dependencies = [
- "base64 0.23.1",
+ "base64",
  "http",
  "httparse",
  "log",
 ]
-
-[[package]]
-name = "urlencoding"
-version = "2.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
 
 [[package]]
 name = "usvg"
@@ -7219,30 +7184,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "voxlets"
-version = "0.1.0"
-source = "git+https://github.com/phayes/lodlets?rev=cd8c0ec5f004b0a410866927b58a1bbe9f7c5965#cd8c0ec5f004b0a410866927b58a1bbe9f7c5965"
-dependencies = [
- "anyhow",
- "bytemuck",
- "glam",
- "half",
- "lodlets_core",
- "nibe_gpu",
- "pollster 0.4.0",
- "rayon",
- "serde",
- "thiserror 2.0.21",
- "tracing",
- "twox-hash",
- "wesl",
- "wesl-core",
- "wgpu",
- "workgroup",
- "zstd",
-]
 
 [[package]]
 name = "wait-timeout"
@@ -7831,7 +7772,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -8299,19 +8240,6 @@ name = "xxhash-rust"
 version = "0.8.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
-
-[[package]]
-name = "yaml_serde"
-version = "0.10.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33b729a08a9a6be689bbad3e2bf8015926db54b6622cc89c3a5f7dc174b9e918"
-dependencies = [
- "indexmap",
- "itoa",
- "libyaml-rs",
- "ryu",
- "serde",
-]
 
 [[package]]
 name = "yazi"

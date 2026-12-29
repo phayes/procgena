@@ -391,6 +391,17 @@ impl Request {
         [wood, foliage].map(|v| u32::try_from(v).unwrap_or(u32::MAX))
     }
 
+    // Whether any leaves, flowers or fruit are flat pictures instead of shaped parts.
+    fn shows_cards(&self) -> bool {
+        if self.plant {
+            self.plan.is_none() && plants::on_cards(&self.p)
+        } else if self.fern {
+            !self.p.close
+        } else {
+            self.sprigs.is_none() && self.cards() > 0
+        }
+    }
+
     // The most leaf, flower and fruit cards that a tree or shrub can grow at full
     // detail. Not for ferns and other small plants.
     fn cards(&self) -> u64 {
@@ -1037,6 +1048,7 @@ impl Flora {
             } else {
                 0.43
             },
+            cards: r.shows_cards(),
             ..Default::default()
         };
         Ok(GpuMesh {
@@ -1079,6 +1091,34 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn only_plants_with_flat_pictures_show_cards() {
+        let shows = |key: &str, change: fn(&mut procgena_flora::Recipe)| {
+            let mut options = crate::test_library::flora(key).flora.clone();
+            options.game_level = GameLevel::Full;
+            change(&mut options.recipe);
+            Request::new(&options, false).unwrap().shows_cards()
+        };
+
+        // Trees and shrubs have cards unless sprigs replace them or they are bare.
+        for key in ["tg_english_oak_full", "tg_scots_pine", "tg_salal"] {
+            assert!(!shows(key, |r| r.detail = "sprigs".into()), "{key}");
+            assert!(shows(key, |r| r.detail = "balanced".into()), "{key}");
+            assert!(shows(key, |r| r.detail = "closeup".into()), "{key}");
+            let bare: fn(&mut procgena_flora::Recipe) = |r| {
+                r.detail = "balanced".into();
+                r.density = 0.;
+            };
+            assert!(!shows(key, bare), "{key}");
+        }
+
+        // Ferns and flowers are only modelled up close.
+        for key in ["tg_western_sword_fern", "tg_california_poppy"] {
+            assert!(!shows(key, |r| r.detail = "closeup".into()), "{key}");
+            assert!(shows(key, |r| r.detail = "balanced".into()), "{key}");
         }
     }
 

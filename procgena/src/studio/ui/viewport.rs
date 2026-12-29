@@ -6,7 +6,7 @@ impl Editor {
         if terrain {
             self.terrain_controls(ui);
         } else {
-            self.asset_controls(ui);
+            self.asset_controls(ui, preview);
         }
         let mut size = ui.available_size();
         let tile = ((size.x - 122.) / 5.).clamp(40., 91.);
@@ -101,7 +101,7 @@ impl Editor {
         }
     }
 
-    fn asset_controls(&mut self, ui: &mut Ui) {
+    fn asset_controls(&mut self, ui: &mut Ui, preview: &Preview) {
         ui.horizontal_wrapped(|ui| {
             // A scene's detailed models have no colours per part and no wires.
             let kind = self.library.current().current.kind;
@@ -113,8 +113,19 @@ impl Editor {
             if self.view.mode >= modes.len() {
                 self.view.mode = 0;
             }
+            // Nor does a plant drawn with LODlets, which looks shaded instead. Its
+            // own mode returns with the usual view.
+            let lodlet = self.shows_lodlet(preview);
+            let shown = match self.view.mode {
+                2.. if lodlet => 0,
+                mode => mode,
+            };
             for (i, &label) in modes.iter().enumerate() {
-                ui.selectable_value(&mut self.view.mode, i, label);
+                let button = Button::selectable(shown == i, label);
+                let button = ui.add_enabled(!lodlet || i < 2, button);
+                if button.on_disabled_hover_text("Close the LODlets menu to use this").clicked() {
+                    self.view.mode = i;
+                }
             }
             ui.separator();
             if biome {
@@ -165,6 +176,7 @@ impl Editor {
             });
             ui.toggle_value(&mut self.view.figure, "Person")
                 .on_hover_text("Show a 1.75 m person for scale. Click bare ground to move them.");
+            self.lodlets_menu(ui, preview);
             if kind == crate::recipes::VINE {
                 use crate::preview::SampleHost;
                 ui.separator();
@@ -188,8 +200,10 @@ impl Editor {
             }
             if self.view.focus != 0 {
                 ui.separator();
-                ui.toggle_value(&mut self.view.isolate, "Isolate")
-                    .on_hover_text("Show only the selected part · I");
+                if !lodlet {
+                    ui.toggle_value(&mut self.view.isolate, "Isolate")
+                        .on_hover_text("Show only the selected part · I");
+                }
                 if ui
                     .button("Show all")
                     .on_hover_text("Leave part inspection · Esc")

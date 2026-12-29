@@ -1,4 +1,4 @@
-//! Draws placed specimens with LODlets: as triangles near the camera, and as
+//! Draws placed specimens and single plants with LODlets: as triangles near the camera, and as
 //! voxels further away.
 mod bakes;
 mod model;
@@ -8,4 +8,4 @@ pub mod tests;
 pub mod timer;
 mod viewer;
 pub use bakes::{Model, Models};
-pub use viewer::{COLOUR, Placed, Viewer};
+pub use viewer::{COLOUR, Placed, Shot, Viewer};

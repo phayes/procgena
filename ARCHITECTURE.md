@@ -688,6 +688,14 @@ slightly shifted frames: a few while the view moves, and 32 once it is still.
 The shadows of these models are kept while only the camera moves, and drawn
 again when it stops.
 
+The Flora viewport can draw its one plant from the same model, if none of the
+plant's generated leaves, flowers or fruit are cards. It keeps its parallel
+camera, and picks detail for the distance at which the perspective camera
+would show the plant at the same size. The user can override that distance.
+This scales the quality settings that are measured on screen, and leaves the
+camera alone. The usual mesh stays until the model is baked and all the voxels
+its view needs are loaded.
+
 A Biome lists the point instances of its whole region. Its terrain tiles are
 chosen by their size in perspective, and its canopy tiles take over from
 cards at each point by the distance from the camera. The Biome viewport can

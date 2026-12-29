@@ -6,6 +6,7 @@ pub(crate) use biome::rule_colour;
 mod ecotope;
 mod export;
 mod eye;
+pub use eye::distance;
 mod hosts;
 pub use hosts::SampleHost;
 mod lodlets;
@@ -31,11 +32,11 @@ use bevy::render::{
     texture::GpuImage,
 };
 use bevy_egui::{EguiTextureHandle, EguiUserTextures, egui::TextureId};
-use lodlets::Viewer;
+use lodlets::{Model, Placed, Viewer};
 use procgena_core::library::Library;
-use procgena_gpu::{Generator, GpuMesh, Specimen};
+use procgena_gpu::{Generator, GpuMesh, Measured, Specimen};
 use procgena_terrain::BorderWarp;
-pub use render::{AssetLod, Quality, View};
+pub use render::{AssetLod, PlantLod, Quality, View};
 use render::{Stage, Target};
 use std::{
     collections::HashMap,
@@ -118,6 +119,17 @@ enum Export {
     Terrain(terrain::TerrainKey, u32),
 }
 
+/// How far a plant is that [`View::plant`] asks to draw with LODlets.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlantStatus {
+    /// Its model is on its way, and the usual mesh stands in.
+    Building,
+    /// The picture shows its model.
+    Drawn,
+    /// Its model can't be made, for this reason. The usual mesh stays.
+    Failed(String),
+}
+
 #[derive(Default)]
 struct Feedback {
     terrain: Option<TerrainFeedback>,
@@ -127,7 +139,10 @@ struct Feedback {
     refining: bool,
     smoothing: bool,
     baking: usize,
-    dimensions: Option<(Specimen, ([f32; 3], u32))>,
+    plant: Option<PlantStatus>,
+    /// The specimen that `cards` in its materials was last read of.
+    cards: Option<(Subject, bool)>,
+    measured: Option<(Specimen, Measured)>,
     pick: Option<(Subject, [f32; 2], u64)>,
     picked: Option<(Subject, u32, Option<[f32; 2]>)>,
     terrain_pick: Option<terrain::PivotPick>,
@@ -139,6 +154,18 @@ struct Feedback {
     export: Option<(Export, PathBuf)>,
     note: Option<String>,
     failure: Option<(Subject, String)>,
+}
+
+impl Feedback {
+    /// Reports that `subject` can't be drawn, and that nothing more is on its way.
+    fn fail(&mut self, subject: Subject, error: &str) {
+        self.failure = Some((subject, error.to_owned()));
+        self.measured = None;
+        if let Some(status) = &mut self.plant {
+            *status = PlantStatus::Failed(error.to_owned());
+            (self.baking, self.smoothing) = (0, false);
+        }
+    }
 }
 
 #[derive(Resource, Clone)]
@@ -258,8 +285,9 @@ impl Preview {
     pub fn refining(&self) -> bool {
         self.feedback.lock().unwrap().refining
     }
-    /// Whether the open Biome or Ecotope looks as good as it will get. False
-    /// for a moment whenever the view moves, until its edges are smooth again.
+    /// Whether the open Biome or Ecotope, or plant drawn with LODlets, looks as
+    /// good as it will get. False for a moment whenever the view moves, until its
+    /// edges are smooth again.
     ///
     /// Only in builds with debug assertions.
     #[cfg(debug_assertions)]
@@ -267,8 +295,8 @@ impl Preview {
         let feedback = self.feedback.lock().unwrap();
         !feedback.refining && !feedback.smoothing && feedback.baking == 0
     }
-    /// How many of the open Biome's or Ecotope's models are still baking.
-    /// Simpler shapes stand in for them.
+    /// How many of the open Biome's or Ecotope's models are still baking, or 1
+    /// while that of a single plant is. Other shapes stand in for them.
     pub fn baking(&self) -> usize {
         self.feedback.lock().unwrap().baking
     }
@@ -289,13 +317,42 @@ impl Preview {
             .map(|(_, n, names)| (*n, names.clone()))
     }
     pub fn dimensions(&self, specimen: &Specimen) -> Option<([f32; 3], u32)> {
-        self.feedback
-            .lock()
-            .unwrap()
-            .dimensions
-            .as_ref()
-            .filter(|(s, _)| s == specimen)
-            .map(|(_, size)| *size)
+        let feedback = self.feedback.lock().unwrap();
+        let (_, own) = feedback.measured.as_ref().filter(|(s, _)| s == specimen)?;
+        Some((own.size(), own.triangles))
+    }
+    /// Whether LODlets can draw `specimen` on its own: only a tree, shrub or
+    /// other plant without any flat leaf, flower or fruit cards. `None` until
+    /// the main picture has grown it.
+    pub fn takes_lodlets(&self, specimen: &Specimen) -> Option<bool> {
+        if specimen.kind != "flora" {
+            return Some(false);
+        }
+        let subject = self.subject(specimen);
+        let feedback = self.feedback.lock().unwrap();
+        let (_, cards) = feedback.cards.as_ref().filter(|(s, _)| *s == subject)?;
+        Some(!cards)
+    }
+    /// Reports `specimen` as grown, 10 m high and with or without cards, and
+    /// `status` as that of its model.
+    #[cfg(test)]
+    pub fn pretend(&self, specimen: &Specimen, cards: bool, status: Option<PlantStatus>) {
+        let subject = self.subject(specimen);
+        let size = Measured {
+            min: [-3., 0., -3.],
+            max: [3., 10., 3.],
+            embed: 0.,
+            triangles: 1000,
+        };
+        let mut feedback = self.feedback.lock().unwrap();
+        feedback.cards = Some((subject, cards));
+        feedback.measured = Some((specimen.clone(), size));
+        feedback.plant = status;
+    }
+    /// How far the main picture's plant is that [`View::plant`] asks for.
+    /// `None` if it asks for none, or LODlets can't draw what is shown.
+    pub fn plant_status(&self) -> Option<PlantStatus> {
+        self.feedback.lock().unwrap().plant.clone()
     }
 
     pub fn resize(&self, images: &mut Assets<Image>, size: UVec2) {
@@ -637,6 +694,25 @@ impl PartialEq for Listed {
     }
 }
 
+/// The model of the plant in the main picture, while its view asks for one.
+struct Plant {
+    subject: Subject,
+    /// `None` until it is asked for, once the plant's settings rest.
+    model: Option<Arc<Model>>,
+    /// Whether the viewer has it.
+    shown: bool,
+    /// Whether the viewer has drawn it with all the voxels it needs.
+    complete: bool,
+}
+
+impl Plant {
+    /// Whether to show it. Until then it is only drawn to find out which voxels
+    /// it needs: a new model has none but the largest.
+    fn is_sharp(&self) -> bool {
+        self.shown && self.complete
+    }
+}
+
 #[derive(Resource)]
 struct Renderer {
     refined: Option<ecotope::Scene>,
@@ -646,8 +722,9 @@ struct Renderer {
     terrain: Option<terrain::Stage>,
     generator: Arc<Generator>,
     stage: Stage,
-    /// Draws the open Ecotope or Biome.
+    /// Draws the open Ecotope or Biome, or the plant below.
     viewer: Viewer,
+    plant: Option<Plant>,
     /// What the viewer's objects were listed from.
     listed: Option<Listed>,
     /// Why some of its models failed, as reported to the user.
@@ -977,6 +1054,7 @@ impl Renderer {
             job: None,
             population: None,
             viewer: Viewer::new(device, queue, generator.clone()),
+            plant: None,
             listed: None,
             failed: vec![],
             generator,
@@ -1064,6 +1142,7 @@ impl Renderer {
             // A tree's trunk is shaped by its bark texture: grow it again.
             // Baked models keep their textures too.
             self.mesh = None;
+            self.plant = None;
             if self
                 .overview
                 .as_ref()
@@ -1142,22 +1221,29 @@ impl Renderer {
                     let listed = self.listed.as_ref().map(|listed| &listed.progress);
                     listed != Some(&scene.progress())
                 });
-            if modelled {
+            // So does a plant that the view asks to draw this way.
+            let now = Instant::now();
+            let plant = self.show_plant(preview, &subject, now);
+            let progressed = progressed || plant.as_ref().is_some_and(|(_, new)| *new);
+            let plant = plant.map(|(frame, _)| frame);
+            let sharp = self.plant.as_ref().is_some_and(Plant::is_sharp);
+            if modelled || plant.is_some() {
                 self.viewer.resize(device, size);
             } else {
                 // Forget the models of the last scene.
                 self.viewer.show(&[]);
                 self.listed = None;
                 let mut feedback = preview.feedback.lock().unwrap();
-                (feedback.baking, feedback.smoothing) = (0, false);
+                let building = feedback.plant == Some(PlantStatus::Building);
+                (feedback.baking, feedback.smoothing) = (building.into(), false);
             }
             // Paint a changed plant's textures only once its settings rest.
-            let now = Instant::now();
             let unpainted = matches!(&self.mesh, Some((shown, _)) if *shown == subject)
                 && self.repaint.as_ref().is_some_and(|r| r.is_due(now));
             let redraw = self.drawn.as_ref() != Some(&stamp)
                 || unpainted
-                || modelled && (progressed || !self.viewer.settled())
+                || progressed
+                || (modelled || plant.is_some()) && !self.viewer.settled()
                 || request.is_some()
                 || finished.is_some()
                 || populated.is_some();
@@ -1165,7 +1251,7 @@ impl Renderer {
                 spec.kind == BIOME && self.terrain.as_ref().is_some_and(terrain::Stage::active);
             if redraw || advancing {
                 let mut encoder = device.create_command_encoder(&default());
-                if !modelled && self.target.as_ref().is_none_or(|t| t.size != size) {
+                if !modelled && !sharp && self.target.as_ref().is_none_or(|t| t.size != size) {
                     self.target = Some(Target::new(device, size));
                 }
                 let picked = request.as_ref().map(|(_, at, _)| *at);
@@ -1181,7 +1267,8 @@ impl Renderer {
                         }),
                     }
                 });
-                let mut measuring = false;
+                // Whether the same view needs another frame.
+                let mut unfinished = false;
                 if matches!(spec.kind, BIOME | ECOTOPE) {
                     let upload = |data: Result<ecotope::Prepared, String>,
                                   previous: Option<&ecotope::Scene>,
@@ -1338,7 +1425,7 @@ impl Renderer {
                     }
                     // The first draw can precede the GPU bounds readback. Revisit
                     // its LOD even when the camera has stopped moving.
-                    measuring = scene.measuring();
+                    unfinished = scene.measuring();
                     let pivot = scene
                         .survey()
                         .map(|survey| survey.hit(preview.view, Vec2::ZERO));
@@ -1454,21 +1541,22 @@ impl Renderer {
                                 // this draft. Never label the last mesh as this one.
                                 self.drawn = None;
                                 self.mesh = None;
-                                let mut f = preview.feedback.lock().unwrap();
-                                f.failure = Some((subject, error.clone()));
-                                f.dimensions = None;
+                                preview.feedback.lock().unwrap().fail(subject, &error);
                                 return Err(error);
                             }
                         };
-                        preview.feedback.lock().unwrap().failure = None;
+                        {
+                            let mut feedback = preview.feedback.lock().unwrap();
+                            feedback.failure = None;
+                            let cards = grown.asset().materials.cards;
+                            feedback.cards = Some((subject.clone(), cards));
+                        }
                         let measured = spec.clone();
                         let feedback = preview.feedback.clone();
                         grown.asset().measure(device, &mut encoder, move |result| {
                             let mut feedback = feedback.lock().unwrap();
                             match result {
-                                Ok(m) => {
-                                    feedback.dimensions = Some((measured, (m.size(), m.triangles)))
-                                }
+                                Ok(own) => feedback.measured = Some((measured, own)),
                                 Err(e) => feedback.note = Some(e),
                             }
                         });
@@ -1491,25 +1579,142 @@ impl Renderer {
                     {
                         self.repaint = None;
                     }
-                    self.stage.draw(
-                        queue,
-                        device,
-                        &mut encoder,
-                        &self.mesh.as_ref().unwrap().1,
-                        self.target.as_ref().unwrap(),
-                        &image.texture_view,
-                        preview.view,
-                        pick,
-                    );
+                    let mesh = &self.mesh.as_ref().unwrap().1;
+                    let mut pick = pick;
+                    if let Some(frame) = plant {
+                        let pick = pick.take_if(|_| sharp);
+                        let drawn = self.stage.draw_plant(
+                            (device, queue),
+                            &mut encoder,
+                            mesh,
+                            &mut self.viewer,
+                            &image.texture_view,
+                            preview.view,
+                            pick,
+                            frame,
+                        );
+                        if let Err(error) = drawn {
+                            return Err(self.give_up(preview, subject, error));
+                        }
+                        if let Some(own) = self.plant.as_mut().filter(|_| !sharp) {
+                            own.complete = self.viewer.is_complete();
+                            // The next frame shows it.
+                            unfinished = own.complete;
+                        }
+                        let mut feedback = preview.feedback.lock().unwrap();
+                        feedback.baking = usize::from(!sharp);
+                        feedback.smoothing = !self.viewer.settled();
+                    }
+                    // This covers a plant that isn't ready to be seen.
+                    if !sharp {
+                        self.stage.draw(
+                            queue,
+                            device,
+                            &mut encoder,
+                            mesh,
+                            self.target.as_ref().unwrap(),
+                            &image.texture_view,
+                            preview.view,
+                            pick,
+                        );
+                    }
                 }
                 if let Err(error) = self.stage.maps.check_paint() {
                     return Err(self.give_up(preview, subject, error));
                 }
                 queue.submit([encoder.finish()]);
-                self.drawn = (!measuring).then_some(stamp);
+                self.drawn = (!unfinished).then_some(stamp);
             }
         }
         self.draw_thumbnails(preview, images, device, queue)
+    }
+
+    /// Asks for the model of the plant `subject` if the view wants to see it, and
+    /// hands it to the viewer once it is ready. Forgets it otherwise, which
+    /// cancels a bake that hasn't started. Reports how far it is.
+    ///
+    /// Returns the frame that shows the model, and whether it is new to the
+    /// viewer. `None` without a model. Show the usual mesh until
+    /// [`Plant::is_sharp`].
+    fn show_plant(
+        &mut self,
+        preview: &Preview,
+        subject: &Subject,
+        now: Instant,
+    ) -> Option<(render::Frame<'static>, bool)> {
+        let wanted =
+            preview.view.plant.is_some() && preview.takes_lodlets(&subject.spec) != Some(false);
+        if !wanted {
+            self.plant = None;
+            preview.feedback.lock().unwrap().plant = None;
+            return None;
+        }
+        if self
+            .plant
+            .as_ref()
+            .is_none_or(|own| own.subject != *subject)
+        {
+            self.plant = Some(Plant {
+                subject: subject.clone(),
+                model: None,
+                shown: false,
+                complete: false,
+            });
+        }
+
+        // Bake the plant once its settings rest, so a dragged slider doesn't bake
+        // every plant on its way.
+        let plant = self.plant.as_mut()?;
+        let mesh = self.mesh.as_ref().filter(|(shown, _)| shown == subject);
+        let rests = self.repaint.is_none()
+            && self
+                .grown
+                .is_some_and(|at| now.duration_since(at) >= repaint::QUIET);
+        let mut failure = None;
+        if plant.model.is_none()
+            && rests
+            && let Some((_, mesh)) = mesh
+        {
+            let library = self.stage.maps.library();
+            let models = &mut self.viewer.models;
+            match models.request(library, &subject.spec, &mesh.materials) {
+                Ok(model) => plant.model = Some(model),
+                Err(error) => failure = Some(error),
+            }
+        }
+
+        // Its place on the stage follows from the size of the usual mesh.
+        let mut feedback = preview.feedback.lock().unwrap();
+        let measured = feedback.measured.as_ref();
+        let measured = measured.filter(|(spec, _)| *spec == subject.spec);
+        let frame = measured.map(|(_, own)| render::Frame::plant(own));
+        let model = plant.model.as_ref();
+        failure = failure.or_else(|| Some(model?.error()?.to_owned()));
+        let ready = model.filter(|model| model.ready().is_some() && mesh.is_some());
+        let ready = ready.zip(frame);
+        // Without a model, the viewer forgets what it showed.
+        let new = !plant.shown;
+        plant.shown = ready.is_some();
+        feedback.plant = Some(match failure {
+            Some(error) => PlantStatus::Failed(error),
+            None if plant.is_sharp() => PlantStatus::Drawn,
+            None => PlantStatus::Building,
+        });
+        drop(feedback);
+
+        let (model, frame) = ready?;
+        if new {
+            plant.complete = false;
+            self.viewer.show(&[Placed {
+                model: model.clone(),
+                pick_id: 0,
+                copy: 0,
+                transform: Mat4::IDENTITY,
+            }]);
+            self.viewer.refresh();
+            self.listed = None;
+        }
+        Some((frame, new))
     }
 
     /// Reports that `subject` can't be drawn, and forgets its meshes. Call this
@@ -1520,9 +1725,7 @@ impl Renderer {
         self.mesh = None;
         self.overview = None;
         self.refined = None;
-        let mut feedback = preview.feedback.lock().unwrap();
-        feedback.failure = Some((subject, error.clone()));
-        feedback.dimensions = None;
+        preview.feedback.lock().unwrap().fail(subject, &error);
         error
     }
 
