@@ -9,5 +9,6 @@ extend-words = { lod = "lod", Lod = "Lod", LOD = "LOD", wesl = "wesl", WESL = "W
 extend-ignore-re = [
     "PNGs",
     "flate2",
+    "Ficus sur",
     "(americanus|californica|cardinalis|chinense|parana|pennsylvanica|terminalis|utilis)",
 ]

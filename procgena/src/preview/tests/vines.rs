@@ -107,7 +107,7 @@ fn studio_shows_vines_on_a_wall_and_a_trunk() {
             let bare = draw(1, true);
             let changed = bare.pixels().zip(picture.pixels()).filter(|(a, b)| a != b);
             let changed = changed.count();
-            assert!(changed > 20_000,"{} shows in {changed} pixels", entry.key);
+            assert!(changed > 20_000, "{} shows in {changed} pixels", entry.key);
             let at = [column, row].map(|i| i * i64::from(N));
             image::imageops::replace(&mut sheet, &picture, at[0], at[1]);
         }

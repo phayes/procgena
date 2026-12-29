@@ -577,10 +577,10 @@ fn full(key: &str) -> procgena_flora::FloraRecipe {
     recipe
 }
 
-mod cuts;
-mod sprigs;
 mod compile;
+mod cuts;
 mod days;
+mod sprigs;
 mod sums;
 
 #[test]
@@ -688,9 +688,8 @@ fn sprigs_fit_their_buffers_at_the_ends_of_their_settings() {
         let r = &recipe.flora.recipe;
         let heads = crate::flora_maps::shrub_heads(r).is_some();
         assert!(!heads || organs > 0, "{key}");
-        let whole = heads
-            || crate::flora_maps::blooms(r)
-            || crate::flora_maps::harvest(r).is_some();
+        let whole =
+            heads || crate::flora_maps::blooms(r) || crate::flora_maps::harvest(r).is_some();
         if organs > 0 && !whole {
             let mut cards = recipe.clone();
             cards.flora = cards.flora.without_sprigs();
