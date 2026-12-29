@@ -482,17 +482,20 @@ fn corner(index:u32,row:u32,i:u32) {
     vertices[index]=Vertex(pos,2u,normals[row%2u][i],piece.limb,c,2u,uv,skin_tag);
 }
 
+// Draws `surface`. This is all the code of every surface, and the Metal compiler repeats it for
+// each call. So the functions below only describe a surface, and few places draw it.
 fn draw_surface() {
     let rows=surface.rows;
     let cols=surface.cols;
     var next=reserve(rows*cols*6u);
-    fill_row(0u);
-    fill_row(1u);
-    fill_normals(0u);
-    for(var j=1u;j<=rows;j++) {
-        if j<rows {fill_row(j+1u);}
+    for(var filled=0u;filled<=rows+1u;filled++) {
+        if filled<=rows {fill_row(filled);}
+        if filled==0u {continue;}
+
+        // The normals of a row need the rows on both sides of it.
+        let j=filled-1u;
         fill_normals(j);
-        for(var i=1u;i<=cols;i++) {
+        for(var i=1u;i<=cols && j>0u;i++) {
             corner(next,j-1u,i-1u);
             corner(next+1u,j-1u,i);
             corner(next+2u,j,i);
@@ -506,27 +509,25 @@ fn draw_surface() {
 
 // Shapes -----------------------------------------------------------------------------------
 
-fn draw_tube(r0:f32,r1:f32,colour:vec3f,end:vec3f,sides:u32,steps:u32) {
+// Each of these describes a surface for `draw_surface`.
+
+fn set_tube(r0:f32,r1:f32,colour:vec3f,end:vec3f,sides:u32,steps:u32) {
     surface=Surface(TUBE,steps,sides,0u,vec3f(0.0),1.0,UP,0.0,colour,r0,end,r1,0u,0u,0u);
-    draw_surface();
 }
-fn draw_ball(at:vec3f,axis:vec3f,w:f32,h:f32,colour:vec3f,sides:u32,rows:u32,panel:u32) {
+fn set_ball(at:vec3f,axis:vec3f,w:f32,h:f32,colour:vec3f,sides:u32,rows:u32,panel:u32) {
     surface=Surface(BALL,rows,sides,panel,at,1.0,axis,0.0,colour,w,colour,h,0u,0u,0u);
-    draw_surface();
 }
-fn draw_sheet(sheet:u32,at:Plane,width:f32,colour:vec3f) {
+fn set_sheet(sheet:u32,at:Plane,width:f32,colour:vec3f) {
     sheet_plane=at;
     let kind=select(FLAT,OUTLINE,word(sheet+d::SHEET_OUTLINE)!=0u);
     surface=Surface(kind,word(sheet+d::SHEET_ROWS),word(sheet+d::SHEET_COLS),word(sheet+d::SHEET_PANEL),
         at.base,1.0,at.axis,width,colour,0.0,colour,0.0,sheet,word(sheet+d::SHEET_SHADE),word(sheet+d::SHEET_SHADES));
-    draw_surface();
 }
 
-fn draw_ribbon(record:u32,at:vec3f,dir:vec3f,axis:vec3f,length:f32,width:f32,rise:f32,arch:f32,twist:f32,phase:f32,colour:vec3f) {
+fn set_ribbon(record:u32,at:vec3f,dir:vec3f,axis:vec3f,length:f32,width:f32,rise:f32,arch:f32,twist:f32,phase:f32,colour:vec3f) {
     sheet_plane=plane(at,dir,axis,length,rise,arch,twist);
     surface=Surface(RIBBON,word(record+d::RIBBON_ROWS),word(record+d::RIBBON_COLS),word(record+d::RIBBON_PANEL),
         at,phase,axis,width,colour,0.0,colour,0.0,record,0u,0u);
-    draw_surface();
 }
 
 // Flowers ----------------------------------------------------------------------------------
@@ -645,7 +646,7 @@ fn copy_of(part:u32,k:u32,place:Place) -> Copy {
     return c;
 }
 
-fn draw_strip(part:u32,c:Copy,r:f32) {
+fn set_strip(part:u32,c:Copy,r:f32) {
     var dir=c.out;
     if word(part+d::PART_HAS_DIR)!=0u {dir=unit(local(part+d::PART_DIR,c));}
     var axis=c.axis;
@@ -658,36 +659,35 @@ fn draw_strip(part:u32,c:Copy,r:f32) {
     let sheet=word(part+d::PART_SHEET);
     let at=plane(c.base,dir,axis,length,pitch,amount(part+d::PART_DROOP,c),number(part+d::PART_ROLL));
     let fixed=amount(part+d::PART_W,c);
-    draw_sheet(sheet,at,select(r*number(sheet+d::SHEET_W),fixed,fixed>0.0),colour);
+    set_sheet(sheet,at,select(r*number(sheet+d::SHEET_W),fixed,fixed>0.0),colour);
 }
 
-fn draw_copy(part:u32,c:Copy,r:f32) {
+// Describes one copy of a part, for `draw_surface`. Returns false if there is nothing to draw.
+fn set_copy(part:u32,c:Copy,r:f32) -> bool {
     let sides=word(part+d::PART_SIDES);
     let rows=word(part+d::PART_ROWS);
     switch word(part+d::PART_KIND) {
-        case PART_STRIP:{draw_strip(part,c,r);}
+        case PART_STRIP:{set_strip(part,c,r);}
         case PART_LATHE:{
             let colour=tinted(c,factor(part,d::RANDOM_TINT,d::PART_VARY_TINT));
             surface=Surface(LATHE,rows,sides,word(part+d::PART_PANEL),c.base,r,c.axis,0.0,colour,0.0,colour,0.0,
                 word(part+d::PART_LIST),word(part+d::PART_SHADE),word(part+d::PART_SHADES));
-            draw_surface();
         }
         case PART_BALL,PART_BEAD:{
             let w=r*amount(part+d::PART_W,c);
             let h=r*amount(part+d::PART_LEN,c)*factor(part,d::RANDOM_LEN,d::PART_VARY_LEN);
             let colour=tinted(c,factor(part,d::RANDOM_TINT,d::PART_VARY_TINT));
             if word(part+d::PART_KIND)==PART_BALL {
-                draw_ball(c.base,c.axis,w,h,colour,sides,rows,word(part+d::PART_PANEL));
+                set_ball(c.base,c.axis,w,h,colour,sides,rows,word(part+d::PART_PANEL));
             } else {
                 surface=Surface(BEAD,rows,sides,3u,c.base,1.0,c.axis,0.0,colour,w,colour,h,
                     word(part+d::PART_CONE),0u,0u);
-                draw_surface();
             }
         }
         case PART_RIBBON:{
             let length=r*amount(part+d::PART_LEN,c)*factor(part,d::RANDOM_LEN,d::PART_VARY_LEN);
             let colour=tinted(c,factor(part,d::RANDOM_TINT,d::PART_VARY_TINT));
-            draw_ribbon(word(part+d::PART_SHEET),c.base,c.out,c.axis,length,r*amount(part+d::PART_W,c),
+            set_ribbon(word(part+d::PART_SHEET),c.base,c.out,c.axis,length,r*amount(part+d::PART_W,c),
                 r*amount(part+d::PART_RISE,c),r*amount(part+d::PART_ARCH,c),0.0,0.0,colour);
         }
         case PART_TUBE:{
@@ -698,11 +698,12 @@ fn draw_copy(part:u32,c:Copy,r:f32) {
                 knots[i]=c.base+r*(local(list+4u*i,c)+c.up*raised);
             }
             let gain=factor(part,d::RANDOM_TINT,d::PART_VARY_TINT);
-            draw_tube(r*number(part+d::PART_RADII),r*number(part+d::PART_RADII+1u),tinted(c,gain),
+            set_tube(r*number(part+d::PART_RADII),r*number(part+d::PART_RADII+1u),tinted(c,gain),
                 colour_at(part+d::PART_END)*gain,sides,rows);
         }
-        default:{}
+        default:{return false;}
     }
+    return true;
 }
 
 // The random numbers that the last part started with.
@@ -730,18 +731,19 @@ fn draw_flower() {
             continue;
         }
         let after=enter(part);
+        let group=word(part+d::PART_KIND)==PART_GROUP;
         for(var k=0u;k<n;k++) {
-            let c=copy_of(part,k,place);
-            if !c.shown {continue;}
-            if word(part+d::PART_KIND)!=PART_GROUP {
-                draw_copy(part,c,place.r);
-                continue;
-            }
+            let whole=copy_of(part,k,place);
+            if !whole.shown {continue;}
             // The parts of a group have no random numbers of their own.
-            let inner=Place(c.base,place.spin,c.axis,place.r,place.own,c.out);
-            for(var m=0u;m<word(part+d::PART_PARTS_COUNT);m++) {
-                let child=word(part+d::PART_PARTS)+m*d::PART_WORDS;
-                for(var q=0u;q<word(child+d::PART_N);q++) {draw_copy(child,copy_of(child,q,inner),place.r);}
+            let inner=Place(whole.base,place.spin,whole.axis,place.r,place.own,whole.out);
+            for(var m=0u;m<select(1u,word(part+d::PART_PARTS_COUNT),group);m++) {
+                let child=select(part,word(part+d::PART_PARTS)+m*d::PART_WORDS,group);
+                for(var q=0u;q<select(1u,word(child+d::PART_N),group);q++) {
+                    var c=whole;
+                    if group {c=copy_of(child,q,inner);}
+                    if set_copy(child,c,place.r) {draw_surface();}
+                }
             }
         }
         if has_random(part,d::RANDOM_AGAIN) {state=after;}
@@ -863,13 +865,14 @@ fn draw_piece(id:u32) {
     if is_measured {final_fit=fit();}
     tag(piece.class_of,(piece.limb<<16u)|(id&0xffffu),piece.limb+1u,1.0);
 
+    var is_surface=true;
     switch piece.kind {
         case d::STEM:{
             let stem=stems.list[piece.data];
             let steps=word(d::PLANT_STEPS);
             knot_count=steps+1u;
             for(var i=0u;i<=steps;i++) {knots[i]=stem_point(stem,f32(i)/f32(steps));}
-            draw_tube(piece.a.x,piece.a.y,piece.colour,piece.colour,word(d::PLANT_SIDES),steps);
+            set_tube(piece.a.x,piece.a.y,piece.colour,piece.colour,word(d::PLANT_SIDES),steps);
         }
         case d::TUBE:{
             knots[0]=piece.a.xyz;
@@ -878,41 +881,44 @@ fn draw_piece(id:u32) {
             knots[3]=piece.d.xyz;
             knot_count=piece.data&255u;
             is_closed=(piece.data&d::CLOSED)!=0u;
-            draw_tube(piece.a.w,piece.b.w,piece.colour,piece.colour,(piece.data>>8u)&255u,(piece.data>>16u)&127u);
+            set_tube(piece.a.w,piece.b.w,piece.colour,piece.colour,(piece.data>>8u)&255u,(piece.data>>16u)&127u);
         }
         case d::SHEET:{
             let at=plane(piece.a.xyz,piece.b.xyz,piece.c.xyz,piece.a.w,piece.c.w,piece.d.x,piece.d.y);
-            draw_sheet(piece.data,at,piece.b.w,piece.colour);
+            set_sheet(piece.data,at,piece.b.w,piece.colour);
         }
         case d::RIBBON:{
-            draw_ribbon(piece.data,piece.a.xyz,piece.b.xyz,piece.c.xyz,piece.a.w,piece.b.w,piece.c.w,piece.d.x,
+            set_ribbon(piece.data,piece.a.xyz,piece.b.xyz,piece.c.xyz,piece.a.w,piece.b.w,piece.c.w,piece.d.x,
                 piece.d.y,piece.d.z,piece.colour);
         }
         case d::BEAD:{
             is_closed=(piece.data&d::CLOSED)!=0u;
             surface=Surface(BEAD,(piece.data>>8u)&255u,piece.data&255u,3u,piece.a.xyz,1.0,piece.b.xyz,0.0,
                 piece.colour,piece.a.w,piece.colour,piece.b.w,(piece.data>>16u)&127u,0u,0u);
-            draw_surface();
         }
         case d::OWN:{
             is_closed=(piece.data&d::CLOSED)!=0u;
             let panel=select((piece.data>>16u)&3u,d::PICTURE,(piece.data>>24u)==FOLDED_LEAF);
             surface=Surface(OWN,d::own_rows(piece),(piece.data>>8u)&255u,panel,piece.a.xyz,1.0,UP,0.0,
                 piece.colour,0.0,piece.colour,0.0,0u,0u,0u);
-            draw_surface();
         }
-        case d::LEAF:{draw_leaf();}
-        case d::FLOWER:{draw_flower();}
-        case d::KNOB:{draw_ball(piece.a.xyz,piece.b.xyz,piece.a.w,piece.a.w,piece.colour,6u,3u,1u);}
+        case d::LEAF:{
+            draw_leaf();
+            is_surface=false;
+        }
+        case d::FLOWER:{
+            draw_flower();
+            is_surface=false;
+        }
+        case d::KNOB:{set_ball(piece.a.xyz,piece.b.xyz,piece.a.w,piece.a.w,piece.colour,6u,3u,1u);}
         case d::SPATHE:{
             surface=Surface(SPATHE,12u,24u,1u,piece.a.xyz,piece.a.w,piece.b.xyz,0.0,piece.colour,0.0,piece.colour,0.0,0u,0u,0u);
-            draw_surface();
         }
         case d::HOOD:{
             surface=Surface(HOOD,18u,14u,1u,piece.a.xyz,piece.a.w,piece.b.xyz,0.0,piece.colour,0.0,piece.colour,0.0,0u,0u,0u);
-            draw_surface();
         }
-        default:{}
+        default:{is_surface=false;}
     }
+    if is_surface {draw_surface();}
     widen_bounds();
 }
