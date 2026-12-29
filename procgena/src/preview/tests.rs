@@ -1405,6 +1405,66 @@ fn flora_preview_bake_and_export() {
 mod flora_models;
 mod flora_views;
 
+/// A sawn tree exports its cut ends with a named material and maps of their own.
+#[test]
+#[ignore = "requires a GPU"]
+fn cut_ends_export_with_their_own_maps() {
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut spec = flora("tg_english_oak");
+    let mut value = (*spec.value).clone();
+    value["recipe"]["cutHeight"] = 1.into();
+    spec.value = value.into();
+    let mut e = d.create_command_encoder(&Default::default());
+    let mesh = super::grow(&Generator::new(&d), &d, &mut e, &spec, &asset_library()).unwrap();
+    q.submit([e.finish()]);
+    let vertices = mesh.read_vertices(&d, &q).unwrap();
+    let ends = vertices.iter().filter(|v| v.material == 3).count();
+    assert!(ends > 0);
+
+    // The GLB has one primitive for them, with a picture that no other material uses.
+    let export = |extension: &str| {
+        let name = format!("procgena-cut-{}.{extension}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        super::export::write(
+            &path,
+            &vertices,
+            &mesh.materials,
+            &asset_library(),
+            Some((&d, &q)),
+            mesh.indirect.as_ref(),
+        )
+        .unwrap();
+        path
+    };
+    let path = export("glb");
+    let file = gltf::Gltf::open(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let primitives = file.meshes().next().unwrap().primitives();
+    let cut: Vec<_> = primitives
+        .filter(|p| p.material().name() == Some("cut_end"))
+        .collect();
+    let [cut] = &cut[..] else {
+        panic!("{} primitives", cut.len())
+    };
+    let reader = cut.reader(|_| file.blob.as_deref());
+    assert_eq!(reader.read_positions().unwrap().len(), ends);
+    let picture = |m: &gltf::Material<'_>| {
+        let texture = m.pbr_metallic_roughness().base_color_texture();
+        texture.map(|t| t.texture().source().index())
+    };
+    let own = picture(&cut.material());
+    assert!(own.is_some() && cut.material().normal_texture().is_some());
+    assert_eq!(file.materials().filter(|m| picture(m) == own).count(), 1);
+
+    // The OBJ has a group for them.
+    let path = export("obj");
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(text.lines().any(|line| line == "g cut_end"));
+}
+
 /// A palm, a conifer and a fruit tree export with every modelled leaf and fruit.
 #[test]
 #[ignore = "requires a GPU"]

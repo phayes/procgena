@@ -234,7 +234,8 @@ fn close_ups_of_leaves() {
 ///
 /// Set `PROCGENA_PLANT_PICTURES` to the folder for the pictures, or the test does
 /// nothing. `PROCGENA_PLANT_KEYS` picks the plants: parts of recipe keys, separated by
-/// commas. `PROCGENA_PLANT_PART` draws a share of them, such as `2/4` for the second
+/// commas. `PROCGENA_PLANT_SETTINGS` changes their settings: a JSON object such as
+/// `{"cutHeight": 2}`. `PROCGENA_PLANT_PART` draws a share of them, such as `2/4` for the second
 /// quarter, so that several runs can work side by side. Plants that cannot be drawn are
 /// listed in `failed_<part>.txt`.
 #[test]
@@ -247,6 +248,8 @@ fn pictures_of_plants() {
     let folder = std::path::PathBuf::from(folder);
     let words = std::env::var("PROCGENA_PLANT_KEYS").unwrap_or_default();
     let words: Vec<_> = words.split(',').collect();
+    let changes = std::env::var("PROCGENA_PLANT_SETTINGS").unwrap_or("{}".into());
+    let changes: serde_json::Value = serde_json::from_str(&changes).unwrap();
     let part = std::env::var("PROCGENA_PLANT_PART").unwrap_or("1/1".into());
     let (part, parts) = part.split_once('/').unwrap();
     let [part, parts] = [part, parts].map(|n| n.parse::<usize>().unwrap());
@@ -275,6 +278,10 @@ fn pictures_of_plants() {
         if let Ok(detail) = std::env::var("PROCGENA_PLANT_DETAIL") {
             options["recipe"]["detail"] = detail.into();
         }
+        let changes = changes.as_object().into_iter().flatten();
+        for (setting, value) in changes.map(|(setting, value)| (setting, value.clone())) {
+            options["recipe"][setting] = value;
+        }
         let mut e = device.create_command_encoder(&Default::default());
         let mesh = match super::super::grow(&generator, &device, &mut e, &plant, &library) {
             Ok(mesh) => mesh,
@@ -299,7 +306,8 @@ fn pictures_of_plants() {
             }
         };
 
-        // Aim at the leaf or flower nearest the camera, and show a fixed share of the plant.
+        // Aim at the first stem that is cut, or else at the leaf or flower nearest the camera,
+        // and show a fixed share of the plant.
         let whole = View {
             grid: false,
             ..Default::default()
@@ -315,10 +323,15 @@ fn pictures_of_plants() {
         let placed = sprigs
             .iter()
             .flat_map(|sprig| sprig.placements.iter().map(|p| Vec3::from(p.position)));
-        let nearest = own
-            .chain(placed)
-            .max_by(|a, b| a.dot(eye).total_cmp(&b.dot(eye)))
-            .unwrap_or(middle);
+        let cut = vertices
+            .iter()
+            .filter(|v| class_name(binding(v).kind) == "Cut end")
+            .min_by_key(|v| binding(v).source);
+        let nearest = cut.map(|v| Vec3::from(v.position)).unwrap_or_else(|| {
+            own.chain(placed)
+                .max_by(|a, b| a.dot(eye).total_cmp(&b.dot(eye)))
+                .unwrap_or(middle)
+        });
         let shown = extent.min(0.25 * extent + 0.15);
         let mut close = View {
             zoom: (1.44 * extent / shown).clamp(1., 2048.),

@@ -26,7 +26,7 @@ fn placed(t: InstanceTransform, p: vec3f) -> vec3f {
 // shadow isolation use the botanical class and the source ordinal.
 fn semantic(part: u32, binding: vec2u) -> u32 {
     let kind = binding.y >> 24u;
-    return select(part, kind, kind > 0u && kind <= 17u);
+    return select(part, kind, kind > 0u && kind <= 18u);
 }
 
 // A negative mask isolates the selection, a positive one dims its neighbours.
