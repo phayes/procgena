@@ -156,5 +156,6 @@ pub(super) fn words(r: &Request) -> Vec<u32> {
         bits(0.5 * p.width_cap),
         bits(p.height_cap),
         bits(0.5 * p.depth_cap),
+        sprigs::unpruned_branch(r),
     ]
 }

@@ -349,6 +349,101 @@ fn pictures_of_plants() {
     std::fs::write(folder.join(format!("failed_{part}.txt")), failed).unwrap();
 }
 
+/// Conifers clipped to a box have the same hue as whole ones from the same distance, and nearly
+/// the same brightness, although each of their many more branches has fewer needles.
+///
+/// Set `PROCGENA_PLANT_PICTURES` to a folder to keep the pictures.
+#[test]
+#[ignore = "requires a GPU"]
+fn clipped_conifers_are_as_green_as_whole_ones() {
+    const N: u32 = 512;
+    // The width of the view in metres.
+    const WIDTH: f32 = 1.5;
+    let i = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let a = block_on(i.request_adapter(&Default::default())).unwrap();
+    let (device, q) = block_on(a.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&device);
+    let library = asset_library();
+    let target = Target::new(&device, [N, N]);
+    let output = readable_output(&device, [N, N]);
+    let mut stage = Stage::new(&device);
+    let folder = std::env::var_os("PROCGENA_PLANT_PICTURES");
+
+    // The mean colour of the upper crown.
+    let mut colour = |key: &str, name: &str, caps: [f64; 3]| {
+        let mut plant = flora(key);
+        let options = std::sync::Arc::make_mut(&mut plant.value);
+        options["game_level"] = "full".into();
+        options["recipe"]["detail"] = "sprigs".into();
+        for (setting, cap) in ["heightCap", "widthCap", "depthCap"].into_iter().zip(caps) {
+            options["recipe"][setting] = cap.into();
+        }
+        let mut e = device.create_command_encoder(&Default::default());
+        let mesh = super::super::grow(&generator, &device, &mut e, &plant, &library).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        mesh.measure(&device, &mut e, move |size| tx.send(size).unwrap());
+        q.submit([e.finish()]);
+        device.poll(PollType::wait_indefinitely()).unwrap();
+        let size = rx.recv().unwrap().unwrap();
+        let [low, high] = [size.min, size.max].map(Vec3::from);
+
+        // Aim at the upper crown, which hides the trunk.
+        let extent = (high - low).max_element();
+        let mut view = View {
+            grid: false,
+            zoom: 1.44 * extent / WIDTH,
+            ..Default::default()
+        };
+        view.centre_on(Vec3::Y * (0.5 * (high.y - low.y) - 0.7) / extent);
+        let mut shoot = |view| photograph(&device, &q, &mut stage, &mesh, &target, &output, view);
+        let picture = shoot(view);
+        if let Some(folder) = &folder {
+            let path = std::path::Path::new(folder).join(format!("{key}_{name}.png"));
+            picture.save(path).unwrap();
+        }
+
+        // Count only the pixels that change when the plant moves out of sight.
+        view.centre_on(Vec3::Y * 10.);
+        let backdrop = shoot(view);
+        let (mut sum, mut count) = ([0.; 3], 0.);
+        for (pixel, behind) in picture.pixels().zip(backdrop.pixels()) {
+            if pixel != behind {
+                sum = std::array::from_fn(|c| sum[c] + f64::from(pixel[c]));
+                count += 1.;
+            }
+        }
+        assert!(count > 0.3 * f64::from(N * N), "{key}: {count} pixels");
+        sum.map(|c| c / count)
+    };
+
+    let colours = [
+        ("tg_english_yew", [4., 3., 3.]),
+        ("tg_northern_white_cedar", [5., 2., 2.]),
+    ]
+    .map(|(key, caps)| {
+        let whole = colour(key, "whole", [0.; 3]);
+        let clipped = colour(key, "clipped", caps);
+        eprintln!("{key}: whole {whole:.1?}, clipped {clipped:.1?}");
+        (key, whole, clipped)
+    });
+    for (key, whole, clipped) in colours {
+        // Twigs that show through the needles add red.
+        let red = |[red, green, _]: [f64; 3]| red / green;
+        let browner = red(clipped) / red(whole);
+        assert!(
+            (0.92..1.08).contains(&browner),
+            "{key}: {clipped:.0?} for {whole:.0?}"
+        );
+
+        // Clipping brings another part of the crown to the top, with its own shade.
+        let light = clipped.iter().sum::<f64>() / whole.iter().sum::<f64>();
+        assert!(
+            (0.75..1.25).contains(&light),
+            "{key}: {light:.2} times as bright"
+        );
+    }
+}
+
 /// Whether a vertex belongs to a flower, fruit or cone.
 fn is_flower(v: &Vertex) -> bool {
     matches!(class_name(binding(v).kind), "Flower" | "Fruit" | "Cone")

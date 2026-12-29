@@ -29,6 +29,9 @@ struct Cut {
     // Half the width of the box that the plant is pruned to, its height and half its depth.
     // 0 leaves a side free.
     width: f32, top: f32, depth: f32,
+    // About how many triangles each branch of a pruned conifer had before it was pruned, or 0
+    // for other plants.
+    unpruned_branch: u32,
 }
 
 fn is_cut() -> bool {
@@ -124,23 +127,34 @@ fn box_share(size: vec3f) -> f32 {
 
 // How far a model that spans from `low` to `high` must move to lie inside the box that the
 // plant is pruned to. It must be small enough, see `box_share`.
-fn into_box(low: vec3f, high: vec3f) -> vec3f {
+//
+// `least` and `most` are the corners of the model on the plant before pruning. The shoots that
+// were farthest out then still cover the others.
+fn into_box(low: vec3f, high: vec3f, least: vec3f, most: vec3f) -> vec3f {
     let c = p.cut;
     var shift = vec3f(0.0);
     if c.width > 0.0 {
-        shift.x = inward(low.x, high.x, c.width);
+        shift.x = inward(low.x, high.x, least.x, most.x, c.width);
     }
     if c.top > 0.0 {
-        shift.y = min(0.0, c.top - high.y);
+        shift.y = min(0.0, layer(most.y, c.top) - high.y);
     }
     if c.depth > 0.0 {
-        shift.z = inward(low.z, high.z, c.depth);
+        shift.z = inward(low.z, high.z, least.z, most.z, c.depth);
     }
     return shift;
 }
 
-fn inward(low: f32, high: f32, cap: f32) -> f32 {
-    return min(0.0, cap - high) + max(0.0, -cap - low);
+// The same along one axis, between `-cap` and `cap`.
+fn inward(low: f32, high: f32, least: f32, most: f32, cap: f32) -> f32 {
+    let shift = min(0.0, layer(most, cap) - high) + max(0.0, -layer(-least, cap) - low);
+    return shift + min(0.0, cap - high - shift) + max(0.0, -cap - low - shift);
+}
+
+// How far out leaves may reach that reached out to `x` before pruning. They stay in the same
+// order, and a little farther out than `ease` takes their twigs, to cover them.
+fn layer(x: f32, cap: f32) -> f32 {
+    return min(cap, ease(max(x, 0.8 * cap), cap).x + 0.02 * cap);
 }
 
 // Whether the plant keeps a leaf, flower or fruit that grows at `at` on limb `id`.

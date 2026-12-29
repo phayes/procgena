@@ -710,6 +710,22 @@ pub(super) fn leafy_shoots(p: &Settings, extra: u32) -> u64 {
         + u64::from(super::woody::leader_shoots(p))
 }
 
+// Triangles in each branch of a conifer that has `cards` of them.
+fn needle_triangles(cards: u64, pruned: bool) -> u64 {
+    let [least, most] = BRANCH_TRIANGLES;
+    let least = if pruned { PRUNED_TRIANGLES } else { least };
+    (CONIFER_TRIANGLES / cards).clamp(least, most)
+}
+
+/// About how many triangles each branch of a pruned conifer would have on the same plant before
+/// it was pruned, or 0 for any other plant.
+pub(super) fn unpruned_branch(r: &Request) -> u32 {
+    if !super::cuts::is_pruned(&r.p) || r.sprigs != Some(Kind::Cards) || !needles(&r.p) {
+        return 0;
+    }
+    needle_triangles(r.unpruned_cards().max(1), false) as u32
+}
+
 // Size of the leaves, flowers, cones and small fruit.
 fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
     let p = &r.p;
@@ -797,12 +813,8 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
             (kinds, largest, shoots.max(organs), total, flowers)
         }
         Kind::Cards => {
-            let [mut least, most] = BRANCH_TRIANGLES;
-            if super::cuts::is_pruned(p) {
-                least = PRUNED_TRIANGLES;
-            }
             let branch = if needles(p) {
-                (CONIFER_TRIANGLES / cards).clamp(least, most)
+                needle_triangles(cards, super::cuts::is_pruned(p))
             } else {
                 u64::from(SPRAY_STEMS) + u64::from(SPRAY_LEAVES) * leaf
             };

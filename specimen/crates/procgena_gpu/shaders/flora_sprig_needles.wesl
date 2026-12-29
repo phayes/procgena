@@ -24,6 +24,10 @@ const STEM_TRIANGLES = 2u * STEM_SIDES;
 // as much as a stroke of the same width.
 const NEEDLE_FOOT = 1.8;
 
+// How many times their own width the needles of a branch can have, where they stand in for
+// those left out.
+const WIDEST = 2.2;
+
 var<private> shrink: vec2f;
 var<private> tile: u32;
 
@@ -163,6 +167,24 @@ fn grow_needle(s: Stroke, tip: vec3f, half_width: f32, turn: f32) {
     );
 }
 
+// How the triangles of a branch are shared between its stems and its needles.
+struct Budget {
+    // Whether the stems are flat ribbons, and the share of them that is drawn.
+    flat: bool,
+    stem_keep: f32,
+    // Triangles left for the needles.
+    room: u32,
+}
+
+// Flattens the stems if they need more than a quarter of the triangles, and leaves some
+// out if they still need more than `share`.
+fn share_out(triangles: u32, stems: u32, share: u32) -> Budget {
+    let flat = stems * STEM_TRIANGLES > triangles / 4u;
+    let stem_cost = select(STEM_TRIANGLES, 2u, flat);
+    let stem_keep = min(1.0, f32(share) / f32(max(stems * stem_cost, 1u)));
+    return Budget(flat, stem_keep, triangles - min(share, stems * stem_cost));
+}
+
 fn grow_needles(kind: u32) {
     if kind >= kinds() || organ_tile(kind) {
         return;
@@ -185,17 +207,26 @@ fn grow_needles(kind: u32) {
         }
     }
 
-    // Flatten the stems if they need more than a quarter of the triangles, and leave
-    // some out if they still need more than half.
+    // Give the stems up to half of the triangles, but on a pruned branch no more of them than
+    // on the same branch before.
     let triangles = vertex_capacity() / 3u;
-    let share = triangles / 2u;
-    let flat = stems * STEM_TRIANGLES > triangles / 4u;
-    let stem_cost = select(STEM_TRIANGLES, 2u, flat);
-    let stem_keep = min(1.0, f32(share) / f32(max(stems * stem_cost, 1u)));
+    let whole = max(triangles, p.cut.unpruned_branch);
+    let before = share_out(whole, stems, whole / 2u);
+    var budget = before;
+    if whole > triangles {
+        budget = share_out(triangles, stems, (whole - before.room) * triangles / whole);
+    }
+    let flat = budget.flat;
+    let stem_keep = budget.stem_keep;
+    let room = budget.room;
 
-    // Thin the needles evenly to fit, and widen those that stay.
-    let room = triangles - min(share, stems * stem_cost);
+    // Thin the needles evenly to fit, and widen those that stay. On a pruned branch they cover
+    // as much as they did before.
     let keep = min(1.0, f32(room) / f32(max(wanted, 1u)));
+    var widen = min(1.0 / keep, WIDEST);
+    if whole > triangles {
+        widen = min(1.0, WIDEST * f32(before.room) / f32(max(wanted, 1u))) / keep;
+    }
     let painted = 0.0025 * paint.shoot_length;
 
     // With triangles to spare, cross two of them at every needle.
@@ -222,7 +253,6 @@ fn grow_needles(kind: u32) {
         asked += cost;
         if cost > 0u && used + cost <= u32(f32(asked) * keep + 0.001) {
             used += cost;
-            let widen = min(1.0 / keep, 2.2);
             if fans() {
                 let scales = 0.62 * paint.blade_length + paint.radius;
                 grow_ribbon(s, scales * widen, cost == 1u);

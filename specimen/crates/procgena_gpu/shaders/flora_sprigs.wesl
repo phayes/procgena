@@ -562,6 +562,20 @@ fn end_of(kind: u32) -> vec3f {
     return length_of(kind / VERSIONS % LENGTHS) * vec3f(cos(slope), sin(slope), 0);
 }
 
+// The lowest and highest corners of a box around model `kind` where `place` puts it.
+fn extent_of(kind: u32, place: Placement) -> array<vec3f, 2> {
+    let draw = sprig_draws[kind];
+    var low = vec3f(3.4e38);
+    var high = vec3f(-3.4e38);
+    for (var i = 0u; i < draw.vertices; i++) {
+        let local = sprig_vertices[draw.first + i].position;
+        let at = place.position + place.scale * rotate(place.rotation, local);
+        low = min(low, at);
+        high = max(high, at);
+    }
+    return array(low, high);
+}
+
 // Once the shade from overhead leaves is known, darken the sprig in `slot` of the
 // placements and expand the specimen's bounds to include its twig and leaves.
 fn settle_sprig(slot: u32) {
@@ -585,39 +599,30 @@ fn settle_sprig(slot: u32) {
     placements[slot].tint = tint * shade;
     placements[slot].shade = shade;
 
+    if sprig_draws[kind].vertices == 0u {
+        return;
+    }
+    let grown = extent_of(kind, place);
+    var low = grown[0];
+    var high = grown[1];
     if is_pruned() {
         let kept = prune_copy(place.position, reach);
         place.position = kept.start;
         place.scale *= kept.share;
         place.rotation = qmul(between(unit(reach), kept.way), place.rotation);
-        placements[slot].position = place.position;
-        placements[slot].scale = place.scale;
-        placements[slot].rotation = place.rotation;
-    }
+        let bent = extent_of(kind, place);
 
-    let draw = sprig_draws[kind];
-    if draw.vertices == 0u {
-        return;
-    }
-    var low = vec3f(3.4e38);
-    var high = vec3f(-3.4e38);
-    for (var i = 0u; i < draw.vertices; i++) {
-        let local = sprig_vertices[draw.first + i].position;
-        let at = place.position + place.scale * rotate(place.rotation, local);
-        low = min(low, at);
-        high = max(high, at);
-    }
-    if is_pruned() {
         // Leaves that spread from the end of the twig may still reach out of the box, and a
         // long twig may not fit in a small one.
-        let share = box_share(high - low);
-        placements[slot].scale = place.scale * share;
-        low = mix(place.position, low, share);
-        high = mix(place.position, high, share);
-        let shift = into_box(low, high);
-        placements[slot].position += shift;
+        let share = box_share(bent[1] - bent[0]);
+        low = mix(place.position, bent[0], share);
+        high = mix(place.position, bent[1], share);
+        let shift = into_box(low, high, grown[0], grown[1]);
         low += shift;
         high += shift;
+        placements[slot].position = place.position + shift;
+        placements[slot].scale = place.scale * share;
+        placements[slot].rotation = place.rotation;
     }
     let lows = encode_ordered_vec3f(-low);
     let highs = encode_ordered_vec3f(high);

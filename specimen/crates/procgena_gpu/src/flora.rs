@@ -347,7 +347,7 @@ impl Request {
                 },
             ];
         }
-        let (wood, cards) = self.wood_and_cards();
+        let (wood, cards, _) = self.wood_and_cards();
         // Exclude leaves from the main mesh when the sprig buffers already hold them.
         let leaves = if self.sprigs.is_some() { 0 } else { cards };
         let branches = p.branches as u64;
@@ -381,8 +381,15 @@ impl Request {
         self.wood_and_cards().1
     }
 
-    // The most vertices that the wood of a tree or shrub needs, and its `cards`.
-    fn wood_and_cards(&self) -> (u64, u64) {
+    // The `cards` of the same plant if it were not pruned, but for the few on the leader of a
+    // pointed tree.
+    fn unpruned_cards(&self) -> u64 {
+        self.wood_and_cards().2
+    }
+
+    // The most vertices that the wood of a tree or shrub needs, its `cards` and its
+    // `unpruned_cards`.
+    fn wood_and_cards(&self) -> (u64, u64, u64) {
         let p = &self.p;
         let grid = |level: usize, rows: u64, cols: u64, extra: u64| {
             // A leafy shoot's sprig brings its own twig.
@@ -617,14 +624,16 @@ impl Request {
         let twigs = u64::from(new.pieces + new.twigs);
         let sprouts = u64::from(new.shoots) * (branch(10, 7) + twigs * shoots(4, 4))
             + u64::from(self.back_buds) * shoots(3, 3);
-        let dressed = cuts::leaves_per_twig(p, blades(1.26));
-        let leaves = if cuts::is_pruned(p) {
+        let regrown = u64::from(new.shoots) * (1 + twigs) * cuts::leaves_per_twig(p, blades(1.26));
+        let unpruned = leaves + regrown;
+        let cards = if cuts::is_pruned(p) {
             (leaves as f64 * cuts::CROWDED).ceil() as u64
+                + regrown
+                + u64::from(self.back_buds) * cuts::leaves_per_twig(p, blades(0.48))
         } else {
-            leaves
-        } + u64::from(new.shoots) * (1 + twigs) * dressed
-            + u64::from(self.back_buds) * cuts::leaves_per_twig(p, blades(0.48));
-        (wood + sprouts, leaves)
+            unpruned
+        };
+        (wood + sprouts, cards, unpruned)
     }
 }
 
@@ -1026,6 +1035,29 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn pruned_conifers_know_the_branches_of_the_whole_plant() {
+        for key in ["tg_english_yew", "tg_northern_white_cedar", "tg_scots_pine"] {
+            let mut recipe = (*crate::test_library::flora(key)).clone();
+            let r = &mut recipe.flora.recipe;
+            (r.detail, r.organ) = ("sprigs".into(), "none".into());
+            let whole = sprigs::forecast(&recipe.flora, false).unwrap().triangles;
+            let request = Request::new(&recipe.flora, false).unwrap();
+            assert_eq!(sprigs::unpruned_branch(&request), 0, "{key}");
+
+            recipe.flora.recipe.height_cap = 3.;
+            let pruned = Request::new(&recipe.flora, false).unwrap();
+            let each = u64::from(sprigs::unpruned_branch(&pruned));
+            // Pointed trees also have a leader with a few branches, which pruning takes.
+            let expected = whole / request.cards();
+            assert!(
+                each.abs_diff(expected) * 20 <= expected,
+                "{key}: {each} for {expected}"
+            );
+            assert!(pruned.cards() > request.cards(), "{key}");
         }
     }
 
