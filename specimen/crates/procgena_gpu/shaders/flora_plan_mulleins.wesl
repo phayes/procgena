@@ -5,7 +5,7 @@ import package::flora_common::p;
 import package::surface::{PI, UP, unit};
 import package::flora_plan_data::{word, number, rand, ray, around};
 import package::flora_plan_values::mulleins as n;
-import package::flora_plan_brush::{on, count_at, buds, sparse, wind, leaf_colour, petal_colour, core_colour, shift, power,
+import package::flora_plan_brush::{on, count_at, buds, dry, sparse, wind, leaf_colour, petal_colour, core_colour, shift, power,
     tube, bead, blade, blade_tipped, blade_twisted, blade_with, Whim, begin_layout, begin_stem, end_layout};
 import package::flora_plants_plan::{TAU, TURN};
 
@@ -39,7 +39,13 @@ fn axil(node:vec3f,a:f32,r:f32) {
     let core=core_colour();
     let dir=ray(a);
     let mouth=shift(node,dir,select(0.58,0.91,ivy)*r,select(0.73,0.61,vetch)*r);
-    tube(node,mouth,0.084*r,0.177*r,select(tips,leaf,buds() || vetch),6u);
+    tube(node,mouth,0.084*r,0.177*r,select(tips,leaf,buds() || dry() || vetch),6u);
+    if dry() {
+        // The pod of a vetch, or an empty calyx.
+        let pod=shift(mouth,dir,r,-0.33*r);
+        if vetch {bead(pod,unit(pod-mouth),0.19*r,1.11*r,0.26*leaf,7u,4u);} else {bead(mouth,dir,0.19*r,0.31*r,leaf,7u,4u);}
+        return;
+    }
     if buds() {
         bead(mouth,dir,0.19*r,0.31*r,mix(leaf,tips,0.24),7u,4u);
         return;
@@ -86,7 +92,7 @@ fn mullein_spike(base:vec3f,a:f32) {
         var opening=t>0.23 && t<0.69;
         if opening && i%7u!=0u {opening=rand()<0.24;}
         bead(bud,UP,0.51*r,0.78*r,leaf*(0.74+0.58*rand()),6u,4u);
-        if !opening || buds() {
+        if !opening || buds() || dry() {
             blade(bud,UP,dir,0.54*r,0.38*r,r,-0.18*r,leaf,word(n::SEPAL));
             continue;
         }
@@ -105,7 +111,7 @@ fn mullein_spike(base:vec3f,a:f32) {
 fn teasel_head(base:vec3f,a:f32,r:f32) {
     let leaf=leaf_colour();
     let centre=base+UP*(1.93*r);
-    let husk=mix(leaf,core_colour(),select(0.67,0.23,buds()));
+    let husk=mix(leaf,core_colour(),select(select(0.67,0.23,buds()),0.0,dry()));
     bead(centre,UP,r,2.0*r,husk,13u,10u);
     for(var j=0.0;j<number(n::COUNT);j+=1.0) {
         blade(base,UP,ray(a+TURN*j),(2.46+0.62*sin(j))*r,0.151*r,(3.2+1.55*cos(j))*r,-1.09*r,1.27*leaf,word(n::BRACT));
@@ -116,7 +122,7 @@ fn teasel_head(base:vec3f,a:f32,r:f32) {
         let point=shift(centre,dir,0.91*r*sqrt(1.0-t*t),1.92*r*t);
         blade(point,UP,dir,(0.46-0.21*t*t+0.08*sin(19.0*i))*r,0.059*r,(0.22+0.45*t)*r,0.0,husk*(1.54+0.46*sin(i)),
             word(n::BRISTLE));
-        if !buds() && abs(t+0.043*sin(i))<0.28 {
+        if !buds() && !dry() && abs(t+0.043*sin(i))<0.28 {
             bead(shift(point,dir,0.31*r,0.0),dir,0.132*r,0.31*r,petal_colour()*(1.0+0.32*sin(i)),4u,3u);
         }
     }

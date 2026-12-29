@@ -30,6 +30,8 @@ function mustard(kind, s) {
         // The two lobes at the foot of a leaf, and the small leaflets of a divided one.
         ear: honesty ? { shape: 0.48, serration: 0.14, rows: 10, fold: 0.21 } : { rows: 4, cols: 2 },
         leaflet: turkish ? { serration: 0.19, rows: 8 } : { flare: 0.72, shape: 0.46, rows: 5, cols: 3 },
+        // The hanging pod of woad.
+        keyBlade: { flare: 1.18, fold: 0.35, shape: 0.51, rows: 6 },
         endLobe: { flare: -1.3, serration: 0.13, rows: 16, ripple: 0.15 },
         petal: weld ? { panel: 1, rows: 3, cols: 2 } : {
             panel: 1, flare: stock ? 0.68 : 1.08, shape: stock ? 0.75 : 0.51, ripple: stock ? 0.32 : 0.094,
@@ -49,9 +51,11 @@ function mustard(kind, s) {
         all(tube(4), when(weld, tube(5)), either(flower, pod, all(bead(6, 3), bead(5, 3))))))
     const forked = woad || dragon || turkish
     return layout('mustards', s, {
-        crowd: 1.4, drift: 0.21, fading: { amount: 0.44, leaf: '#c09d64', petal: '#c09d64', core: s.core }, numbers, blades,
+        crowd: 1.4, drift: 0.21, fading: { amount: 0.44, ripe: 0.24, dry: 0.94, leaf: '#c09d64', petal: '#c09d64', core: s.core },
+        numbers, blades,
         colours: {
             stalk: honesty ? '#8d3f61' : '#cadd78', straw: '#c09d64', shade: '#425533', silique: '#87a25c', pale: '#fffadc',
+            drySilique: '#f3ecd7', key: '#432d43',
         },
         stem: all(times(nodes, tube()), times(numbers.basal + Math.ceil(numbers.leafy), foliage), raceme(1),
             times(numbers.branches, all(times(2, tube(5)), foliage, raceme(0.81), when(forked, all(tube(4), raceme(0.69)))))),
