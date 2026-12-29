@@ -240,13 +240,12 @@ const LEAF_LOBES=6u;
 const LEAF_CUT=7u;
 // Values of `LEAF_KIND`.
 const PLAIN_LEAF=0u;
-const BERRY_LEAF=1u;
-const BEET_LEAF=2u;
-const CABBAGE_LEAF=3u;
-const LETTUCE_LEAF=4u;
-const SQUASH_LEAF=5u;
-const CUCUMBER_LEAF=6u;
-const MELON_LEAF=7u;
+const BEET_LEAF=1u;
+const CABBAGE_LEAF=2u;
+const LETTUCE_LEAF=3u;
+const SQUASH_LEAF=4u;
+const CUCUMBER_LEAF=5u;
+const MELON_LEAF=6u;
 
 // A broad leaf from `at` along the level direction `dir`. Its tip is `rise` higher, and its middle
 // is raised by `arch`. `width` is half its width, and `shape` a table from `cropLeaf`.
@@ -304,7 +303,7 @@ fn leaf_sample(q:Piece,row:u32,rows:u32,u:f32) -> Sample {
     }
 
     // Veins and a midrib.
-    let vein=cos(TAU*(v*select(5.0,8.0,kind==BERRY_LEAF)-1.64*a+0.18*x));
+    let vein=cos(TAU*(5.0*v-1.64*a+0.18*x));
     var c=q.colour*((0.7+0.4*v)*(0.97+0.03*vein+0.05*soft*wave*a));
     let rib=exp(-a*select(23.0,13.0,soft_rib))*(1.0-0.8*v);
     var strength=vec2f(select(0.29,0.62,soft_rib),0.065);

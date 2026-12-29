@@ -439,6 +439,13 @@ fn stretched(at:vec3f) -> vec3f {
     let high=at.y*number(PLANT_STATURE);
     return vec3f(at.x*wide+(p.lean+number(PLANT_DRIFT))*high,high,at.z*wide);
 }
+// The normal of a surface after its points went through `stretched`.
+fn stretched_normal(normal:vec3f) -> vec3f {
+    let wide=p.spread/number(PLANT_SPREAD);
+    var n=normal/vec3f(wide,number(PLANT_STATURE),wide);
+    n.y-=n.x*(p.lean+number(PLANT_DRIFT));
+    return unit(n);
+}
 
 // How a measured plant gets its final size: `centre` moves to the origin, and everything is
 // scaled after that. `scale_plan` leaves both in the first record of `stems`.

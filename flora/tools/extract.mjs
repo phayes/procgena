@@ -232,6 +232,8 @@ for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
     const settings = rules({ species: name })
     for (const field of [...ignored, ...pending.settings]) delete settings[field]
     if (settings.species !== name) throw Error('Missing recipe for ' + name)
+    // Flora shows small plants in close-up detail by default, which gives crops a larger texture.
+    if (settings.planes) settings.resolution = rules({ species: name, detail: 'closeup' }).resolution
     // A recipe file's key may have at most 32 characters.
     const shortened = {
         'Rocky Mountain Bristlecone Pine': 'Rocky Mtn Bristlecone Pine',

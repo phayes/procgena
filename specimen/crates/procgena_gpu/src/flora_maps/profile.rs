@@ -2,6 +2,43 @@
 use procgena_flora::{Recipe, leaf_donor, profile, srgb};
 use serde_json::Value;
 
+/// The crops whose leaves and skins `flora_crop_surface.wesl` paints. It has the same order, from 1,
+/// and depends on it: straight nerves up to the onion, then the gourds.
+const CROP_FORMS: [&str; 32] = [
+    "wheat",
+    "rice",
+    "maize",
+    "barley",
+    "millet",
+    "oats",
+    "rye",
+    "sorghum",
+    "leek",
+    "onion",
+    "pumpkin",
+    "watermelon",
+    "cucumber",
+    "courgette",
+    "cabbage",
+    "lettuce",
+    "beet",
+    "carrot",
+    "radish",
+    "eggplant",
+    "pepper",
+    "tomato",
+    "sunflower",
+    "strawberry",
+    "canola",
+    "soy",
+    "bean",
+    "pea",
+    "peanut",
+    "potato",
+    "lentil",
+    "chickpea",
+];
+
 fn select(key: &str, list: &[&str]) -> u32 {
     list.iter()
         .position(|&v| v == key)
@@ -422,31 +459,9 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
         "fruit" | "flower" | "cone"
     )));
     let cover = host["cover"]["form"].as_str().unwrap_or("");
-    let straight = kind == "grass"
-        || matches!(
-            cover,
-            "iris"
-                | "bract"
-                | "torch"
-                | "bells"
-                | "leek"
-                | "onion"
-                | "wheat"
-                | "rice"
-                | "maize"
-                | "barley"
-                | "millet"
-                | "oats"
-                | "rye"
-                | "sorghum"
-        );
-    let crop_flags = u32::from(matches!(cover, "cabbage" | "canola" | "leek"))
-        | (u32::from(matches!(
-            cover,
-            "eggplant" | "pepper" | "strawberry" | "tomato"
-        )) << 1)
-        | (u32::from(matches!(cover, "cucumber" | "courgette" | "watermelon")) << 2)
-        | (u32::from(cover == "courgette") << 3);
+    let straight = kind == "grass" || matches!(cover, "iris" | "bract" | "torch" | "bells");
+    // Some wild grasses have the form of a cereal, but the texture of a grass.
+    let crop_form = select(if kind == "crop" { cover } else { "" }, &CROP_FORMS);
     words.extend([
         if r.species == "Common Poppy" {
             8
@@ -459,7 +474,7 @@ pub(super) fn pack(r: &Recipe, joined: bool, weathered: bool, words: &mut Vec<u3
             )
         },
         u32::from(straight),
-        crop_flags,
+        crop_form,
         select(
             &r.species,
             &[

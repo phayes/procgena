@@ -195,6 +195,15 @@ fn leaflet(at:vec3f,a:f32,length:f32,pitch:f32,width:f32,colour:vec3f,shape:u32,
 fn own_leaf(at:vec3f,dir:vec3f,size:f32,bend:f32,outer:f32,colour:vec3f,shape:u32) {
     put(Piece(vec4f(at,size),vec4f(dir,bend),vec4f(UP,outer),vec4f(0.0),colour,shape,d::LEAF,limb,BLADE,state,vec3f(0.0),0.0));
 }
+// The same for a leaf whose tip is `length` further along the level direction `side` and `rise` higher
+// than its foot, and whose middle is `arch` above the line between them.
+fn arched_leaf(at:vec3f,side:vec3f,length:f32,rise:f32,arch:f32,outer:f32,colour:vec3f,shape:u32) {
+    // The slopes of its middle at the foot and at the tip.
+    let first=atan2(rise+4.0*arch,length);
+    let last=atan2(rise-4.0*arch,length);
+    let chord=sqrt(length*length+rise*rise);
+    own_leaf(at,side*cos(first)+UP*sin(first),chord*cos(0.5*(first-last)),first-last,outer,colour,shape);
+}
 // Takes the place of `upright`, for a leaf with teeth. Its foot and its tip are where those of
 // the sheet would be.
 fn toothed_upright(at:vec3f,a:f32,length:f32,colour:vec3f,foot:f32,tip:f32,outer:f32,shape:u32) {

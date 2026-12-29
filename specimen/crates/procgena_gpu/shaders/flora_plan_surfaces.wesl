@@ -778,6 +778,9 @@ fn draw_leaf() {
                     pos=fitted(v.pos,final_fit);
                     normal=fitted_normal(v.normal,final_fit);
                     uv=0.5*(vec2f(1.0,0.0)+0.024+0.952*v.uv);
+                } else if d::is_stretched() {
+                    pos=d::stretched(v.pos)*plan_scale();
+                    normal=d::stretched_normal(v.normal);
                 }
                 lowest=min(lowest,pos);
                 highest=max(highest,pos);

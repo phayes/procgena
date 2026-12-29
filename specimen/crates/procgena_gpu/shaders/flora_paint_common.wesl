@@ -30,7 +30,7 @@ struct Paint {
     cover_spread:f32, cover_height:f32, cover_wind:f32, cover_scale:f32,
     juvenile:f32, has_petiole:u32, english_oak:u32, secondary:f32,
     organ_colour:vec3f, custom_organ:u32,
-    cover_form:u32, straight:u32, crop_flags:u32, cover_leaf:u32,
+    cover_form:u32, straight:u32, crop_form:u32, cover_leaf:u32,
     shoot_type:u32, laterals:u32, tip_spray:u32, sapling:u32,
     shoot_length:f32, span:f32, blade_length:f32, radius:f32,
     weep:f32, shortest:f32, sweep:f32, thickness:f32,

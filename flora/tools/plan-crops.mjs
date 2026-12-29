@@ -2,10 +2,11 @@
 // ProcThreeTree. `flora_plan_{grains,vegetables,garden_crops,bush_crops}.wesl` draw them, with the
 // parts of `flora_plan_crop_parts.wesl`.
 import { all, bead, blade, either, grid, layout, nothing, times, tube, when } from './plan-layout.mjs'
+import { ownLeaf, toothed } from './plan-growth.mjs'
 
 // Shapes of leaves ------------------------------------------------------------------------------
 
-const leafKinds = ['plain', 'berry', 'beet', 'cabbage', 'lettuce', 'squash', 'cucumber', 'melon']
+const leafKinds = ['plain', 'beet', 'cabbage', 'lettuce', 'squash', 'cucumber', 'melon']
 /**
  * The table for a broad leaf. It is widest at `a` : `b` of its length, and `half` times as wide as it
  * is told. It has `lobes` teeth or lobes on each side, `cut` deep. A leaf whose veins spread from
@@ -30,13 +31,14 @@ const leaves = {
     radish: cropLeaf({ a: 0.8, b: 0.45, half: 0.95, rows: 16, cols: 6, lobes: 2.6, cut: 0.32 }),
     cabbage: cropLeaf({ kind: 'cabbage', a: 0.5, b: 0.3, rows: 18, cols: 12 }),
     lettuce: cropLeaf({ kind: 'lettuce', a: 0.62, b: 0.42, rows: 20, cols: 14 }),
-    strawberry: cropLeaf({ kind: 'berry', rows: 24, cols: 8, lobes: 10, cut: 0.112 }),
     squash: cropLeaf({ kind: 'squash', rows: 9, cols: 50, lobes: 5, cut: 0.36 }),
     cucumber: cropLeaf({ kind: 'cucumber', rows: 9, cols: 50, lobes: 5, cut: 0.19 }),
     melon: cropLeaf({ kind: 'melon', rows: 6, cols: 70, lobes: 5, cut: 0.62 }),
 }
 const noLeaf = cropLeaf({ rows: 1, cols: 1 })
 const leaf = ([, , , , rows, cols]) => grid(rows, cols)
+/** Our own leaflet for the strawberry: it widens from a smooth foot to a blunt end with teeth. */
+const strawberryLeaflet = toothed({ half: 0.42, veins: 11, teeth: 1, large: 0.17, small: 0, bare: 0.32, foot: 1, tip: 0.72, crease: 0.8, climb: 0.32, point: 0.8, belly: 0.7, skew: 0.15 })
 
 // Space for the other parts ---------------------------------------------------------------------
 
@@ -137,8 +139,9 @@ export const gardenCrops = plans('garden_crops', gardenForms, (kind, s, form) =>
         bract: sunflower ? { rows: 6, cols: 2, shape: 0.6, fold: 0.3 } : { rows: 4, cols: 2 },
     }
     const tables = {
-        leaf: leaves[{ canola: 'rape', courgette: 'squash', pumpkin: 'squash', watermelon: 'melon' }[s.form] ?? s.form],
+        leaf: leaves[{ canola: 'rape', courgette: 'squash', pumpkin: 'squash', watermelon: 'melon' }[s.form] ?? s.form] ?? noLeaf,
         upperLeaf: rape ? leaves.pepper : noLeaf,
+        leaflet: s.form === 'strawberry' ? strawberryLeaflet : strawberryLeaflet.map(() => 0),
         pod: podShape(rape ? { flat: 0.9, seeds: 6, bend: 0.06, beak: 0.2, full: 0.25 } : {}),
     }
     const blade5 = blade(blades.petal), one = leaf(tables.leaf)
@@ -151,7 +154,7 @@ export const gardenCrops = plans('garden_crops', gardenForms, (kind, s, form) =>
         sunflower: all(tube(9), times(14, all(tube(), one)), bead(18, 6), times(26, blade(blades.bract)), times(46, blade5), bead(22, 8), times(330, bead(4, 3))),
         canola: all(stem(6), times(2, leaf(tables.upperLeaf)), stem(4), times(16, all(tube(4), pod)),
             times(11, all(tube(3), times(4, blade5), bead(4, 3))), times(9, bead(5, 3))),
-        strawberry: all(stem(), times(3, all(tube(), one)), stem(), times(3, all(stem(), either(blossom, all(fruit('strawberry'), times(8, blade(blades.bract))))))),
+        strawberry: all(stem(), times(3, all(tube(), ownLeaf(strawberryLeaflet))), stem(), times(3, all(stem(), either(blossom, all(fruit('strawberry'), times(8, blade(blades.bract))))))),
     }[s.form] ?? vine
     // The main stem of rapeseed has leaves instead of the two on each side shoot.
     const plant = rape ? all(stem(6), times(12, all(tube(5), either(one, leaf(tables.upperLeaf))))) : s.form === 'strawberry' ? tube(10) : nothing
