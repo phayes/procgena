@@ -210,6 +210,23 @@ impl VineMix {
         }
     }
 
+    /// A mix with the share that `share` returns for each plant.
+    #[must_use]
+    pub fn from_shares(share: impl Fn(VinePlant) -> f32) -> Self {
+        Self {
+            english_ivy: share(VinePlant::EnglishIvy),
+            variegated_ivy: share(VinePlant::VariegatedIvy),
+            boston_ivy: share(VinePlant::BostonIvy),
+            virginia_creeper: share(VinePlant::VirginiaCreeper),
+            creeping_jenny: share(VinePlant::CreepingJenny),
+            golden_pothos: share(VinePlant::GoldenPothos),
+            star_jasmine: share(VinePlant::StarJasmine),
+            bougainvillea: share(VinePlant::Bougainvillea),
+            trailing_petunia: share(VinePlant::TrailingPetunia),
+            ivy_geranium: share(VinePlant::IvyGeranium),
+        }
+    }
+
     /// The plants that grow, with their shares.
     pub fn plants(&self) -> impl Iterator<Item = (VinePlant, f32)> + '_ {
         VinePlant::ALL

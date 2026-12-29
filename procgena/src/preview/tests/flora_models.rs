@@ -456,9 +456,18 @@ pub(super) fn is_leaf(v: &Vertex) -> bool {
 
 /// A mesh of one model without its plant.
 fn alone(device: &Device, plant: &GpuMesh, sprig: &PlacedSprig) -> GpuMesh {
+    mesh_of(device, &sprig.vertices, plant.materials.clone())
+}
+
+/// A mesh of these triangles.
+pub(super) fn mesh_of(
+    device: &Device,
+    vertices: &[Vertex],
+    materials: procgena_gpu::Materials,
+) -> GpuMesh {
     // The bounds hold the negated minimum, then the maximum, as ordered integers.
     let mut far = [f32::NEG_INFINITY; 6];
-    for v in &sprig.vertices {
+    for v in vertices {
         for (axis, x) in v.position.into_iter().enumerate() {
             far[axis] = far[axis].max(-x);
             far[axis + 3] = far[axis + 3].max(x);
@@ -477,17 +486,17 @@ fn alone(device: &Device, plant: &GpuMesh, sprig: &PlacedSprig) -> GpuMesh {
 
     let buffer = |contents: &[u8], usage| {
         device.create_buffer_init(&util::BufferInitDescriptor {
-            label: Some("Flower model"),
+            label: Some("Picture mesh"),
             contents,
             usage,
         })
     };
     GpuMesh {
-        vertices: buffer(bytemuck::cast_slice(&sprig.vertices), BufferUsages::VERTEX),
-        vertex_count: sprig.vertices.len() as u32,
+        vertices: buffer(bytemuck::cast_slice(vertices), BufferUsages::VERTEX),
+        vertex_count: vertices.len() as u32,
         indirect: None,
         bounds: buffer(bytemuck::bytes_of(&bounds), BufferUsages::STORAGE),
-        materials: plant.materials.clone(),
+        materials,
         sprigs: None,
     }
 }

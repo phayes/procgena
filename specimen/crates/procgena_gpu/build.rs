@@ -15,6 +15,13 @@ fn main() {
         "package::layout".parse().unwrap(),
         wesl::resolver::FileResolver::new(layout),
     );
+    // The triangle tree that vines search their host with.
+    let shared = "../procgena_specimen/shaders";
+    println!("cargo:rerun-if-changed={shared}");
+    router.mount_resolver(
+        "package::shared".parse().unwrap(),
+        wesl::resolver::FileResolver::new(shared),
+    );
     router.mount_fallback_resolver(resolver);
     let compiler = wesl::Compiler::default().with_resolver(router);
     for module in [
@@ -37,7 +44,14 @@ fn main() {
         "produce_marks",
         "produce_coat",
         "produce_flesh",
-        "produce_finish",
+        "map_finish",
+        "vine_host",
+        "vine_climb",
+        "vine_sites",
+        "vine_shoots",
+        "vine_leaves",
+        "vine_emit",
+        "vine_paint",
     ] {
         let wgsl = compiler
             .compile_module(&format!("package::{module}").parse().unwrap())

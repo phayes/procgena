@@ -1407,6 +1407,7 @@ mod flora_models;
 mod flora_views;
 mod flora_year;
 mod produce;
+mod vines;
 
 /// A sawn tree exports its cut ends with a named material and maps of their own.
 #[test]

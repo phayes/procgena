@@ -47,7 +47,8 @@ to upstream's.
    and may end where it meets a stem of an earlier generation.
 2. **Starting points** of the shoots, evenly spaced over the area. Each
    candidate has a random rank, and a candidate survives if no neighbour within
-   the spacing has a higher one.
+   the spacing has a higher one. Its neighbours are then removed, and the rest
+   are compared again, for ten rounds.
 3. **Strands and creeping shoots**, each on its own: fall, slide over edges,
    lean together into tongues, stop above the ground.
 4. **Leaves and flowers** along them. Where too many share a spot, those with
