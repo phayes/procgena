@@ -1,0 +1,29 @@
+name: Summer Snowflake
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- czechia
+- damp
+- meadow
+- streambank
+- woodland
+- garden
+- perennial
+- bulb
+- white
+- green
+- nodding
+- spring
+- wildlife
+- farm
+- cutout
+aliases:
+- Leucojum aestivum
+flora:
+  default_seed: 723782
+  recipe:
+    species: Summer Snowflake

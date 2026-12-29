@@ -1,0 +1,26 @@
+name: Lesser Periwinkle
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- woodland
+- hedge
+- shade
+- garden
+- perennial
+- evergreen
+- spring
+- blue
+- creeping
+- opposite
+- bohemia
+- cutout
+aliases:
+- Vinca minor
+flora:
+  default_seed: 766049
+  recipe:
+    species: Lesser Periwinkle

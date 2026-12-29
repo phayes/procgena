@@ -22,6 +22,9 @@ import package::flora_plan_wetland::grow_wetland;
 import package::flora_plan_tussock::grow_tussock;
 import package::flora_plan_spires::grow_spires;
 import package::flora_plan_bulbs::grow_bulbs;
+import package::flora_plan_orchids::grow_orchids;
+import package::flora_plan_glades::grow_glades;
+import package::flora_plan_woodland::grow_woodland;
 import package::flora_plan_data::{pieces, stems, word, PLANT_TIERS};
 
 import package::flora_common::{draw, vertices};
@@ -68,6 +71,12 @@ fn place_tussock() {draw.instances=1u; grow_tussock();}
 fn place_spires() {draw.instances=1u; grow_spires();}
 @compute @workgroup_size(1)
 fn place_bulbs() {draw.instances=1u; grow_bulbs();}
+@compute @workgroup_size(1)
+fn place_orchids() {draw.instances=1u; grow_orchids();}
+@compute @workgroup_size(1)
+fn place_glades() {draw.instances=1u; grow_glades();}
+@compute @workgroup_size(1)
+fn place_woodland() {draw.instances=1u; grow_woodland();}
 
 @compute @workgroup_size(8)
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {

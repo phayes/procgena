@@ -1,0 +1,24 @@
+name: Small Pasque Flower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- dry
+- grassland
+- sandy
+- sunny
+- perennial
+- purple
+- hairy
+- nodding
+- bohemia
+- cutout
+aliases:
+- Pulsatilla pratensis
+flora:
+  default_seed: 773962
+  recipe:
+    species: Small Pasque Flower

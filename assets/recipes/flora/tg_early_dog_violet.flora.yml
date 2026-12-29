@@ -1,0 +1,25 @@
+name: Early Dog-Violet
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- woodland
+- forest
+- shade
+- perennial
+- spring
+- violet
+- spur
+- toothed
+- bohemia
+- cutout
+aliases:
+- Viola reichenbachiana
+flora:
+  default_seed: 765663
+  recipe:
+    species: Early Dog-Violet

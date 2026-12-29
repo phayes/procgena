@@ -1,0 +1,24 @@
+name: Cypress Spurge
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- dry
+- grassland
+- verge
+- rocky
+- perennial
+- yellow
+- green
+- narrow
+- bohemia
+- cutout
+aliases:
+- Euphorbia cyparissias
+flora:
+  default_seed: 774348
+  recipe:
+    species: Cypress Spurge

@@ -1,0 +1,25 @@
+name: Unspotted Lungwort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- woodland
+- damp
+- shade
+- perennial
+- spring
+- pink
+- blue
+- tubular
+- bohemia
+- cutout
+aliases:
+- Pulmonaria obscura
+flora:
+  default_seed: 766242
+  recipe:
+    species: Unspotted Lungwort

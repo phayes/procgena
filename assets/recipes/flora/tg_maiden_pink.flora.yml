@@ -1,0 +1,25 @@
+name: Maiden Pink
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- uk
+- dry
+- grassland
+- meadow
+- bank
+- perennial
+- pink
+- spotted
+- spreading
+- bohemia
+- cutout
+aliases:
+- Dianthus deltoides
+flora:
+  default_seed: 772804
+  recipe:
+    species: Maiden Pink

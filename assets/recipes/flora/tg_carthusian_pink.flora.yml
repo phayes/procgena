@@ -1,0 +1,24 @@
+name: Carthusian Pink
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- dry
+- grassland
+- bank
+- sunny
+- perennial
+- pink
+- clustered
+- narrow
+- bohemia
+- cutout
+aliases:
+- Dianthus carthusianorum
+flora:
+  default_seed: 772611
+  recipe:
+    species: Carthusian Pink

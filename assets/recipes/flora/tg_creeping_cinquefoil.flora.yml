@@ -1,0 +1,27 @@
+name: Creeping Cinquefoil
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- czechia
+- asia
+- china
+- uk
+- grassland
+- verge
+- bank
+- roadside
+- perennial
+- yellow
+- creeping
+- palmate
+- bohemia
+- cutout
+aliases:
+- Potentilla reptans
+flora:
+  default_seed: 773576
+  recipe:
+    species: Creeping Cinquefoil
