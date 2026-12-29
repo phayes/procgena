@@ -1,0 +1,21 @@
+name: Purple-pod Cluster-leaf
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- weeping
+- olive
+- fibrous
+- oval-leaf
+- fibrous-bark
+aliases:
+- Terminalia prunioides
+flora:
+  default_seed: 797508
+  recipe:
+    species: Purple-pod Cluster-leaf

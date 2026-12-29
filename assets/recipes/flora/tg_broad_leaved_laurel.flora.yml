@@ -1,0 +1,22 @@
+name: Broad-leaved Laurel
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- high
+- dark
+- furrowed
+- fluted
+- oval-leaf
+- furrowed-bark
+aliases:
+- Cryptocarya liebertiana
+flora:
+  default_seed: 778787
+  recipe:
+    species: Broad-leaved Laurel

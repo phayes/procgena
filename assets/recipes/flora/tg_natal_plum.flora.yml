@@ -1,0 +1,22 @@
+name: Natal Plum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- shrubby
+- dark
+- flowering
+- opposite
+- oval-leaf
+- fine-bark
+aliases:
+- Carissa macrocarpa
+flora:
+  default_seed: 789595
+  recipe:
+    species: Natal Plum

@@ -1,0 +1,21 @@
+name: Red Ivory
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- spreading
+- green
+- blocky
+- oval-leaf
+- block-bark
+aliases:
+- Phyllogeiton zeyheri
+flora:
+  default_seed: 805035
+  recipe:
+    species: Red Ivory

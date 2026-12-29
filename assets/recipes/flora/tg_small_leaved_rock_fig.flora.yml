@@ -1,0 +1,21 @@
+name: Small-leaved Rock Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- vase-shaped
+- green
+- mottled
+- oval-leaf
+- mottled-bark
+aliases:
+- Ficus tettensis
+flora:
+  default_seed: 804456
+  recipe:
+    species: Small-leaved Rock Fig

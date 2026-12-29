@@ -1,0 +1,22 @@
+name: Forest Bushwillow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- high
+- bright
+- mottled
+- opposite
+- oval-leaf
+- mottled-bark
+aliases:
+- Combretum kraussii
+flora:
+  default_seed: 775506
+  recipe:
+    species: Forest Bushwillow

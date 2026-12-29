@@ -1,0 +1,23 @@
+name: Mountain Water Berry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- rounded
+- olive
+- furrowed
+- opposite
+- wavy
+- oval-leaf
+- furrowed-bark
+aliases:
+- Syzygium legatii
+flora:
+  default_seed: 781296
+  recipe:
+    species: Mountain Water Berry

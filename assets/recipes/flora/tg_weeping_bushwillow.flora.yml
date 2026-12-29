@@ -1,0 +1,22 @@
+name: Weeping Bushwillow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- weeping
+- olive
+- mottled
+- opposite
+- oval-leaf
+- mottled-bark
+aliases:
+- Combretum collinum
+flora:
+  default_seed: 809474
+  recipe:
+    species: Weeping Bushwillow

@@ -1,0 +1,22 @@
+name: Small Knobwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- spreading
+- bright
+- knobbed
+- toothed
+- compound-leaf
+- cork-bark
+aliases:
+- Zanthoxylum capense
+flora:
+  default_seed: 802333
+  recipe:
+    species: Small Knobwood

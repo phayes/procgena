@@ -1,0 +1,24 @@
+name: Cork Bush
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- asia
+- india
+- madagascar
+- savanna
+- grassland
+- bushveld
+- vase-shaped
+- silver
+- corky
+- compound-leaf
+- cork-bark
+aliases:
+- Mundulea sericea
+flora:
+  default_seed: 806386
+  recipe:
+    species: Cork Bush

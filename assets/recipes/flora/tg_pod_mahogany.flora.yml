@@ -1,0 +1,21 @@
+name: Pod Mahogany
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- rounded
+- dark
+- mottled
+- compound-leaf
+- mottled-bark
+aliases:
+- Afzelia quanzensis
+flora:
+  default_seed: 811790
+  recipe:
+    species: Pod Mahogany

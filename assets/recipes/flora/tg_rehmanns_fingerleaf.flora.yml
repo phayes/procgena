@@ -1,0 +1,23 @@
+name: Rehmann's Fingerleaf
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- vase-shaped
+- green
+- blocky
+- opposite
+- narrow
+- palmate-leaf
+- block-bark
+aliases:
+- Vitex rehmannii
+flora:
+  default_seed: 807737
+  recipe:
+    species: Rehmann's Fingerleaf

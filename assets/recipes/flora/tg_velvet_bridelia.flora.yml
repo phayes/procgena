@@ -1,0 +1,21 @@
+name: Velvet Bridelia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- low-forking
+- grey
+- lenticel-marked
+- oval-leaf
+- lenticel-bark
+aliases:
+- Bridelia mollis
+flora:
+  default_seed: 794806
+  recipe:
+    species: Velvet Bridelia

@@ -1,0 +1,22 @@
+name: Tarwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- rounded
+- green
+- lenticel-marked
+- narrow
+- compound-leaf
+- lenticel-bark
+aliases:
+- Loxostylis alata
+flora:
+  default_seed: 801754
+  recipe:
+    species: Tarwood

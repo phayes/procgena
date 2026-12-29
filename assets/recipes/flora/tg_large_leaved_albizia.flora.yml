@@ -1,0 +1,21 @@
+name: Large-leaved Albizia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- vase-shaped
+- broad
+- corky
+- compound-leaf
+- cork-bark
+aliases:
+- Albizia versicolor
+flora:
+  default_seed: 808702
+  recipe:
+    species: Large-leaved Albizia

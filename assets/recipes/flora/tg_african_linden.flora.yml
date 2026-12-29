@@ -1,0 +1,23 @@
+name: African Linden
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- low-forking
+- bright
+- lenticel-marked
+- toothed
+- oval-leaf
+- lenticel-bark
+aliases:
+- Sparrmannia africana
+flora:
+  default_seed: 786893
+  recipe:
+    species: African Linden

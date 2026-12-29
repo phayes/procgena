@@ -1,0 +1,22 @@
+name: Forest Onionwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- high
+- dark
+- furrowed
+- opposite
+- oval-leaf
+- furrowed-bark
+aliases:
+- Cassipourea malosana
+flora:
+  default_seed: 782261
+  recipe:
+    species: Forest Onionwood

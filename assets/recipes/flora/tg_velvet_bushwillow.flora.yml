@@ -1,0 +1,22 @@
+name: Velvet Bushwillow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- rounded
+- green
+- blocky
+- opposite
+- oval-leaf
+- block-bark
+aliases:
+- Combretum molle
+flora:
+  default_seed: 805228
+  recipe:
+    species: Velvet Bushwillow

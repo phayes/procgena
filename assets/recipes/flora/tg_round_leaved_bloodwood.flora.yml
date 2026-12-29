@@ -1,0 +1,21 @@
+name: Round-leaved Bloodwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- spreading
+- bright
+- plated
+- compound-leaf
+- plate-bark
+aliases:
+- Pterocarpus rotundifolius
+flora:
+  default_seed: 807158
+  recipe:
+    species: Round-leaved Bloodwood

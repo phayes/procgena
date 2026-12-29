@@ -1,0 +1,23 @@
+name: Autumn Dombeya
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- low-forking
+- green
+- lenticel-marked
+- toothed
+- oval-leaf
+- lenticel-bark
+aliases:
+- Dombeya autumnalis
+flora:
+  default_seed: 783805
+  recipe:
+    species: Autumn Dombeya

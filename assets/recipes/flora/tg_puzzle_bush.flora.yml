@@ -1,0 +1,21 @@
+name: Puzzle Bush
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- thicket
+- scrub
+- margins
+- weeping
+- green
+- smooth
+- oval-leaf
+- smooth-bark
+aliases:
+- Ehretia rigida
+flora:
+  default_seed: 812562
+  recipe:
+    species: Puzzle Bush

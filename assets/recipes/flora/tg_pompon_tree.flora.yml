@@ -1,0 +1,22 @@
+name: Pompon Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- rounded
+- grey
+- furrowed
+- opposite
+- oval-leaf
+- furrowed-bark
+aliases:
+- Dais cotinifolia
+flora:
+  default_seed: 779559
+  recipe:
+    species: Pompon Tree

@@ -1,0 +1,23 @@
+name: Mountain Karee
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- spreading
+- bright
+- furrowed
+- narrow
+- toothed
+- compound-leaf
+- furrowed-bark
+aliases:
+- Searsia leptodictya
+flora:
+  default_seed: 801947
+  recipe:
+    species: Mountain Karee

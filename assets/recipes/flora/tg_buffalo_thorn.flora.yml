@@ -1,0 +1,23 @@
+name: Buffalo Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- savanna
+- grassland
+- bushveld
+- spreading
+- green
+- furrowed
+- toothed
+- oval-leaf
+- furrowed-bark
+aliases:
+- Ziziphus mucronata
+flora:
+  default_seed: 807930
+  recipe:
+    species: Buffalo Thorn

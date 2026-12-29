@@ -1,0 +1,30 @@
+name: Alder Buckthorn
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- asia
+- china
+- czechia
+- damp
+- woodland
+- bog
+- heath
+- hedgerow
+- deciduous
+- green
+- white
+- flowering
+- glossy
+- wildlife
+- farm
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Frangula alnus
+flora:
+  default_seed: 720887
+  recipe:
+    species: Alder Buckthorn

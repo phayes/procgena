@@ -1,0 +1,21 @@
+name: Knob Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- flat-topped
+- open
+- knobbed
+- compound-leaf
+- cork-bark
+aliases:
+- Senegalia nigrescens
+flora:
+  default_seed: 804842
+  recipe:
+    species: Knob Thorn

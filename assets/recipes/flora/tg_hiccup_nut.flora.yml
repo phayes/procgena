@@ -1,0 +1,23 @@
+name: Hiccup Nut
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- low-forking
+- dark
+- blocky
+- opposite
+- wavy
+- oval-leaf
+- block-bark
+aliases:
+- Combretum bracteosum
+flora:
+  default_seed: 789981
+  recipe:
+    species: Hiccup Nut

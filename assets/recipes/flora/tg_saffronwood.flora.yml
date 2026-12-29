@@ -1,0 +1,23 @@
+name: Saffronwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- rounded
+- olive
+- mottled
+- opposite
+- toothed
+- oval-leaf
+- mottled-bark
+aliases:
+- Elaeodendron croceum
+flora:
+  default_seed: 790560
+  recipe:
+    species: Saffronwood

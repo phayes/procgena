@@ -1,0 +1,22 @@
+name: Wild Mango
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- spreading
+- olive
+- fibrous
+- compound-leaf
+- fibrous-bark
+aliases:
+- Cordyla africana
+flora:
+  default_seed: 787279
+  recipe:
+    species: Wild Mango

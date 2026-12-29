@@ -1,0 +1,35 @@
+name: Haskap
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- north-america
+- usa
+- canada
+- asia
+- japan
+- china
+- czechia
+- garden
+- orchard
+- hedge
+- moist
+- deciduous
+- crop
+- honeyberry
+- cream
+- white
+- flowering
+- spring
+- wildlife
+- farm
+- bloom-leaf
+- scroll-bark
+aliases:
+- Lonicera caerulea
+flora:
+  default_seed: 717799
+  recipe:
+    species: Haskap

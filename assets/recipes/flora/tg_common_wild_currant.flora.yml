@@ -1,0 +1,21 @@
+name: Common Wild Currant
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- thicket
+- scrub
+- margins
+- low-forking
+- green
+- lenticel-marked
+- compound-leaf
+- lenticel-bark
+aliases:
+- Searsia pyroides
+flora:
+  default_seed: 812755
+  recipe:
+    species: Common Wild Currant

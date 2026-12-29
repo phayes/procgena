@@ -1,0 +1,22 @@
+name: Torchwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- spreading
+- yellow
+- furrowed
+- fluted
+- compound-leaf
+- furrowed-bark
+aliases:
+- Balanites maughamii
+flora:
+  default_seed: 794613
+  recipe:
+    species: Torchwood

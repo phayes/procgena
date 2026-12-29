@@ -1,0 +1,21 @@
+name: Natal Ironplum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- rounded
+- green
+- smooth
+- oval-leaf
+- smooth-bark
+aliases:
+- Drypetes natalensis
+flora:
+  default_seed: 793262
+  recipe:
+    species: Natal Ironplum

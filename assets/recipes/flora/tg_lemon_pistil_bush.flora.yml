@@ -1,0 +1,23 @@
+name: Lemon Pistil-bush
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- shrubby
+- bright
+- smooth
+- opposite
+- wavy
+- lance-leaf
+- smooth-bark
+aliases:
+- Justicia adhatodoides
+flora:
+  default_seed: 776278
+  recipe:
+    species: Lemon Pistil-bush

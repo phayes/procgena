@@ -1,0 +1,21 @@
+name: Glossy-leaved Corkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- spreading
+- dark
+- peeling
+- compound-leaf
+- scroll-bark
+aliases:
+- Commiphora schimperi
+flora:
+  default_seed: 796929
+  recipe:
+    species: Glossy-leaved Corkwood

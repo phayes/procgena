@@ -1,0 +1,27 @@
+name: Rosemary-Leaved Willow
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- asia
+- china
+- wetland
+- fen
+- meadow
+- bog
+- deciduous
+- narrow
+- silver
+- catkins
+- spring
+- bohemia
+- bloom-leaf
+- fine-bark
+aliases:
+- Salix rosmarinifolia
+flora:
+  default_seed: 759101
+  recipe:
+    species: Rosemary-Leaved Willow

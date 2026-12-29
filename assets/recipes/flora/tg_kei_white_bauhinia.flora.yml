@@ -1,0 +1,22 @@
+name: Kei White Bauhinia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- low-forking
+- bright
+- smooth
+- cleft
+- oval-leaf
+- smooth-bark
+aliases:
+- Bauhinia bowkeri
+flora:
+  default_seed: 789402
+  recipe:
+    species: Kei White Bauhinia

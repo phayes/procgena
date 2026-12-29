@@ -1,0 +1,22 @@
+name: Drooping White Ironwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- weeping
+- dark
+- smooth
+- narrow
+- compound-leaf
+- smooth-bark
+aliases:
+- Vepris reflexa
+flora:
+  default_seed: 798280
+  recipe:
+    species: Drooping White Ironwood

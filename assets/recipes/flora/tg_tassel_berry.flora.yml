@@ -1,0 +1,23 @@
+name: Tassel-berry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- asia
+- china
+- woodland
+- slopes
+- bushveld
+- rounded
+- broad
+- lenticel-marked
+- oval-leaf
+- lenticel-bark
+aliases:
+- Antidesma venosum
+flora:
+  default_seed: 808895
+  recipe:
+    species: Tassel-berry

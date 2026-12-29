@@ -1,0 +1,21 @@
+name: Green Corkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- low-forking
+- green
+- peeling
+- compound-leaf
+- scroll-bark
+aliases:
+- Commiphora neglecta
+flora:
+  default_seed: 811597
+  recipe:
+    species: Green Corkwood

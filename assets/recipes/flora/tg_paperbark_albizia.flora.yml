@@ -1,0 +1,21 @@
+name: Paperbark Albizia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- spreading
+- blue
+- peeling
+- compound-leaf
+- scroll-bark
+aliases:
+- Albizia tanganyicensis
+flora:
+  default_seed: 803684
+  recipe:
+    species: Paperbark Albizia

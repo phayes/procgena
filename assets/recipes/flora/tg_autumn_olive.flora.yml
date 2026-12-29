@@ -1,0 +1,33 @@
+name: Autumn Olive
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- asia
+- japan
+- china
+- hedgerow
+- scrub
+- orchard
+- woodland
+- edge
+- deciduous
+- spreading
+- silver
+- white
+- yellow
+- flowering
+- red
+- fruit
+- wildlife
+- farm
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Elaeagnus umbellata
+flora:
+  default_seed: 747521
+  recipe:
+    species: Autumn Olive

@@ -1,0 +1,24 @@
+name: Snuff-box Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- vase-shaped
+- bronze
+- lenticel-marked
+- toothed
+- white
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Oncoba spinosa
+flora:
+  default_seed: 787086
+  recipe:
+    species: Snuff-box Tree

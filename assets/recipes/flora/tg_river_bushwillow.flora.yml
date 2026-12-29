@@ -1,0 +1,24 @@
+name: River Bushwillow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- spreading
+- yellow
+- mottled
+- opposite
+- wavy
+- oval-leaf
+- mottled-bark
+aliases:
+- Combretum erythrophyllum
+flora:
+  default_seed: 783419
+  recipe:
+    species: River Bushwillow

@@ -1,0 +1,21 @@
+name: Cape Cypress
+group: Conifers
+tags:
+- conifer
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- upright
+- dark
+- fibrous
+- scale-leaf
+- fibrous-bark
+aliases:
+- Widdringtonia nodiflora
+flora:
+  default_seed: 781489
+  recipe:
+    species: Cape Cypress

@@ -1,0 +1,23 @@
+name: Three-hook Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- asia
+- india
+- dry
+- bushveld
+- woodland
+- spreading
+- open
+- peeling
+- compound-leaf
+- scroll-bark
+aliases:
+- Senegalia senegal
+flora:
+  default_seed: 794420
+  recipe:
+    species: Three-hook Thorn

@@ -1,0 +1,22 @@
+name: Large-leaved Rock Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- low-forking
+- broad
+- smooth
+- fluted
+- oval-leaf
+- smooth-bark
+aliases:
+- Ficus abutilifolia
+flora:
+  default_seed: 804070
+  recipe:
+    species: Large-leaved Rock Fig

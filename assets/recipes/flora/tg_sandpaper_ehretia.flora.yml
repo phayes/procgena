@@ -1,0 +1,22 @@
+name: Sandpaper Ehretia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- weeping
+- bright
+- smooth
+- oval-leaf
+- smooth-bark
+aliases:
+- Ehretia amoena
+flora:
+  default_seed: 787665
+  recipe:
+    species: Sandpaper Ehretia

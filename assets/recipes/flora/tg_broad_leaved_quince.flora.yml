@@ -1,0 +1,21 @@
+name: Broad-leaved Quince
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- rounded
+- dark
+- smooth
+- oval-leaf
+- smooth-bark
+aliases:
+- Cryptocarya latifolia
+flora:
+  default_seed: 790174
+  recipe:
+    species: Broad-leaved Quince

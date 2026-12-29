@@ -1,0 +1,22 @@
+name: Ankle Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- vase-shaped
+- grey
+- blocky
+- compound-leaf
+- block-bark
+aliases:
+- Vachellia robusta
+flora:
+  default_seed: 782647
+  recipe:
+    species: Ankle Thorn

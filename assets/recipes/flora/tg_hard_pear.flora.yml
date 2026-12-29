@@ -1,0 +1,22 @@
+name: Hard Pear
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- high
+- green
+- mottled
+- opposite
+- oval-leaf
+- mottled-bark
+aliases:
+- Olinia ventosa
+flora:
+  default_seed: 777436
+  recipe:
+    species: Hard Pear

@@ -1,0 +1,22 @@
+name: Hairy Rock Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- spreading
+- dark
+- mottled
+- fluted
+- oval-leaf
+- mottled-bark
+aliases:
+- Ficus glumosa
+flora:
+  default_seed: 804263
+  recipe:
+    species: Hairy Rock Fig

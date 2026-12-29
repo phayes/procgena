@@ -1,0 +1,28 @@
+name: Black Elder
+group: Flowering trees
+tags:
+- flowering
+- tree
+- europe
+- czechia
+- uk
+- hedgerow
+- woodland
+- edge
+- riparian
+- deciduous
+- arching
+- compound
+- cream
+- summer
+- black
+- berries
+- bohemia
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Sambucus nigra
+flora:
+  default_seed: 756592
+  recipe:
+    species: Black Elder

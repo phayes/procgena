@@ -1,0 +1,29 @@
+name: Common Barberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- scrub
+- hedgerow
+- chalk
+- woodland
+- edge
+- deciduous
+- thorny
+- arching
+- yellow
+- flowering
+- racemes
+- red
+- berries
+- bohemia
+- bloom-leaf
+- smooth-bark
+aliases:
+- Berberis vulgaris
+flora:
+  default_seed: 757750
+  recipe:
+    species: Common Barberry

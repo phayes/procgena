@@ -1,0 +1,23 @@
+name: Weeping Bride's Bush
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- compact
+- bright
+- furrowed
+- opposite
+- white
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Pavetta lanceolata
+flora:
+  default_seed: 791525
+  recipe:
+    species: Weeping Bride's Bush

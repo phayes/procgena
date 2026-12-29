@@ -1,0 +1,23 @@
+name: Red Bushwillow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- rounded
+- olive
+- furrowed
+- opposite
+- pointed
+- oval-leaf
+- furrowed-bark
+aliases:
+- Combretum apiculatum
+flora:
+  default_seed: 799245
+  recipe:
+    species: Red Bushwillow

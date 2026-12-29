@@ -1,0 +1,23 @@
+name: Rock Alder
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- low-forking
+- bright
+- smooth
+- opposite
+- wavy
+- oval-leaf
+- smooth-bark
+aliases:
+- Afrocanthium gilfillanii
+flora:
+  default_seed: 798473
+  recipe:
+    species: Rock Alder

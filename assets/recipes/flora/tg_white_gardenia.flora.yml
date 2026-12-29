@@ -1,0 +1,23 @@
+name: White Gardenia
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- compact
+- dark
+- lenticel-marked
+- whorl
+- white
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Gardenia thunbergia
+flora:
+  default_seed: 792876
+  recipe:
+    species: White Gardenia

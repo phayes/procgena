@@ -1,0 +1,22 @@
+name: Wild Seringa
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- flat-topped
+- blue
+- furrowed
+- open
+- compound-leaf
+- furrowed-bark
+aliases:
+- Burkea africana
+flora:
+  default_seed: 809088
+  recipe:
+    species: Wild Seringa

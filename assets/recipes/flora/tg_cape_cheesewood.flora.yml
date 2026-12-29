@@ -1,0 +1,24 @@
+name: Cape Cheesewood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- forest
+- canopy
+- margins
+- rounded
+- dark
+- lenticel-marked
+- whorl
+- wavy
+- oval-leaf
+- lenticel-bark
+aliases:
+- Pittosporum viridiflorum
+flora:
+  default_seed: 777629
+  recipe:
+    species: Cape Cheesewood

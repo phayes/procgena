@@ -1,0 +1,30 @@
+name: Sweet Briar
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- uk
+- hedgerow
+- dry
+- scrub
+- grassland
+- chalk
+- deciduous
+- thorny
+- pinnate
+- pink
+- flowering
+- summer
+- red
+- hips
+- bohemia
+- bloom-leaf
+- fine-bark
+aliases:
+- Rosa rubiginosa
+flora:
+  default_seed: 758329
+  recipe:
+    species: Sweet Briar

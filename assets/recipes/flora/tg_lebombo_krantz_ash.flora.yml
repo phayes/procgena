@@ -1,0 +1,21 @@
+name: Lebombo Krantz Ash
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- vase-shaped
+- bright
+- mottled
+- compound-leaf
+- mottled-bark
+aliases:
+- Atalaya alata
+flora:
+  default_seed: 798666
+  recipe:
+    species: Lebombo Krantz Ash

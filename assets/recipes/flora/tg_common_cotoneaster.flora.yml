@@ -1,0 +1,29 @@
+name: Common Cotoneaster
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- asia
+- china
+- rocky
+- slopes
+- chalk
+- scrub
+- dry
+- deciduous
+- upright
+- pink
+- flowering
+- red
+- fruit
+- bohemia
+- bloom-leaf
+- smooth-bark
+aliases:
+- Cotoneaster integerrimus
+flora:
+  default_seed: 758136
+  recipe:
+    species: Common Cotoneaster

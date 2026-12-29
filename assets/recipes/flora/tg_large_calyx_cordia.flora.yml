@@ -1,0 +1,21 @@
+name: Large-calyx Cordia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- rounded
+- olive
+- furrowed
+- oval-leaf
+- furrowed-bark
+aliases:
+- Cordia grandicalyx
+flora:
+  default_seed: 796543
+  recipe:
+    species: Large-calyx Cordia

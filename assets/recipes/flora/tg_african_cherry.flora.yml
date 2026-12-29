@@ -1,0 +1,23 @@
+name: African Cherry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- montane
+- forest
+- slopes
+- high
+- dark
+- blocky
+- toothed
+- oval-leaf
+- block-bark
+aliases:
+- Prunus africana
+flora:
+  default_seed: 781103
+  recipe:
+    species: African Cherry

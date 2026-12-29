@@ -1,0 +1,24 @@
+name: Matumi
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- river
+- banks
+- streams
+- wetlands
+- high
+- grey
+- plated
+- whorl
+- lance-leaf
+- plate-bark
+aliases:
+- Breonadia salicina
+flora:
+  default_seed: 786700
+  recipe:
+    species: Matumi

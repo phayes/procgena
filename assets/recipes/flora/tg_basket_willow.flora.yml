@@ -1,0 +1,27 @@
+name: Basket Willow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- czechia
+- asia
+- china
+- riparian
+- wetland
+- riverbank
+- deciduous
+- upright
+- narrow-leaved
+- silver
+- catkins
+- spring
+- bohemia
+- lance-leaf
+- furrowed-bark
+aliases:
+- Salix viminalis
+flora:
+  default_seed: 756206
+  recipe:
+    species: Basket Willow

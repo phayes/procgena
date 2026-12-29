@@ -1,0 +1,22 @@
+name: Dune Poison Bush
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- upright
+- bronze
+- furrowed
+- opposite
+- oval-leaf
+- furrowed-bark
+aliases:
+- Acokanthera oblongifolia
+flora:
+  default_seed: 793069
+  recipe:
+    species: Dune Poison Bush

@@ -1,0 +1,21 @@
+name: Flame Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- rounded
+- open
+- furrowed
+- compound-leaf
+- furrowed-bark
+aliases:
+- Senegalia ataxacantha
+flora:
+  default_seed: 808509
+  recipe:
+    species: Flame Thorn

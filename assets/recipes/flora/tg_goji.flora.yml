@@ -1,0 +1,31 @@
+name: Goji
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- asia
+- china
+- hedgerow
+- scrub
+- garden
+- coastal
+- deciduous
+- arching
+- thorny
+- purple
+- flowering
+- orange
+- red
+- fruit
+- wildlife
+- farm
+- bloom-leaf
+- fine-bark
+aliases:
+- Lycium barbarum
+flora:
+  default_seed: 725133
+  recipe:
+    species: Goji

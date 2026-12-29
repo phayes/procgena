@@ -1,0 +1,22 @@
+name: Common Carissa
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- thicket
+- scrub
+- margins
+- compact
+- dark
+- smooth
+- opposite
+- oval-leaf
+- smooth-bark
+aliases:
+- Carissa bispinosa
+flora:
+  default_seed: 812176
+  recipe:
+    species: Common Carissa

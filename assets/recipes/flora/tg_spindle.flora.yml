@@ -1,0 +1,27 @@
+name: Spindle
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- czechia
+- hedgerow
+- woodland
+- scrub
+- chalk
+- deciduous
+- upright
+- yellow
+- green
+- flowering
+- wildlife
+- farm
+- bloom-leaf
+- smooth-bark
+aliases:
+- Euonymus europaeus
+flora:
+  default_seed: 720694
+  recipe:
+    species: Spindle

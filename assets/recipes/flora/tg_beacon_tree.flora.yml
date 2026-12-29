@@ -1,0 +1,23 @@
+name: Beacon Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- vase-shaped
+- green
+- plated
+- toothed
+- red
+- bloom-leaf
+- plate-bark
+aliases:
+- Greyia sutherlandii
+flora:
+  default_seed: 802719
+  recipe:
+    species: Beacon Tree

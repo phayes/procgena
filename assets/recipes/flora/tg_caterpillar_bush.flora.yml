@@ -1,0 +1,22 @@
+name: Caterpillar Bush
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- low-forking
+- olive
+- corky
+- open
+- compound-leaf
+- cork-bark
+aliases:
+- Ormocarpum trichocarpum
+flora:
+  default_seed: 806772
+  recipe:
+    species: Caterpillar Bush

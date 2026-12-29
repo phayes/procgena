@@ -1,0 +1,28 @@
+name: Quince 'Vranja'
+group: Flowering trees
+tags:
+- flowering
+- tree
+- europe
+- uk
+- orchard
+- garden
+- sheltered
+- loam
+- deciduous
+- spreading
+- pink
+- white
+- spring
+- yellow
+- fruit
+- wildlife
+- farm
+- bloom-leaf
+- scaly-bark
+aliases:
+- Cydonia oblonga
+flora:
+  default_seed: 748872
+  recipe:
+    species: Quince 'Vranja'

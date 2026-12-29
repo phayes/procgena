@@ -1,0 +1,28 @@
+name: Midland Hawthorn
+group: Flowering trees
+tags:
+- flowering
+- tree
+- europe
+- czechia
+- uk
+- hedgerow
+- woodland
+- scrub
+- clay
+- deciduous
+- thorny
+- lobed
+- white
+- spring
+- red
+- fruit
+- bohemia
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Crataegus laevigata
+flora:
+  default_seed: 755627
+  recipe:
+    species: Midland Hawthorn

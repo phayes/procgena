@@ -1,0 +1,29 @@
+name: Mulberry 'Illinois Everbearing'
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- uk
+- orchard
+- garden
+- woodland
+- edge
+- deciduous
+- spreading
+- toothed
+- catkins
+- green
+- flowering
+- summer
+- fruit
+- wildlife
+- farm
+- raceme-leaf
+- furrowed-bark
+aliases:
+- Morus alba × rubra
+flora:
+  default_seed: 748486
+  recipe:
+    species: Mulberry 'Illinois Everbearing'

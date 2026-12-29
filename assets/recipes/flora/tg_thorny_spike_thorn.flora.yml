@@ -1,0 +1,22 @@
+name: Thorny Spike-thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- upright
+- dark
+- smooth
+- toothed
+- oval-leaf
+- smooth-bark
+aliases:
+- Pterocelastrus echinatus
+flora:
+  default_seed: 782068
+  recipe:
+    species: Thorny Spike-thorn

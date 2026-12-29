@@ -1,0 +1,32 @@
+name: Purging Buckthorn
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- asia
+- china
+- czechia
+- hedgerow
+- woodland
+- scrub
+- chalk
+- deciduous
+- thorny
+- toothed
+- yellow
+- green
+- flowering
+- black
+- fruit
+- wildlife
+- farm
+- bloom-leaf
+- scaly-bark
+aliases:
+- Rhamnus cathartica
+flora:
+  default_seed: 746942
+  recipe:
+    species: Purging Buckthorn

@@ -1,0 +1,22 @@
+name: Kei Apple
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- rounded
+- green
+- blocky
+- oval-leaf
+- block-bark
+aliases:
+- Dovyalis afra
+flora:
+  default_seed: 788437
+  recipe:
+    species: Kei Apple

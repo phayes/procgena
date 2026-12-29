@@ -1,0 +1,23 @@
+name: Water Berry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- spreading
+- dark
+- furrowed
+- opposite
+- oval-leaf
+- furrowed-bark
+aliases:
+- Syzygium cordatum
+flora:
+  default_seed: 786121
+  recipe:
+    species: Water Berry

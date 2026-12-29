@@ -1,0 +1,22 @@
+name: Bladder-nut
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- compact
+- dark
+- smooth
+- wavy
+- oval-leaf
+- smooth-bark
+aliases:
+- Diospyros whyteana
+flora:
+  default_seed: 776085
+  recipe:
+    species: Bladder-nut

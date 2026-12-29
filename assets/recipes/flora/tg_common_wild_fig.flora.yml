@@ -1,0 +1,22 @@
+name: Common Wild Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- spreading
+- bright
+- smooth
+- fluted
+- oval-leaf
+- smooth-bark
+aliases:
+- Ficus thonningii
+flora:
+  default_seed: 776664
+  recipe:
+    species: Common Wild Fig

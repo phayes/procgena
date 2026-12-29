@@ -1,0 +1,29 @@
+name: Common Alpine Rose
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- mountain
+- woodland
+- edge
+- scrub
+- rocky
+- deciduous
+- arching
+- pinnate
+- pink
+- flowering
+- summer
+- red
+- hips
+- bohemia
+- bloom-leaf
+- smooth-bark
+aliases:
+- Rosa pendulina
+flora:
+  default_seed: 758522
+  recipe:
+    species: Common Alpine Rose

@@ -1,0 +1,21 @@
+name: African Wattle
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- flat-topped
+- grey
+- furrowed
+- compound-leaf
+- furrowed-bark
+aliases:
+- Peltophorum africanum
+flora:
+  default_seed: 806965
+  recipe:
+    species: African Wattle

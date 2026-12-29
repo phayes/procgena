@@ -1,0 +1,22 @@
+name: Peppered Milkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- high
+- yellow
+- plated
+- fluted
+- oval-leaf
+- plate-bark
+aliases:
+- Inhambanella henriquesii
+flora:
+  default_seed: 793455
+  recipe:
+    species: Peppered Milkwood

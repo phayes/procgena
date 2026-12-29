@@ -1,0 +1,24 @@
+name: Forest Big-leaf
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- tufted
+- giant
+- smooth
+- opposite
+- wavy
+- oval-leaf
+- smooth-bark
+aliases:
+- Anthocleista grandiflora
+flora:
+  default_seed: 782840
+  recipe:
+    species: Forest Big-leaf

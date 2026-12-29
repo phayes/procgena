@@ -1,0 +1,21 @@
+name: Wild Apricot
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- upright
+- dark
+- furrowed
+- oval-leaf
+- furrowed-bark
+aliases:
+- Dovyalis zeyheri
+flora:
+  default_seed: 811983
+  recipe:
+    species: Wild Apricot

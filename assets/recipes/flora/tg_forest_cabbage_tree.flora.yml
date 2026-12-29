@@ -1,0 +1,22 @@
+name: Forest Cabbage Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- tufted
+- green
+- smooth
+- wavy
+- palmate-leaf
+- smooth-bark
+aliases:
+- Neocussonia umbellifera
+flora:
+  default_seed: 778401
+  recipe:
+    species: Forest Cabbage Tree

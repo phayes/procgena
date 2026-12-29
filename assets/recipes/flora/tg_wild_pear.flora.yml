@@ -1,0 +1,23 @@
+name: Wild Pear
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- rounded
+- green
+- furrowed
+- toothed
+- white
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Dombeya rotundifolia
+flora:
+  default_seed: 800210
+  recipe:
+    species: Wild Pear

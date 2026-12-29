@@ -1,0 +1,22 @@
+name: Sagewood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- low-forking
+- silver
+- fibrous
+- opposite
+- lance-leaf
+- fibrous-bark
+aliases:
+- Buddleja salviifolia
+flora:
+  default_seed: 798859
+  recipe:
+    species: Sagewood

@@ -1,0 +1,21 @@
+name: Zulu False-thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- spreading
+- bright
+- smooth
+- compound-leaf
+- smooth-bark
+aliases:
+- Albizia suluensis
+flora:
+  default_seed: 774541
+  recipe:
+    species: Zulu False-thorn

@@ -1,0 +1,22 @@
+name: Common Parsley Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- rounded
+- green
+- peeling
+- compound-leaf
+- scroll-bark
+aliases:
+- Heteromorpha arborescens
+flora:
+  default_seed: 784577
+  recipe:
+    species: Common Parsley Tree

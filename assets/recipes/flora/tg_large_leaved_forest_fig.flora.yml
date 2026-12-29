@@ -1,0 +1,22 @@
+name: Large-leaved Forest Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- high
+- bright
+- smooth
+- fluted
+- oval-leaf
+- smooth-bark
+aliases:
+- Ficus bubu
+flora:
+  default_seed: 778980
+  recipe:
+    species: Large-leaved Forest Fig

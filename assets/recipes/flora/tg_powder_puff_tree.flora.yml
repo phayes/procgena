@@ -1,0 +1,29 @@
+name: Powder-puff Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- oceania
+- australia
+- asia
+- japan
+- china
+- india
+- madagascar
+- coastal
+- forest
+- dunes
+- weeping
+- broad
+- lenticel-marked
+- toothed
+- oval-leaf
+- lenticel-bark
+aliases:
+- Barringtonia racemosa
+flora:
+  default_seed: 789209
+  recipe:
+    species: Powder-puff Tree

@@ -1,0 +1,23 @@
+name: Bell Gardenia
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- low-forking
+- green
+- lenticel-marked
+- opposite
+- white
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Rothmannia globosa
+flora:
+  default_seed: 792104
+  recipe:
+    species: Bell Gardenia

@@ -1,0 +1,24 @@
+name: Donkey Berry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- asia
+- india
+- rocky
+- slopes
+- outcrops
+- shrubby
+- green
+- flowering
+- toothed
+- oval-leaf
+- fine-bark
+aliases:
+- Grewia flavescens
+flora:
+  default_seed: 801368
+  recipe:
+    species: Donkey Berry

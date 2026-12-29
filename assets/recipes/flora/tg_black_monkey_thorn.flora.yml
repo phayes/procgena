@@ -1,0 +1,21 @@
+name: Black Monkey Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- spreading
+- dark
+- corky
+- compound-leaf
+- cork-bark
+aliases:
+- Senegalia burkei
+flora:
+  default_seed: 804649
+  recipe:
+    species: Black Monkey Thorn

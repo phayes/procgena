@@ -1,0 +1,22 @@
+name: Large-fruited Bushwillow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- spreading
+- yellow
+- plated
+- whorl
+- oval-leaf
+- plate-bark
+aliases:
+- Combretum zeyheri
+flora:
+  default_seed: 805421
+  recipe:
+    species: Large-fruited Bushwillow

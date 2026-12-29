@@ -1,0 +1,25 @@
+name: White Pear
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- asia
+- china
+- india
+- madagascar
+- forest
+- canopy
+- margins
+- high
+- dark
+- mottled
+- oval-leaf
+- mottled-bark
+aliases:
+- Apodytes dimidiata
+flora:
+  default_seed: 774927
+  recipe:
+    species: White Pear

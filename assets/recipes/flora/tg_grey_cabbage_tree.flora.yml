@@ -1,0 +1,21 @@
+name: Grey Cabbage Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- tufted
+- silver
+- corky
+- palmate-leaf
+- cork-bark
+aliases:
+- Cussonia transvaalensis
+flora:
+  default_seed: 795192
+  recipe:
+    species: Grey Cabbage Tree

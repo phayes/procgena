@@ -1,0 +1,22 @@
+name: Pepper-bark Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- rounded
+- dark
+- lenticel-marked
+- wavy
+- lance-leaf
+- lenticel-bark
+aliases:
+- Warburgia salutaris
+flora:
+  default_seed: 778208
+  recipe:
+    species: Pepper-bark Tree

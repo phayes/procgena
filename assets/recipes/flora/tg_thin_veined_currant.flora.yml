@@ -1,0 +1,21 @@
+name: Thin-veined Currant
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- low-forking
+- green
+- lenticel-marked
+- compound-leaf
+- lenticel-bark
+aliases:
+- Searsia tenuinervis
+flora:
+  default_seed: 811404
+  recipe:
+    species: Thin-veined Currant

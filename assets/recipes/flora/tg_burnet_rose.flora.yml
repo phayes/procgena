@@ -1,0 +1,31 @@
+name: Burnet Rose
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- asia
+- china
+- uk
+- dry
+- scrub
+- chalk
+- grassland
+- deciduous
+- thorny
+- pinnate
+- white
+- flowering
+- spring
+- black
+- hips
+- bohemia
+- bloom-leaf
+- fine-bark
+aliases:
+- Rosa spinosissima
+flora:
+  default_seed: 760838
+  recipe:
+    species: Burnet Rose

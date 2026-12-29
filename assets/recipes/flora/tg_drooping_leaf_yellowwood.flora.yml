@@ -1,0 +1,22 @@
+name: Drooping-leaf Yellowwood
+group: Conifers
+tags:
+- conifer
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- upright
+- bright
+- fibrous
+- drooping
+- lance-leaf
+- fibrous-bark
+aliases:
+- Podocarpus henkelii
+flora:
+  default_seed: 780910
+  recipe:
+    species: Drooping-leaf Yellowwood

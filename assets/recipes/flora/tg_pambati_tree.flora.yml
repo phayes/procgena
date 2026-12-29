@@ -1,0 +1,23 @@
+name: Pambati Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- upright
+- grey
+- lenticel-marked
+- opposite
+- toothed
+- lance-leaf
+- lenticel-bark
+aliases:
+- Anastrabe integerrima
+flora:
+  default_seed: 774734
+  recipe:
+    species: Pambati Tree

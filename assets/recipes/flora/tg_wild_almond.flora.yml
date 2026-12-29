@@ -1,0 +1,24 @@
+name: Wild Almond
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- spreading
+- bronze
+- lenticel-marked
+- whorl
+- toothed
+- oval-leaf
+- lenticel-bark
+aliases:
+- Brabejum stellatifolium
+flora:
+  default_seed: 783033
+  recipe:
+    species: Wild Almond

@@ -1,0 +1,27 @@
+name: Purple Willow
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- uk
+- riparian
+- riverbank
+- gravel
+- floodplain
+- deciduous
+- vase
+- narrow
+- red
+- catkins
+- spring
+- bohemia
+- bloom-leaf
+- smooth-bark
+aliases:
+- Salix purpurea
+flora:
+  default_seed: 759294
+  recipe:
+    species: Purple Willow

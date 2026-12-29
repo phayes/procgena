@@ -1,0 +1,22 @@
+name: Camel's Foot
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- spreading
+- olive
+- furrowed
+- cleft
+- oval-leaf
+- furrowed-bark
+aliases:
+- Piliostigma thonningii
+flora:
+  default_seed: 811211
+  recipe:
+    species: Camel's Foot

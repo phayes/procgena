@@ -1,0 +1,21 @@
+name: Transvaal Milkplum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- rounded
+- silver
+- plated
+- oval-leaf
+- plate-bark
+aliases:
+- Englerophytum magalismontanum
+flora:
+  default_seed: 800403
+  recipe:
+    species: Transvaal Milkplum

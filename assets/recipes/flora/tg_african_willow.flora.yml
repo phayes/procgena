@@ -1,0 +1,23 @@
+name: African Willow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- weeping
+- silver
+- furrowed
+- toothed
+- lance-leaf
+- furrowed-bark
+aliases:
+- Salix mucronata
+flora:
+  default_seed: 785928
+  recipe:
+    species: African Willow

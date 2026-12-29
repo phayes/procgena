@@ -1,0 +1,22 @@
+name: Mountain Stinkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- high
+- dark
+- lenticel-marked
+- wavy
+- oval-leaf
+- lenticel-bark
+aliases:
+- Ocotea kenyensis
+flora:
+  default_seed: 780524
+  recipe:
+    species: Mountain Stinkwood

@@ -1,0 +1,21 @@
+name: Candle Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- flat-topped
+- low
+- furrowed
+- compound-leaf
+- furrowed-bark
+aliases:
+- Vachellia hebeclada
+flora:
+  default_seed: 794034
+  recipe:
+    species: Candle Thorn

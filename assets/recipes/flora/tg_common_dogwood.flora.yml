@@ -1,0 +1,29 @@
+name: Common Dogwood
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- uk
+- hedgerow
+- woodland
+- edge
+- scrub
+- chalk
+- deciduous
+- red-stems
+- white
+- flowering
+- cymes
+- black
+- fruit
+- bohemia
+- bloom-leaf
+- smooth-bark
+aliases:
+- Cornus sanguinea
+flora:
+  default_seed: 757171
+  recipe:
+    species: Common Dogwood

@@ -1,0 +1,24 @@
+name: Bog Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- europe
+- czechia
+- bog
+- peatland
+- montane
+- forest
+- evergreen
+- upright
+- tiered
+- narrow
+- bohemia
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus uncinata
+flora:
+  default_seed: 756785
+  recipe:
+    species: Bog Pine

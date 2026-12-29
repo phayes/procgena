@@ -1,0 +1,28 @@
+name: Common Broom
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- uk
+- heath
+- woodland
+- edge
+- dry
+- rocky
+- deciduous
+- upright
+- green
+- yellow
+- flowering
+- spring
+- bohemia
+- bloom-leaf
+- fibrous-bark
+aliases:
+- Cytisus scoparius
+flora:
+  default_seed: 760066
+  recipe:
+    species: Common Broom

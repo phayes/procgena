@@ -1,0 +1,27 @@
+name: German Broom
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- woodland
+- edge
+- heath
+- pasture
+- deciduous
+- low
+- thorny
+- yellow
+- flowering
+- racemes
+- spring
+- bohemia
+- bloom-leaf
+- scaly-bark
+aliases:
+- Genista germanica
+flora:
+  default_seed: 760259
+  recipe:
+    species: German Broom

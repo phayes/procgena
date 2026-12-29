@@ -1,0 +1,23 @@
+name: Soap Dogwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- low-forking
+- blue
+- furrowed
+- toothed
+- lance-leaf
+- furrowed-bark
+aliases:
+- Noltea africana
+flora:
+  default_seed: 784963
+  recipe:
+    species: Soap Dogwood

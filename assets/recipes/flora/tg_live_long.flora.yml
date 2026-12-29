@@ -1,0 +1,21 @@
+name: Live-long
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- rounded
+- silver
+- furrowed
+- compound-leaf
+- furrowed-bark
+aliases:
+- Lannea discolor
+flora:
+  default_seed: 806193
+  recipe:
+    species: Live-long

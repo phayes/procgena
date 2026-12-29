@@ -1,0 +1,22 @@
+name: Carnival Ochna
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- vase-shaped
+- bright
+- lenticel-marked
+- toothed
+- oval-leaf
+- lenticel-bark
+aliases:
+- Ochna serrulata
+flora:
+  default_seed: 791332
+  recipe:
+    species: Carnival Ochna

@@ -1,0 +1,22 @@
+name: Peeling Plane
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- vase-shaped
+- bronze
+- peeling
+- toothed
+- oval-leaf
+- scroll-bark
+aliases:
+- Ochna pulchra
+flora:
+  default_seed: 806579
+  recipe:
+    species: Peeling Plane

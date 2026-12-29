@@ -1,0 +1,23 @@
+name: Wild Medlar
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- spreading
+- green
+- mottled
+- opposite
+- wavy
+- oval-leaf
+- mottled-bark
+aliases:
+- Vangueria infausta
+flora:
+  default_seed: 810825
+  recipe:
+    species: Wild Medlar

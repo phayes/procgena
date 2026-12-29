@@ -1,0 +1,22 @@
+name: Apple-leaf
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- spreading
+- grey
+- mottled
+- open
+- compound-leaf
+- mottled-bark
+aliases:
+- Philenoptera violacea
+flora:
+  default_seed: 808316
+  recipe:
+    species: Apple-leaf

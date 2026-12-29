@@ -1,0 +1,22 @@
+name: Cape Mahogany
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- rounded
+- dark
+- smooth
+- broad
+- compound-leaf
+- smooth-bark
+aliases:
+- Trichilia dregeana
+flora:
+  default_seed: 778015
+  recipe:
+    species: Cape Mahogany

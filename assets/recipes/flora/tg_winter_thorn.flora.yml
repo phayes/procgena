@@ -1,0 +1,23 @@
+name: Winter Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- spreading
+- grey
+- smooth
+- open
+- compound-leaf
+- smooth-bark
+aliases:
+- Faidherbia albida
+flora:
+  default_seed: 784191
+  recipe:
+    species: Winter Thorn

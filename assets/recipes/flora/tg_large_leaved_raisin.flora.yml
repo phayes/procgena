@@ -1,0 +1,23 @@
+name: Large-leaved Raisin
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- rounded
+- bright
+- smooth
+- toothed
+- oval-leaf
+- smooth-bark
+aliases:
+- Grewia inaequilatera
+flora:
+  default_seed: 788051
+  recipe:
+    species: Large-leaved Raisin

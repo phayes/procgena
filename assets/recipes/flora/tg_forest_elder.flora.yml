@@ -1,0 +1,23 @@
+name: Forest Elder
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- rounded
+- grey
+- furrowed
+- whorl
+- white
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Nuxia floribunda
+flora:
+  default_seed: 777243
+  recipe:
+    species: Forest Elder

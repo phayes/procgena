@@ -1,0 +1,23 @@
+name: Cape Ash
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- spreading
+- green
+- plated
+- fluted
+- compound-leaf
+- plate-bark
+aliases:
+- Ekebergia capensis
+flora:
+  default_seed: 783998
+  recipe:
+    species: Cape Ash

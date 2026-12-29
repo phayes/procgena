@@ -1,0 +1,23 @@
+name: Abyssinian Tea
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- upright
+- green
+- fine-barked
+- opposite
+- toothed
+- oval-leaf
+- fine-bark
+aliases:
+- Catha edulis
+flora:
+  default_seed: 799052
+  recipe:
+    species: Abyssinian Tea

@@ -1,0 +1,22 @@
+name: Mountain Hard Pear
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- rounded
+- olive
+- mottled
+- opposite
+- oval-leaf
+- mottled-bark
+aliases:
+- Olinia emarginata
+flora:
+  default_seed: 780717
+  recipe:
+    species: Mountain Hard Pear

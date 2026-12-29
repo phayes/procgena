@@ -1,0 +1,22 @@
+name: Large-leaved Curry Bush
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- rounded
+- grey
+- blocky
+- opposite
+- lance-leaf
+- block-bark
+aliases:
+- Hypericum roeperianum
+flora:
+  default_seed: 781875
+  recipe:
+    species: Large-leaved Curry Bush

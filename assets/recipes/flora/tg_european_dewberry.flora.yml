@@ -1,0 +1,30 @@
+name: European Dewberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- asia
+- china
+- uk
+- riparian
+- woodland
+- edge
+- hedgerow
+- deciduous
+- trailing
+- trifoliate
+- white
+- flowering
+- blue
+- berries
+- bohemia
+- bloom-leaf
+- smooth-bark
+aliases:
+- Rubus caesius
+flora:
+  default_seed: 760645
+  recipe:
+    species: European Dewberry

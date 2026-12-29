@@ -1,0 +1,22 @@
+name: Bushveld Red Balloon
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- low-forking
+- green
+- smooth
+- narrow
+- compound-leaf
+- smooth-bark
+aliases:
+- Erythrophysa transvaalensis
+flora:
+  default_seed: 800596
+  recipe:
+    species: Bushveld Red Balloon

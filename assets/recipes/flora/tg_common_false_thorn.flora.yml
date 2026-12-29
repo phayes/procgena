@@ -1,0 +1,21 @@
+name: Common False-thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- vase-shaped
+- grey
+- furrowed
+- compound-leaf
+- furrowed-bark
+aliases:
+- Albizia harveyi
+flora:
+  default_seed: 797701
+  recipe:
+    species: Common False-thorn

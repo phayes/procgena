@@ -1,0 +1,22 @@
+name: Cape Ebony
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- high
+- dark
+- plated
+- wavy
+- oval-leaf
+- plate-bark
+aliases:
+- Heywoodia lucens
+flora:
+  default_seed: 776857
+  recipe:
+    species: Cape Ebony

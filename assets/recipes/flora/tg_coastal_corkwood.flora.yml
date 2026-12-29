@@ -1,0 +1,21 @@
+name: Coastal Corkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- low-forking
+- bright
+- lenticel-marked
+- compound-leaf
+- lenticel-bark
+aliases:
+- Commiphora zanzibarica
+flora:
+  default_seed: 793648
+  recipe:
+    species: Coastal Corkwood

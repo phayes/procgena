@@ -1,0 +1,27 @@
+name: Bohemian Whitebeam
+group: Flowering trees
+tags:
+- flowering
+- tree
+- europe
+- czechia
+- rocky
+- dry
+- woodland
+- edge
+- deciduous
+- lobed
+- silver
+- white
+- spring
+- red
+- fruit
+- bohemia
+- bloom-leaf
+- scaly-bark
+aliases:
+- Aria bohemica
+flora:
+  default_seed: 755241
+  recipe:
+    species: Bohemian Whitebeam

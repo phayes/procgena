@@ -1,0 +1,22 @@
+name: Turkey Berry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- vase-shaped
+- bright
+- smooth
+- opposite
+- oval-leaf
+- smooth-bark
+aliases:
+- Canthium inerme
+flora:
+  default_seed: 811018
+  recipe:
+    species: Turkey Berry

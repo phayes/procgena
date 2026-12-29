@@ -1,0 +1,22 @@
+name: Flat-crown Albizia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- coastal
+- forest
+- dunes
+- flat-topped
+- blue
+- smooth
+- compound-leaf
+- smooth-bark
+aliases:
+- Albizia adianthifolia
+flora:
+  default_seed: 789016
+  recipe:
+    species: Flat-crown Albizia

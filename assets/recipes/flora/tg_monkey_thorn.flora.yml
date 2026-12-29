@@ -1,0 +1,22 @@
+name: Monkey Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- rounded
+- bright
+- furrowed
+- compound-leaf
+- furrowed-bark
+aliases:
+- Senegalia galpinii
+flora:
+  default_seed: 782454
+  recipe:
+    species: Monkey Thorn

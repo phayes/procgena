@@ -1,0 +1,21 @@
+name: Satin-bark Corkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- vase-shaped
+- blue
+- peeling
+- compound-leaf
+- scroll-bark
+aliases:
+- Commiphora tenuipetiolata
+flora:
+  default_seed: 797122
+  recipe:
+    species: Satin-bark Corkwood

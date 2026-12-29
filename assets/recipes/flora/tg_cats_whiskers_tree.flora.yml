@@ -1,0 +1,22 @@
+name: Cat's Whiskers Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- low-forking
+- green
+- blocky
+- opposite
+- oval-leaf
+- block-bark
+aliases:
+- Volkameria glabra
+flora:
+  default_seed: 792683
+  recipe:
+    species: Cat's Whiskers Tree

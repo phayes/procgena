@@ -1,0 +1,21 @@
+name: White Milkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- low-forking
+- dark
+- blocky
+- oval-leaf
+- block-bark
+aliases:
+- Sideroxylon inerme
+flora:
+  default_seed: 792297
+  recipe:
+    species: White Milkwood

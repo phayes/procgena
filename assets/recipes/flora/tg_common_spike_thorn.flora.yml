@@ -1,0 +1,22 @@
+name: Common Spike-thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- rounded
+- olive
+- corky
+- toothed
+- oval-leaf
+- cork-bark
+aliases:
+- Gymnosporia buxifolia
+flora:
+  default_seed: 796157
+  recipe:
+    species: Common Spike-thorn

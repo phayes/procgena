@@ -1,0 +1,21 @@
+name: Dune Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- spreading
+- green
+- furrowed
+- compound-leaf
+- furrowed-bark
+aliases:
+- Vachellia kosiensis
+flora:
+  default_seed: 788630
+  recipe:
+    species: Dune Thorn

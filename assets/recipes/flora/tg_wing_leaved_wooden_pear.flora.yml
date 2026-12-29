@@ -1,0 +1,22 @@
+name: Wing-leaved Wooden Pear
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- low-forking
+- green
+- plated
+- opposite
+- compound-leaf
+- plate-bark
+aliases:
+- Schrebera alata
+flora:
+  default_seed: 795578
+  recipe:
+    species: Wing-leaved Wooden Pear

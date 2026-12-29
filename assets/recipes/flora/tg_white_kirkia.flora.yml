@@ -1,0 +1,22 @@
+name: White Kirkia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- vase-shaped
+- bronze
+- mottled
+- toothed
+- compound-leaf
+- mottled-bark
+aliases:
+- Kirkia acuminata
+flora:
+  default_seed: 803105
+  recipe:
+    species: White Kirkia

@@ -1,0 +1,24 @@
+name: False Assegaai
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- river
+- banks
+- streams
+- wetlands
+- compact
+- yellow
+- lenticel-marked
+- toothed
+- oval-leaf
+- lenticel-bark
+aliases:
+- Maesa lanceolata
+flora:
+  default_seed: 784770
+  recipe:
+    species: False Assegaai

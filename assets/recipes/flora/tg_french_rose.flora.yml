@@ -1,0 +1,27 @@
+name: French Rose
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- dry
+- grassland
+- pasture
+- scrub
+- deciduous
+- pinnate
+- pink
+- flowering
+- summer
+- red
+- hips
+- bohemia
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Rosa gallica
+flora:
+  default_seed: 760452
+  recipe:
+    species: French Rose

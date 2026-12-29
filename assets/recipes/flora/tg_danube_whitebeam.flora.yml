@@ -1,0 +1,27 @@
+name: Danube Whitebeam
+group: Flowering trees
+tags:
+- flowering
+- tree
+- europe
+- czechia
+- rocky
+- limestone
+- scrub
+- woodland
+- deciduous
+- spreading
+- toothed
+- silver
+- cream
+- red
+- fruit
+- bohemia
+- bloom-leaf
+- plate-bark
+aliases:
+- Aria danubialis
+flora:
+  default_seed: 755434
+  recipe:
+    species: Danube Whitebeam

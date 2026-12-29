@@ -1,0 +1,27 @@
+name: Saw-Toothed Hawthorn
+group: Flowering trees
+tags:
+- flowering
+- tree
+- europe
+- czechia
+- woodland
+- edge
+- scrub
+- mountain
+- deciduous
+- thorny
+- lobed
+- toothed
+- white
+- red
+- fruit
+- bohemia
+- bloom-leaf
+- plate-bark
+aliases:
+- Crataegus rhipidophylla
+flora:
+  default_seed: 755820
+  recipe:
+    species: Saw-Toothed Hawthorn

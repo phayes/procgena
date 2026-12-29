@@ -1,0 +1,23 @@
+name: Horned Gardenia
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- vase-shaped
+- bright
+- smooth
+- whorl
+- white
+- bloom-leaf
+- smooth-bark
+aliases:
+- Gardenia cornuta
+flora:
+  default_seed: 809860
+  recipe:
+    species: Horned Gardenia

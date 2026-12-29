@@ -1,0 +1,22 @@
+name: Karee
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- weeping
+- grey
+- furrowed
+- narrow
+- compound-leaf
+- furrowed-bark
+aliases:
+- Searsia lancea
+flora:
+  default_seed: 795964
+  recipe:
+    species: Karee

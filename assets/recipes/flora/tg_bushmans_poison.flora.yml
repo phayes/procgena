@@ -1,0 +1,22 @@
+name: Bushman's Poison
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- rounded
+- dark
+- furrowed
+- opposite
+- oval-leaf
+- furrowed-bark
+aliases:
+- Acokanthera oppositifolia
+flora:
+  default_seed: 788823
+  recipe:
+    species: Bushman's Poison

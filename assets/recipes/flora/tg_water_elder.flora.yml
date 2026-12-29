@@ -1,0 +1,25 @@
+name: Water Elder
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- river
+- banks
+- streams
+- wetlands
+- low-forking
+- grey
+- fibrous
+- opposite
+- wavy
+- lance-leaf
+- fibrous-bark
+aliases:
+- Nuxia oppositifolia
+flora:
+  default_seed: 785156
+  recipe:
+    species: Water Elder

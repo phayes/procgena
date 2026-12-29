@@ -1,0 +1,21 @@
+name: Mountain Lavender Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- low-forking
+- green
+- mottled
+- lance-leaf
+- mottled-bark
+aliases:
+- Heteropyxis canescens
+flora:
+  default_seed: 779752
+  recipe:
+    species: Mountain Lavender Tree

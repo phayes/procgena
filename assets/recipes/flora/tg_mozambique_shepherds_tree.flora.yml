@@ -1,0 +1,21 @@
+name: Mozambique Shepherd's Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- compact
+- olive
+- smooth
+- oval-leaf
+- smooth-bark
+aliases:
+- Boscia mossambicensis
+flora:
+  default_seed: 797315
+  recipe:
+    species: Mozambique Shepherd's Tree

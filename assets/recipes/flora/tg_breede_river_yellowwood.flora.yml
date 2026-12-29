@@ -1,0 +1,22 @@
+name: Breede River Yellowwood
+group: Conifers
+tags:
+- conifer
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- low-forking
+- blue
+- fibrous
+- oval-leaf
+- fibrous-bark
+aliases:
+- Podocarpus elongatus
+flora:
+  default_seed: 785542
+  recipe:
+    species: Breede River Yellowwood

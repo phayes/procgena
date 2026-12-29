@@ -1,0 +1,22 @@
+name: Forest Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- rounded
+- dark
+- smooth
+- fluted
+- oval-leaf
+- smooth-bark
+aliases:
+- Ficus craterostoma
+flora:
+  default_seed: 778594
+  recipe:
+    species: Forest Fig

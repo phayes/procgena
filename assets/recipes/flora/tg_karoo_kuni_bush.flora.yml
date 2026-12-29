@@ -1,0 +1,22 @@
+name: Karoo Kuni-bush
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- spreading
+- olive
+- lenticel-marked
+- small
+- compound-leaf
+- lenticel-bark
+aliases:
+- Searsia burchellii
+flora:
+  default_seed: 795771
+  recipe:
+    species: Karoo Kuni-bush

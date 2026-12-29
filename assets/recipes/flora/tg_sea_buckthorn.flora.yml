@@ -1,0 +1,29 @@
+name: Sea Buckthorn
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- asia
+- china
+- coastal
+- dunes
+- scrub
+- hedge
+- deciduous
+- silver
+- narrow
+- orange
+- berries
+- petalless
+- wildlife
+- farm
+- bloom-leaf
+- scaly-bark
+aliases:
+- Hippophae rhamnoides
+flora:
+  default_seed: 721080
+  recipe:
+    species: Sea Buckthorn

@@ -1,0 +1,22 @@
+name: Broom Cluster Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- spreading
+- broad
+- smooth
+- oval-leaf
+- smooth-bark
+aliases:
+- Ficus sur
+flora:
+  default_seed: 784384
+  recipe:
+    species: Broom Cluster Fig

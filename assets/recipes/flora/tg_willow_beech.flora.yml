@@ -1,0 +1,22 @@
+name: Willow Beech
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- upright
+- green
+- furrowed
+- wavy
+- lance-leaf
+- furrowed-bark
+aliases:
+- Faurea saligna
+flora:
+  default_seed: 809667
+  recipe:
+    species: Willow Beech

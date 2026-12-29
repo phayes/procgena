@@ -1,0 +1,22 @@
+name: African Myrrh
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- vase-shaped
+- yellow
+- peeling
+- toothed
+- compound-leaf
+- scroll-bark
+aliases:
+- Commiphora africana
+flora:
+  default_seed: 803298
+  recipe:
+    species: African Myrrh

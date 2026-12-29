@@ -1,0 +1,28 @@
+name: Dyer's Greenweed
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- czechia
+- grassland
+- heath
+- meadow
+- scrub
+- deciduous
+- upright
+- yellow
+- flowering
+- racemes
+- summer
+- wildlife
+- farm
+- bloom-leaf
+- fine-bark
+aliases:
+- Genista tinctoria
+flora:
+  default_seed: 740959
+  recipe:
+    species: Dyer's Greenweed

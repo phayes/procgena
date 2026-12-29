@@ -1,0 +1,22 @@
+name: Mouse-ear Bushwillow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- vase-shaped
+- grey
+- fibrous
+- opposite
+- oval-leaf
+- fibrous-bark
+aliases:
+- Combretum hereroense
+flora:
+  default_seed: 794999
+  recipe:
+    species: Mouse-ear Bushwillow

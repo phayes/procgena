@@ -1,0 +1,23 @@
+name: Black Monkey Orange
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- woodland
+- slopes
+- bushveld
+- spreading
+- olive
+- mottled
+- opposite
+- oval-leaf
+- mottled-bark
+aliases:
+- Strychnos madagascariensis
+flora:
+  default_seed: 810632
+  recipe:
+    species: Black Monkey Orange

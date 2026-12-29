@@ -1,0 +1,22 @@
+name: White Ironwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- rounded
+- bright
+- smooth
+- narrow
+- compound-leaf
+- smooth-bark
+aliases:
+- Vepris lanceolata
+flora:
+  default_seed: 792490
+  recipe:
+    species: White Ironwood

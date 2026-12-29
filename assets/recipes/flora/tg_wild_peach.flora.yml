@@ -1,0 +1,22 @@
+name: Wild Peach
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- high
+- yellow
+- plated
+- toothed
+- oval-leaf
+- plate-bark
+aliases:
+- Kiggelaria africana
+flora:
+  default_seed: 779945
+  recipe:
+    species: Wild Peach

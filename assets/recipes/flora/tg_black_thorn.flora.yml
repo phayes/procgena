@@ -1,0 +1,21 @@
+name: Black Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- low-forking
+- grey
+- mottled
+- compound-leaf
+- mottled-bark
+aliases:
+- Senegalia mellifera
+flora:
+  default_seed: 794227
+  recipe:
+    species: Black Thorn

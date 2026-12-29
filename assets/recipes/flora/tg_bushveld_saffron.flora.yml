@@ -1,0 +1,23 @@
+name: Bushveld Saffron
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- vase-shaped
+- grey
+- smooth
+- opposite
+- toothed
+- oval-leaf
+- smooth-bark
+aliases:
+- Elaeodendron transvaalense
+flora:
+  default_seed: 805807
+  recipe:
+    species: Bushveld Saffron

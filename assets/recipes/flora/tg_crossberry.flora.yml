@@ -1,0 +1,22 @@
+name: Crossberry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- thicket
+- scrub
+- margins
+- compact
+- bright
+- smooth
+- toothed
+- oval-leaf
+- smooth-bark
+aliases:
+- Grewia occidentalis
+flora:
+  default_seed: 812948
+  recipe:
+    species: Crossberry

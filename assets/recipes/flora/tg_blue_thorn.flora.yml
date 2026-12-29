@@ -1,0 +1,21 @@
+name: Blue Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- flat-topped
+- open
+- peeling
+- compound-leaf
+- scroll-bark
+aliases:
+- Senegalia erubescens
+flora:
+  default_seed: 793841
+  recipe:
+    species: Blue Thorn

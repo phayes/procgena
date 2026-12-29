@@ -1,0 +1,29 @@
+name: Mezereon
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- uk
+- woodland
+- shade
+- chalk
+- moist
+- mountain
+- deciduous
+- upright
+- pink
+- flowering
+- spring
+- red
+- fruit
+- bohemia
+- bloom-leaf
+- smooth-bark
+aliases:
+- Daphne mezereum
+flora:
+  default_seed: 758908
+  recipe:
+    species: Mezereon

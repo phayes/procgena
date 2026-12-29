@@ -1,0 +1,22 @@
+name: River Croton
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- compact
+- bright
+- smooth
+- lance-leaf
+- smooth-bark
+aliases:
+- Croton menyharthii
+flora:
+  default_seed: 787858
+  recipe:
+    species: River Croton

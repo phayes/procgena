@@ -1,0 +1,21 @@
+name: Cussonia paniculata
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- tufted
+- blue
+- corky
+- palmate-leaf
+- cork-bark
+aliases:
+- Cussonia paniculata
+flora:
+  default_seed: 779366
+  recipe:
+    species: Cussonia paniculata

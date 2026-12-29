@@ -1,0 +1,22 @@
+name: Jacket Plum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- spreading
+- olive
+- smooth
+- wavy
+- oval-leaf
+- smooth-bark
+aliases:
+- Pappea capensis
+flora:
+  default_seed: 795385
+  recipe:
+    species: Jacket Plum

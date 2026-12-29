@@ -1,0 +1,22 @@
+name: Broad-leaved Waxberry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- low-forking
+- green
+- lenticel-marked
+- toothed
+- oval-leaf
+- lenticel-bark
+aliases:
+- Myrica pilulifera
+flora:
+  default_seed: 780331
+  recipe:
+    species: Broad-leaved Waxberry

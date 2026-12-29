@@ -1,0 +1,21 @@
+name: Large-leaved Dragon Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- tufted
+- giant
+- ringed
+- oval-leaf
+- ringed-bark
+aliases:
+- Dracaena aletriformis
+flora:
+  default_seed: 790367
+  recipe:
+    species: Large-leaved Dragon Tree

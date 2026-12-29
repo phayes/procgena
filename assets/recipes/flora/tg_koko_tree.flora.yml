@@ -1,0 +1,23 @@
+name: Koko Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- rocky
+- slopes
+- outcrops
+- upright
+- green
+- plated
+- wavy
+- oval-leaf
+- plate-bark
+aliases:
+- Maytenus undata
+flora:
+  default_seed: 802912
+  recipe:
+    species: Koko Tree

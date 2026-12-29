@@ -1,0 +1,21 @@
+name: Bush Red Milkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- upright
+- dark
+- furrowed
+- oval-leaf
+- furrowed-bark
+aliases:
+- Mimusops obovata
+flora:
+  default_seed: 791139
+  recipe:
+    species: Bush Red Milkwood

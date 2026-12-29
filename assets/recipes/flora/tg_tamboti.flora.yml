@@ -1,0 +1,22 @@
+name: Tamboti
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- weeping
+- green
+- blocky
+- toothed
+- oval-leaf
+- block-bark
+aliases:
+- Spirostachys africana
+flora:
+  default_seed: 807351
+  recipe:
+    species: Tamboti

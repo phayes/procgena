@@ -1,0 +1,21 @@
+name: Rock Cabbage Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- tufted
+- green
+- corky
+- maple-leaf
+- cork-bark
+aliases:
+- Cussonia natalensis
+flora:
+  default_seed: 799824
+  recipe:
+    species: Rock Cabbage Tree

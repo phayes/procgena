@@ -1,0 +1,22 @@
+name: Red-leaved Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- flat-topped
+- bronze
+- smooth
+- fluted
+- oval-leaf
+- smooth-bark
+aliases:
+- Ficus ingens
+flora:
+  default_seed: 800982
+  recipe:
+    species: Red-leaved Fig

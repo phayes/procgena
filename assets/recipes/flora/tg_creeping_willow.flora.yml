@@ -1,0 +1,26 @@
+name: Creeping Willow
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- uk
+- heath
+- bog
+- wetland
+- meadow
+- deciduous
+- prostrate
+- silver
+- catkins
+- spring
+- bohemia
+- bloom-leaf
+- smooth-bark
+aliases:
+- Salix repens
+flora:
+  default_seed: 759487
+  recipe:
+    species: Creeping Willow

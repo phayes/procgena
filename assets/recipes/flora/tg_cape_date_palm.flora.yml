@@ -1,0 +1,23 @@
+name: Cape Date Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- south-africa
+- madagascar
+- river
+- banks
+- streams
+- wetlands
+- arching
+- grey
+- ringed
+- frond-leaf
+- ringed-bark
+aliases:
+- Phoenix reclinata
+flora:
+  default_seed: 785349
+  recipe:
+    species: Cape Date Palm

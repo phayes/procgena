@@ -1,0 +1,23 @@
+name: African Dogwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- compact
+- dark
+- lenticel-marked
+- toothed
+- oval-leaf
+- lenticel-bark
+aliases:
+- Rhamnus prinoides
+flora:
+  default_seed: 785735
+  recipe:
+    species: African Dogwood

@@ -1,0 +1,21 @@
+name: Common Sourberry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- thicket
+- scrub
+- margins
+- upright
+- dark
+- lenticel-marked
+- oval-leaf
+- lenticel-bark
+aliases:
+- Dovyalis rhamnoides
+flora:
+  default_seed: 812369
+  recipe:
+    species: Common Sourberry

@@ -1,0 +1,23 @@
+name: Spine-leaved Monkey Orange
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- rounded
+- olive
+- blocky
+- opposite
+- pointed
+- oval-leaf
+- block-bark
+aliases:
+- Strychnos pungens
+flora:
+  default_seed: 803877
+  recipe:
+    species: Spine-leaved Monkey Orange

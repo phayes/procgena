@@ -1,0 +1,21 @@
+name: Southern Raffia Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- arching
+- olive
+- ringed
+- frond-leaf
+- ringed-bark
+aliases:
+- Raphia australis
+flora:
+  default_seed: 791911
+  recipe:
+    species: Southern Raffia Palm

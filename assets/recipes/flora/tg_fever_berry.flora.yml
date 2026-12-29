@@ -1,0 +1,23 @@
+name: Fever-berry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- spreading
+- yellow
+- lenticel-marked
+- toothed
+- oval-leaf
+- lenticel-bark
+aliases:
+- Croton megalobotrys
+flora:
+  default_seed: 783612
+  recipe:
+    species: Fever-berry

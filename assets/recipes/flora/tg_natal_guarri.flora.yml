@@ -1,0 +1,22 @@
+name: Natal Guarri
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- spreading
+- dark
+- furrowed
+- wavy
+- oval-leaf
+- furrowed-bark
+aliases:
+- Euclea natalensis
+flora:
+  default_seed: 790753
+  recipe:
+    species: Natal Guarri

@@ -1,0 +1,22 @@
+name: Red Currant Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- spreading
+- bronze
+- smooth
+- toothed
+- compound-leaf
+- smooth-bark
+aliases:
+- Searsia chirindensis
+flora:
+  default_seed: 777822
+  recipe:
+    species: Red Currant Tree

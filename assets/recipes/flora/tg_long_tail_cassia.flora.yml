@@ -1,0 +1,21 @@
+name: Long-tail Cassia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- spreading
+- grey
+- blocky
+- compound-leaf
+- block-bark
+aliases:
+- Cassia abbreviata
+flora:
+  default_seed: 809281
+  recipe:
+    species: Long-tail Cassia

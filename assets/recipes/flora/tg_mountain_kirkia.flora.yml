@@ -1,0 +1,21 @@
+name: Mountain Kirkia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- rounded
+- green
+- smooth
+- compound-leaf
+- smooth-bark
+aliases:
+- Kirkia wilmsii
+flora:
+  default_seed: 801561
+  recipe:
+    species: Mountain Kirkia

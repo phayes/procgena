@@ -1,0 +1,30 @@
+name: Bridewort
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- asia
+- japan
+- china
+- riparian
+- wetland
+- scrub
+- pond
+- deciduous
+- upright
+- toothed
+- pink
+- flowering
+- panicles
+- summer
+- bohemia
+- bloom-leaf
+- fine-bark
+aliases:
+- Spiraea salicifolia
+flora:
+  default_seed: 759680
+  recipe:
+    species: Bridewort

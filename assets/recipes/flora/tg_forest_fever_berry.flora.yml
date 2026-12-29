@@ -1,0 +1,22 @@
+name: Forest Fever-berry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- high
+- green
+- smooth
+- toothed
+- oval-leaf
+- smooth-bark
+aliases:
+- Croton sylvaticus
+flora:
+  default_seed: 775699
+  recipe:
+    species: Forest Fever-berry

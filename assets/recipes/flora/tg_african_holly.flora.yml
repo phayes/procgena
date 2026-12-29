@@ -1,0 +1,24 @@
+name: African Holly
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- river
+- banks
+- streams
+- wetlands
+- high
+- dark
+- furrowed
+- toothed
+- oval-leaf
+- furrowed-bark
+aliases:
+- Ilex mitis
+flora:
+  default_seed: 786507
+  recipe:
+    species: African Holly

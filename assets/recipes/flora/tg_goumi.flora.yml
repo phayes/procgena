@@ -1,0 +1,32 @@
+name: Goumi
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- asia
+- japan
+- china
+- orchard
+- hedge
+- woodland
+- edge
+- garden
+- deciduous
+- rounded
+- silver
+- cream
+- flowering
+- red
+- fruit
+- wildlife
+- farm
+- bloom-leaf
+- scaly-bark
+aliases:
+- Elaeagnus multiflora
+flora:
+  default_seed: 746749
+  recipe:
+    species: Goumi

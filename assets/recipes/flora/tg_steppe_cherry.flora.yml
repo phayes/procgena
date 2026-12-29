@@ -1,0 +1,29 @@
+name: Steppe Cherry
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- steppe
+- dry
+- rocky
+- slopes
+- woodland
+- edge
+- deciduous
+- upright
+- white
+- flowering
+- spring
+- red
+- fruit
+- bohemia
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Prunus fruticosa
+flora:
+  default_seed: 758715
+  recipe:
+    species: Steppe Cherry

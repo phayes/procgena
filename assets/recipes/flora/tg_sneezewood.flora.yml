@@ -1,0 +1,21 @@
+name: Sneezewood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- coastal
+- forest
+- dunes
+- upright
+- dark
+- furrowed
+- compound-leaf
+- furrowed-bark
+aliases:
+- Ptaeroxylon obliquum
+flora:
+  default_seed: 791718
+  recipe:
+    species: Sneezewood

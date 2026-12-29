@@ -1,0 +1,22 @@
+name: Lebombo Cluster-leaf
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- vase-shaped
+- green
+- plated
+- whorl
+- oval-leaf
+- plate-bark
+aliases:
+- Terminalia phanerophlebia
+flora:
+  default_seed: 807544
+  recipe:
+    species: Lebombo Cluster-leaf

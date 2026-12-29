@@ -1,0 +1,22 @@
+name: Oldwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- low-forking
+- dark
+- fibrous
+- toothed
+- compound-leaf
+- fibrous-bark
+aliases:
+- Leucosidea sericea
+flora:
+  default_seed: 780138
+  recipe:
+    species: Oldwood

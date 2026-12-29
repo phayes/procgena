@@ -1,0 +1,23 @@
+name: Coastal Goldenleaf
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- high
+- bright
+- blocky
+- wavy
+- oval-leaf
+- block-bark
+aliases:
+- Bridelia micrantha
+flora:
+  default_seed: 783226
+  recipe:
+    species: Coastal Goldenleaf

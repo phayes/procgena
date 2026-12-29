@@ -1,0 +1,27 @@
+name: Shipova
+group: Flowering trees
+tags:
+- flowering
+- tree
+- europe
+- uk
+- orchard
+- garden
+- parkland
+- deciduous
+- rounded
+- toothed
+- white
+- spring
+- yellow
+- fruit
+- wildlife
+- farm
+- bloom-leaf
+- plate-bark
+aliases:
+- '× Sorbopyrus auricularis'
+flora:
+  default_seed: 751960
+  recipe:
+    species: Shipova

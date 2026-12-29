@@ -1,0 +1,21 @@
+name: Spiked Cabbage Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- tufted
+- dark
+- corky
+- palmate-leaf
+- cork-bark
+aliases:
+- Cussonia spicata
+flora:
+  default_seed: 775892
+  recipe:
+    species: Spiked Cabbage Tree

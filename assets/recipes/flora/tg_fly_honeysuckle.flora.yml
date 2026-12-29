@@ -1,0 +1,28 @@
+name: Fly Honeysuckle
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- woodland
+- edge
+- scrub
+- shade
+- hedgerow
+- deciduous
+- rounded
+- cream
+- yellow
+- flowering
+- red
+- berries
+- bohemia
+- bloom-leaf
+- scroll-bark
+aliases:
+- Lonicera xylosteum
+flora:
+  default_seed: 757364
+  recipe:
+    species: Fly Honeysuckle

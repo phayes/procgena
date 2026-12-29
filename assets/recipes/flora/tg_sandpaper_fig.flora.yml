@@ -1,0 +1,23 @@
+name: Sandpaper Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- low-forking
+- green
+- smooth
+- opposite
+- lance-leaf
+- smooth-bark
+aliases:
+- Ficus capreifolia
+flora:
+  default_seed: 788244
+  recipe:
+    species: Sandpaper Fig

@@ -1,0 +1,21 @@
+name: Paperbark Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- flat-topped
+- bright
+- peeling
+- compound-leaf
+- scroll-bark
+aliases:
+- Vachellia sieberiana
+flora:
+  default_seed: 808123
+  recipe:
+    species: Paperbark Thorn

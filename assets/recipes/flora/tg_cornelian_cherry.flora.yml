@@ -1,0 +1,26 @@
+name: Cornelian Cherry
+group: Flowering trees
+tags:
+- flowering
+- tree
+- europe
+- czechia
+- limestone
+- scrub
+- woodland
+- edge
+- deciduous
+- opposite
+- yellow
+- spring
+- red
+- fruit
+- bohemia
+- bloom-leaf
+- scaly-bark
+aliases:
+- Cornus mas
+flora:
+  default_seed: 756399
+  recipe:
+    species: Cornelian Cherry

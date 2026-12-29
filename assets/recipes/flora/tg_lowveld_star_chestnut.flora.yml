@@ -1,0 +1,22 @@
+name: Lowveld Star-chestnut
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- vase-shaped
+- yellow
+- furrowed
+- open
+- palmate-leaf
+- furrowed-bark
+aliases:
+- Sterculia murex
+flora:
+  default_seed: 802140
+  recipe:
+    species: Lowveld Star-chestnut

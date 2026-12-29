@@ -1,0 +1,21 @@
+name: Lavender Croton
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- vase-shaped
+- silver
+- plated
+- lance-leaf
+- plate-bark
+aliases:
+- Croton gratissimus
+flora:
+  default_seed: 799631
+  recipe:
+    species: Lavender Croton

@@ -1,0 +1,23 @@
+name: Wild Laburnum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- asia
+- india
+- forest
+- canopy
+- margins
+- vase-shaped
+- bright
+- furrowed
+- compound-leaf
+- furrowed-bark
+aliases:
+- Calpurnia aurea
+flora:
+  default_seed: 775120
+  recipe:
+    species: Wild Laburnum

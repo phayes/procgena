@@ -1,0 +1,22 @@
+name: False Olive
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- rounded
+- grey
+- fibrous
+- opposite
+- lance-leaf
+- fibrous-bark
+aliases:
+- Buddleja saligna
+flora:
+  default_seed: 779173
+  recipe:
+    species: False Olive

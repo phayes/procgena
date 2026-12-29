@@ -1,0 +1,23 @@
+name: Nyala Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- spreading
+- olive
+- blocky
+- fluted
+- compound-leaf
+- block-bark
+aliases:
+- Xanthocercis zambesiaca
+flora:
+  default_seed: 786314
+  recipe:
+    species: Nyala Tree

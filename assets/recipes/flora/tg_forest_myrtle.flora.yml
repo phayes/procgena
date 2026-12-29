@@ -1,0 +1,22 @@
+name: Forest Myrtle
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- rounded
+- dark
+- lenticel-marked
+- opposite
+- oval-leaf
+- lenticel-bark
+aliases:
+- Eugenia woodii
+flora:
+  default_seed: 776471
+  recipe:
+    species: Forest Myrtle

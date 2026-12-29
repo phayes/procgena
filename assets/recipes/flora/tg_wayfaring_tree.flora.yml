@@ -1,0 +1,30 @@
+name: Wayfaring Tree
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- uk
+- hedgerow
+- chalk
+- scrub
+- woodland
+- edge
+- deciduous
+- toothed
+- white
+- flowering
+- cymes
+- red
+- black
+- fruit
+- bohemia
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Viburnum lantana
+flora:
+  default_seed: 757557
+  recipe:
+    species: Wayfaring Tree

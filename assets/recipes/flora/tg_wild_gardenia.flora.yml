@@ -1,0 +1,23 @@
+name: Wild Gardenia
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- rounded
+- dark
+- blocky
+- opposite
+- white
+- bloom-leaf
+- block-bark
+aliases:
+- Rothmannia capensis
+flora:
+  default_seed: 810439
+  recipe:
+    species: Wild Gardenia

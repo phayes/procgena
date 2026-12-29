@@ -1,0 +1,21 @@
+name: Willowmore Cedar
+group: Conifers
+tags:
+- conifer
+- tree
+- africa
+- south-africa
+- montane
+- forest
+- slopes
+- high
+- blue
+- plated
+- scale-leaf
+- plate-bark
+aliases:
+- Widdringtonia schwarzii
+flora:
+  default_seed: 781682
+  recipe:
+    species: Willowmore Cedar

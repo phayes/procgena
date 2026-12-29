@@ -1,0 +1,21 @@
+name: Velvet Corkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- low-forking
+- green
+- peeling
+- compound-leaf
+- scroll-bark
+aliases:
+- Commiphora mollis
+flora:
+  default_seed: 796350
+  recipe:
+    species: Velvet Corkwood

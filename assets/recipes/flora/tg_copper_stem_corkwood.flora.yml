@@ -1,0 +1,21 @@
+name: Copper-stem Corkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- vase-shaped
+- green
+- peeling
+- compound-leaf
+- scroll-bark
+aliases:
+- Commiphora harveyi
+flora:
+  default_seed: 799438
+  recipe:
+    species: Copper-stem Corkwood

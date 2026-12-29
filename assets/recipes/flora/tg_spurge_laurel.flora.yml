@@ -1,0 +1,29 @@
+name: Spurge Laurel
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- woodland
+- shade
+- chalk
+- hedgerow
+- evergreen
+- glossy
+- yellow
+- green
+- flowering
+- spring
+- black
+- fruit
+- wildlife
+- farm
+- bloom-leaf
+- smooth-bark
+aliases:
+- Daphne laureola
+flora:
+  default_seed: 744240
+  recipe:
+    species: Spurge Laurel

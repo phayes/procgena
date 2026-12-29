@@ -1,0 +1,21 @@
+name: Lavender Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- weeping
+- bronze
+- mottled
+- oval-leaf
+- mottled-bark
+aliases:
+- Heteropyxis natalensis
+flora:
+  default_seed: 810053
+  recipe:
+    species: Lavender Tree

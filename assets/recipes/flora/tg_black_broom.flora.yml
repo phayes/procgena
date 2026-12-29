@@ -1,0 +1,28 @@
+name: Black Broom
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- czechia
+- woodland
+- edge
+- dry
+- rocky
+- scrub
+- deciduous
+- upright
+- trifoliate
+- yellow
+- flowering
+- racemes
+- summer
+- bohemia
+- bloom-leaf
+- fine-bark
+aliases:
+- Cytisus nigricans
+flora:
+  default_seed: 759873
+  recipe:
+    species: Black Broom

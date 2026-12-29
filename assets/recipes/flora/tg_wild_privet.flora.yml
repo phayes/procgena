@@ -1,0 +1,30 @@
+name: Wild Privet
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- czechia
+- hedgerow
+- scrub
+- chalk
+- woodland
+- edge
+- deciduous
+- hedge
+- white
+- flowering
+- panicles
+- black
+- berries
+- wildlife
+- farm
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Ligustrum vulgare
+flora:
+  default_seed: 746363
+  recipe:
+    species: Wild Privet

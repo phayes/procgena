@@ -1,0 +1,23 @@
+name: Hippo Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- coastal
+- forest
+- dunes
+- high
+- broad
+- lenticel-marked
+- fluted
+- oval-leaf
+- lenticel-bark
+aliases:
+- Ficus trichopoda
+flora:
+  default_seed: 790946
+  recipe:
+    species: Hippo Fig

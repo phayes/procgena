@@ -1,0 +1,23 @@
+name: Toad Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- river
+- banks
+- streams
+- wetlands
+- vase-shaped
+- bright
+- blocky
+- opposite
+- oval-leaf
+- block-bark
+aliases:
+- Tabernaemontana elegans
+flora:
+  default_seed: 787472
+  recipe:
+    species: Toad Tree

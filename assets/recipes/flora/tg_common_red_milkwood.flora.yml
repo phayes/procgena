@@ -1,0 +1,22 @@
+name: Common Red Milkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- woodland
+- slopes
+- bushveld
+- rounded
+- dark
+- furrowed
+- wavy
+- oval-leaf
+- furrowed-bark
+aliases:
+- Mimusops zeyheri
+flora:
+  default_seed: 810246
+  recipe:
+    species: Common Red Milkwood

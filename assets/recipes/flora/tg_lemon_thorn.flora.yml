@@ -1,0 +1,23 @@
+name: Lemon Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- compact
+- dark
+- smooth
+- opposite
+- spiny
+- oval-leaf
+- smooth-bark
+aliases:
+- Cassinopsis ilicifolia
+flora:
+  default_seed: 775313
+  recipe:
+    species: Lemon Thorn

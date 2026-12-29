@@ -1,0 +1,27 @@
+name: Almond Willow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- czechia
+- asia
+- japan
+- riparian
+- floodplain
+- wetland
+- deciduous
+- arching
+- peeling
+- toothed
+- catkins
+- spring
+- bohemia
+- lance-leaf
+- mottled-bark
+aliases:
+- Salix triandra
+flora:
+  default_seed: 756013
+  recipe:
+    species: Almond Willow

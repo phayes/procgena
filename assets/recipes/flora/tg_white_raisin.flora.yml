@@ -1,0 +1,24 @@
+name: White Raisin
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- asia
+- india
+- dry
+- bushveld
+- woodland
+- low-forking
+- grey
+- fibrous
+- toothed
+- oval-leaf
+- fibrous-bark
+aliases:
+- Grewia bicolor
+flora:
+  default_seed: 797894
+  recipe:
+    species: White Raisin

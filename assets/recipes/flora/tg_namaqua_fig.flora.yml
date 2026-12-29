@@ -1,0 +1,21 @@
+name: Namaqua Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- low-forking
+- olive
+- smooth
+- oval-leaf
+- smooth-bark
+aliases:
+- Ficus cordata
+flora:
+  default_seed: 800789
+  recipe:
+    species: Namaqua Fig

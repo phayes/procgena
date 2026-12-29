@@ -1,0 +1,22 @@
+name: Sacred Coral Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- spreading
+- green
+- knobbed
+- red
+- bloom-leaf
+- cork-bark
+aliases:
+- Erythrina lysistemon
+flora:
+  default_seed: 805614
+  recipe:
+    species: Sacred Coral Tree

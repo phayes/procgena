@@ -1,0 +1,22 @@
+name: Bushveld Gardenia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- savanna
+- grassland
+- bushveld
+- low-forking
+- grey
+- mottled
+- whorl
+- oval-leaf
+- mottled-bark
+aliases:
+- Gardenia volkensii
+flora:
+  default_seed: 806000
+  recipe:
+    species: Bushveld Gardenia

@@ -1,0 +1,22 @@
+name: Natal Elm
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- coastal
+- forest
+- dunes
+- high
+- green
+- lenticel-marked
+- oval-leaf
+- lenticel-bark
+aliases:
+- Celtis mildbraedii
+flora:
+  default_seed: 789788
+  recipe:
+    species: Natal Elm

@@ -1,0 +1,21 @@
+name: Bluebush
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- vase-shaped
+- grey
+- smooth
+- oval-leaf
+- smooth-bark
+aliases:
+- Diospyros lycioides
+flora:
+  default_seed: 800017
+  recipe:
+    species: Bluebush

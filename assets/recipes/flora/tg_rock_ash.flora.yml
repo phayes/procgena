@@ -1,0 +1,21 @@
+name: Rock Ash
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- spreading
+- olive
+- lenticel-marked
+- compound-leaf
+- lenticel-bark
+aliases:
+- Ekebergia pterophylla
+flora:
+  default_seed: 802526
+  recipe:
+    species: Rock Ash

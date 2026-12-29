@@ -1,0 +1,21 @@
+name: Forest Millettia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- forest
+- canopy
+- margins
+- spreading
+- green
+- plated
+- compound-leaf
+- plate-bark
+aliases:
+- Millettia grandis
+flora:
+  default_seed: 777050
+  recipe:
+    species: Forest Millettia

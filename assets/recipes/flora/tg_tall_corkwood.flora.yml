@@ -1,0 +1,21 @@
+name: Tall Corkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- dry
+- bushveld
+- woodland
+- high
+- olive
+- peeling
+- compound-leaf
+- scroll-bark
+aliases:
+- Commiphora glandulosa
+flora:
+  default_seed: 796736
+  recipe:
+    species: Tall Corkwood

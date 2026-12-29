@@ -1,0 +1,22 @@
+name: Small Lavender Croton
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- low-forking
+- silver
+- furrowed
+- whorl
+- lance-leaf
+- furrowed-bark
+aliases:
+- Croton pseudopulchellus
+flora:
+  default_seed: 803491
+  recipe:
+    species: Small Lavender Croton

@@ -1,0 +1,23 @@
+name: Wild Pride of India
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- rocky
+- slopes
+- outcrops
+- low-forking
+- bronze
+- furrowed
+- opposite
+- wavy
+- oval-leaf
+- furrowed-bark
+aliases:
+- Galpinia transvaalica
+flora:
+  default_seed: 801175
+  recipe:
+    species: Wild Pride of India
