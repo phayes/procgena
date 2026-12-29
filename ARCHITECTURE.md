@@ -432,7 +432,7 @@ Flora uses a versioned recipe and a seed. Studio and Bevy submit scalar controls
 
 A mushroom fairy ring is one asset-defined growth: members are structural parts of that copy, although each member can settle against the ground. A group of independently placed assets is distinct from the structural parts of a single specimen.
 
-**Modifiers** operate on a tagged host surface rather than acting as standalone ground copies. Clump produces snow, moss, mud or litter over selected parts of a tree, stone or other specimen. A `TagFilter` selects eligible surfaces. The modifier's own inputs and cache are distinct from the host specimen's identity.
+**Modifiers** operate on a tagged host surface rather than acting as standalone ground copies. Clump produces snow, moss, mud or litter over selected parts of a tree, stone or other specimen. Flora's [vines](docs/hanging-plants.md) climb a host or hang from it. A `TagFilter` selects eligible surfaces. The modifier's own inputs and cache are distinct from the host specimen's identity.
 
 **Attached assets** are a different relationship. A tree places fruit or flowers as part of its own generated structure. The host chooses attached slots and transforms per host specimen. An attachment has its own asset options, specimen pool and LOD, but is placed by its host rather than by Ecotope ground placement. Its definition contributes to the host's content; its address is the host copy's address followed by a structural part path. When the host becomes an impostor, its attached appearance is included in the bake.
 

@@ -1,6 +1,6 @@
-# Hanging and climbing plants: proposed design
+# Hanging and climbing plants
 
-**Status: proposal, not agreed and not built.**
+[FL1](../ROADMAP.md#fl1-treegen-vegetation-on-the-gpu) tracks what is built.
 
 ## Summary
 
@@ -71,12 +71,11 @@ away, the plant is baked into its host's impostor, as attached assets are.
   modifiers in an Ecotope's entries, which ROADMAP already lists as
   "Modifiers pushed down".
 
-## Open questions
+## Relation to flora recipes
 
-1. **Own kind or part of `flora`?** Proposed: own kind `vine`, because it can't
-   be built without a host. As part of `flora`, every flora recipe would have
-   to say whether it needs one.
-2. **English Ivy, Golden Pothos and Creeping Jenny also exist as free-standing
-   plants.** Proposed: keep both, and share the leaf shapes where they match.
-3. **How much now?** Proposed: everything above. A smaller first step would be
-   strands from an area only, without climbing stems.
+- `vine` is a kind of its own because a vine can't be built without a host.
+  As part of `flora`, every flora recipe would have to say whether it needs
+  one.
+- English Ivy, Golden Pothos and Creeping Jenny also exist as free-standing
+  `flora` plants. Both forms stay, and they share leaf shapes where these
+  match.
