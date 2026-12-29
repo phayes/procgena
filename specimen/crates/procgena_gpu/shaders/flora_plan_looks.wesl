@@ -20,6 +20,7 @@ const EVEN=6u;
 const DEEP=7u;
 const MIDRIB=8u;
 const THALLUS=9u;
+const STRIPE=10u;
 
 // The width of a leaf at `v` of its length, as a share of what its shape gives.
 fn look_width(look:u32,v:f32) -> f32 {
@@ -34,6 +35,7 @@ fn look_paint(look:u32,t:f32,x:f32,c:vec3f,mark:vec3f) -> vec3f {
         case PEBBLED:{return mix(c,WHITE,0.1*(0.5+0.5*cos(40.0*t)*cos(17.0*x)));}
         case CHEVRON:{return mix(c,mark,max(0.0,1.0-9.0*abs(t-0.62+0.24*abs(x))));}
         case MIDRIB:{return c*select(1.0,1.35,abs(x)<0.04);}
+        case STRIPE:{return mix(c,mark,select(0.0,0.455,abs(x)<0.061));}
         // A dark groove along the middle, and an edge in the marking's colour.
         case THALLUS:{return mix(c*(1.02-0.24*max(0.0,1.0-5.0*abs(x))),mark,0.4*power(abs(x),3.0));}
         // These two are the marking's colour all over.
@@ -60,10 +62,11 @@ const FLUTED=10u;
 const MOSSY=11u;
 const SWOLLEN=12u;
 const CAPSULE=13u;
+const COBBLE=14u;
 
 // The radius of a ball at the angle `a` and the height `z`, from -1 to 1, as a share of the
-// usual one. `mark` is the colour that the plant gave for its markings. For `LINT` it is a number
-// that differs from ball to ball.
+// usual one. `mark` is the colour that the plant gave for its markings. For `LINT` and `COBBLE`
+// it is a number that differs from ball to ball.
 fn look_radius(look:u32,z:f32,a:f32,mark:vec3f) -> f32 {
     switch look {
         case STRAWBERRY:{return 0.9+0.36*z;}
@@ -71,6 +74,7 @@ fn look_radius(look:u32,z:f32,a:f32,mark:vec3f) -> f32 {
         case MOSSY:{return 1.0-0.28*z;}
         case SWOLLEN:{return 1.0+0.15*z;}
         case CAPSULE:{return 1.0-0.25*z;}
+        case COBBLE:{return 1.0+0.07*cos(2.0*a+mark.x)+0.05*cos(3.0*a-mark.x);}
         case TUFT:{return 1.0+0.12*z;}
         case TAPERED:{return 1.0-0.18*z;}
         case LINT:{return 1.0+0.12*sin(3.0*a+5.0*z+mark.x)+0.09*sin(5.0*a-11.0*z);}
@@ -85,6 +89,8 @@ fn look_skin(look:u32,t:f32,a:f32,c:vec3f,mark:vec3f) -> vec3f {
         // Veins that glow through a pale skin.
         case STRIPED:{return mix(c*(0.86+0.22*t),WHITE,select(0.0,0.28,cos(8.0*a)>0.5));}
         case SHADED:{return c*(0.75+0.4*t);}
+        // Coils of old growth circle the knob, darker towards its foot.
+        case COBBLE:{return c*(0.58+0.46*power(t,0.6)+0.045*cos(34.0*t+a));}
         case TUFT:{return c*(0.94+0.06*t);}
         case LINT:{return c*(0.9+0.1*t);}
         // Overlapping leaf tips that lose their green towards the top.

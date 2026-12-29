@@ -10,6 +10,7 @@ import package::flora_plan_glades::{LOBED_FAN, GLADE_PETAL, SPUR, PASQUE_TEPAL, 
 import package::flora_plan_woodland::{VIOLET_LEAF, PARIS_LEAF, VINCA_PETAL, woodland_sample};
 import package::flora_plan_fields::{RIBBED_LEAF, SCABIOUS_LIP, field_sample};
 import package::flora_plan_ponds::{LILY_PAD, lily_pad};
+import package::flora_plan_thicket::{SCRUB_LEAF, scrub_leaf_sample};
 import package::flora_plan_herb::{FIRST_HERB, PULP, herb_sample};
 import package::flora_plan_growth::{FIRST_GROWTH, LAST_GROWTH, growth_sample};
 import package::flora_plan_flesh::{LAMINA, PULP_LEAF, flesh_sample};
@@ -73,6 +74,7 @@ fn own_sample(q:Piece,row:u32,column:u32) -> Sample {
         case VIOLET_LEAF,PARIS_LEAF,VINCA_PETAL:{return woodland_sample(q,row,column);}
         case RIBBED_LEAF,SCABIOUS_LIP:{return field_sample(q,row,column);}
         case LILY_PAD:{return lily_pad(q,row,column);}
+        case SCRUB_LEAF:{return scrub_leaf_sample(q,row,column);}
         default:{return Sample(q.a.xyz,vec2f(0.0),q.colour);}
     }
 }
