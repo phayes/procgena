@@ -19,7 +19,11 @@ Each occurrence of that specimen in a scene is an **instance**.
 The specimen and Ecotope previews stand on a ground grid with a line
 every metre, so you can judge sizes at a glance. Fainter lines every
 10 cm appear around small specimens and as you zoom in. Turn the grid
-off with **Ground grid** under **Light**.
+off with **Ground grid** in the **Scene** menu.
+
+**Scene**, at the right-hand end of the toolbar, sets the sun, the backdrop
+and the camera. **Reset scene** restores them all. The Terrain and World
+viewers don't have this menu.
 
 **Person** in the toolbar shows a 1.75 m person silhouette that always
 faces the camera. It starts beside a specimen or Ecotope, or at the
@@ -589,8 +593,7 @@ trees are in the separate **Fruit** library.
 clear sky. **Reference** lights it with even white light on a plain background,
 to judge its colours and shape by. **Parts** and **Wire** help inspect the
 generated surfaces; Ecotopes and Biomes don't have them.
-The light menu adjusts the sun and backdrop. The status bar reports
-the triangle count and full dimensions of the current mesh.
+The status bar reports the triangle count and full dimensions of the current mesh.
 
 ## Rendering and checks
 

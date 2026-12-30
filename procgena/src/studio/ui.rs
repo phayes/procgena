@@ -8,6 +8,7 @@ pub(super) use lodlets::LodletsMenu;
 mod picker;
 pub(super) use picker::Picker;
 use picker::{CardSize, Choice, Current, Limit, Pickers, Scope, named, recipe_id};
+mod scene;
 mod terrain;
 mod viewport;
 mod world;

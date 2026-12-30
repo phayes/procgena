@@ -105,7 +105,7 @@ impl Editor {
     }
 
     fn asset_controls(&mut self, ui: &mut Ui, preview: &Preview) {
-        ui.horizontal_wrapped(|ui| {
+        let bar = ui.horizontal_wrapped(|ui| {
             // A scene's detailed models have no colours per part and no wires.
             let kind = self.library.current().current.kind;
             let biome = kind == crate::recipes::BIOME;
@@ -172,26 +172,9 @@ impl Editor {
                 ui.weak("Neighbours");
                 self.neighbour_picker(ui, preview);
             }
-            ui.menu_button("Light", |ui| {
-                ui.label("Sun angle");
-                ui.add(
-                    Slider::new(
-                        &mut self.view.sun,
-                        -std::f32::consts::PI..=std::f32::consts::PI,
-                    )
-                    .show_value(false),
-                );
-                ui.label("Intensity");
-                ui.add(Slider::new(&mut self.view.power, 0.0..=2.0));
-                let plain = shown != Mode::Beautiful;
-                let backdrop = Checkbox::new(&mut self.view.paper, "Light backdrop");
-                ui.add_enabled(plain, backdrop)
-                    .on_disabled_hover_text("The Default view shows the sky instead");
-                ui.checkbox(&mut self.view.grid, "Ground grid");
-            });
             ui.toggle_value(&mut self.view.figure, "Person")
                 .on_hover_text("Show a 1.75 m person for scale. Click bare ground to move them.");
-            self.lodlets_menu(ui, preview);
+            self.lodlets_button(ui);
             if kind == crate::recipes::VINE {
                 use crate::preview::SampleHost;
                 ui.separator();
@@ -235,7 +218,9 @@ impl Editor {
             if biome {
                 self.asset_lod(ui);
             }
+            self.scene_menu(ui, preview, shown);
         });
+        self.lodlets_menu(ui, bar.response.rect.bottom(), preview);
     }
 
     /// Whether LODlets draws the assets placed in the open scene. False for
@@ -279,8 +264,9 @@ impl Editor {
         if response.dragged_by(PointerButton::Primary) {
             self.rotating = false;
             self.view.yaw -= delta.x * 0.009;
+            let tilts = scene::tilts(biome);
             self.view.pitch =
-                (self.view.pitch + delta.y * 0.009).clamp(if biome { 0.3 } else { -1.5 }, 1.54);
+                (self.view.pitch + delta.y * 0.009).clamp(*tilts.start(), *tilts.end());
             if biome && let Some(pivot) = preview.pivot() {
                 self.view.centre_on(pivot);
             }
@@ -297,7 +283,8 @@ impl Editor {
                 let anchor = (pos - response.rect.center()) * 2. / size.min_elem().max(1.);
                 self.view.zoom_at(factor, [anchor.x, anchor.y]);
             } else if !biome {
-                self.view.zoom = (self.view.zoom * factor).clamp(0.2, 12.);
+                let zooms = scene::zooms(biome);
+                self.view.zoom = (self.view.zoom * factor).clamp(*zooms.start(), *zooms.end());
             }
         }
         if response.double_clicked() {

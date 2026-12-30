@@ -24,46 +24,49 @@ use std::{
 };
 
 /// Studio's interface without its preview, which reports what a test tells it.
-struct Bench {
-    editor: Editor,
+pub(in crate::studio::ui) struct Bench {
+    pub editor: Editor,
     ctx: Context,
     preview: Preview,
+    /// The size of the window.
+    pub window: Vec2,
 }
 
 impl Bench {
     /// Opens the built-in plant `key`, and lays everything out.
-    fn new(key: &str) -> Self {
+    pub fn new(key: &str) -> Self {
         let ctx = Context::default();
         theme(&ctx);
         let mut own = Self {
             editor: Editor::new(Library::open(None)),
             ctx,
             preview: Preview::new(&mut Default::default(), &mut Default::default()),
+            window: vec2(1440., 900.),
         };
         own.open("flora", key);
         own.frame(vec![]);
         own
     }
 
-    fn open(&mut self, kind: &str, key: &str) {
+    pub fn open(&mut self, kind: &str, key: &str) {
         let id = self.editor.library.find(kind, key, true).unwrap();
         self.editor.select(id);
     }
 
     /// Reports the plant on screen as grown, with or without cards.
-    fn grown(&self, cards: bool, status: Option<PlantStatus>) {
+    pub fn grown(&self, cards: bool, status: Option<PlantStatus>) {
         let shown = self.editor.displayed();
         self.preview.pretend(shown, cards, status);
     }
 
     /// Runs a few frames, the first with these events. Returns every text on
     /// screen and its middle.
-    fn frame(&mut self, events: Vec<Event>) -> Vec<(String, Pos2)> {
+    pub fn frame(&mut self, events: Vec<Event>) -> Vec<(String, Pos2)> {
         let mut events = Some(events);
         let mut texts = vec![];
         for _ in 0..4 {
             let input = RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440., 900.))),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.window)),
                 events: events.take().unwrap_or_default(),
                 ..Default::default()
             };
@@ -86,17 +89,17 @@ impl Bench {
         texts
     }
 
-    fn shows(&mut self, text: &str) -> bool {
+    pub fn shows(&mut self, text: &str) -> bool {
         self.frame(vec![]).iter().any(|(own, _)| own == text)
     }
 
-    fn find(&mut self, text: &str) -> Pos2 {
+    pub fn find(&mut self, text: &str) -> Pos2 {
         let texts = self.frame(vec![]);
         let found = texts.iter().find(|(own, _)| own == text);
         found.unwrap_or_else(|| panic!("no {text} in {texts:?}")).1
     }
 
-    fn click_at(&mut self, pos: Pos2) {
+    pub fn click_at(&mut self, pos: Pos2) {
         for pressed in [true, false] {
             let click = Event::PointerButton {
                 pos,
@@ -108,7 +111,7 @@ impl Bench {
         }
     }
 
-    fn click(&mut self, text: &str) {
+    pub fn click(&mut self, text: &str) {
         let pos = self.find(text);
         self.click_at(pos);
     }
@@ -283,7 +286,7 @@ fn the_menu_stays_open_until_its_button_or_escape_closes_it() {
     bench.frame(vec![Event::PointerMoved(there)]);
     bench.frame(vec![button(there, false)]);
     assert_ne!(bench.editor.view.yaw, yaw);
-    bench.click("Light");
+    bench.click("Scene");
     assert!(bench.shows("Sun angle") && bench.shows("Drawn with LODlets"));
 
     // Escape closes one menu at a time.
