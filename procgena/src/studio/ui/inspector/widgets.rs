@@ -6,7 +6,7 @@ pub(in crate::studio::ui) fn setting(
     lists: &ChoiceLists,
     s: &mut Specimen,
     saved: &Specimen,
-    label: Option<&str>,
+    pickers: &mut Pickers,
 ) {
     let m = row.meta;
     let current = row.path.get(&s.value).unwrap_or(&Value::Null);
@@ -33,13 +33,35 @@ pub(in crate::studio::ui) fn setting(
     };
     let split = rect.left() + label_width;
     let reset = rect.right() - RESTORE_SIZE;
-    let label = RichText::new(label.unwrap_or(&m.label)).color(if altered { LIME } else { TEXT });
+    let label = RichText::new(&m.label).color(if altered { LIME } else { TEXT });
     cell(rect.left(), split)
         .add(Label::new(label).truncate())
         .on_hover_text(format!("{}\n\n{path}", m.description));
     let mut field = cell(split + GAP, reset - GAP);
     let width = field.available_width();
-    if let Some(choices) = m.choices(lists) {
+    if let ControlKind::Choice(Choices::Named(list)) = &m.control
+        && procgena_gpu::picks_texture(list)
+    {
+        let choices = m.choices(lists).unwrap_or_default();
+        let target = Id::new(("texture setting", s.kind, &path));
+        let library = pickers.library;
+        let choice = pickers.texture(
+            &mut field,
+            target,
+            current.as_str(),
+            Current::Extra(0),
+            || textures(&m.label, s.kind, choices, library),
+        );
+        match choice {
+            Some(Choice::Recipe(id)) => {
+                if let Some(entry) = library.entry(&id) {
+                    value = library.reference(entry).into();
+                }
+            }
+            Some(Choice::Extra(_)) => value = Value::Null,
+            None => {}
+        }
+    } else if let Some(choices) = m.choices(lists) {
         let i = choice_index(choices, current);
         ComboBox::from_id_salt("choice")
             .width(width)
@@ -88,6 +110,38 @@ pub(in crate::studio::ui) fn setting(
         row.path.set(Arc::make_mut(&mut s.value), value);
     }
 }
+
+/// The textures that a setting titled `title`, of a recipe of kind `kind`,
+/// accepts. `choices` are the ones made for it, and hold a null value if the
+/// setting can go without a texture. A stone takes any other texture too;
+/// the other kinds refuse them.
+pub(super) fn textures(
+    title: &str,
+    kind: &str,
+    choices: &[procgena_core::meta::Choice],
+    library: &Library,
+) -> Scope {
+    let mut ids: Vec<RecipeId> = choices
+        .iter()
+        .filter_map(|choice| named(library, "texture", choice.value.as_str()?))
+        .collect();
+    let limit = if kind == "stone" {
+        let own = library
+            .pickable("texture")
+            .map(|(entry, _)| entry)
+            .filter(|entry| entry.layer == Layer::Project);
+        ids.extend(own.map(recipe_id));
+        Limit::Suggest(ids)
+    } else {
+        Limit::Only(ids)
+    };
+    let scope = Scope::new(title, &["texture"]).limit(limit);
+    match choices.iter().find(|choice| choice.value.is_null()) {
+        Some(none) => scope.extra(&none.label),
+        None => scope,
+    }
+}
+
 fn number(ui: &mut Ui, m: &SettingMeta, n: &mut f64, integer: bool) -> bool {
     let step = m.step.unwrap_or(if integer { 1. } else { 0.01 });
     let suffix = m.unit.as_deref().unwrap_or("");

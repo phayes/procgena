@@ -1,6 +1,7 @@
 name: Cattail
 description: "Tall, stiff stems with a long dark-brown head: cattail."
 group: Ground cover
+tags: [reed, wetland, tall]
 plant:
   density: 30.0
   height:

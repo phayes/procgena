@@ -1,6 +1,7 @@
 name: Lawn grass
 description: Short, fine, stiff blades for a mown lawn.
 group: Grasses
+tags: [grass, garden, low, green]
 plant:
   density: 250.0
   height:

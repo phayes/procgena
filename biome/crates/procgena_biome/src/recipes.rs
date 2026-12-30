@@ -18,6 +18,8 @@ use crate::biome::Biome;
 #[derive(Debug, Clone, PartialEq)]
 pub struct BiomeRecipe {
     /// The recipe's key, such as `"plains"`: lower case with underscores.
+    /// Those of [`of_project`](Self::of_project) begin with the project's
+    /// namespace, such as `"my_forest:marsh"`.
     pub key: Cow<'static, str>,
     /// A short display name, such as `"Plains"`.
     pub name: Cow<'static, str>,
@@ -59,6 +61,45 @@ impl BiomeRecipe {
                 Self::read(library, &reference, entry.key)
             })
             .collect()
+    }
+
+    /// The project Biomes of `library`, in the library's order, to pass to a
+    /// World beside the [built-in ones](Self::built_in).
+    ///
+    /// Each is keyed by its [`world_key`](Self::world_key), so it never
+    /// takes the place of a built-in Biome. A Biome that can't be read is an
+    /// error in its place in the list, and the others can still be used.
+    ///
+    /// # Errors
+    ///
+    /// [`BuiltInBiomesError::NoBiomeKind`] if `library` has no Biome kind
+    /// (register [`BiomeFile`](crate::BiomeFile) in it).
+    pub fn of_project(
+        library: &Library,
+    ) -> Result<Vec<Result<BiomeRecipe, BuiltInBiomesError>>, BuiltInBiomesError> {
+        Self::check_kind(library)?;
+        let biomes = library
+            .entries(crate::BiomeFile::KIND)
+            .into_iter()
+            .filter(|entry| entry.layer == Layer::Project)
+            .map(|entry| {
+                let key = Self::world_key(library, Layer::Project, &entry.key);
+                Self::read(library, &key.clone(), key)
+            })
+            .collect();
+        Ok(biomes)
+    }
+
+    /// The key a World's settings name a Biome by: `key` itself for a
+    /// built-in Biome, and `key` after the project's namespace for a
+    /// project one, such as `my_forest:marsh`. A project without a
+    /// namespace gives `key` itself.
+    #[must_use]
+    pub fn world_key(library: &Library, layer: Layer, key: &str) -> String {
+        match (layer, library.namespace(layer)) {
+            (Layer::Project, Some(namespace)) => Reference::qualified(namespace, key),
+            _ => key.to_owned(),
+        }
     }
 
     /// The Biome `key` names in `library`, resolved: a project Biome, or a
@@ -120,8 +161,8 @@ impl BiomeRecipe {
     }
 }
 
-/// Why [`BiomeRecipe::built_in`] or [`BiomeRecipe::find`] couldn't read a
-/// library's Biomes.
+/// Why [`BiomeRecipe::built_in`], [`BiomeRecipe::of_project`] or
+/// [`BiomeRecipe::find`] couldn't read a library's Biomes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuiltInBiomesError {
     /// The library has no Biome kind: register

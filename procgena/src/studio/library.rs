@@ -203,8 +203,8 @@ pub struct Library {
     active: RecipeId,
     pub project: Option<Project>,
     pub note: String,
-    /// The built-in Biomes a World chooses among, or why they couldn't be
-    /// read, once when the library opens.
+    /// The Biomes a World can name, built-in and project, as last saved, or
+    /// why the built-in ones couldn't be read.
     pub biomes: Biomes,
     /// The built-in recipes, when no project is open.
     builtin: Option<CoreLibrary>,
@@ -235,7 +235,7 @@ impl Library {
         }
     }
 
-    /// The built-in Biomes, or none if they couldn't be read: see
+    /// The Biomes a World can name, or none if they couldn't be read: see
     /// [`biomes`](Self::biomes) for why.
     pub fn biome_list(&self) -> &[BiomeRecipe] {
         self.biomes.as_deref().unwrap_or(&[])
@@ -308,7 +308,7 @@ impl Library {
     /// note.
     fn start(&mut self, mut issues: Vec<String>) {
         let lib = self;
-        lib.biomes = BiomeRecipe::built_in(lib.core());
+        lib.biomes = crate::recipes::biomes(lib.core(), &mut issues);
         lib.list();
 
         // The first recipe, or the first one that can be read.
@@ -762,7 +762,7 @@ impl Library {
         if !changes.is_empty() {
             // Every open recipe is read again: a change reaches the recipes
             // that use it, and the library can't name all of those.
-            self.biomes = BiomeRecipe::built_in(self.core());
+            self.biomes = crate::recipes::biomes(self.core(), &mut issues);
             self.list();
             self.plants.clear();
             self.stale = Stale::All;
@@ -921,6 +921,22 @@ impl Library {
             }
         }
         self.note = format!("Saved {}", path.display());
+
+        // A Biome's land and cover come from other recipes, so a save of any
+        // of them can change what a World shows.
+        if [
+            crate::recipes::BIOME,
+            crate::recipes::TERRAIN,
+            crate::recipes::ECOTOPE,
+        ]
+        .contains(&kind)
+        {
+            let mut issues = Vec::new();
+            self.biomes = crate::recipes::biomes(self.core(), &mut issues);
+            for issue in issues {
+                self.note.push_str(&format!("\n{issue}"));
+            }
+        }
         self.list();
         self.plants.clear();
         self.stale = Stale::All;

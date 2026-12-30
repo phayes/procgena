@@ -5,19 +5,21 @@ pub(super) use inspector::Inspector;
 mod library;
 mod lodlets;
 pub(super) use lodlets::LodletsMenu;
+mod picker;
+pub(super) use picker::Picker;
+use picker::{CardSize, Choice, Current, Limit, Pickers, Scope, named, recipe_id};
 mod terrain;
 mod viewport;
 mod world;
 pub(super) use world::WorldView;
 
-#[cfg(test)]
 use super::Library;
 use super::library::settle_links;
 use super::{Dialog, Editor, FLORA_SEEDS, seed_offset};
 use crate::preview::{Mode, Preview, View};
 use crate::recipes::{RecipeId, TERRAIN, family, kinds, metadata, validate};
 use bevy_egui::egui::{self, *};
-use procgena_core::library::{BUILTIN, Layer, Reference};
+use procgena_core::library::{Layer, Reference};
 use procgena_gpu::Specimen;
 
 const INK: Color32 = Color32::from_rgb(20, 25, 27);
@@ -33,19 +35,6 @@ const ACTIVE: Color32 = Color32::from_rgb(52, 72, 59);
 /// reference comes back as it is.
 fn reference_key(reference: &str) -> &str {
     Reference::parse(reference).map_or(reference, |parsed| parsed.key)
-}
-
-/// Whether `reference` names the recipe `key`, which is built in when
-/// `builtin` is true. A bare key names a recipe of either layer,
-/// `builtin:key` only the built-in one, and any other namespace only the
-/// project's.
-fn names_recipe(reference: &str, key: &str, builtin: bool) -> bool {
-    Reference::parse(reference).is_ok_and(|parsed| {
-        parsed.key == key
-            && parsed
-                .namespace
-                .is_none_or(|namespace| (namespace == BUILTIN) == builtin)
-    })
 }
 
 /// Keep a long picker searchable without storing queries in recipe drafts.
@@ -326,7 +315,10 @@ impl Editor {
     /// Handles the keys pressed in this frame. Pass whether the picture shows a
     /// plant drawn with LODlets, which has no parts to isolate.
     fn shortcuts(&mut self, ctx: &Context, lodlet: bool) {
-        if ctx.egui_wants_keyboard_input() || !matches!(self.dialog, Dialog::None) {
+        if ctx.egui_wants_keyboard_input()
+            || !matches!(self.dialog, Dialog::None)
+            || self.picker.is_open()
+        {
             return;
         }
         // Escape closes one thing at a time, and an open list closes itself.
@@ -650,7 +642,7 @@ impl Editor {
                 .min_size(284.)
                 .max_size(max_inspector)
                 .frame(Frame::NONE.fill(PANEL).inner_margin(14))
-                .show(&mut root, |ui| self.inspector(ui));
+                .show(&mut root, |ui| self.inspector(ui, preview));
         } else {
             // Picking and Escape still change the selection while the dock is hidden.
             self.view.focus = self
@@ -671,6 +663,16 @@ impl Editor {
             })
             .inner;
         self.modal(ctx, preview);
+
+        // Every setting has had its turn to take the choice made for it.
+        self.picker.forget_choice();
+        self.visible.extend(self.picker.take_shown());
+        if matches!(self.dialog, Dialog::None) {
+            self.picker
+                .show(ctx, &mut self.library, preview, &mut self.visible);
+        } else {
+            self.picker.close();
+        }
         self.view.plant = self.lodlets.plant();
         self.view.scene = self.lodlets.scene();
         size
@@ -704,20 +706,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn references_show_their_key_and_name_only_their_own_layer() {
+    fn references_show_their_key() {
         assert_eq!(reference_key("builtin:rolling_hills"), "rolling_hills");
         assert_eq!(reference_key("my_forest:hills"), "hills");
         assert_eq!(reference_key("rolling_hills"), "rolling_hills");
         assert_eq!(reference_key("Custom settings"), "Custom settings");
-
-        // A bare key names either layer; a namespace names one.
-        assert!(names_recipe("hills", "hills", true) && names_recipe("hills", "hills", false));
-        assert!(names_recipe("builtin:hills", "hills", true));
-        assert!(!names_recipe("builtin:hills", "hills", false));
-        assert!(names_recipe("my_forest:hills", "hills", false));
-        assert!(!names_recipe("my_forest:hills", "hills", true));
-        assert!(!names_recipe("builtin:hills", "dunes", true));
-        assert!(!names_recipe("a:b:c", "c", true));
     }
 
     #[test]

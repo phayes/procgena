@@ -4,6 +4,7 @@ description: |-
 
   The small leaves are not modelled; the thin twigs stand in for them.
 group: Shrubs
+tags: [shrub, heath, dryland, tall]
 plant:
   density: 0.7
   height:

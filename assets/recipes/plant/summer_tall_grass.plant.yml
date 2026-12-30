@@ -1,6 +1,7 @@
 name: Summer tall grass
 description: Tall, wide, green summer blades, very translucent.
 group: Grasses
+tags: [grass, meadow, grassland, summer, tall, green]
 plant:
   density: 40.0
   height:

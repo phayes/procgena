@@ -1,6 +1,7 @@
 name: Cornflower
 description: Blue flowers on tall stems, like cornflowers in a rye field.
 group: Ground cover
+tags: [flower, meadow, farmland, summer, blue]
 plant:
   density: 20.0
   height:

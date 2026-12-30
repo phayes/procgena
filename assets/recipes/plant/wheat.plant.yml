@@ -1,6 +1,7 @@
 name: Wheat
 description: Golden, stiff stems with a sheen.
 group: Grasses
+tags: [grass, crop, farmland, summer, yellow]
 plant:
   density: 90.0
   height:

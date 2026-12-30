@@ -6,9 +6,9 @@ mod flora;
 mod widgets;
 use super::super::library::Draft;
 use super::*;
-use procgena_core::library::{Layer, Library as CoreLibrary};
+use crate::studio::library::Library;
 use procgena_core::meta::{
-    ChoiceLists, ControlKind, Scale, SettingLayout, SettingMeta, choice_index, pick_choice,
+    ChoiceLists, Choices, ControlKind, Scale, SettingLayout, SettingMeta, choice_index, pick_choice,
 };
 use procgena_gpu::part;
 use serde_json::Value;
@@ -150,32 +150,6 @@ impl Inspector {
     }
 }
 
-/// The choice lists of `kind`, titled from `library` (see
-/// [`choice_lists`](crate::recipes::choice_lists)). A stone's texture sets
-/// also offer the project's textures, titled "· Project", in place of
-/// built-in ones with the same key.
-fn texture_choices(kind: &str, library: &CoreLibrary) -> ChoiceLists {
-    let mut lists = crate::recipes::choice_lists(kind, library);
-    if kind == "stone" {
-        let slot = "texture_sets";
-        let textures = library.entries("texture");
-        for entry in textures.iter().filter(|e| e.layer == Layer::Project) {
-            let mut choices = lists.get(slot).unwrap_or_default().to_vec();
-            choices.retain(|c| {
-                !c.value
-                    .as_str()
-                    .is_some_and(|s| s.eq_ignore_ascii_case(&entry.key))
-            });
-            choices.push(procgena_core::meta::Choice {
-                value: Value::String(entry.key.clone()),
-                label: format!("{} · Project", entry.name),
-            });
-            lists = lists.with(slot, choices);
-        }
-    }
-    lists
-}
-
 /// The other names and tags of `draft`'s recipe, on one line under its
 /// name, if it has any. They can't be edited here.
 pub(super) fn names_and_tags(ui: &mut Ui, draft: &Draft) {
@@ -215,17 +189,17 @@ pub(super) fn names_and_tags(ui: &mut Ui, draft: &Draft) {
 }
 
 impl Editor {
-    pub(super) fn inspector(&mut self, ui: &mut Ui) {
+    pub(super) fn inspector(&mut self, ui: &mut Ui, preview: &Preview) {
         if self.library.current().current.kind == crate::recipes::BIOME {
-            self.biome_inspector(ui);
+            self.biome_inspector(ui, preview);
             return;
         }
         if self.is_patch() {
-            self.ecotope_inspector(ui);
+            self.ecotope_inspector(ui, preview);
             return;
         }
         if self.is_world() {
-            self.world_inspector(ui);
+            self.world_inspector(ui, preview);
             return;
         }
         let d = self.library.current();
@@ -327,13 +301,18 @@ impl Editor {
         if self.view.focus == 0 {
             self.view.isolate = false;
         }
-        let meta = &metadata(kind).0;
+        let (meta, lists) = metadata(kind);
+        let mut pickers = Pickers {
+            picker: &mut self.picker,
+            library: &self.library,
+            preview,
+        };
         if kind == "flora" {
             flora::show(
                 ui,
                 inspector,
                 &mut self.view,
-                &self.library.core().entries("texture"),
+                &mut pickers,
                 &d.key,
                 &mut next,
                 saved,
@@ -343,7 +322,6 @@ impl Editor {
             let changes = inspector.changed || inspector.inherited;
             let filtered = changes || !query.is_empty();
             let scope = inspector.scope;
-            let lists = &texture_choices(kind, self.library.core());
             let mut layout = meta.layout(&initial.value);
             for section in &mut layout {
                 for group in &mut section.groups {
@@ -431,7 +409,7 @@ impl Editor {
                                 let mut body = |ui: &mut Ui| {
                                     for row in &g.settings {
                                         ui.push_id((kind, &d.key, row.path.to_string()), |ui| {
-                                            setting(ui, row, lists, &mut next, saved, None);
+                                            setting(ui, row, lists, &mut next, saved, &mut pickers);
                                         });
                                     }
                                 };
@@ -519,29 +497,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn texture_titles_come_from_the_library() {
-        let mut library = crate::recipes::builtin_library();
+    fn texture_settings_offer_what_their_kind_accepts() {
+        let mut core = crate::recipes::builtin_library();
         let text = "name: Mossy Slab\nbase: builtin:silver_furrowed_bark\n";
-        library.add("texture", "mossy_slab", text, None).unwrap();
+        core.add("texture", "mossy_slab", text, None).unwrap();
+        let library = Library::of_builtin(core);
+        let scope = |kind: &str, list: &str| {
+            let choices = metadata(kind).1.get(list).unwrap();
+            (
+                widgets::textures("Texture", kind, choices, &library),
+                choices.len(),
+            )
+        };
+        let own = RecipeId::recipe("texture", "mossy_slab", false);
 
-        // Built-in textures keep their titles from the library.
-        let lists = texture_choices("deadwood", &library);
-        let barks = lists.get("bark_textures").unwrap();
-        let willow = barks
-            .iter()
-            .find(|c| c.value == "reticulate_willow_bark")
-            .unwrap();
-        assert_eq!(willow.label, "Reticulate Willow Bark");
+        // Dead wood refuses textures outside its list, and can have none.
+        let (bark, count) = scope("deadwood", "bark_textures");
+        let Limit::Only(ids) = &bark.limit else {
+            panic!("dead wood takes only its own textures");
+        };
+        assert_eq!(ids.len(), count - 1, "every texture of the list exists");
+        assert!(ids.contains(&RecipeId::recipe("texture", "reticulate_willow_bark", true)));
+        assert!(!ids.contains(&own));
+        assert_eq!(bark.extras, ["None"]);
 
-        // A stone also offers the project's textures, after the built-in ones.
-        let builtin = crate::recipes::choice_lists("stone", &library);
-        let builtin = builtin.get("texture_sets").unwrap();
-        let lists = texture_choices("stone", &library);
-        let sets = lists.get("texture_sets").unwrap();
-        assert_eq!(sets[..builtin.len()], builtin[..]);
-        let project = sets.last().unwrap();
-        assert_eq!(project.value, "mossy_slab");
-        assert_eq!(project.label, "Mossy Slab · Project");
+        // A stone suggests its own and the project's, and takes any.
+        let (stone, count) = scope("stone", "texture_sets");
+        let Limit::Suggest(ids) = &stone.limit else {
+            panic!("a stone takes any texture");
+        };
+        assert_eq!(ids.len(), count + 1, "every texture of the list exists");
+        assert!(ids.contains(&own));
+        assert!(stone.extras.is_empty());
     }
 
     #[test]
@@ -780,6 +767,7 @@ mod tests {
         let mut editor = Editor::new(Library::open(None));
         let ctx = Context::default();
         theme(&ctx);
+        let preview = Preview::new(&mut Default::default(), &mut Default::default());
         let mut seen = std::collections::HashSet::new();
         let entries: Vec<(&'static str, String, bool)> = editor
             .library
@@ -808,7 +796,7 @@ mod tests {
                     },
                     |ui| {
                         let width = ui.available_width();
-                        editor.inspector(ui);
+                        editor.inspector(ui, &preview);
                         assert!(
                             ui.min_rect().width() <= width,
                             "{kind}/{tag} needed {} of {width}",

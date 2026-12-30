@@ -2,7 +2,6 @@
 //! from the same species profile used when reading a native document.
 use super::*;
 use crate::preview::View;
-use procgena_core::library::Entry;
 use procgena_flora::{choices, donor_keys, has_sprigs, is_integer, profile};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -383,7 +382,7 @@ pub(super) fn show(
     ui: &mut Ui,
     inspector: &mut Inspector,
     view: &mut View,
-    textures: &[Entry],
+    pickers: &mut Pickers,
     key: &str,
     next: &mut Specimen,
     saved: &Specimen,
@@ -510,7 +509,7 @@ pub(super) fn show(
                     }
                     for field in fields {
                         ui.push_id((key, field), |ui| {
-                            row(ui, field, info, textures, next, saved)
+                            row(ui, field, info, pickers, next, saved)
                         });
                     }
                     if !filtered {
@@ -801,7 +800,7 @@ fn row(
     ui: &mut Ui,
     key: &str,
     info: &Value,
-    textures: &[Entry],
+    pickers: &mut Pickers,
     next: &mut Specimen,
     saved: &Specimen,
 ) {
@@ -895,7 +894,7 @@ fn row(
         .on_hover_text(format!("{hint}\n{key}"));
     let mut field = cell(split + 4., reset - 4.);
     if key == "bark_texture" {
-        bark_picker(&mut field, textures, &mut value);
+        bark_picker(&mut field, pickers, &mut value);
     } else if let Some(bounds) = info["bounds"][key].as_array() {
         let lo = bounds[0].as_f64().unwrap();
         let hi = if key == "leafSize"
@@ -1061,41 +1060,38 @@ fn enum_picker(ui: &mut Ui, value: &mut Value, options: &[Value]) {
         });
 }
 
-/// Picks the bark texture `value` names from `textures`, the library's
-/// texture entries, project first.
-fn bark_picker(ui: &mut Ui, textures: &[Entry], value: &mut Value) {
-    let textures = textures.iter();
-    let source = textures
-        .clone()
-        .find(|d| value.as_str() == Some(d.key.as_str()));
-    let name = source.map_or("Species bark", |d| d.name.as_str());
-    ComboBox::from_id_salt("texture")
-        .width(ui.available_width())
-        .selected_text(name)
-        .truncate()
-        .show_ui(ui, |ui| {
-            let query = search_picker(ui, "Find texture");
-            if ui
-                .selectable_label(value.as_str() == Some(""), "Species bark")
-                .clicked()
-            {
-                *value = "".into();
+/// Picks the bark texture `value` names, or the species' own bark when it is
+/// empty.
+fn bark_picker(ui: &mut Ui, pickers: &mut Pickers, value: &mut Value) {
+    let library = pickers.library;
+    let suggested = || {
+        library
+            .pickable("texture")
+            .map(|(entry, _)| entry)
+            .filter(|entry| entry.group == "Bark" || entry.layer == Layer::Project)
+            .map(recipe_id)
+            .collect()
+    };
+    let choice = pickers.texture(
+        ui,
+        Id::new("flora bark"),
+        value.as_str().filter(|key| !key.is_empty()),
+        Current::Extra(0),
+        || {
+            Scope::new("Bark", &["texture"])
+                .limit(Limit::Suggest(suggested()))
+                .extra("Species bark")
+        },
+    );
+    match choice {
+        Some(Choice::Recipe(id)) => {
+            if let Some(entry) = library.entry(&id) {
+                *value = library.reference(entry).into();
             }
-            for d in textures {
-                if !query.is_empty()
-                    && !d.name.to_lowercase().contains(&query)
-                    && !d.key.contains(&query)
-                {
-                    continue;
-                }
-                if ui
-                    .selectable_label(value.as_str() == Some(d.key.as_str()), &d.name)
-                    .clicked()
-                {
-                    *value = d.key.clone().into();
-                }
-            }
-        });
+        }
+        Some(Choice::Extra(_)) => *value = "".into(),
+        None => {}
+    }
 }
 
 #[cfg(test)]

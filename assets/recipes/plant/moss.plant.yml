@@ -1,6 +1,7 @@
 name: Moss
 description: "Very short, wide and folded: a moss or lichen carpet, gathered into small cushions."
 group: Ground cover
+tags: [moss, woodland, shade, low, green]
 plant:
   density: 200.0
   height:

@@ -1,6 +1,7 @@
 name: Pampas
 description: A fountain of arching leaves with tall cream plumes.
 group: Grasses
+tags: [grass, grassland, tussock, tall]
 plant:
   density: 70.0
   height:

@@ -59,40 +59,38 @@ fn source_name(source: &Value) -> &str {
     source_reference(source).map_or("Inline settings", reference_key)
 }
 
-impl Editor {
-    fn source_picker(&self, ui: &mut Ui, kind: &str, value: &mut Value) {
-        let reference = source_reference(value);
-        let selected = source_name(value);
-        let mut replacement = None;
-        ComboBox::from_id_salt(kind)
-            .width(ui.available_width().min(230.))
-            .selected_text(selected)
-            .show_ui(ui, |ui| {
-                for (entry, _) in self.library.pickable(kind) {
-                    let builtin = entry.layer == Layer::BuiltIn;
-                    let label = if builtin {
-                        entry.name.clone()
-                    } else {
-                        format!("{} · project", entry.name)
-                    };
-                    if ui
-                        .selectable_label(
-                            reference.is_some_and(|r| names_recipe(r, &entry.key, builtin)),
-                            label,
-                        )
-                        .clicked()
-                    {
-                        // The reference; the inspector links it.
-                        replacement = Some(self.library.reference(entry).into());
-                    }
-                }
-            });
-        if let Some(v) = replacement {
-            *value = v;
-        }
+/// Shows the recipe of kind `kind` that `value`, a Biome's terrain or a
+/// rule's Ecotope, names, and lets the user choose another. `target` names
+/// the setting.
+fn source_card(
+    ui: &mut Ui,
+    target: Id,
+    kind: &'static str,
+    value: &mut Value,
+    picker: &mut Picker,
+    (library, preview): (&Library, &Preview),
+) {
+    let current = source_reference(value)
+        .and_then(|reference| named(library, kind, reference))
+        .map_or(Current::Other(source_name(value)), Current::Recipe);
+    let choice = picker.card(
+        ui,
+        target,
+        CardSize::Large,
+        current,
+        (library, preview),
+        || Scope::new(family(kind), &[kind]),
+    );
+    if let Some(Choice::Recipe(id)) = choice
+        && let Some(entry) = library.entry(&id)
+    {
+        // The reference; the inspector links it.
+        *value = library.reference(entry).into();
     }
+}
 
-    pub(super) fn biome_inspector(&mut self, ui: &mut Ui) {
+impl Editor {
+    pub(super) fn biome_inspector(&mut self, ui: &mut Ui, preview: &Preview) {
         let draft = self.library.current();
         let mut spec = draft.current.clone();
         let mut value = (*spec.value).clone();
@@ -124,7 +122,14 @@ impl Editor {
         ui.separator();
 
         caption(ui, "Terrain");
-        self.source_picker(ui, TERRAIN, &mut value["terrain"]);
+        source_card(
+            ui,
+            Id::new(("biome terrain", &draft.key)),
+            TERRAIN,
+            &mut value["terrain"],
+            &mut self.picker,
+            (&self.library, preview),
+        );
         ui.separator();
 
         caption(ui, "Borders");
@@ -145,9 +150,18 @@ impl Editor {
             .expect("serialized rule map");
         ui.horizontal_wrapped(|ui| {
             caption(ui, "Ecotopes");
-            if ui.button("+ Ecotope").clicked() {
+            let choice = self.picker.button(
+                ui,
+                Id::new(("biome rule", &draft.key)),
+                "+ Ecotope",
+                &self.library,
+                || Scope::new(family(ECOTOPE), &[ECOTOPE]),
+            );
+            if let Some(Choice::Recipe(id)) = choice
+                && let Some(entry) = self.library.entry(&id)
+            {
                 let rule = json!({
-                    "ecotope": "meadow",
+                    "ecotope": self.library.reference(entry),
                     "landforms": [],
                     "required": [],
                     "excluded": [],
@@ -189,7 +203,14 @@ impl Editor {
                     .default_open(index == 0)
                     .show(ui, |ui| {
                         edit = key_controls(ui, &key);
-                        self.source_picker(ui, ECOTOPE, &mut rule["ecotope"]);
+                        source_card(
+                            ui,
+                            Id::new(("biome ecotope", &draft.key, &key)),
+                            ECOTOPE,
+                            &mut rule["ecotope"],
+                            &mut self.picker,
+                            (&self.library, preview),
+                        );
                         number(ui, rule, "weight", "Weight", 0.0..=1., 0.01);
                         number(ui, rule, "blend_metres", "Blend (m)", 0.0..=128., 0.1);
                         tags(

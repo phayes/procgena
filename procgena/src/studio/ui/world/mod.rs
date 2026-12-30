@@ -64,7 +64,13 @@ fn colour(key: &str) -> Color32 {
         "islands" => [57, 172, 141],
         "shallow_ocean" => [50, 130, 166],
         "deep_ocean" => [38, 67, 114],
-        _ => [142, 139, 116],
+        // The others, such as a project's, each get a hue of their own.
+        _ => {
+            let mut hash = procgena_core::ContentHasher::new();
+            hash.write_str(key);
+            let hue = (hash.finish() % 360) as f32 / 360.;
+            return ecolor::Hsva::new(hue, 0.45, 0.72, 1.).into();
+        }
     };
     Color32::from_rgb(r, g, b)
 }
@@ -90,6 +96,12 @@ impl WorldView {
         self.weighted = None;
         self.pair = None;
         self.fit();
+    }
+    /// Makes the World and its pictures again when they are next shown.
+    /// Call it when the library's Biomes may have changed.
+    pub(crate) fn forget_biomes(&mut self) {
+        self.current = None;
+        self.thumbnails.clear();
     }
     pub(crate) fn fit(&mut self) {
         self.map.fit();
@@ -183,7 +195,7 @@ impl WorldView {
 }
 
 impl Editor {
-    pub(in crate::studio::ui) fn world_inspector(&mut self, ui: &mut Ui) {
+    pub(in crate::studio::ui) fn world_inspector(&mut self, ui: &mut Ui, preview: &Preview) {
         let draft = self.library.current();
         let spec = draft.current.clone();
         self.world.sync(&spec, &self.library.biomes);
@@ -248,21 +260,20 @@ impl Editor {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().slider_width = (ui.available_width() - 183.).max(65.);
+                let mut pickers = Pickers {
+                    picker: &mut self.picker,
+                    library: &self.library,
+                    preview,
+                };
                 match self.world.tab {
-                    Tab::Biomes => self
-                        .world
-                        .biomes(ui, &mut options, self.library.biome_list()),
+                    Tab::Biomes => self.world.biomes(ui, &mut options, &mut pickers),
                     Tab::Affinity => {
                         self.world
                             .affinity(ui, &mut options, self.library.biome_list())
                     }
-                    Tab::Region => {
-                        visit = self
-                            .world
-                            .region(ui, &mut options, self.library.biome_list())
-                    }
+                    Tab::Region => visit = self.world.region(ui, &mut options, &mut pickers),
                     Tab::Geography => {
-                        controls::geography(ui, &mut next, &draft.saved);
+                        controls::geography(ui, &mut next, &draft.saved, &mut pickers);
                         let centre = self.world.selected.and_then(|id| {
                             self.world
                                 .model
@@ -282,8 +293,8 @@ impl Editor {
         self.library
             .selected()
             .edit(next, ui.input(|i| i.pointer.primary_down()));
-        if let Some(key) = visit
-            && let Some(id) = self.library.find(TERRAIN, &key, true)
+        if let Some(reference) = visit
+            && let Some(id) = named(&self.library, TERRAIN, &reference)
         {
             self.select(id);
             self.group = family(TERRAIN).into();
@@ -402,6 +413,62 @@ mod tests {
             w.biome(RegionKey(IVec2::new(-7, 2)).id()).recipe.key,
             "desert"
         );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_world_names_project_biomes_beside_built_in_ones() {
+        use procgena_core::library::recipe_path;
+        let folder =
+            std::env::temp_dir().join(format!("procgena-world-biomes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let library = Library::open(Some(&folder));
+        let project = library.project.as_ref().unwrap();
+        let write = |key: &str, text: &str| {
+            let path = recipe_path(project.recipes(), recipes::BIOME, key);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write("plains", "name: My plains\nbiome:\n  terrain: mountains\n");
+        write("broken", "biome:\n  terrain: no_such_land\n");
+        let mut library = Library::open(Some(&folder));
+        assert!(library.note.contains("broken"), "{}", library.note);
+        let own = library
+            .biome_list()
+            .iter()
+            .find(|b| b.name == "My plains")
+            .expect("the project's Biome is listed")
+            .key
+            .to_string();
+        assert!(own.ends_with(":plains"), "{own}");
+
+        // A Biome that a World doesn't name leaves it as it was.
+        let spec = library.open_key(WORLD, "archipelago", true).current.clone();
+        let options = recipes::world(&spec).unwrap();
+        let ids: Vec<RegionId> = (-4..4).map(|x| RegionKey(IVec2::new(x, 1)).id()).collect();
+        let builtin = BiomeRecipe::built_in(library.core()).unwrap();
+        let before = World::with_biomes(options.clone(), builtin).unwrap();
+        let after = recipes::world_of(options.clone(), &library.biomes).unwrap();
+        for (a, b) in before.biomes(&ids).iter().zip(after.biomes(&ids)) {
+            assert_eq!(a.recipe.key, b.recipe.key);
+        }
+
+        // Each pin finds its own `plains`, also after saving.
+        let mut pinned = options;
+        pinned.pins.push(BiomePin::region(ids[0], own.clone()));
+        pinned.pins.push(BiomePin::region(ids[1], "plains"));
+        let id = library.find(WORLD, "archipelago", true).unwrap();
+        library.activate(id).unwrap();
+        let mut spec = spec;
+        spec.value = Arc::new(to_value(&pinned));
+        library.selected().edit(spec, false);
+        library.save(Some("Mixed")).unwrap();
+        let mut reopened = Library::open(Some(&folder));
+        let saved = reopened.open_key(WORLD, "mixed", false).saved.clone();
+        let world = recipes::world_of(recipes::world(&saved).unwrap(), &reopened.biomes).unwrap();
+        assert_eq!(world.biome(ids[0]).recipe.name, "My plains");
+        assert_eq!(world.biome(ids[0]).recipe.key, own);
+        assert_eq!(world.biome(ids[1]).recipe.key, "plains");
         std::fs::remove_dir_all(folder).unwrap();
     }
 

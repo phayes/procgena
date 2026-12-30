@@ -51,15 +51,6 @@ struct Neighbour {
     key: String,
 }
 
-impl Neighbour {
-    fn from_entry(entry: &procgena_core::library::Entry) -> Self {
-        Self {
-            builtin: entry.layer == procgena_core::library::Layer::BuiltIn,
-            key: entry.key.clone(),
-        }
-    }
-}
-
 /// The recipe chosen for the regions around the one being edited, for each
 /// kind that has neighbours. `None` puts the edited recipe there too.
 struct Neighbours {
@@ -105,6 +96,7 @@ struct Editor {
     unreadable: std::collections::HashSet<RecipeId>,
     inspector: ui::Inspector,
     lodlets: ui::LodletsMenu,
+    picker: ui::Picker,
     group: String,
     dialog: Dialog,
     rotating: bool,
@@ -352,6 +344,7 @@ impl Editor {
             unreadable: default(),
             inspector: default(),
             lodlets: default(),
+            picker: default(),
             search: String::new(),
             reveal: true,
             library_height: 0.,
@@ -473,6 +466,7 @@ fn editor(
     if editor.library.take_stale() == library::Stale::All {
         preview.forget_thumbnails(&mut textures);
         editor.unreadable.clear();
+        editor.world.forget_biomes();
     }
     let size = editor.show(ctx, &preview);
     thumbnails(&mut editor, &mut preview, &mut images, &mut textures);

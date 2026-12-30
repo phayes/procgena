@@ -1,6 +1,7 @@
 name: Leaf litter
 description: "Wide, flat, drooping: fallen leaves lying over the ground."
 group: Ground cover
+tags: [litter, woodland, autumn, low]
 plant:
   density: 40.0
   height:

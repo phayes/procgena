@@ -129,16 +129,6 @@ pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
     }
 }
 
-/// The choice lists of `kind`, as [`metadata`] gives them, with each
-/// texture choice titled as `library` names it.
-pub fn choice_lists(kind: &str, library: &Library) -> ChoiceLists {
-    if kind == WORLD || kind == TERRAIN {
-        metadata(kind).1.clone()
-    } else {
-        procgena_gpu::choice_lists(kind, library)
-    }
-}
-
 pub fn resolve(r: &Library, kind: &str, key: &str, layer: Layer) -> Result<Specimen, String> {
     if kind == BIOME {
         let recipe = r
@@ -232,8 +222,36 @@ pub fn texture_names(spec: &Specimen) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// The built-in Biomes a World chooses among, or why they couldn't be read.
+/// The Biomes a World can name, or why the built-in ones couldn't be read.
 pub type Biomes = Result<Vec<BiomeRecipe>, BuiltInBiomesError>;
+
+/// The Biomes of `library` that a World can name: the built-in ones, then
+/// the project's under their qualified keys. The project Biomes that can't
+/// be read are left out, and `issues` says why.
+pub fn biomes(library: &Library, issues: &mut Vec<String>) -> Biomes {
+    let mut biomes = BiomeRecipe::built_in(library)?;
+    for biome in BiomeRecipe::of_project(library)? {
+        match biome {
+            Ok(biome) => biomes.push(biome),
+            Err(error) => issues.push(error.to_string()),
+        }
+    }
+    Ok(biomes)
+}
+
+/// Whether `options` name the Biome `key` anywhere.
+fn names_biome(options: &WorldOptions, key: &str) -> bool {
+    options.pins.iter().any(|pin| pin.biome == key)
+        || options.biomes.fallback == key
+        || options.biomes.rules.iter().any(|rule| rule.biome == key)
+        || options.biome_selection.as_ref().is_some_and(|s| {
+            s.suitability.contains_key(key)
+                || s.compatibility
+                    .pairs
+                    .iter()
+                    .any(|pair| pair.a == key || pair.b == key)
+        })
+}
 
 /// The World for `options`, choosing among `biomes`.
 ///
@@ -242,7 +260,15 @@ pub type Biomes = Result<Vec<BiomeRecipe>, BuiltInBiomesError>;
 /// Why `biomes` couldn't be read, or why the World can't be made.
 pub fn world_of(options: WorldOptions, biomes: &Biomes) -> Result<World, String> {
     let biomes = biomes.as_ref().map_err(ToString::to_string)?;
-    World::with_biomes(options, biomes.clone()).map_err(|e| e.to_string())
+
+    // A World is shaped by every Biome it is given, used or not, so a
+    // project Biome joins only the Worlds that name it.
+    let wanted = biomes
+        .iter()
+        .filter(|biome| !biome.key.contains(':') || names_biome(&options, &biome.key))
+        .cloned()
+        .collect();
+    World::with_biomes(options, wanted).map_err(|e| e.to_string())
 }
 
 /// Checks the settings of `spec`. A World is checked against `biomes`, the

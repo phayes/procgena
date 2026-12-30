@@ -1,5 +1,6 @@
 name: Agave
 group: Studio
+tags: [succulent, desert, dryland, evergreen, rosette]
 description: A rosette of thick, folded blue-green blades with pale tips.
 base: builtin:broad_leaf
 plant:

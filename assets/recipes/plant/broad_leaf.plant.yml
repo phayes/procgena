@@ -1,6 +1,7 @@
 name: Broad leaf
 description: Wide, folded leaves that arch over, like plantain or dock.
 group: Ground cover
+tags: [weed, meadow, woodland, broad-leaved, low]
 plant:
   density: 20.0
   height:

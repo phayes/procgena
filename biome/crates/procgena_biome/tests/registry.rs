@@ -430,6 +430,27 @@ fn built_in_biomes_are_the_files_in_library_order() {
     let with_project = BiomeRecipe::built_in(&library).unwrap();
     assert_eq!(with_project, built_in);
 
+    // It is listed among the project's, under the project's namespace, and
+    // one that can't be read doesn't hide the others.
+    library.set_namespace("my_forest").unwrap();
+    library
+        .add("biome", "marsh", "biome:\n  terrain: no_such_land\n", None)
+        .unwrap();
+    let project = BiomeRecipe::of_project(&library).unwrap();
+    assert_eq!(project.len(), 2);
+    let read: Vec<&BiomeRecipe> = project.iter().flatten().collect();
+    assert_eq!(read.len(), 1);
+    assert_eq!(read[0].key, "my_forest:plains");
+    assert_ne!(
+        Some(&read[0].biome),
+        built_in
+            .iter()
+            .find(|b| b.key == "plains")
+            .map(|b| &b.biome)
+    );
+    let error = project.iter().find_map(|b| b.as_ref().err()).unwrap();
+    assert!(error.to_string().contains("my_forest:marsh"), "{error}");
+
     // A library without the Biome kind is an error.
     let mut bare = Library::new();
     procgena_biome::register(&mut bare);

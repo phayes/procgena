@@ -1,6 +1,7 @@
 name: Clover
 description: Low, broad, dark leaves lying over, like clover.
 group: Ground cover
+tags: [meadow, broad-leaved, low]
 plant:
   density: 100.0
   height:

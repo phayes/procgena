@@ -90,39 +90,16 @@ const TEXTURE_SLOTS: [&str; 6] = [
     "stem_textures",
 ];
 
-/// The choice lists of `kind`, as [`metadata`] gives them, with each
-/// texture that a list picks by its key titled as `library`'s built-in
-/// texture of that key is named. A choice keeps its key as its value, and
-/// keeps its label when `library` has no such texture.
-///
-/// # Panics
-///
-/// For a kind that isn't one of [`KINDS`].
+/// Whether the choice list named `list` holds textures, by key: see
+/// [`metadata`]. A null value among them means no texture.
 #[must_use]
-pub fn choice_lists(kind: &str, library: &Library) -> ChoiceLists {
-    let mut lists = metadata(kind).1.clone();
-    let textures = library.entries(TextureRecipe::KIND);
-    for slot in TEXTURE_SLOTS {
-        let Some(choices) = lists.get(slot) else {
-            continue;
-        };
-        let mut choices = choices.to_vec();
-        for choice in &mut choices {
-            let builtin = textures.iter().find(|entry| {
-                entry.layer == Layer::BuiltIn && choice.value.as_str() == Some(entry.key.as_str())
-            });
-            if let Some(entry) = builtin {
-                choice.label.clone_from(&entry.name);
-            }
-        }
-        lists = lists.with(slot, choices);
-    }
-    lists
+pub fn picks_texture(list: &str) -> bool {
+    TEXTURE_SLOTS.contains(&list)
 }
 
 /// The settings metadata of `kind` and its choice lists. A choice list
-/// that picks a texture gives each texture's key as its label: see
-/// [`choice_lists`] for their titles.
+/// that [picks a texture](picks_texture) gives each texture's key as its
+/// label; look the key up in a library for its name.
 ///
 /// # Panics
 ///
@@ -309,7 +286,9 @@ pub(super) fn surface(key: &str) -> Result<String, String> {
 }
 
 #[test]
-fn surface_pickers_show_titles_and_store_keys() {
+fn surface_pickers_store_the_keys_of_named_textures() {
+    let library = asset_library();
+    let textures = library.entries(TextureRecipe::KIND);
     for (kind, slot, key, title) in [
         (
             "stone",
@@ -330,13 +309,14 @@ fn surface_pickers_show_titles_and_store_keys() {
             "Pale Reticulate Stipe",
         ),
     ] {
-        let lists = choice_lists(kind, &asset_library());
-        let list = lists.get(slot).unwrap();
-        let choice = list.iter().find(|item| item.value == key).unwrap();
-        assert_eq!(choice.label, title);
+        assert!(picks_texture(slot));
+        let list = metadata(kind).1.get(slot).unwrap();
+        assert!(list.iter().any(|item| item.value == key));
+        let entry = textures.iter().find(|entry| entry.key == key).unwrap();
+        assert_eq!(entry.name, title);
     }
-    let lists = choice_lists("mushroom", &asset_library());
-    let stems = lists.get("stem_textures").unwrap();
+    assert!(!picks_texture("end_shapes"));
+    let stems = metadata("mushroom").1.get("stem_textures").unwrap();
     assert_eq!(stems[0].label, "None");
     assert!(stems[0].value.is_null());
 }

@@ -1,6 +1,7 @@
 name: Yellow flowers
 description: Small yellow flowers, like buttercups.
 group: Ground cover
+tags: [flower, meadow, summer, yellow]
 plant:
   density: 40.0
   width: 0.01

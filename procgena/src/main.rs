@@ -29,6 +29,8 @@ fn main() -> AppExit {
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "Procgena".into(),
+            // A screenshot is taken without showing the window.
+            visible: !cfg!(debug_assertions) || std::env::var_os("PROCGENA_SCREENSHOT").is_none(),
             resolution: (1440, 900).into(),
             resize_constraints: WindowResizeConstraints {
                 min_width: 760.,
@@ -54,8 +56,39 @@ fn main() -> AppExit {
                   mut frames: Local<usize>,
                   mut started: Local<Option<std::time::Instant>>,
                   mut capture_frame: Local<Option<usize>>,
+                  context: Single<Entity, With<bevy_egui::PrimaryEguiContext>>,
+                  mut input: MessageWriter<bevy_egui::input::EguiInputEvent>,
                   preview: Res<preview::Preview>| {
                 *frames += 1;
+                // Click the window's controls, one place after another.
+                if let Ok(points) = std::env::var("PROCGENA_CLICK") {
+                    use bevy_egui::egui::{Event, Modifiers, PointerButton, pos2};
+                    for (i, point) in points.split(';').enumerate() {
+                        let Some((x, y)) = point.split_once(',') else {
+                            continue;
+                        };
+                        let (Ok(x), Ok(y)) = (x.parse(), y.parse()) else {
+                            continue;
+                        };
+                        let start = 20 + i * 6;
+                        let mut send = |event| {
+                            input.write(bevy_egui::input::EguiInputEvent {
+                                context: *context,
+                                event,
+                            });
+                        };
+                        if *frames == start {
+                            send(Event::PointerMoved(pos2(x, y)));
+                        } else if *frames == start + 1 || *frames == start + 2 {
+                            send(Event::PointerButton {
+                                pos: pos2(x, y),
+                                button: PointerButton::Primary,
+                                pressed: *frames == start + 1,
+                                modifiers: Modifiers::NONE,
+                            });
+                        }
+                    }
+                }
                 if *frames == 24
                     && let Ok(point) = std::env::var("PROCGENA_PICK")
                     && let Some((x, y)) = point.split_once(',')

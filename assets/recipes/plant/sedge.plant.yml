@@ -1,5 +1,6 @@
 name: Sedge
 group: Studio
+tags: [sedge, wetland, tussock]
 description: A spray of arching blades with straw-coloured seed heads.
 base: builtin:marram
 plant:

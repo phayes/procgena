@@ -1,7 +1,7 @@
 //! GPU growth and meshing from authored generator options.
 //! Only export and conformance tests request a vertex readback.
 mod recipe;
-pub use recipe::{KINDS, Specimen, asset_library, choice_lists, family, metadata, part};
+pub use recipe::{KINDS, Specimen, asset_library, family, metadata, part, picks_texture};
 mod deadwood;
 mod flora;
 pub mod flora_maps;

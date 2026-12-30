@@ -1,6 +1,7 @@
 name: Seed heads
 description: Thin stems with pale seed heads, like timothy or foxtail.
 group: Ground cover
+tags: [grass, meadow, summer]
 plant:
   density: 40.0
   height:

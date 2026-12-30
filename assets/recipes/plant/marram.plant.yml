@@ -1,6 +1,7 @@
 name: Marram
 description: Blue-grey, rolled, waxy dune grass, gathered in separate clumps.
 group: Grasses
+tags: [grass, coastal, dune, tussock, blue]
 plant:
   density: 45.0
   height:

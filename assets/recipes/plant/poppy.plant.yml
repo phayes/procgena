@@ -1,6 +1,7 @@
 name: Poppy
 description: Red flowers on tall stems, like field poppies.
 group: Ground cover
+tags: [flower, meadow, farmland, summer, red]
 plant:
   density: 20.0
   height:

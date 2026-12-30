@@ -17,7 +17,7 @@ pub(super) fn add(map: &mut Map<String, Value>, prefix: &str, value: Value) {
 /// What an Ecotope entry's asset is drawn from, as written: its recipe
 /// reference, its base's, a TreeGen species, or "Custom settings". For a
 /// link, what its reference names.
-fn entry_source(asset: &Value) -> &str {
+pub(super) fn entry_source(asset: &Value) -> &str {
     let asset = procgena_core::library::link_parts(asset).map_or(asset, |(reference, _)| reference);
     asset
         .as_str()
@@ -122,8 +122,41 @@ pub(super) fn change_key(
         }
     }
 }
+/// The recipes an entry of a cover or points layer can place.
+fn assets(cover: bool) -> Scope {
+    if cover {
+        Scope::new("Ground cover", &["plant"])
+    } else {
+        Scope::new("Points", &POINTS)
+    }
+}
+
+/// The kind and source an entry places the recipe `id` with. The source is a
+/// reference, so later edits to the recipe reach the Ecotope; the inspector
+/// links it.
+fn asset_source(library: &Library, id: &RecipeId) -> Option<(&'static str, Value)> {
+    let entry = library.entry(id)?;
+    let reference = library.reference(entry);
+    let source = if entry.kind == "flora" {
+        json!({"base": reference, "game_level": "game"})
+    } else {
+        Value::String(reference)
+    };
+    Some((entry.kind, source))
+}
+
+/// An entry of a cover or points layer that places `source`, of kind `kind`,
+/// with the usual density and spacing.
+fn new_entry(cover: bool, kind: &str, source: Value) -> Value {
+    let mut entry = defaults(cover);
+    let map = entry.as_object_mut().unwrap();
+    map.remove(if cover { "plant" } else { "flora" });
+    map.insert(kind.to_owned(), source);
+    entry
+}
+
 impl Editor {
-    pub(super) fn ecotope_inspector(&mut self, ui: &mut Ui) {
+    pub(super) fn ecotope_inspector(&mut self, ui: &mut Ui, preview: &Preview) {
         let draft = self.library.current();
         let mut spec = draft.current.clone();
         let mut value = (*spec.value).clone();
@@ -240,50 +273,21 @@ impl Editor {
                                     .find(|k| entry.get(*k).is_some())
                                     .unwrap_or("plant");
                                 let source = entry_source(&entry[old]);
-                                let label = reference_key(source);
-                                let mut replacement = None;
-                                ComboBox::from_id_salt("asset")
-                                    .width(ui.available_width().min(214.))
-                                    .selected_text(label)
-                                    .show_ui(ui, |ui| {
-                                        let query=super::search_picker(ui,"Filter recipes");
-                                        for family in
-                                            if cover { &["plant"][..] } else { &POINTS[..] }
-                                        {
-                                            caption(ui, family);
-                                            for (d, _) in self.library.pickable(family).filter(|(d, _)| {
-                                                    query.is_empty() || d.name.to_lowercase().contains(&query) || d.key.contains(&query)
-                                            }) {
-                                                let builtin = d.layer == Layer::BuiltIn;
-                                                let name = if builtin {
-                                                    d.name.clone()
-                                                } else {
-                                                    format!("{} · project", d.name)
-                                                };
-                                                if ui
-                                                    .selectable_label(
-                                                        names_recipe(source, &d.key, builtin),
-                                                        name,
-                                                    )
-                                                    .clicked()
-                                                {
-                                                    // The reference, so later edits to the
-                                                    // recipe reach the Ecotope; the inspector
-                                                    // links it.
-                                                    let reference = self.library.reference(d);
-                                                    let source = if *family == "flora" {
-                                                        json!({"base": reference, "game_level": "game"})
-                                                    } else {
-                                                        Value::String(reference)
-                                                    };
-                                                    replacement = Some((*family, source));
-                                                }
-                                            }
-                                        }
-                                    });
-                                if let Some((k, source)) = replacement {
+                                let current = named(&self.library, old, source)
+                                    .map_or(Current::Other(reference_key(source)), Current::Recipe);
+                                let choice = self.picker.card(
+                                    ui,
+                                    Id::new(("ecotope asset", &draft.key, key, &entry_key)),
+                                    CardSize::Large,
+                                    current,
+                                    (&self.library, preview),
+                                    || assets(cover),
+                                );
+                                if let Some(Choice::Recipe(id)) = choice
+                                    && let Some((kind, source)) = asset_source(&self.library, &id)
+                                {
                                     entry.as_object_mut().unwrap().remove(old);
-                                    entry[k] = source;
+                                    entry[kind] = source;
                                 }
                                 number(
                                     ui,
@@ -350,8 +354,17 @@ impl Editor {
                             });
                             change_key(entries, &entry_key, edit, &mut error);
                         }
-                        if ui.button("+ Entry").clicked() {
-                            add(entries, "entry", defaults(cover))
+                        let choice = self.picker.button(
+                            ui,
+                            Id::new(("ecotope entry", &draft.key, key)),
+                            "+ Entry",
+                            &self.library,
+                            || assets(cover),
+                        );
+                        if let Some(Choice::Recipe(id)) = choice
+                            && let Some((kind, source)) = asset_source(&self.library, &id)
+                        {
+                            add(entries, "entry", new_entry(cover, kind, source));
                         }
                     });
                     change_key(layers, key, action, &mut error);
@@ -427,10 +440,13 @@ fn a_built_in_ecotope_shows_its_assets_by_key() {
     let draft = lib.open_key(crate::recipes::ECOTOPE, "pine_forest_floor", true);
     let boulders = &draft.current.value["layers"]["boulders"]["entries"];
     let (_, entry) = boulders.as_object().unwrap().iter().next().unwrap();
-    let source = entry_source(&entry["stone"]);
+    let source = entry_source(&entry["stone"]).to_owned();
     assert_eq!(source, "builtin:lichen_boulder");
-    assert_eq!(reference_key(source), "lichen_boulder");
-    assert!(names_recipe(source, "lichen_boulder", true));
+    assert_eq!(reference_key(&source), "lichen_boulder");
+    assert_eq!(
+        named(&lib, "stone", &source),
+        Some(RecipeId::recipe("stone", "lichen_boulder", true))
+    );
 }
 
 /// A project with a fern and a boulder of its own, an Ecotope `my_floor`

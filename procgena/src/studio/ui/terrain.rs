@@ -148,54 +148,61 @@ pub(super) fn status(ui: &mut Ui, preview: &Preview, compact: bool, show_detail:
 impl Editor {
     /// Picks the recipe of the regions around the one being edited, from
     /// those of the same kind.
-    pub(super) fn neighbour_picker(&mut self, ui: &mut Ui) {
+    pub(super) fn neighbour_picker(&mut self, ui: &mut Ui, preview: &Preview) {
         let kind = self.neighbour_kind();
-        let selected = self.neighbour().map_or("Self", |d| d.name.as_str());
-        let width = (ui.available_width() - 82.).clamp(100., 163.);
-        ComboBox::from_id_salt(("neighbour", kind))
-            .width(width)
-            .selected_text(selected)
-            .truncate()
-            .show_ui(ui, |ui| {
-                let choice = self.neighbours.of_mut(kind);
-                ui.selectable_value(choice, None, "Self").on_hover_text(
-                    "Apply your edits to the centre and all surrounding regions as you drag",
-                );
-                ui.separator();
-                for (d, _) in self.library.pickable(kind) {
-                    let label = if d.layer == Layer::BuiltIn {
-                        d.name.clone()
-                    } else {
-                        format!("{} · Project", d.name)
-                    };
-                    ui.selectable_value(choice, Some(Neighbour::from_entry(d)), label)
-                        .on_hover_text(format!("{}\n{}", d.description, d.key));
-                }
-            })
-            .response
-            .on_hover_text("Choose Self to edit all regions together, or keep the surrounding land on a saved recipe");
+        let current = self
+            .neighbour()
+            .and(self.neighbour_id())
+            .map_or(Current::Extra(0), Current::Recipe);
+        // Leave room for the button that follows, on the same row if it fits.
+        let width = (ui.available_size_before_wrap().x - 72.).clamp(100., 163.);
+        let choice = self.picker.card(
+            ui,
+            Id::new(("neighbour", kind)),
+            CardSize::Wide(width),
+            current,
+            (&self.library, preview),
+            || Scope::new("Neighbours", &[kind]).extra("Self"),
+        );
+        match choice {
+            Some(Choice::Recipe(RecipeId::Recipe { layer, key, .. })) => {
+                *self.neighbours.of_mut(kind) = Some(Neighbour {
+                    builtin: layer == Layer::BuiltIn,
+                    key,
+                });
+            }
+            Some(Choice::Extra(_)) => *self.neighbours.of_mut(kind) = None,
+            _ => {}
+        }
         self.open_neighbour();
     }
 
-    fn neighbours(&mut self, ui: &mut Ui) {
+    fn neighbours(&mut self, ui: &mut Ui, preview: &Preview) {
         let label = if self.terrain.swap {
             "Centre"
         } else {
             "Neighbours"
         };
         ui.weak(label);
-        self.neighbour_picker(ui);
+        self.neighbour_picker(ui, preview);
         let chosen = self.neighbours.terrain.is_some();
         if !chosen {
             self.terrain.swap = false;
         }
-        ui.add_enabled_ui(chosen, |ui| {
-            ui.toggle_value(&mut self.terrain.swap, "Swap")
-                .on_hover_text("Exchange the centre and surrounding land in the preview. Keep editing the same recipe.");
-        });
+        // Added straight to the toolbar, so it wraps with the other buttons.
+        if ui
+            .add_enabled(
+                chosen,
+                egui::Button::selectable(self.terrain.swap, "Swap"),
+            )
+            .on_hover_text("Exchange the centre and surrounding land in the preview. Keep editing the same recipe.")
+            .clicked()
+        {
+            self.terrain.swap = !self.terrain.swap;
+        }
     }
 
-    pub(super) fn terrain_controls(&mut self, ui: &mut Ui) {
+    pub(super) fn terrain_controls(&mut self, ui: &mut Ui, preview: &Preview) {
         let compact = ui.available_width() < 705.;
         ui.horizontal_wrapped(|ui| {
             let view = &mut self.terrain;
@@ -230,11 +237,11 @@ impl Editor {
             );
             if !compact {
                 ui.separator();
-                self.neighbours(ui);
+                self.neighbours(ui, preview);
             }
         });
         if compact {
-            ui.horizontal_wrapped(|ui| self.neighbours(ui));
+            ui.horizontal_wrapped(|ui| self.neighbours(ui, preview));
         }
         if self.terrain.show_tags {
             tag_controls(ui, &mut self.terrain);
@@ -700,45 +707,16 @@ mod tests {
                     );
                 }
             };
-            // Where `label` is drawn, if it is wholly in view.
-            let shown = |shapes: &[epaint::ClippedShape], label: &str| {
-                shapes.iter().rev().find_map(|s| match &s.shape {
-                    Shape::Text(t) if t.galley.text() == label => {
-                        let rect = t.visual_bounding_rect();
-                        (screen.contains_rect(rect) && s.clip_rect.contains_rect(rect))
-                            .then_some(rect)
-                    }
-                    _ => None,
-                })
-            };
-            // Scrolls the open menu with the pointer over its item `over`,
-            // down when `down` and up otherwise, until `label` is in view.
-            let reveal = |editor: &mut Editor, over: &str, label: &str, down: bool| {
-                let shapes = frame(editor, vec![]);
-                let over = shown(&shapes, over)
-                    .unwrap_or_else(|| panic!("Missing {over} at width {width}"))
-                    .center();
-                for _ in 0..100 {
-                    if shown(&frame(editor, vec![]), label).is_some() {
-                        return;
-                    }
-                    let wheel = Event::MouseWheel {
-                        unit: MouseWheelUnit::Point,
-                        delta: vec2(0., if down { -20. } else { 20. }),
-                        phase: TouchPhase::Move,
-                        modifiers: Modifiers::NONE,
-                    };
-                    frame(editor, vec![Event::PointerMoved(over), wheel]);
-                }
-                panic!("{label} can't be scrolled into view at width {width}");
-            };
             for _ in 0..3 {
                 frame(&mut editor, vec![]);
             }
             click(&mut editor, "Plains");
             frame(&mut editor, vec![]);
-            reveal(&mut editor, "Self", "Rolling hills", true);
+            frame(&mut editor, vec![Event::Text("rolling".into())]);
+            frame(&mut editor, vec![]);
             click(&mut editor, "Rolling hills");
+            click(&mut editor, "Choose");
+            frame(&mut editor, vec![]);
             assert_eq!(editor.neighbour().unwrap().key, "rolling_hills");
             assert_eq!(editor.library.current().key, "mountains");
             assert_eq!(editor.displayed().seed(), u32::MAX);
@@ -750,8 +728,8 @@ mod tests {
             frame(&mut editor, vec![]);
             click(&mut editor, "Rolling hills");
             frame(&mut editor, vec![]);
-            reveal(&mut editor, "Rolling hills", "Self", false);
             click(&mut editor, "Self");
+            frame(&mut editor, vec![]);
             assert!(editor.neighbour().is_none() && !editor.terrain.swap);
             click(&mut editor, "Map");
             assert!(editor.terrain.is_map());

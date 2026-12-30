@@ -1,6 +1,7 @@
 name: White flowers
 description: White flowers on slender stems, like oxeye daisies.
 group: Ground cover
+tags: [flower, meadow, summer, white]
 plant:
   density: 30.0
   height:

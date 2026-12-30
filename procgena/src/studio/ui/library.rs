@@ -1,6 +1,6 @@
 use super::super::library::{Draft, Listed, Plant, STUDIO_GROUP};
 use super::*;
-use procgena_core::library::Query;
+use procgena_core::library::{Counts, Query};
 
 /// Where the favourite mark of the recipe `key` of kind `kind` is kept.
 fn favourite_id(kind: &str, builtin: bool, key: &str) -> Id {
@@ -31,20 +31,22 @@ use std::{
     sync::LazyLock,
 };
 
+/// How a list of recipes is laid out.
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
-enum LayoutMode {
+pub(super) enum LayoutMode {
     Grid,
     #[default]
     List,
     Details,
 }
 
+/// What narrows and orders a list of recipes, beside its search words.
 #[derive(Clone, Default, PartialEq, Eq)]
-struct Filters {
+pub(super) struct Filters {
     /// Only recipes listed under this group; any group when empty.
-    group: String,
+    pub(super) group: String,
     /// Only recipes with every one of these tags.
-    labels: Vec<String>,
+    pub(super) labels: Vec<String>,
     kind: &'static str,
     category: &'static str,
     variant: &'static str,
@@ -170,12 +172,98 @@ impl Filters {
                 .iter()
                 .all(|tag| strings(&c["tags"]).any(|t| t == *tag))
     }
-    fn controls(&mut self, ui: &mut Ui, active: bool) {
+
+    /// Turns the plant filters off.
+    pub(super) fn clear_plants(&mut self) {
+        self.kind = "";
+        self.category = "";
+        self.variant = "";
+        self.tags.clear();
+    }
+
+    /// Whether anything is filtered out.
+    pub(super) fn active(&self) -> bool {
+        !self.group.is_empty() || !self.labels.is_empty() || self.plant_filter() || self.favourites
+    }
+
+    /// Takes the recipes that fail the favourite and plant filters out of
+    /// `matches`, and sorts the rest as chosen. The group and tag filters
+    /// belong in the [`Query`] that found `matches`.
+    pub(super) fn arrange(
+        &self,
+        ui: &Ui,
+        library: &mut super::super::library::Library,
+        matches: &mut Vec<RecipeId>,
+    ) {
+        matches.retain(|id| {
+            let Some(item) = library.listed(id) else {
+                return false;
+            };
+            if self.favourites && !is_favourite(ui, &item) {
+                return false;
+            }
+            let flora = item.kind == "flora";
+            !self.plant_filter() || self.includes(flora.then(|| library.plant(id)))
+        });
+        match self.sort {
+            0 => {}
+            1 | 2 => {
+                let mut named: Vec<(String, RecipeId)> = matches
+                    .drain(..)
+                    .map(|id| {
+                        let name = library.listed(&id).map(|l| l.name.to_owned());
+                        (name.unwrap_or_default(), id)
+                    })
+                    .collect();
+                named.sort_by(|a, b| a.0.cmp(&b.0));
+                if self.sort == 2 {
+                    named.reverse();
+                }
+                matches.extend(named.into_iter().map(|(_, id)| id));
+            }
+            _ => {
+                let mut tall: Vec<(f64, RecipeId)> = matches
+                    .drain(..)
+                    .map(|id| {
+                        let flora = library.listed(&id).is_some_and(|l| l.kind == "flora");
+                        (if flora { library.plant(&id).height } else { 0. }, id)
+                    })
+                    .collect();
+                tall.sort_by(|a, b| a.0.total_cmp(&b.0));
+                if self.sort == 3 {
+                    tall.reverse();
+                }
+                matches.extend(tall.into_iter().map(|(_, id)| id));
+            }
+        }
+    }
+
+    /// The group and tag choices. `counts` gives how many recipes each
+    /// would show, and is called only while a list is open.
+    pub(super) fn groups_and_tags(&mut self, ui: &mut Ui, counts: impl Fn() -> Counts) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.;
+            ui.spacing_mut().combo_width = 62.;
+            let w = (ui.available_width() - 5.) * 0.5;
+            group_picker(ui, &mut self.group, || counts().groups, w);
+            tag_picker(ui, &mut self.labels, || counts().tags, w);
+        });
+        if !self.labels.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                self.labels
+                    .retain(|tag| !ui.small_button(format!("{tag} ×")).clicked());
+            });
+        }
+    }
+
+    /// The filters that only plants have, folded away unless `open`. The
+    /// growth variants are offered only with `variants_too`.
+    pub(super) fn plants(&mut self, ui: &mut Ui, open: bool, variants_too: bool) {
         ui.spacing_mut().item_spacing = vec2(5., 4.);
         ui.spacing_mut().button_padding = vec2(5., 4.);
         ui.spacing_mut().combo_width = 62.;
         CollapsingHeader::new("Plant filters")
-            .default_open(active && ui.available_height() > 430.)
+            .default_open(open)
             .show_unindented(ui, |ui| {
                 let w = (ui.available_width() - 5.) * 0.5;
                 let previous_kind = self.kind;
@@ -190,7 +278,9 @@ impl Filters {
                             self.category = "";
                         }
                     }
-                    picker(ui, "Variant", &mut self.variant, variants, w);
+                    if variants_too {
+                        picker(ui, "Variant", &mut self.variant, variants, w);
+                    }
                 });
                 ui.horizontal(|ui| {
                     picker(
@@ -213,6 +303,12 @@ impl Filters {
                     });
                 }
             });
+    }
+
+    /// The sort order and the favourites switch.
+    pub(super) fn order(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing = vec2(5., 4.);
+        ui.spacing_mut().button_padding = vec2(5., 4.);
         let sort = [
             "Library order",
             "Name A–Z",
@@ -233,6 +329,10 @@ impl Filters {
             ui.toggle_value(&mut self.favourites, "★")
                 .on_hover_text("Show favourites");
         });
+    }
+
+    /// The choice between grid, list and details.
+    fn layouts(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             for (mode, name) in [
                 (LayoutMode::Grid, "Grid"),
@@ -243,6 +343,222 @@ impl Filters {
             }
         });
     }
+}
+
+impl LayoutMode {
+    /// How many recipes stand side by side in a list `width` wide, and how
+    /// tall each is.
+    pub(super) fn rows(self, width: f32) -> (usize, f32) {
+        match self {
+            Self::Grid => {
+                let columns = (width / 112.).floor().max(2.);
+                (columns as usize, (width / columns).min(146.) + 22.)
+            }
+            Self::List => (1, 62.),
+            Self::Details => (1, 80.),
+        }
+    }
+}
+
+/// How one recipe of a list is drawn.
+#[derive(Clone, Copy)]
+pub(super) struct Look<'a> {
+    pub(super) layout: LayoutMode,
+    /// Whether it is the chosen one.
+    pub(super) selected: bool,
+    /// The growth variant it would open with, or empty.
+    pub(super) variant: &'a str,
+}
+
+/// Where a recipe comes from, or what it is, in a word or two.
+pub(super) fn source(item: &Listed) -> String {
+    if item.in_studio_collection() {
+        "Studio collection".to_owned()
+    } else if !item.builtin {
+        "Project".to_owned()
+    } else if matches!(item.kind, "flora" | "texture") && !item.group.is_empty() {
+        item.group.to_owned()
+    } else {
+        family(item.kind).to_owned()
+    }
+}
+
+/// A plant's height with its unit, in centimetres below a metre.
+pub(super) fn height_text(metres: f64) -> String {
+    if metres < 1. {
+        format!("{:.1} cm", metres * 100.)
+    } else {
+        format!("{metres:.1} m")
+    }
+}
+
+/// Draws the picture of the recipe `id` in `rect`, if it has arrived. A
+/// recipe's picture is loaded once its id is among the visible ones.
+pub(super) fn picture(p: &Painter, rect: Rect, id: &RecipeId, preview: &Preview) {
+    if let Some(pic) = preview.thumbnail(id).filter(|pic| preview.ready(pic)) {
+        p.add(
+            egui::epaint::RectShape::filled(rect, 4., Color32::WHITE)
+                .with_texture(pic.texture, Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))),
+        );
+    }
+}
+
+/// Draws the recipe `id` of a list in `r`: its picture, name and facts.
+/// Right-clicking it marks it as a favourite. Returns `None` if Studio
+/// lists no such recipe.
+///
+/// Pass `world` where Worlds can be listed; their pictures are maps.
+pub(super) fn item(
+    ui: &mut Ui,
+    r: Rect,
+    id: &RecipeId,
+    look: Look,
+    library: &mut super::super::library::Library,
+    preview: &Preview,
+    world: Option<&mut WorldView>,
+) -> Option<Response> {
+    let flora = library.listed(id)?.kind == "flora";
+    let plant = flora.then(|| library.plant(id));
+    let item = library.listed(id)?;
+    let grid = look.layout == LayoutMode::Grid;
+    let selected = look.selected;
+    let response = ui.interact(r, ui.id().with(("recipe", id)), Sense::click());
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
+    response.widget_info(|| {
+        WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, item.name)
+    });
+
+    // The background, with a bar beside the chosen one.
+    let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
+    if grid || selected || response.hovered() || response.has_focus() {
+        let fill = if selected {
+            ACTIVE
+        } else if response.hovered() || response.has_focus() {
+            EDGE
+        } else {
+            INK
+        };
+        p.rect_filled(r, 5., fill);
+    }
+    if selected {
+        p.rect_filled(
+            Rect::from_min_size(r.left_top() + vec2(0., 8.), vec2(3., r.height() - 16.)),
+            2.,
+            LIME,
+        );
+    }
+
+    // The picture.
+    let side = if grid {
+        (r.width() - 8.).min(r.height() - 28.)
+    } else {
+        50.
+    };
+    let photo = if grid {
+        pos2(r.center().x - side * 0.5, r.top() + 4.)
+    } else {
+        pos2(r.left() + 9., r.center().y - side * 0.5)
+    };
+    if item.kind == crate::recipes::WORLD {
+        if let Some((world, pic)) = world.zip(preview.thumbnail(id)) {
+            let corner = photo + Vec2::splat((side - 50.) * 0.5);
+            world.thumbnail(&p, corner, &pic.specimen, &library.biomes);
+        }
+    } else {
+        picture(
+            &p,
+            Rect::from_min_size(photo, Vec2::splat(side)),
+            id,
+            preview,
+        );
+    }
+
+    // The name, and in a list the facts under it.
+    let left = if grid {
+        r.left_bottom() + vec2(6., -21.)
+    } else {
+        r.left_top() + vec2(70., 12.)
+    };
+    let line = |dy: f32, text: &str, size: f32, ink: Color32| {
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            text.to_owned(),
+            FontId::proportional(size),
+            ink,
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(
+            r.right() - left.x - if grid { 5. } else { 12. },
+        );
+        p.galley(left + vec2(0., dy), p.layout_job(job), ink);
+    };
+    line(
+        0.,
+        item.name,
+        if grid { 13. } else { 15. },
+        if selected { LIME } else { TEXT },
+    );
+    if !grid {
+        let mut subtitle = source(&item);
+        if let Some(plant) = plant {
+            subtitle = format!("{subtitle} · {}", height_text(plant.height));
+        }
+        if look.layout == LayoutMode::Details {
+            let other = item.aliases.first().map_or(item.key, String::as_str);
+            line(20., other, 12., MUTED);
+            let tags: Vec<&str> = item.tags.iter().take(4).map(String::as_str).collect();
+            if !tags.is_empty() {
+                subtitle = format!("{subtitle} · {}", tags.join(", "));
+            }
+            line(39., &subtitle, 12., MUTED);
+        } else {
+            line(21., &subtitle, 12., MUTED);
+        }
+    }
+
+    // The marks for unsaved edits and favourites.
+    if item.dirty() {
+        p.circle_filled(r.right_top() + vec2(-8., 8.), 3., LIME);
+    }
+    if is_favourite(ui, &item) {
+        p.text(
+            r.left_top() + vec2(7., 4.),
+            Align2::LEFT_TOP,
+            "★",
+            FontId::proportional(15.),
+            LIME,
+        );
+    }
+    if response.secondary_clicked() {
+        let id = favourite_id(item.kind, item.builtin, item.key);
+        ui.data_mut(|d| {
+            let fav = d.get_temp::<bool>(id).unwrap_or_default();
+            d.insert_temp(id, !fav);
+        });
+    }
+    let response = response
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_ui(|ui| {
+            ui.strong(item.name);
+            ui.weak(format!("{} / {}", item.group, item.key));
+            if !item.aliases.is_empty() {
+                ui.label(RichText::new(item.aliases.join(", ")).italics());
+            }
+            if item.dirty() {
+                ui.colored_label(LIME, "Unsaved changes");
+            }
+            if !item.description.is_empty() {
+                ui.label(item.description);
+            }
+            if !item.tags.is_empty() {
+                ui.weak(item.tags.join(" · "));
+            }
+            if !look.variant.is_empty() {
+                ui.colored_label(LIME, format!("Open with {} growth", look.variant));
+            }
+            ui.weak("Right-click to toggle favourite");
+        });
+    Some(response)
 }
 
 /// A choice list of tags with a filter box, showing how many recipes each
@@ -399,22 +715,12 @@ impl Editor {
         // The library's group and tag filters, with how many recipes each
         // choice would show.
         let query = self.query(&filters);
-        let counts = || self.library.core().counts(&query);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.;
-            ui.spacing_mut().combo_width = 62.;
-            let w = (ui.available_width() - 5.) * 0.5;
-            group_picker(ui, &mut filters.group, || counts().groups, w);
-            tag_picker(ui, &mut filters.labels, || counts().tags, w);
-        });
-        if !filters.labels.is_empty() {
-            ui.horizontal_wrapped(|ui| {
-                filters
-                    .labels
-                    .retain(|tag| !ui.small_button(format!("{tag} ×")).clicked());
-            });
-        }
-        filters.controls(ui, self.library.current().current.kind == "flora");
+        filters.groups_and_tags(ui, || self.library.core().counts(&query));
+        let plants = self.library.current().current.kind == "flora";
+        let open = plants && ui.available_height() > 430.;
+        filters.plants(ui, open, true);
+        filters.order(ui);
+        filters.layouts(ui);
         if filters.plant_filter()
             && !before.plant_filter()
             && !matches!(self.group.as_str(), "" | "Project" | "Edited")
@@ -423,13 +729,7 @@ impl Editor {
         }
         let mut changed =
             cleared || search.changed() || self.group != old_group || filters != before;
-        if !self.search.is_empty()
-            || !self.group.is_empty()
-            || !filters.group.is_empty()
-            || !filters.labels.is_empty()
-            || filters.plant_filter()
-            || filters.favourites
-        {
+        if !self.search.is_empty() || !self.group.is_empty() || filters.active() {
             ui.horizontal(|ui| {
                 if ui.small_button("Clear filters").clicked() {
                     self.group.clear();
@@ -448,79 +748,19 @@ impl Editor {
         // The matches: the library's search, best first while there are
         // words, then the filters it doesn't know about.
         let query = self.query(&filters);
-        let mut matches = Vec::new();
-        for id in self.library.search(&query) {
-            let Some(item) = self.library.listed(&id) else {
-                continue;
-            };
-            if self.group == "Edited" && !item.dirty()
-                || filters.favourites && !is_favourite(ui, &item)
-            {
-                continue;
-            }
-            let flora = item.kind == "flora";
-            if filters.plant_filter() {
-                let plant = flora.then(|| self.library.plant(&id));
-                if !filters.includes(plant) {
-                    continue;
-                }
-            }
-            matches.push(id);
+        let mut matches = self.library.search(&query);
+        if self.group == "Edited" {
+            matches.retain(|id| self.library.listed(id).is_some_and(|item| item.dirty()));
         }
-        if filters.sort > 0 {
-            let height = |library: &mut super::super::library::Library, id: &RecipeId| {
-                let flora = library.listed(id).is_some_and(|l| l.kind == "flora");
-                if flora { library.plant(id).height } else { 0. }
-            };
-            match filters.sort {
-                1 | 2 => {
-                    let name = |id: &RecipeId| {
-                        self.library
-                            .listed(id)
-                            .map(|l| l.name.to_owned())
-                            .unwrap_or_default()
-                    };
-                    let mut named: Vec<(String, RecipeId)> =
-                        matches.drain(..).map(|id| (name(&id), id)).collect();
-                    named.sort_by(|a, b| a.0.cmp(&b.0));
-                    if filters.sort == 2 {
-                        named.reverse();
-                    }
-                    matches = named.into_iter().map(|(_, id)| id).collect();
-                }
-                _ => {
-                    let mut tall: Vec<(f64, RecipeId)> = matches
-                        .drain(..)
-                        .map(|id| (height(&mut self.library, &id), id))
-                        .collect();
-                    tall.sort_by(|a, b| a.0.total_cmp(&b.0));
-                    if filters.sort == 3 {
-                        tall.reverse();
-                    }
-                    matches = tall.into_iter().map(|(_, id)| id).collect();
-                }
-            }
-        }
+        filters.arrange(ui, &mut self.library, &mut matches);
         let count = matches.len();
         let mut select = None;
         if search.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
             select = matches.first().cloned();
             self.reveal = true;
         }
-        let grid = filters.layout == LayoutMode::Grid;
         let details = filters.layout == LayoutMode::Details;
-        let columns = if grid {
-            (ui.available_width() / 112.).floor().max(2.) as usize
-        } else {
-            1
-        };
-        let row_height = if grid {
-            (ui.available_width() / columns as f32).min(146.) + 22.
-        } else if details {
-            80.
-        } else {
-            62.
-        };
+        let (columns, row_height) = filters.layout.rows(ui.available_width());
         let height = ui.available_height();
         let resized = (self.library_height - height).abs() > 1.;
         self.library_height = height;
@@ -557,181 +797,18 @@ impl Editor {
                     if !ui.is_rect_visible(r) {
                         continue;
                     }
-                    let plant = self
-                        .library
-                        .listed(id)
-                        .is_some_and(|l| l.kind == "flora")
-                        .then(|| self.library.plant(id));
-                    let Some(item) = self.library.listed(id) else {
+                    let look = Look {
+                        layout: filters.layout,
+                        selected: *id == active,
+                        variant: filters.variant,
+                    };
+                    let world = Some(&mut self.world);
+                    let Some(response) = item(ui, r, id, look, &mut self.library, preview, world)
+                    else {
                         continue;
                     };
-                    let selected = *id == active;
-                    let response = ui.interact(r, ui.id().with(("recipe", id)), Sense::click());
-                    if response.gained_focus() {
-                        response.scroll_to_me(None);
-                    }
                     self.visible.push(id.clone());
-                    response.widget_info(|| {
-                        WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, item.name)
-                    });
-                    let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
-                    if grid || selected || response.hovered() || response.has_focus() {
-                        let fill = if selected {
-                            ACTIVE
-                        } else if response.hovered() || response.has_focus() {
-                            EDGE
-                        } else {
-                            INK
-                        };
-                        p.rect_filled(r, 5., fill);
-                    }
-                    if selected {
-                        p.rect_filled(
-                            Rect::from_min_size(
-                                r.left_top() + vec2(0., 8.),
-                                vec2(3., row_height - 16.),
-                            ),
-                            2.,
-                            LIME,
-                        );
-                    }
-                    let side = if grid {
-                        (r.width() - 8.).min(row_height - 28.)
-                    } else {
-                        50.
-                    };
-                    let photo = if grid {
-                        pos2(r.center().x - side * 0.5, r.top() + 4.)
-                    } else {
-                        pos2(r.left() + 9., r.center().y - side * 0.5)
-                    };
-                    if let Some(pic) = preview.thumbnail(id) {
-                        if item.kind == crate::recipes::WORLD {
-                            self.world.thumbnail(
-                                &p,
-                                photo + vec2((side - 50.) * 0.5, (side - 50.) * 0.5),
-                                &pic.specimen,
-                                &self.library.biomes,
-                            );
-                        } else if preview.ready(pic) {
-                            p.add(
-                                egui::epaint::RectShape::filled(
-                                    Rect::from_min_size(photo, vec2(side, side)),
-                                    4.,
-                                    Color32::WHITE,
-                                )
-                                .with_texture(
-                                    pic.texture,
-                                    Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                                ),
-                            );
-                        }
-                    }
-                    let left = if grid {
-                        r.left_bottom() + vec2(6., -21.)
-                    } else {
-                        r.left_top() + vec2(70., 12.)
-                    };
-                    let line = |dy: f32, text: &str, size: f32, ink: Color32| {
-                        let mut job = egui::text::LayoutJob::simple_singleline(
-                            text.to_owned(),
-                            FontId::proportional(size),
-                            ink,
-                        );
-                        job.wrap = egui::text::TextWrapping::truncate_at_width(
-                            r.right() - left.x - if grid { 5. } else { 12. },
-                        );
-                        p.galley(left + vec2(0., dy), p.layout_job(job), ink);
-                    };
-                    line(
-                        0.,
-                        item.name,
-                        if grid { 13. } else { 15. },
-                        if selected { LIME } else { TEXT },
-                    );
-                    if !grid {
-                        let subtitle = if item.in_studio_collection() {
-                            "Studio collection"
-                        } else if !item.builtin {
-                            "Project"
-                        } else if matches!(item.kind, "flora" | "texture") && !item.group.is_empty()
-                        {
-                            item.group
-                        } else {
-                            family(item.kind)
-                        };
-                        let subtitle = match plant {
-                            Some(plant) => {
-                                let size = plant.height;
-                                if size < 1. {
-                                    format!("{subtitle} · {:.1} cm", size * 100.)
-                                } else {
-                                    format!("{subtitle} · {size:.1} m")
-                                }
-                            }
-                            None => subtitle.to_owned(),
-                        };
-                        if details {
-                            let other = item.aliases.first().map_or(item.key, String::as_str);
-                            line(20., other, 12., MUTED);
-                            let tags: Vec<&str> =
-                                item.tags.iter().take(4).map(String::as_str).collect();
-                            let third = if tags.is_empty() {
-                                subtitle
-                            } else {
-                                format!("{subtitle} · {}", tags.join(", "))
-                            };
-                            line(39., &third, 12., MUTED);
-                        } else {
-                            line(21., &subtitle, 12., MUTED);
-                        }
-                    }
-                    if item.dirty() {
-                        p.circle_filled(r.right_top() + vec2(-8., 8.), 3., LIME);
-                    }
-                    if is_favourite(ui, &item) {
-                        p.text(
-                            r.left_top() + vec2(7., 4.),
-                            Align2::LEFT_TOP,
-                            "★",
-                            FontId::proportional(15.),
-                            LIME,
-                        );
-                    }
-                    if response.secondary_clicked() {
-                        let id = favourite_id(item.kind, item.builtin, item.key);
-                        ui.data_mut(|d| {
-                            let fav = d.get_temp::<bool>(id).unwrap_or_default();
-                            d.insert_temp(id, !fav);
-                        });
-                    }
-                    if response
-                        .on_hover_cursor(CursorIcon::PointingHand)
-                        .on_hover_ui(|ui| {
-                            ui.strong(item.name);
-                            ui.weak(format!("{} / {}", item.group, item.key));
-                            if !item.aliases.is_empty() {
-                                ui.label(RichText::new(item.aliases.join(", ")).italics());
-                            }
-                            if item.dirty() {
-                                ui.colored_label(LIME, "Unsaved changes");
-                            }
-                            if !item.description.is_empty() {
-                                ui.label(item.description);
-                            }
-                            if !item.tags.is_empty() {
-                                ui.weak(item.tags.join(" · "));
-                            }
-                            if !filters.variant.is_empty() {
-                                ui.colored_label(
-                                    LIME,
-                                    format!("Open with {} growth", filters.variant),
-                                );
-                            }
-                            ui.weak("Right-click to toggle favourite");
-                        })
-                        .clicked()
-                    {
+                    if response.clicked() {
                         select = Some(id.clone());
                     }
                 }

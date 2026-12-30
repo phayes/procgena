@@ -7,7 +7,7 @@ impl Editor {
     pub(super) fn viewport(&mut self, ui: &mut Ui, preview: &Preview) -> Vec2 {
         let terrain = self.is_terrain();
         if terrain {
-            self.terrain_controls(ui);
+            self.terrain_controls(ui, preview);
         } else {
             self.asset_controls(ui, preview);
         }
@@ -170,7 +170,7 @@ impl Editor {
                     self.view.coverage = false;
                 }
                 ui.weak("Neighbours");
-                self.neighbour_picker(ui);
+                self.neighbour_picker(ui, preview);
             }
             ui.menu_button("Light", |ui| {
                 ui.label("Sun angle");

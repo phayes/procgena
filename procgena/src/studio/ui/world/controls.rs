@@ -1,7 +1,9 @@
 use super::*;
+use crate::recipes::BIOME;
+use crate::studio::library::Library;
 use procgena_world::{BiomeRule, FieldRange};
 
-pub(super) fn geography(ui: &mut Ui, next: &mut Specimen, saved: &Specimen) {
+pub(super) fn geography(ui: &mut Ui, next: &mut Specimen, saved: &Specimen, pickers: &mut Pickers) {
     let (meta, lists) = metadata(WORLD);
     for section in meta.layout(&next.value) {
         let title = &section.section.title;
@@ -21,7 +23,7 @@ pub(super) fn geography(ui: &mut Ui, next: &mut Specimen, saved: &Specimen) {
                     for row in g.settings {
                         if row.shown {
                             ui.push_id(row.path.to_string(), |ui| {
-                                inspector::setting(ui, &row, lists, next, saved, None)
+                                inspector::setting(ui, &row, lists, next, saved, pickers)
                             });
                         }
                     }
@@ -76,14 +78,51 @@ fn dot(ui: &mut Ui, key: &str) {
     ui.painter().circle_filled(r.center(), 6., colour(key));
 }
 
-fn choose(ui: &mut Ui, key: &mut String, list: &[BiomeRecipe]) {
-    ComboBox::from_id_salt("biome")
-        .selected_text(name(list, key))
-        .show_ui(ui, |ui| {
-            for b in list {
-                ui.selectable_value(key, b.key.to_string(), b.name.as_ref());
-            }
-        });
+/// The Biomes a World can name.
+fn candidates(library: &Library) -> Scope {
+    let ids = library
+        .biome_list()
+        .iter()
+        .filter_map(|biome| biome_id(library, &biome.key))
+        .collect();
+    Scope::new(family(BIOME), &[BIOME]).limit(Limit::Only(ids))
+}
+
+/// The recipe of the Biome a World names `key`: a built-in one, unless the
+/// key begins with the project's namespace.
+fn biome_id(library: &Library, key: &str) -> Option<RecipeId> {
+    let parsed = Reference::parse(key).ok()?;
+    match parsed.namespace {
+        Some(_) => named(library, BIOME, key),
+        None => library.find(BIOME, key, true),
+    }
+}
+
+/// The key a World names the Biome `id` by.
+fn biome_key(library: &Library, id: &RecipeId) -> Option<String> {
+    let entry = library.entry(id)?;
+    let core = library.core();
+    Some(BiomeRecipe::world_key(core, entry.layer, &entry.key))
+}
+
+/// Shows the Biome `key` names, and lets the user choose another. `target`
+/// names the setting.
+fn choose(ui: &mut Ui, target: impl AsId, key: &mut String, pickers: &mut Pickers) {
+    let library = pickers.library;
+    let current = biome_id(library, key).map_or(Current::Other(key), Current::Recipe);
+    let choice = pickers.picker.card(
+        ui,
+        Id::new("world biome").with(target),
+        CardSize::Row,
+        current,
+        (library, pickers.preview),
+        || candidates(library),
+    );
+    if let Some(Choice::Recipe(id)) = choice
+        && let Some(chosen) = biome_key(library, &id)
+    {
+        *key = chosen;
+    }
 }
 
 fn preference(ui: &mut Ui, title: &str, pref: &mut Option<FieldPreference>, spread: f64) {
@@ -107,7 +146,8 @@ fn preference(ui: &mut Ui, title: &str, pref: &mut Option<FieldPreference>, spre
 }
 
 impl WorldView {
-    pub(super) fn biomes(&mut self, ui: &mut Ui, o: &mut WorldOptions, list: &[BiomeRecipe]) {
+    pub(super) fn biomes(&mut self, ui: &mut Ui, o: &mut WorldOptions, pickers: &mut Pickers) {
+        let list = pickers.library.biome_list();
         let mut weighted = o.biome_selection.is_some();
         ui.horizontal(|ui| {
             ui.selectable_value(&mut weighted, true, "Weighted");
@@ -122,7 +162,7 @@ impl WorldView {
             }
         }
         let Some(s) = &mut o.biome_selection else {
-            rules(ui, o, list);
+            rules(ui, o, pickers);
             return;
         };
         ui.add(Slider::new(&mut s.iterations, 0..=procgena_world::MAX_ITERATIONS).text("Passes"))
@@ -325,8 +365,9 @@ impl WorldView {
         &self,
         ui: &mut Ui,
         o: &mut WorldOptions,
-        list: &[BiomeRecipe],
+        pickers: &mut Pickers,
     ) -> Option<String> {
+        let list = pickers.library.biome_list();
         let mut visit = None;
         if let Some(world) = &self.model
             && let Some(id) = self.selected
@@ -361,7 +402,7 @@ impl WorldView {
                     )
                     .clicked()
             {
-                visit = Some(reference_key(key).to_owned());
+                visit = Some(key.to_owned());
             }
             ui.separator();
             caption(
@@ -403,19 +444,24 @@ impl WorldView {
                 if let Some([x, z]) = o.pins[i].at {
                     ui.weak(format!("X {x:.0} m   Z {z:.0} m"));
                 }
-                choose(ui, &mut o.pins[i].biome, list);
+                choose(ui, ("pin", id.0), &mut o.pins[i].biome, pickers);
                 if ui.button("Remove pin").clicked() {
                     o.pins.remove(i);
                 }
             } else {
-                ui.menu_button("Pin this region…", |ui| {
-                    for recipe in list {
-                        if ui.button(recipe.name.as_ref()).clicked() {
-                            o.pins.push(BiomePin::region(id, recipe.key.to_string()));
-                            ui.close();
-                        }
-                    }
-                });
+                let library = pickers.library;
+                let choice = pickers.picker.button(
+                    ui,
+                    Id::new(("world pin", id.0)),
+                    "Pin this region…",
+                    library,
+                    || candidates(library),
+                );
+                if let Some(Choice::Recipe(biome)) = choice
+                    && let Some(key) = biome_key(library, &biome)
+                {
+                    o.pins.push(BiomePin::region(id, key));
+                }
             }
         } else {
             ui.weak("Click a region on the map to inspect or pin it.");
@@ -453,7 +499,7 @@ fn matches_pair(p: &CompatibilityPair, k: &(String, String)) -> bool {
     (p.a == k.0 && p.b == k.1) || (p.b == k.0 && p.a == k.1)
 }
 
-fn rules(ui: &mut Ui, o: &mut WorldOptions, list: &[BiomeRecipe]) {
+fn rules(ui: &mut Ui, o: &mut WorldOptions, pickers: &mut Pickers) {
     ui.weak("The first matching rule wins. Bounds include the minimum and exclude the maximum.");
     let rules = &mut o.biomes.rules;
     let mut remove = None;
@@ -462,13 +508,16 @@ fn rules(ui: &mut Ui, o: &mut WorldOptions, list: &[BiomeRecipe]) {
         ui.push_id(i, |ui| {
             ui.horizontal(|ui| {
                 ui.label(format!("{}.", i + 1));
-                choose(ui, &mut r.biome, list);
-                if i > 0 && ui.small_button("↑").clicked() {
-                    swap = Some(i);
-                }
-                if ui.small_button("×").clicked() {
-                    remove = Some(i);
-                }
+                // The buttons first, so that the card takes what is left.
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.small_button("×").clicked() {
+                        remove = Some(i);
+                    }
+                    if i > 0 && ui.small_button("↑").clicked() {
+                        swap = Some(i);
+                    }
+                    choose(ui, ("rule", i), &mut r.biome, pickers);
+                });
             });
             for (label, field, step) in [
                 ("Elevation", &mut r.elevation, 1.),
@@ -505,5 +554,5 @@ fn rules(ui: &mut Ui, o: &mut WorldOptions, list: &[BiomeRecipe]) {
         });
     }
     ui.label("Fallback Biome");
-    choose(ui, &mut o.biomes.fallback, list);
+    choose(ui, "fallback", &mut o.biomes.fallback, pickers);
 }

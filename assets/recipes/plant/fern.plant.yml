@@ -4,6 +4,7 @@ description: |-
 
   Grows two plants per square metre on its own. Most forest floors look right with one or two, so scale it down under other plants.
 group: Ground cover
+tags: [fern, woodland, shade]
 plant:
   density: 2.0
   height:

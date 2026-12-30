@@ -84,6 +84,28 @@ LODlet again. Press the button again or **Escape** to return to the usual view.
 **Parts**, **Wire** and **Isolate** need the usual view, so they are off while
 the LODlet is shown.
 
+## Choose a recipe
+
+Some settings name another recipe: an Ecotope's plants and stones, a Biome's
+terrain and Ecotopes, the neighbouring land, a World's Biomes, and the
+textures of trees, stones, dead wood and mushrooms. Each shows a card with that
+recipe's picture and name. Click the card to choose another.
+
+- Only recipes that work there are listed. An Ecotope's cover layer lists
+  plants, for example, and a points layer lists flora, stones, dead wood and
+  mushrooms, with a button for each kind.
+- Type to search names, other names, tags and descriptions. Narrow the list
+  by group, tag or favourites, and flora by its plant filters.
+- Click a recipe to see a larger picture and its details. Double-click it, or
+  press **Enter** or **Choose**, to use it. The arrow keys move between
+  recipes, and **Escape** closes the list without changing anything.
+- Bark and stone textures start with the ones made for the job and those of
+  your project. Tick **Show all textures** for the rest. Dead wood and
+  mushrooms accept only the textures listed.
+
+Choosing a recipe keeps the setting's other values, such as an entry's density
+and spacing. A recipe is used as it was last saved, without unsaved edits.
+
 ## Edit an Ecotope
 
 Choose **Ecotopes** in the Library or open a forest or a meadow.
@@ -104,8 +126,8 @@ the Ecotope. Unsaved edits to it show once they are saved.
 - **+ Points** adds a layer where trees, flora, stones, mushrooms and deadwood
   compete for space. **+ Cover** adds plants that respect higher layers'
   footprints and leave no footprints of their own.
-- Use **+ Entry** and the asset picker to change the mix. Each layer and
-  entry has a stable key. Renaming a key changes its seed. Changing an
+- Use **+ Entry** to add an asset, or click an entry's card to
+  [choose another](#choose-a-recipe). Each layer and entry has a stable key. Renaming a key changes its seed. Changing an
   asset under the same key preserves its placement stream.
 - Higher priority goes first. Give each layer a distinct priority.
   **Level** selects the canonical ground level for terrain placement.
@@ -297,6 +319,10 @@ to inspect the land separately with the Terrain editor’s seed and neighbours.
   weight and preferred field values. Compare **Initial draw** with the
   result after neighbour passes. The five scale recipes use **First match**
   until you explicitly switch to **Weighted**.
+- Your project's Biomes are listed after the built-in ones. World files name
+  them with the project's id, such as `my_forest:marsh`, so a project Biome
+  never replaces a built-in one with the same key. Save a Biome to see its
+  changes in a World.
 - **Affinity** sets relative weights for neighbouring pairs. Select a
   cell to override the default. Both halves of the matrix change together.
 - **Geography** edits World scale, region shape and fields. World elevation
@@ -618,9 +644,10 @@ The second command needs a GPU and includes comparisons with the
 reference generators, cutout picking, isolation and export. Set
 `PROCGENA_GALLERY` to a PNG path during that run to save the rendered
 contact sheet. In a debug build, `PROCGENA_SCREENSHOT` saves the Bevy
-window to a PNG and closes the app. With that option, setting
-`PROCGENA_PICK=0.519,0.76` requests a pick in normalized viewport
-coordinates before capture.
+window to a PNG and closes the app, without showing the window. With that
+option, setting `PROCGENA_PICK=0.519,0.76` requests a pick in normalized
+viewport coordinates before capture. `PROCGENA_CLICK=1204,417;700,300` clicks
+those places in the window, one after another, to open a menu for example.
 
 ### Measure full-region Biome placement and drawing
 

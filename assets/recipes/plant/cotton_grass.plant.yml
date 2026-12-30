@@ -1,6 +1,7 @@
 name: Cotton grass
 description: "Slender stems with a white tuft of cotton: bog cotton grass."
 group: Ground cover
+tags: [sedge, wetland, bog, white]
 plant:
   density: 30.0
   height:
