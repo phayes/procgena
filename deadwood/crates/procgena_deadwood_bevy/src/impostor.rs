@@ -11,11 +11,11 @@ use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
 use procgena_core_bevy::instanced::{InstanceBatch, InstancedStandardMaterial};
 use procgena_core_bevy::{LodQuality, visibility_range};
-use procgena_deadwood::{DeadwoodOptions, LeafMap, TextureCompression, leaf_texture_path};
+use procgena_deadwood::DeadwoodOptions;
 use procgena_impostor_bevy::{
-    BakePart, BakeSettings, BakeStandardMaterial, FileFingerprint, FileFingerprints, Impostor,
-    ImpostorKey, ImpostorMaterial, ImpostorQuad, ImpostorRequest, Impostors, ViewCoverage,
-    bake_standard, frame_size_for, shader_fingerprint,
+    BakePart, BakeSettings, BakeStandardMaterial, Impostor, ImpostorKey, ImpostorMaterial,
+    ImpostorQuad, ImpostorRequest, Impostors, ViewCoverage, bake_standard, frame_size_for,
+    shader_fingerprint,
 };
 
 use crate::material::{DeadwoodMaterial, bake_copy};
@@ -67,13 +67,10 @@ pub(crate) fn request_impostors(
     mut materials: ResMut<Assets<DeadwoodMaterial>>,
     standard: Res<Assets<InstancedStandardMaterial>>,
     mut bake_materials: ResMut<Assets<BakeStandardMaterial>>,
-    mut cards: ResMut<FileFingerprints>,
-    asset_server: Res<AssetServer>,
 ) {
     let Some(bake) = settings.impostor else {
         return;
     };
-    cards.poll();
     let waiting: Vec<(VariantKey, std::sync::Arc<VariantAssets>)> = cache
         .variants
         .iter()
@@ -81,16 +78,7 @@ pub(crate) fn request_impostors(
         .map(|(key, variant)| (*key, variant.clone()))
         .collect();
     for (key, variant) in waiting {
-        // Variants with textured leaves wait for their card files to be
-        // read.
-        let fingerprint = match &variant.cards {
-            Some(files) => match cards.get(&files.paths(), &asset_server) {
-                Some(fingerprint) => Some(fingerprint),
-                None => continue,
-            },
-            None => None,
-        };
-        let impostor_key = variant_key(key, bake, &settings, variant.textures, fingerprint);
+        let impostor_key = variant_key(key, bake, &settings, variant.textures);
         let ready = impostors
             .request(&mut commands, impostor_key, || {
                 bake_request(
@@ -116,25 +104,21 @@ pub(crate) fn request_impostors(
 
 /// The impostor key of the variant under `key`: its settings, seed and game
 /// level, baked with `bake`, with the texture size in use, the fingerprint
-/// of its painted textures (`painted`, `None` without textures), what its
-/// leaf card files hold (`cards`, `None` without textured leaves), the
+/// of its painted textures (`painted`, `None` without textures), the
 /// shaders that grow and draw it, and [`IMPOSTOR_REVISION`].
 fn variant_key(
     key: VariantKey,
     bake: BakeSettings,
     settings: &SpawnSettings,
     painted: Option<[u8; 8]>,
-    cards: Option<FileFingerprint>,
 ) -> ImpostorKey {
     // The size picks the painted bark and end-grain images' resolution,
-    // and `painted` what they are painted from; the cards are named by
-    // what their files hold, wherever they are found.
+    // and `painted` what they are painted from.
     let textures = match &settings.textures {
         Some(t) => format!("recipe-bark-{}", t.size.as_str()),
         None => "plain".to_owned(),
     };
     let painted = painted.unwrap_or(procgena_texture_bevy::UNTEXTURED_KEY_PART);
-    let cards = FileFingerprint::key_part(cards);
     ImpostorKey::specimen(
         key.pool,
         key.seed,
@@ -143,7 +127,6 @@ fn variant_key(
             &key.game_level.to_le_bytes(),
             textures.as_bytes(),
             &painted,
-            &cards,
             &procgena_texture_bevy::painter_fingerprint(),
             &*BAKE_SHADERS,
             &*GENERATOR_SHADERS,
@@ -163,35 +146,11 @@ pub(crate) fn painted_fingerprint(
     procgena_texture_bevy::painted_fingerprint(library, options.texture_names())
 }
 
-/// The leaf card files a variant's leaves are drawn with: texture set
-/// `set` in the `compression` edition, under the asset folder `root`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct CardFiles {
-    pub(crate) root: String,
-    pub(crate) set: String,
-    pub(crate) compression: TextureCompression,
-}
-
-impl CardFiles {
-    /// The asset paths of the colour and normal files.
-    fn paths(&self) -> Vec<String> {
-        LeafMap::ALL
-            .map(|map| {
-                format!(
-                    "{}/{}",
-                    self.root,
-                    leaf_texture_path(&self.set, map, self.compression)
-                )
-            })
-            .to_vec()
-    }
-}
-
 /// The revision of this crate's CPU code that shapes dead wood and its
 /// impostors, in every dead wood impostor key. Raise it whenever a change
 /// to that code changes how an impostor looks, so that impostors saved
 /// before are baked again.
-const IMPOSTOR_REVISION: u32 = 1;
+const IMPOSTOR_REVISION: u32 = 2;
 
 /// The fingerprint of the shaders that grow and mesh dead wood on the GPU,
 /// for its impostor keys.
@@ -199,8 +158,8 @@ static GENERATOR_SHADERS: LazyLock<[u8; 8]> =
     LazyLock::new(|| shader_fingerprint(&procgena_deadwood::gpu::SHADERS));
 
 /// The fingerprint of the shaders dead wood's bake copies draw with, for
-/// its impostor keys. Leaf cards' copies draw with the impostor crate's
-/// own bake shader, which every key covers.
+/// its impostor keys. Leaves' copies draw with the impostor crate's own
+/// bake shader, which every key covers.
 static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
     shader_fingerprint(&[
         include_str!("shaders/deadwood_vertex.wesl"),
@@ -210,8 +169,8 @@ static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
 });
 
 /// The bake request for `variant` under impostor key `key`: its game-level
-/// round stems, strips and leaf cards with bake copies of their materials,
-/// waiting for those materials' textures.
+/// round stems, strips and leaves with bake copies of their materials,
+/// waiting for the wood's textures.
 fn bake_request(
     key: ImpostorKey,
     variant: &VariantAssets,
@@ -256,15 +215,8 @@ fn bake_request(
     if let Some((mesh, material)) = &level.leaves
         && let Some(source) = standard.get(material)
     {
-        let base = &source.base;
-        wait_for.extend(
-            [&base.base_color_texture, &base.normal_map_texture]
-                .into_iter()
-                .flatten()
-                .map(|t| t.id().untyped()),
-        );
         parts.push(BakePart::new(mesh.clone(), |output| {
-            bake_materials.add(bake_standard(base, output))
+            bake_materials.add(bake_standard(&source.base, output))
         }));
     }
     ImpostorRequest {
@@ -372,83 +324,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn keys_name_what_the_card_files_hold_not_where_they_are() {
-        // An asset folder with the same cards under two roots, and other
-        // bytes under a third.
-        let assets =
-            std::env::temp_dir().join(format!("procgena_deadwood_cards_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&assets);
-        let files = |root: &str| CardFiles {
-            root: root.to_owned(),
-            set: "test_leaves".to_owned(),
-            compression: TextureCompression::Bc7,
-        };
-        for (root, bytes) in [("a", b"cards"), ("b", b"cards"), ("c", b"other")] {
-            for path in files(root).paths() {
-                let path = assets.join(path);
-                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-                std::fs::write(path, bytes).unwrap();
-            }
-        }
-        let mut app = App::new();
-        app.add_plugins((
-            MinimalPlugins,
-            AssetPlugin {
-                file_path: assets.to_string_lossy().into_owned(),
-                ..default()
-            },
-        ));
-        let server = app.world().resource::<AssetServer>().clone();
-        let mut fingerprints = FileFingerprints::default();
-        let mut read = |root: &str| loop {
-            fingerprints.poll();
-            if let Some(found) = fingerprints.get(&files(root).paths(), &server) {
-                break found;
-            }
-            std::thread::yield_now();
-        };
-
-        // Keys for one variant with each root's cards.
-        let variant = VariantKey {
-            pool: procgena_core::PoolId::new(
-                procgena_deadwood::DEADWOOD_KIND,
-                procgena_core::OptionsHash(1),
-            ),
-            seed: 2,
-            game_level: 3,
-        };
-        let settings = SpawnSettings {
-            textures: Some(crate::spawn::TextureSettings {
-                root: "unused".to_owned(),
-                size: procgena_deadwood::TextureSize::Size1k,
-                compression: TextureCompression::Bc7,
-            }),
-            impostor: Some(default_deadwood_impostor()),
-        };
-        let key = |cards| {
-            variant_key(
-                variant,
-                default_deadwood_impostor(),
-                &settings,
-                Some(*b"painted "),
-                cards,
-            )
-        };
-        let [a, b, c, missing] = ["a", "b", "c", "missing"].map(&mut read);
-        assert!(matches!(a, FileFingerprint::Read(_)));
-        assert_eq!(missing, FileFingerprint::Unreadable);
-
-        // The same bytes under another root give the same key; other
-        // bytes, unreadable files or no cards give other keys.
-        assert_eq!(key(Some(a)), key(Some(b)));
-        assert_ne!(key(Some(a)), key(Some(c)));
-        assert_ne!(key(Some(a)), key(Some(missing)));
-        assert_ne!(key(Some(a)), key(None));
-        assert_ne!(key(Some(missing)), key(None));
-        let _ = std::fs::remove_dir_all(&assets);
-    }
-
     /// Libraries for key tests: the built-in textures alone; with a project
     /// texture named `name` holding the built-in texture's settings; with
     /// one holding other settings; and with a copy of it named `renamed`.
@@ -484,9 +359,7 @@ mod tests {
         let [builtin, project, changed, renamed] = texture_libraries(&name, "renamed_copy");
         let settings = SpawnSettings {
             textures: Some(crate::spawn::TextureSettings {
-                root: "unused".to_owned(),
                 size: procgena_deadwood::TextureSize::Size1k,
-                compression: TextureCompression::Bc7,
             }),
             impostor: Some(default_deadwood_impostor()),
         };
@@ -502,7 +375,6 @@ mod tests {
                 default_deadwood_impostor(),
                 &settings,
                 Some(painted),
-                None,
             )
         };
 
@@ -516,13 +388,7 @@ mod tests {
         let mut small = settings.clone();
         small.textures.as_mut().unwrap().size = procgena_deadwood::TextureSize::Size512;
         let painted = painted_fingerprint(&options, Some(&builtin));
-        let sized = variant_key(
-            variant,
-            default_deadwood_impostor(),
-            &small,
-            Some(painted),
-            None,
-        );
+        let sized = variant_key(variant, default_deadwood_impostor(), &small, Some(painted));
         assert_ne!(base, sized, "texture size");
     }
 
@@ -537,7 +403,6 @@ mod tests {
                 VariantKey::of(options),
                 default_deadwood_impostor(),
                 &settings,
-                None,
                 None,
             )
         };

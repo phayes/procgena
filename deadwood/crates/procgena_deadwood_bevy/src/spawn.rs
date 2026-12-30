@@ -39,9 +39,9 @@ use procgena_impostor_bevy::BakeSettings;
 use procgena_specimen::{GeneratedSpecimen, Specimen, TagFilter};
 use procgena_texture_bevy::{Layout, TextureCache};
 
-use crate::impostor::{CardFiles, DeadwoodImpostorAssets, painted_fingerprint};
+use crate::impostor::{DeadwoodImpostorAssets, painted_fingerprint};
 use crate::material::{
-    BarkTextures, DeadwoodMaterial, EndTextures, LeafTextures, deadwood_material, leaf_material,
+    BarkTextures, DeadwoodMaterial, EndTextures, deadwood_material, leaf_material,
 };
 use crate::mesh::{deadwood_mesh, ribbon_aabb, ribbon_mesh};
 
@@ -183,9 +183,8 @@ pub enum DeadwoodPartKind {
     /// Thin stems drawn as flat strips that turn toward the camera, with a
     /// [`DeadwoodMaterial`].
     Ribbon,
-    /// Leaf cards, with a [`StandardMaterial`] from
-    /// [`leaf_material`](crate::leaf_material). Only drawn when the plugin
-    /// loads textures.
+    /// Shoots, ferns and shelf fungi growing on the wood, with the material
+    /// from [`leaf_material`](crate::leaf_material).
     Leaves,
     /// The piece's impostor: a quad showing the baked game-level mesh, which
     /// casts no shadows.
@@ -299,17 +298,16 @@ impl AssetLoader for DeadwoodRecipeLoader {
     }
 }
 
+/// How bark and end grain are painted.
 #[derive(Debug, Clone)]
 pub(crate) struct TextureSettings {
-    pub root: String,
     pub size: TextureSize,
-    pub compression: procgena_deadwood::TextureCompression,
 }
 
 /// The plugin's settings, for the build systems.
 #[derive(Resource, Debug, Clone, Default)]
 pub(crate) struct SpawnSettings {
-    /// Procedural surface resolution and authored card source.
+    /// How surfaces are painted, or `None` to draw plain colours.
     pub textures: Option<TextureSettings>,
     /// How impostors are baked, or `None` to draw no impostors.
     pub impostor: Option<BakeSettings>,
@@ -479,7 +477,7 @@ struct BuiltLevel {
     surfaces: Option<Mesh>,
     /// Thin stems as flat strips, and their bounds.
     ribbon: Option<(Mesh, Aabb)>,
-    /// Leaf cards, or `None` if the level has none.
+    /// What grows on the wood, or `None` if nothing does.
     leaves: Option<Mesh>,
 }
 
@@ -492,9 +490,6 @@ pub(crate) struct VariantAssets {
     bounds: (Vec3, f32),
     /// One entry per mesh step, game level first.
     pub(crate) levels: Vec<LevelAssets>,
-    /// The leaf card files its leaves are drawn with, if it has leaves
-    /// drawn with textures.
-    pub(crate) cards: Option<CardFiles>,
     /// The fingerprint of the bark and end-grain textures painted on it, as
     /// the library held them when it was uploaded; `None` when it is drawn
     /// without textures.
@@ -507,8 +502,7 @@ pub(crate) struct LevelAssets {
     pub(crate) surfaces: Option<(Handle<Mesh>, Handle<DeadwoodMaterial>)>,
     /// Flat strips, their material and their bounds.
     pub(crate) ribbon: Option<(Handle<Mesh>, Handle<DeadwoodMaterial>, Aabb)>,
-    /// Leaf cards and their material, when the level has cards and
-    /// textures are loaded.
+    /// What grows on the wood, and its material.
     pub(crate) leaves: Option<(Handle<Mesh>, Handle<InstancedStandardMaterial>)>,
 }
 
@@ -528,8 +522,8 @@ pub(crate) struct DeadwoodCache {
     materials: HashMap<MaterialKey, Handle<DeadwoodMaterial>>,
     bark_textures: TextureCache<BarkTextures>,
     end_textures: TextureCache<EndTextures>,
-    /// Leaf materials by texture set name.
-    leaf_materials: HashMap<String, Handle<InstancedStandardMaterial>>,
+    /// The material every piece's leaves share, once a piece has needed it.
+    leaf_material: Option<Handle<InstancedStandardMaterial>>,
 }
 
 // --------------------------------------------------------------------------
@@ -1109,7 +1103,7 @@ pub(crate) fn finish_generation(
             .collect();
 
         // Spawn one child per mesh step and kind of part (round stems,
-        // strips, leaf cards), each shown only within its own distance
+        // strips, leaves), each shown only within its own distance
         // band, scaled by the piece's size and the quality setting. Until
         // the piece's impostor is baked, the lower mesh is drawn until the
         // cull; `show_impostors` then adds the impostor.
@@ -1176,7 +1170,7 @@ pub(crate) fn finish_generation(
     }
 }
 
-/// The material assets [`upload`] adds to: dead wood, and leaf cards.
+/// The material assets [`upload`] adds to: dead wood, and leaves.
 type MaterialAssets<'a> = (
     &'a mut Assets<DeadwoodMaterial>,
     &'a mut Assets<InstancedStandardMaterial>,
@@ -1269,7 +1263,7 @@ fn ecotope_draw(
 }
 
 /// One mesh step's parts for the shared renderer: round stems, strips and
-/// leaf cards, whichever the step has.
+/// leaves, whichever the step has.
 fn step_parts(step: Step, assets: &LevelAssets) -> Vec<InstancedPart> {
     let part = |mesh: &Handle<Mesh>, material: UntypedHandle| InstancedPart {
         step,
@@ -1404,19 +1398,11 @@ fn upload(
             .or_insert_with(|| materials.add(deadwood_material(o, bark, end, ribbon)))
             .clone()
     };
-    // Leaf cards need their texture to cut out the leaves, so without
-    // textures they are left out.
-    let leaf_set = &o.leaves.texture;
     let mut leaf = || {
-        let t = textures?;
-        let handle = cache
-            .leaf_materials
-            .entry(leaf_set.clone())
-            .or_insert_with(|| {
-                let images = LeafTextures::load(asset_server, &t.root, leaf_set, t.compression);
-                standard.add(leaf_material(&images))
-            });
-        Some(handle.clone())
+        cache
+            .leaf_material
+            .get_or_insert_with(|| standard.add(leaf_material()))
+            .clone()
     };
     let levels: Vec<LevelAssets> = new
         .into_iter()
@@ -1425,29 +1411,13 @@ fn upload(
             ribbon: level
                 .ribbon
                 .map(|(m, aabb)| (meshes.add(m), material(true), aabb)),
-            leaves: level
-                .leaves
-                .and_then(|m| leaf().map(|handle| (meshes.add(m), handle))),
+            leaves: level.leaves.map(|m| (meshes.add(m), leaf())),
         })
         .collect();
-    // The card files the game level's leaves, which impostors are baked
-    // from, are drawn with.
-    let cards = textures
-        .filter(|_| {
-            levels
-                .get(Step::Game.index())
-                .is_some_and(|level| level.leaves.is_some())
-        })
-        .map(|t| CardFiles {
-            root: t.root.clone(),
-            set: leaf_set.clone(),
-            compression: t.compression,
-        });
     let assets = Arc::new(VariantAssets {
         size: variant.size,
         bounds: variant.bounds,
         levels,
-        cards,
         textures: painted,
     });
     cache.variants.insert(variant.key, assets.clone());
@@ -1528,15 +1498,6 @@ pub(crate) fn prune_cache(
         ..
     } = &mut *cache;
     impostors.retain(|key, _| variants.contains_key(key));
-    let used_leaves: HashSet<AssetId<InstancedStandardMaterial>> = cache
-        .variants
-        .values()
-        .flat_map(|v| v.levels.iter())
-        .flat_map(|l| l.leaves.iter().map(|(_, m)| m.id()))
-        .collect();
-    cache
-        .leaf_materials
-        .retain(|_, m| used_leaves.contains(&m.id()));
     let used: HashSet<AssetId<DeadwoodMaterial>> = cache
         .variants
         .values()
@@ -1669,8 +1630,6 @@ mod tests {
         procgena_texture_bevy::install(&mut app);
         app.world_mut().resource_mut::<SpawnSettings>().textures = Some(TextureSettings {
             size: TextureSize::Size1k,
-            root: "textures".into(),
-            compression: procgena_deadwood::TextureCompression::Bc7,
         });
         // A branch, which has strips at a distance. Its default options
         // name a bark and an end-grain set.
@@ -1720,52 +1679,51 @@ mod tests {
     }
 
     #[test]
-    fn leaf_cards_need_textures_and_thin_out_with_distance() {
-        // Without textures, leaves can't be cut out, so none are drawn.
-        let mut app = app();
-        let entity = app
-            .world_mut()
-            .spawn(DeadwoodParams::recipe(&builtin("seedling_log")))
-            .id();
-        run_until_finished(&mut app, entity);
-        let parts = parts(&mut app, entity);
-        assert!(!parts.iter().any(|p| p.kind == DeadwoodPartKind::Leaves));
+    fn leaves_are_solid_and_thin_out_with_distance() {
+        // Leaves are drawn with painted wood and with plain colours alike.
+        for painted in [false, true] {
+            let mut app = app();
+            procgena_texture_bevy::install(&mut app);
+            app.world_mut().resource_mut::<SpawnSettings>().textures =
+                painted.then_some(TextureSettings {
+                    size: TextureSize::Size1k,
+                });
+            let entity = app
+                .world_mut()
+                .spawn(DeadwoodParams::recipe(&builtin("seedling_log")))
+                .id();
+            run_until_finished(&mut app, entity);
 
-        // With textures, both meshes get leaf cards, all sharing one leaf
-        // material.
-        let mut app = self::app();
-        procgena_texture_bevy::install(&mut app);
-        app.world_mut().resource_mut::<SpawnSettings>().textures = Some(TextureSettings {
-            size: TextureSize::Size1k,
-            root: "textures".into(),
-            compression: procgena_deadwood::TextureCompression::Bc7,
-        });
-        let entity = app
-            .world_mut()
-            .spawn(DeadwoodParams::recipe(&builtin("seedling_log")))
-            .id();
-        run_until_finished(&mut app, entity);
-        let mut query = app.world_mut().query::<(
-            &DeadwoodPart,
-            &MeshMaterial3d<InstancedStandardMaterial>,
-            &ChildOf,
-        )>();
-        let leaves: Vec<(Step, Handle<InstancedStandardMaterial>)> = query
-            .iter(app.world())
-            .filter(|(p, _, parent)| {
-                parent.parent() == entity && p.kind == DeadwoodPartKind::Leaves
-            })
-            .map(|(p, m, _)| (p.step, m.0.clone()))
-            .collect();
-        let mut steps: Vec<Step> = leaves.iter().map(|(step, _)| *step).collect();
-        steps.sort_by_key(|step| step.index());
-        assert_eq!(steps, [Step::Game, Step::Lower]);
-        assert!(leaves.iter().all(|(_, m)| *m == leaves[0].1));
-        let materials = app.world().resource::<Assets<InstancedStandardMaterial>>();
-        let material = &materials.get(&leaves[0].1).unwrap().base;
-        assert!(material.base_color_texture.is_some());
-        assert!(matches!(material.alpha_mode, AlphaMode::Mask(_)));
-        assert!(material.double_sided);
+            // Both meshes have leaves, fewer or plainer from far away.
+            let mut query = app.world_mut().query::<(
+                &DeadwoodPart,
+                &Mesh3d,
+                &MeshMaterial3d<InstancedStandardMaterial>,
+                &ChildOf,
+            )>();
+            let mut leaves: Vec<_> = query
+                .iter(app.world())
+                .filter(|(p, _, _, parent)| {
+                    parent.parent() == entity && p.kind == DeadwoodPartKind::Leaves
+                })
+                .map(|(p, mesh, m, _)| (p.step, mesh.0.clone(), m.0.clone()))
+                .collect();
+            leaves.sort_by_key(|(step, ..)| step.index());
+            let steps: Vec<Step> = leaves.iter().map(|(step, ..)| *step).collect();
+            assert_eq!(steps, [Step::Game, Step::Lower]);
+            let meshes = app.world().resource::<Assets<Mesh>>();
+            let [near, far] =
+                [0, 1].map(|i| meshes.get(&leaves[i].1).unwrap().indices().unwrap().len());
+            assert!(near > far, "{near} indices near, {far} far");
+
+            // They share one material, which is opaque and needs no picture.
+            assert_eq!(leaves[0].2, leaves[1].2);
+            let materials = app.world().resource::<Assets<InstancedStandardMaterial>>();
+            let material = &materials.get(&leaves[0].2).unwrap().base;
+            assert!(material.base_color_texture.is_none());
+            assert_eq!(material.alpha_mode, AlphaMode::Opaque);
+            assert!(material.double_sided);
+        }
     }
 
     #[test]
@@ -2101,9 +2059,7 @@ mod tests {
         let mut app = app();
         procgena_texture_bevy::install(&mut app);
         app.world_mut().resource_mut::<SpawnSettings>().textures = Some(TextureSettings {
-            root: "unused".to_owned(),
             size: TextureSize::Size512,
-            compression: procgena_deadwood::TextureCompression::Bc7,
         });
 
         // The fingerprint, material, and bark and end-grain images of a log

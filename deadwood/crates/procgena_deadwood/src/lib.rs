@@ -58,8 +58,7 @@
 //! ```
 //!
 //! [`LeafOptions`] grows leafy shoots, ferns or shelf fungi out of the main
-//! stem, as modelled shoots or see-through picture cards that a renderer
-//! textures.
+//! stem, modelled from triangles with vertex colours.
 //!
 //! A piece's [`game_level`](DeadwoodOptions::game_level) is its real
 //! shape, drawn near the camera. Small on screen, renderers draw a coarser
@@ -105,6 +104,7 @@ mod rng;
 mod seed_keys;
 pub use procgena_core::{FlatGround, Ground, HeightGrid};
 mod settle;
+mod shoots;
 mod specimen;
 pub mod surface;
 #[cfg(test)]
@@ -128,8 +128,9 @@ pub use piece::Piece;
 pub use procgena_core::recipe::RecipeFileError;
 pub use recipes::DeadwoodRecipe;
 pub use settle::RestingPose;
+pub use shoots::LEAF_KINDS;
 pub use specimen::specimen_from_meshes;
 pub use texture::{
-    BARK_TEXTURE_SETS, END_TEXTURE_SETS, LEAF_TEXTURE_SETS, LeafMap, TextureCompression,
-    TextureMap, TextureSize, bark_texture_path, end_texture_path, leaf_texture_path,
+    BARK_TEXTURE_SETS, END_TEXTURE_SETS, TextureCompression, TextureMap, TextureSize,
+    bark_texture_path, end_texture_path,
 };

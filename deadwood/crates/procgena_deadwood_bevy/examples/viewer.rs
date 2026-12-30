@@ -21,7 +21,7 @@
 //! - `--orbit <degrees>`: start the camera turned around what it looks at;
 //! - `--no-impostors`: draw each piece's lower mesh until it is culled
 //!   instead of switching to its impostor;
-//! - `--no-textures`: use plain colours and skip authored cards.
+//! - `--no-textures`: draw the wood in plain colours.
 //! - `--screenshot <file.png>`: save an image once everything has been
 //!   generated, then exit;
 //! - `--headless`: with `--screenshot`, render a 1280 × 720 image without

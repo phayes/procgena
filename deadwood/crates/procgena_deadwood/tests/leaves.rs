@@ -1,4 +1,5 @@
-//! Leaf shoot and card checks: placement, thinning by detail, and validation.
+//! Checks on the shoots, ferns and shelf fungi that grow on dead wood: shape, placement,
+//! thinning by detail, and validation.
 
 mod common;
 
@@ -6,7 +7,7 @@ use common::{recipe, recipes};
 
 use glam::Vec3;
 use procgena_deadwood::{
-    DeadwoodDetail, DeadwoodOptions, LeafOptions, MeshBuffers, OptionsError, Piece,
+    DeadwoodDetail, DeadwoodOptions, LEAF_KINDS, LeafOptions, MeshBuffers, OptionsError, Piece,
 };
 
 /// The seedling log recipe with leaves changed by `edit`.
@@ -21,34 +22,30 @@ fn leaves(piece: &Piece, detail: &DeadwoodDetail) -> MeshBuffers {
     piece
         .mesh_with_detail(detail)
         .leaves
-        .expect("leaf cards at this detail")
+        .expect("leaves at this detail")
 }
 
-/// Vertices and triangles of a modelled maple shoot.
-const SHOOT: [usize; 2] = [560, 460];
+/// Vertices and triangles of a maple shoot.
+const SHOOT: [usize; 2] = [580, 490];
 
-/// The seedling log with flat cards, as every texture set but maple has, changed by `edit`.
-fn log_with_cards(edit: impl FnOnce(&mut LeafOptions)) -> DeadwoodOptions {
-    seedling_log(|l| {
-        l.texture = "european_aspen".into();
-        edit(l);
-    })
+/// Vertices of a shoot's main stem, which come first: rings of four from its foot to its
+/// tip, the last of each on top of the first.
+const STEM: usize = 16;
+
+/// Returns the middle of each ring of three points that a shoot's vertices have at `at`, for
+/// a log with `shoots` shoots.
+fn ring_middles(b: &MeshBuffers, shoots: usize, at: usize) -> Vec<Vec3> {
+    let middle = |c: &[[f32; 3]]| {
+        let ring = c[at..at + 3].iter().map(|&p| Vec3::from(p));
+        ring.sum::<Vec3>() / 3.0
+    };
+    let each = b.vertex_count() / shoots;
+    b.positions.chunks(each).map(middle).collect()
 }
 
-/// Returns the middle of each card's bottom edge, where it meets the wood.
-/// Each card has four vertices, the second and third at its base.
-fn card_bases(b: &MeshBuffers) -> Vec<Vec3> {
-    b.positions
-        .chunks(4)
-        .map(|c| (Vec3::from(c[1]) + Vec3::from(c[2])) / 2.0)
-        .collect()
-}
-
-/// Returns where each maple shoot meets the wood: the middle of the triangle that its
-/// first three vertices make around the foot of its stem.
+/// Returns where each maple shoot meets the wood.
 fn shoot_bases(b: &MeshBuffers) -> Vec<Vec3> {
-    let foot = |c: &[[f32; 3]]| c[..3].iter().map(|&p| Vec3::from(p)).sum::<Vec3>() / 3.0;
-    b.positions.chunks(SHOOT[0]).map(foot).collect()
+    ring_middles(b, b.vertex_count() / SHOOT[0], 0)
 }
 
 #[test]
@@ -64,33 +61,63 @@ fn leaves_are_off_by_default() {
 
 #[test]
 fn leaves_are_well_formed() {
+    // Maple shoots, on both recipes that have them.
     let stump = recipe("sprouting_stump").deadwood.clone();
-    let shapes = [
-        (stump, SHOOT),
-        (seedling_log(|_| {}), SHOOT),
-        (log_with_cards(|_| {}), [4, 2]),
-    ];
-    for (options, [vertices, triangles]) in shapes {
-        let piece = Piece::new(options).unwrap();
+    for options in [stump, seedling_log(|_| {})] {
+        let b = leaves(&Piece::new(options).unwrap(), &DeadwoodDetail::FULL);
+        let [vertices, triangles] = SHOOT;
+        assert_eq!(b.vertex_count() % vertices, 0);
+        assert_eq!(b.triangle_count(), b.vertex_count() / vertices * triangles);
+    }
+
+    // Every kind.
+    for kind in LEAF_KINDS {
+        let piece = Piece::new(seedling_log(|l| l.texture = kind.into())).unwrap();
         let b = leaves(&piece, &DeadwoodDetail::FULL);
         let n = b.vertex_count();
-        assert!(n >= vertices);
-        assert_eq!(n % vertices, 0);
-        assert_eq!(b.triangle_count(), n / vertices * triangles);
         for len in [
             b.normals.len(),
             b.uvs.len(),
             b.tangents.len(),
             b.colors.len(),
         ] {
-            assert_eq!(len, n);
+            assert_eq!(len, n, "{kind}");
         }
-        assert_eq!(b.wood.len(), n);
-        assert!(b.indices.iter().all(|&i| (i as usize) < n));
+        assert_eq!(b.wood.len(), n, "{kind}");
+        assert!(b.indices.iter().all(|&i| (i as usize) < n), "{kind}");
         for (p, nrm) in b.positions.iter().zip(&b.normals) {
-            assert!(p.iter().all(|c| c.is_finite()));
-            assert!((Vec3::from(*nrm).length() - 1.0).abs() < 1e-3);
+            assert!(p.iter().all(|c| c.is_finite()), "{kind}");
+            let long = Vec3::from(*nrm).length();
+            assert!((long - 1.0).abs() < 1e-3, "{kind}: normal {nrm:?} at {p:?}");
         }
+    }
+}
+
+#[test]
+fn every_kind_is_modelled_in_its_own_colours() {
+    let mut looks = Vec::new();
+    for kind in LEAF_KINDS {
+        let piece = Piece::new(seedling_log(|l| l.texture = kind.into())).unwrap();
+        let b = leaves(&piece, &DeadwoodDetail::FULL);
+
+        // A flat picture has two triangles for its four vertices. Modelled leaves share more
+        // of theirs, and each one has a shade of its own. Bare twigs are all bark.
+        assert!(b.triangle_count() * 2 > b.vertex_count(), "{kind}");
+        let mut shades: Vec<[u32; 4]> = b.colors.iter().map(|c| c.map(f32::to_bits)).collect();
+        shades.sort_unstable();
+        shades.dedup();
+        let bare = kind.starts_with("bare_twig");
+        assert_eq!(
+            shades.len() > 1,
+            !bare,
+            "{kind} has {} shades",
+            shades.len()
+        );
+
+        // No two kinds look the same.
+        let look = (b.vertex_count(), shades);
+        assert!(!looks.contains(&look), "{kind} looks like another kind");
+        looks.push(look);
     }
 }
 
@@ -102,28 +129,54 @@ fn leaves_grow_above_the_ground() {
             assert!(base.y > 0.0, "{}: shoot base at {base}", recipe.name);
         }
     }
-    let piece = Piece::new(log_with_cards(|_| {})).unwrap();
-    for base in card_bases(&leaves(&piece, &DeadwoodDetail::FULL)) {
-        assert!(base.y > 0.0, "card base at {base}");
+}
+
+#[test]
+fn every_kind_of_shoot_grows_in_the_same_places() {
+    let of = |kind: &str| {
+        let piece = Piece::new(seedling_log(|l| l.texture = kind.into())).unwrap();
+        leaves(&piece, &DeadwoodDetail::FULL)
+    };
+    let places = shoot_bases(&of("maple"));
+    for kind in ["european_aspen", "fir", "bare_twig_1", "fern"] {
+        let b = of(kind);
+        assert_eq!(b.vertex_count() % places.len(), 0, "{kind}");
+        for (base, place) in ring_middles(&b, places.len(), 0).iter().zip(&places) {
+            assert!(base.distance(*place) < 0.01, "{kind}: {base}, not {place}");
+        }
     }
 }
 
 #[test]
-fn shoots_grow_where_cards_would() {
-    let [shoots, cards] = [seedling_log(|_| {}), log_with_cards(|_| {})]
-        .map(|o| leaves(&Piece::new(o).unwrap(), &DeadwoodDetail::FULL));
-    let [shoots, cards] = [shoot_bases(&shoots), card_bases(&cards)];
-    assert_eq!(shoots.len(), cards.len());
-    for (shoot, card) in shoots.iter().zip(&cards) {
-        assert!(shoot.distance(*card) < 0.01, "{shoot} against {card}");
-    }
+fn shelf_fungi_stick_out_level_from_the_sides() {
+    // The settings ask for upright shoots on top of the log, which shelf fungi ignore.
+    let options = seedling_log(|l| {
+        l.texture = "shelf_fungus".into();
+        (l.per_metre, l.top, l.up, l.flatten) = (10.0, 1.0, 1.0, 0.0);
+    });
+    let b = leaves(&Piece::new(options).unwrap(), &DeadwoodDetail::FULL);
+
+    // The largest faces are the upper and lower sides of the caps.
+    let steep = |n: &&[f32; 3]| n[1].abs() < 0.5;
+    let count = b.normals.iter().filter(steep).count();
+    assert!(
+        count * 4 < b.vertex_count(),
+        "{count} steep of {}",
+        b.vertex_count()
+    );
 }
 
 #[test]
-fn a_piece_with_very_many_leaves_has_cards() {
-    let piece = Piece::new(seedling_log(|l| (l.per_metre, l.cards) = (20.0, 16))).unwrap();
-    let b = leaves(&piece, &DeadwoodDetail::FULL);
-    assert_eq!(b.triangle_count() * 2, b.vertex_count());
+fn a_crowded_piece_still_has_modelled_leaves() {
+    let options =
+        |per_metre: f32, cards: u32| seedling_log(|l| (l.per_metre, l.cards) = (per_metre, cards));
+    let usual = Piece::new(options(2.0, 5)).unwrap();
+    let crowded = Piece::new(options(20.0, 16)).unwrap();
+    let [usual, crowded] = [&usual, &crowded].map(|p| p.mesh());
+    assert_eq!(usual.surfaces, crowded.surfaces);
+    let [usual, crowded] = [usual, crowded].map(|m| m.leaves.unwrap());
+    assert!(crowded.triangle_count() > usual.triangle_count());
+    assert!(crowded.triangle_count() * 2 > crowded.vertex_count());
 }
 
 #[test]
@@ -139,7 +192,7 @@ fn leaves_never_change_the_wood() {
 }
 
 #[test]
-fn farther_details_keep_fewer_of_the_same_cards() {
+fn farther_details_keep_fewer_of_the_same_shoots() {
     let piece = Piece::new(seedling_log(|l| l.per_metre = 10.0)).unwrap();
     let full = leaves(&piece, &DeadwoodDetail::FULL);
     let high = leaves(&piece, &DeadwoodDetail::HIGH);
@@ -175,16 +228,21 @@ fn top_preference_puts_sprays_on_the_upper_side() {
 }
 
 #[test]
-fn flattened_cards_face_up() {
-    let piece = Piece::new(log_with_cards(|l| l.flatten = 1.0)).unwrap();
+fn flattened_shoots_lie_level() {
+    let piece = Piece::new(seedling_log(|l| l.flatten = 1.0)).unwrap();
     let b = leaves(&piece, &DeadwoodDetail::FULL);
-    for n in &b.normals {
-        assert!(n[1] > 0.99, "normal {n:?}");
+    let shoots = b.vertex_count() / SHOOT[0];
+    let feet = ring_middles(&b, shoots, 0);
+    let tips = ring_middles(&b, shoots, STEM - 4);
+    for (foot, tip) in feet.iter().zip(&tips) {
+        // A stem leans and bows a little on its own.
+        let way = (tip - foot).normalize();
+        assert!(way.y.abs() < 0.2, "a stem along {way}");
     }
 }
 
 #[test]
-fn crossed_cards_double_the_triangles() {
+fn crossed_shoots_double_the_triangles() {
     let single = Piece::new(seedling_log(|_| {})).unwrap();
     let crossed = Piece::new(seedling_log(|l| l.crossed = true)).unwrap();
     assert_eq!(
@@ -200,9 +258,9 @@ fn leaf_settings_are_checked() {
         bad_texture.validate(),
         Err(OptionsError::LeafTexture { .. })
     ));
-    let no_cards = seedling_log(|l| l.cards = 0);
+    let empty_sprays = seedling_log(|l| l.cards = 0);
     assert!(matches!(
-        no_cards.validate(),
+        empty_sprays.validate(),
         Err(OptionsError::IntOutOfRange {
             field: "leaves.cards",
             ..

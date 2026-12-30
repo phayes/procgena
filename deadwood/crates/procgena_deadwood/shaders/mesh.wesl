@@ -6,7 +6,7 @@ import package::surface::{UP, PI, TAU, rotate, Patch};
 import package::streams::{axis_angle,qmul};
 import package::planning::{controls, headers, data, draw};
 import package::body::axis::{X, Z, limb, frame, card_at, safe, seed, perpendicular, radial, nominal};
-import package::body::sprout::{sprout_point, sprout_triangles, SPROUT_POINTS, SPROUT_TRIANGLES};
+import package::body::sprout::{sprout_point, sprout_size, sprout_triangles};
 import package::body::limb::{point, end_at, end_u, end_sign, end_point, plane, bare, wall,
     inner_point, inner_radius, bark_rho, hollow_rho, hollow_limit};
 
@@ -225,46 +225,27 @@ fn ribbon(h: Patch, v0: u32, i0: u32, local: u32) -> Native {
         vec4f(0,r,bark,0),vec4f(f.p,offset),vec4f(f.t,0));
 }
 
-fn leaf(h: Patch, v0: u32, i0: u32, local: u32) -> Native {
-    let k = card_at(h.instance);
-    let origin = data[k];
-    var q = data[k + 1u];
-    if local >= 4u { q = qmul(q,axis_angle(UP,0.5 * PI)); }
-    let uv = array<vec2f,4>(vec2f(0,1),vec2f(0,0),vec2f(1,0),vec2f(1,1))[local % 4u];
-    let p = rotate(q,vec3f((uv.x - 0.5) * origin.w,uv.y * origin.w,0)) + origin.xyz;
-    let n = rotate(q,Z);
-    let w = rotate(q,X);
-    let sign = select(1.0,-1.0,dot(cross(n,w),rotate(q,UP)) < 0.0);
-    if local % 4u == 0u {
-        let v = v0 + local;
-        let i = i0 + local / 4u * 6u;
-        triangle(i,v,v + 1u,v + 2u,true);
-        triangle(i + 3u,v,v + 2u,v + 3u,true);
-    }
-    return Native(Vertex(p,4u,n,h.flags,controls[29].xyz,2u,uv,vec2u(0)),vec4f(w,sign),vec4f(0),vec4f(0),vec4f(0));
-}
-
-// A modelled maple shoot in place of a card. Like a card, it can have a second one at
-// right angles.
+// A leafy shoot. It can have a second one at right angles.
 fn sprout(h: Patch, v0: u32, i0: u32, local: u32) -> Native {
     let k = card_at(h.instance);
     let origin = data[k];
-    let pane = local / SPROUT_POINTS;
-    let corner = local % SPROUT_POINTS;
+    let size = sprout_size();
+    let pane = local / size.x;
+    let corner = local % size.x;
     var q = data[k + 1u];
     if pane > 0u { q = qmul(q,axis_angle(UP,0.5 * PI)); }
 
     let list = sprout_triangles(corner);
     for (var j = 0u; j < list.count; j++) {
-        let v = list.corners[j] + v0 + pane * SPROUT_POINTS;
-        triangle(i0 + 3u * (pane * SPROUT_TRIANGLES + list.first + j),v.x,v.y,v.z,true);
+        let v = list.corners[j] + v0 + pane * size.x;
+        triangle(i0 + 3u * (pane * size.y + list.first + j),v.x,v.y,v.z,true);
     }
 
     let shoot = derive(seed(controls[18].y),2u * h.instance + pane);
     let s = sprout_point(shoot,corner);
     let p = rotate(q,s.position * origin.w) + origin.xyz;
     let w = vec4f(rotate(q,s.tangent.xyz),s.tangent.w);
-    return Native(Vertex(p,4u,rotate(q,s.normal),h.flags,controls[29].xyz,2u,s.uv,vec2u(0)),
+    return Native(Vertex(p,4u,rotate(q,s.normal),h.flags,s.colour,2u,vec2f(0),vec2u(0)),
         w,vec4f(0),vec4f(0),vec4f(0));
 }
 
@@ -279,8 +260,7 @@ fn emit(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) count
             case 0u, 2u: { v = sheet(h,prev.end,prev.data,i); }
             case 1u: { v = cap(h,prev.end,prev.data,i); }
             case 3u: { v = blind(h,prev.end,prev.data,i); }
-            case 5u: { v = leaf(h,prev.end,prev.data,i); }
-            case 7u: { v = sprout(h,prev.end,prev.data,i); }
+            case 5u: { v = sprout(h,prev.end,prev.data,i); }
             default: { v = ribbon(h,prev.end,prev.data,i); }
         }
         vertices[prev.end + i] = v;

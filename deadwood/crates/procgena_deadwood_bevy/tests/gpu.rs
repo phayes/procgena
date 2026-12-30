@@ -44,8 +44,7 @@ const LIMIT: Duration = Duration::from_secs(180);
 /// Frames with no pipeline compiling that count as finished.
 const SETTLED_FRAMES: u32 = 10;
 
-/// The workspace's assets folder, which holds the authored cards once
-/// `uv run --project tools textures download tree --only cards` has run.
+/// The workspace's assets folder.
 const ASSETS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
 
 /// An app that renders into an image instead of a window.

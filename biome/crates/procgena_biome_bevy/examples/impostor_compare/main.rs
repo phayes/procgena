@@ -344,10 +344,7 @@ fn main() {
         },
         StonePlugin::default(),
         procgena_flora_bevy::FloraPlugin,
-        DeadwoodPlugin {
-            card_root: "assets/textures".into(),
-            ..default()
-        },
+        DeadwoodPlugin::default(),
         MushroomPlugin::default(),
     ))
     .insert_resource(procgena_flora_bevy::FloraCardRoot("assets/textures".into()))

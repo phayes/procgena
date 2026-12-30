@@ -7,10 +7,9 @@
 //! vertically (`v` becomes `1 - v`), because glTF puts `v = 0` at the top
 //! of an image.
 //!
-//! Round stems, strips and leaf cards are separate primitives (separately
+//! Round stems, strips and leaves are separate primitives (separately
 //! drawn pieces of one mesh); the strips' and leaves' materials are marked
-//! double-sided. Textures are not embedded: give the `deadwood_leaves`
-//! material the leaf texture, with alpha testing, in your tool. The piece's
+//! double-sided. Bark and end-grain textures are not embedded. The piece's
 //! settings are stored in the file (under `asset.extras.deadwoodOptions`),
 //! so the piece can be recreated later.
 

@@ -7,9 +7,8 @@
 //! darker than intended.
 //!
 //! Round stems use the material `deadwood`; strips use `deadwood_strip`,
-//! which should be drawn two-sided. Leaf cards use `deadwood_leaves`, which
-//! should be drawn two-sided with the leaf texture and alpha testing. OBJ
-//! has no way to say this, so set it in your tool.
+//! which should be drawn two-sided, and so should leaves, which use
+//! `deadwood_leaves`. OBJ has no way to say this, so set it in your tool.
 
 use std::fmt::Write;
 

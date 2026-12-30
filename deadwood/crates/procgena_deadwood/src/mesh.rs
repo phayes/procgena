@@ -161,19 +161,15 @@ pub struct DeadwoodMesh {
     pub parts: Vec<PartRange>,
     /// Stems drawn as flat strips; `None` when there are none.
     pub ribbons: Option<Ribbons>,
-    /// Leaf cards or modelled shoots ([`crate::LeafOptions`]); `None` when
-    /// there are none at this detail. Each card is a square showing the leaf
-    /// texture, with `v` running from 0 at the base, where it grows from the
-    /// wood, to 1 at its tip. Each leaf and twig of a shoot shows a small
-    /// part of the same texture. Draw them two-sided with alpha testing, using
-    /// [`crate::LeafMap::Color`]'s alpha to cut out the leaves. The vertex
-    /// colour is [`crate::LeafOptions::tint`], and the wood values are
-    /// unused (zero).
+    /// Leafy shoots, ferns or shelf fungi ([`crate::LeafOptions`]); `None`
+    /// when there are none at this detail. Draw them two-sided in their
+    /// vertex colours, which [`crate::LeafOptions::tint`] has already tinted.
+    /// Their texture coordinates and wood values are unused (zero).
     pub leaves: Option<MeshBuffers>,
 }
 
 impl DeadwoodMesh {
-    /// Number of triangles, counting leaf cards and both [`Ribbons::strip`]
+    /// Number of triangles, counting leaves and both [`Ribbons::strip`]
     /// and [`Ribbons::cull`]. A renderer that turns the strips draws only one of
     /// these, so it draws fewer triangles than this.
     pub fn triangle_count(&self) -> usize {
@@ -187,7 +183,7 @@ impl DeadwoodMesh {
 
     /// A sphere around everything the mesh draws, as a centre and a radius
     /// in metres: the sphere through the corners of the smallest box around
-    /// the round stems, the leaf cards, and every position a strip can turn
+    /// the round stems, the leaves, and every position a strip can turn
     /// to. A mesh with nothing in it gives a point at the origin.
     ///
     /// Its diameter is the piece's size on screen for choosing what to

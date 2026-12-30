@@ -4,7 +4,6 @@
 
 use std::f32::consts::PI;
 
-use bevy::image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
 use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{
     ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline,
@@ -20,7 +19,6 @@ use procgena_core_bevy::instanced::{
     InstancedStandard, InstancedStandardMaterial, instanced_vertex,
 };
 use procgena_deadwood::DeadwoodOptions;
-use procgena_deadwood::{LeafMap, TextureCompression, leaf_texture_path};
 use procgena_impostor_bevy::BakeOutput;
 
 use crate::mesh::{ATTRIBUTE_BILLBOARD_AXIS, ATTRIBUTE_BILLBOARD_PIVOT};
@@ -243,58 +241,17 @@ pub struct EndTextures {
     pub average: Vec3,
 }
 
-/// The two images of one leaf card texture set, for [`leaf_material`].
-#[derive(Debug, Clone, PartialEq)]
-pub struct LeafTextures {
-    /// Colour with transparency, loaded as sRGB.
-    pub color: Handle<Image>,
-    /// Normal map in the OpenGL (+Y) convention, loaded as linear data.
-    pub normal: Handle<Image>,
-}
-
-impl LeafTextures {
-    /// Starts loading leaf card texture set `set`, one of
-    /// [`LEAF_TEXTURE_SETS`](procgena_deadwood::LEAF_TEXTURE_SETS), from
-    /// the configured card root, with paths from
-    /// [`leaf_texture_path`]. Leaf cards come in one size only.
-    pub fn load(
-        asset_server: &AssetServer,
-        root: &str,
-        set: &str,
-        compression: TextureCompression,
-    ) -> Self {
-        let load = |map: LeafMap| {
-            let path = format!("{root}/{}", leaf_texture_path(set, map, compression));
-            load_image(
-                asset_server,
-                path,
-                map.is_srgb(),
-                ImageAddressMode::ClampToEdge,
-            )
-        };
-        Self {
-            color: load(LeafMap::Color),
-            normal: load(LeafMap::Normal),
-        }
-    }
-}
-
-/// Creates the material for leaf card meshes, from
+/// Creates the material for the leaves growing on a piece, from
 /// [`DeadwoodMesh::leaves`](procgena_deadwood::DeadwoodMesh::leaves)
 /// through [`deadwood_mesh`](crate::deadwood_mesh).
 ///
-/// Both sides of each card are drawn, and the colour image's alpha cuts
-/// out the leaves (alpha testing at 0.5). The vertex colours carry
-/// [`LeafOptions::tint`](procgena_deadwood::LeafOptions::tint). The
-/// material is a standard material that instanced sticks can also be drawn
-/// with.
-pub fn leaf_material(textures: &LeafTextures) -> InstancedStandardMaterial {
+/// It is opaque, draws both sides of each leaf, and takes its colours from
+/// the mesh's vertex colours. It suits every kind of leaf, so all pieces can
+/// share one, and instanced sticks can also be drawn with it.
+pub fn leaf_material() -> InstancedStandardMaterial {
     InstancedStandardMaterial {
         base: StandardMaterial {
             base_color: Color::WHITE,
-            base_color_texture: Some(textures.color.clone()),
-            normal_map_texture: Some(textures.normal.clone()),
-            alpha_mode: AlphaMode::Mask(0.5),
             perceptual_roughness: 0.7,
             metallic: 0.0,
             reflectance: 0.3,
@@ -304,27 +261,6 @@ pub fn leaf_material(textures: &LeafTextures) -> InstancedStandardMaterial {
         },
         extension: InstancedStandard::default(),
     }
-}
-
-/// Starts loading texture image `path` with linear filtering and
-/// `address_mode` in both directions, as sRGB colour when `srgb` is set.
-fn load_image(
-    asset_server: &AssetServer,
-    path: String,
-    srgb: bool,
-    address_mode: ImageAddressMode,
-) -> Handle<Image> {
-    asset_server
-        .load_builder()
-        .with_settings(move |settings: &mut ImageLoaderSettings| {
-            settings.is_srgb = srgb;
-            settings.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                address_mode_u: address_mode,
-                address_mode_v: address_mode,
-                ..ImageSamplerDescriptor::linear()
-            });
-        })
-        .load(path)
 }
 
 /// Creates a material for the meshes of a piece made from `options`.

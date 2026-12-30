@@ -182,10 +182,7 @@ fn main() -> AppExit {
     });
     app.add_plugins((
         StonePlugin::default(),
-        DeadwoodPlugin {
-            card_root: "assets/textures".into(),
-            ..default()
-        },
+        DeadwoodPlugin::default(),
         MushroomPlugin::default(),
     ))
     .insert_resource(Run {

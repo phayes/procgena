@@ -11,9 +11,8 @@
 //! strips, because a file can't keep a strip turned toward the camera.
 //! Draw them two-sided, with back-face culling turned off.
 //!
-//! Leaf cards ([`crate::DeadwoodMesh::leaves`]) are exported with their own
-//! material, `deadwood_leaves`, without the texture. Assign the leaf
-//! texture in your tool, drawn two-sided with alpha testing.
+//! Leaves ([`crate::DeadwoodMesh::leaves`]) are exported with their own
+//! material, `deadwood_leaves`. Draw them two-sided too.
 
 #[cfg(feature = "export-gltf")]
 pub mod gltf;
@@ -40,7 +39,7 @@ pub(crate) fn strip_buffers(mesh: &DeadwoodMesh) -> Option<MeshBuffers> {
     Some(out)
 }
 
-/// Returns true if any of `meshes` has leaf cards.
+/// Returns true if any of `meshes` has leaves.
 pub(crate) fn mesh_has_leaves(meshes: &[DeadwoodMesh]) -> bool {
     meshes.iter().any(|m| m.leaves.is_some())
 }

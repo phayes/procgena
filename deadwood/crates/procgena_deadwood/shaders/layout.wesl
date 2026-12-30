@@ -7,7 +7,7 @@ import package::streams::{reset, rand, ranged, jitter, axis_angle};
 import package::planning::{controls, headers, data, draw};
 import package::body::axis::{X, Z, FIRST, limb, frame, card_at, safe, seed};
 import package::body::limb::{visible, point, end_at, hollow_limit};
-import package::body::sprout::{SPROUT_POINTS, SPROUT_TRIANGLES};
+import package::body::sprout::sprout_size;
 
 fn basis(x: vec3f, y: vec3f, z: vec3f) -> vec4f {
     if z.z <= 0.0 {
@@ -68,7 +68,9 @@ fn sprays() {
             n = safe(cross(along, around), safe(outward, UP));
             if dot(n, outward) < 0.0 { n = -n; }
             let facing = 0.5 + 0.5 * n.y;
-            found = roll <= 1.0 - l.w * (1.0 - facing * facing);
+            // Below zero, keep to the sides, away from the top and the underside.
+            let suits = select(facing * facing, smoothstep(0.7, 0.35, abs(n.y)), l.w < 0.0);
+            found = roll <= 1.0 - abs(l.w) * (1.0 - suits) && suits > 0.0;
         }
         let lean = radians(controls[20].x) * rand();
         let lean_dir = rotate(axis_angle(n,ranged(0.0, TAU)), across(n));
@@ -164,14 +166,11 @@ fn layout_mesh() {
     }
     ribbons(4u);
     var card = 0u;
+    let panes = 1u + u32(controls[21].z > 0.0);
+    let size = panes * sprout_size();
     for (var i = 0u; i < u32(data[0].y); i++) {
         if data[card_at(i) + 2u].y < controls[23].y {
-            let panes = 1u + u32(controls[21].z > 0.0);
-            if controls[21].w > 0.0 {
-                add(7u,card,1u,panes,3u,i,SPROUT_POINTS * panes,SPROUT_TRIANGLES * panes);
-            } else {
-                add(5u,card,1u,panes,3u,i,4u * panes,2u * panes);
-            }
+            add(5u,card,1u,panes,3u,i,size.x,size.y);
             card++;
         }
     }

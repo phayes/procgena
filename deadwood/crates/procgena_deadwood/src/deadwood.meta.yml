@@ -366,15 +366,15 @@ settings:
     range: [0, 20]
     step: 0.1
   leaves.texture:
-    label: Texture
+    label: Kind
     part: leaves
-    description: "The leaves to grow. Maple grows modelled shoots, and the others are pictures on flat cards."
-    choices: leaf_textures
+    description: "What grows on the wood: shoots of a tree or shrub, bare twigs, ferns or shelf fungi."
+    choices: leaf_kinds
     shown_if: "leaves.per_metre > 0"
   leaves.cards:
-    label: Cards per Spray
+    label: Shoots per Spray
     part: leaves
-    description: "How many cards make up each spray."
+    description: "How many shoots make up each spray."
     range: [1, 16]
     step: 1
     shown_if: "leaves.per_metre > 0"
@@ -382,7 +382,7 @@ settings:
     label: Size
     unit: m
     part: leaves
-    description: "How long each card is."
+    description: "How long each shoot is."
     range: [0.02, 2]
     step: 0.01
     scale: exponential
@@ -390,7 +390,7 @@ settings:
   leaves.size_variance:
     label: Size Variation
     part: leaves
-    description: "How much card sizes vary."
+    description: "How much the sizes of the shoots vary."
     range: [0, 0.9]
     step: 0.01
     shown_if: "leaves.per_metre > 0"
@@ -398,7 +398,7 @@ settings:
     label: Spread
     unit: °
     part: leaves
-    description: "How far the cards of a spray fan out."
+    description: "How far the shoots of a spray fan out."
     range: [0, 90]
     step: 1
     shown_if: "leaves.per_metre > 0"
@@ -420,7 +420,7 @@ settings:
   leaves.flatten:
     label: Flatten
     part: leaves
-    description: "How far each card turns toward lying level with its face up, like a shelf fungus."
+    description: "How far each shoot turns toward lying level with its face up. Shelf fungi always do."
     range: [0, 1]
     step: 0.01
     shown_if: "leaves.per_metre > 0"
@@ -439,14 +439,14 @@ settings:
     step: 0.01
     shown_if: "leaves.per_metre > 0"
   leaves.crossed:
-    label: Crossed Cards
+    label: Double Shoots
     part: leaves
-    description: "Adds a second card at right angles to each card, so sprays look full from every side."
+    description: "Adds a second shoot in the place of each, turned at right angles, so sprays look fuller."
     shown_if: "leaves.per_metre > 0"
   leaves.tint:
     label: Tint
     part: leaves
-    description: "A colour the card picture is multiplied by. White keeps its own colours."
+    description: "A colour the leaves are multiplied by. White keeps its own colours."
     color: true
     shown_if: "leaves.per_metre > 0"
   bark.thickness:

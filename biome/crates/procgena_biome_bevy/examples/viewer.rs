@@ -178,7 +178,6 @@ fn main() {
             ..default()
         },
         DeadwoodPlugin {
-            card_root: "assets/textures".into(),
             textures: textured,
             ..default()
         },

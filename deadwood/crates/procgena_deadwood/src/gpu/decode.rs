@@ -223,7 +223,7 @@ pub(super) fn mesh(headers: &[[u32; 8]], vertices: &[Vertex], indices: &[u32]) -
                 }));
                 append(&mut ribbons.strip, v, i, v0);
             }
-            5 | 7 => append(mesh.leaves.get_or_insert_default(), v, i, v0),
+            5 => append(mesh.leaves.get_or_insert_default(), v, i, v0),
             6 => append(&mut mesh.ribbons.get_or_insert_default().cull, v, i, v0),
             _ => unreachable!("invalid deadwood patch kind"),
         }

@@ -4,7 +4,7 @@ use procgena_core::meta::{Choice, ChoiceLists};
 use procgena_core::recipe::to_value;
 use serde_json::Value;
 
-use crate::{BARK_TEXTURE_SETS, END_TEXTURE_SETS, EndKind, LEAF_TEXTURE_SETS};
+use crate::{BARK_TEXTURE_SETS, END_TEXTURE_SETS, EndKind, LEAF_KINDS};
 
 /// The text of `deadwood.meta.yml`: the dead wood kind's name, parts, and
 /// each setting's label, description, range and conditions. Read it with
@@ -38,7 +38,7 @@ const END_SHAPES: [(&str, EndKind); 5] = [
 /// The choice lists `deadwood.meta.yml` names:
 ///
 /// - `end_shapes`: each [`EndKind`] with the settings it starts from;
-/// - `leaf_textures`: the shipped leaf card texture sets;
+/// - `leaf_kinds`: every kind of leaves;
 /// - `bark_textures` and `end_textures`: "None", then the shipped bark or
 ///   end-grain texture sets.
 #[must_use]
@@ -52,7 +52,7 @@ pub fn meta_choices() -> ChoiceLists {
         .collect();
     ChoiceLists::new()
         .with("end_shapes", ends)
-        .with("leaf_textures", sets(&LEAF_TEXTURE_SETS))
+        .with("leaf_kinds", sets(&LEAF_KINDS))
         .with("bark_textures", optional_sets(&BARK_TEXTURE_SETS))
         .with("end_textures", optional_sets(&END_TEXTURE_SETS))
 }

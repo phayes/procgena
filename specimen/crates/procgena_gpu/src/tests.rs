@@ -997,7 +997,7 @@ fn native_card_selectors_are_separate_from_procedural_surfaces() {
     let r = asset_library();
     for id in procgena_flora::LEAF_KINDS
         .into_iter()
-        .chain(procgena_deadwood::LEAF_TEXTURE_SETS)
+        .chain(procgena_deadwood::LEAF_KINDS)
     {
         assert!(
             TextureOptions::find(&r, id).is_err(),
@@ -1018,7 +1018,7 @@ fn native_card_selectors_are_separate_from_procedural_surfaces() {
 }
 
 #[test]
-fn deadwood_uses_the_published_tree_card_catalogue() {
+fn leaves_on_dead_wood_need_no_cards() {
     let r = asset_library();
     let mut spec = Specimen::resolve(
         &r,
@@ -1027,14 +1027,11 @@ fn deadwood_uses_the_published_tree_card_catalogue() {
         procgena_core::library::Layer::BuiltIn,
     )
     .unwrap();
-    for kind in procgena_deadwood::LEAF_TEXTURE_SETS {
+    for kind in procgena_deadwood::LEAF_KINDS {
         std::sync::Arc::make_mut(&mut spec.value)["leaves"]["texture"] = kind.into();
         let mut plan = plan::Plan::default();
         deadwood::plan(&spec, &mut plan).unwrap();
-        assert!(procgena_flora::LEAF_KINDS.contains(&kind));
-        assert_eq!(
-            plan.materials.leaf,
-            Some(format!("tree/leaves/{kind}-color-bc7.ktx2"))
-        );
+        assert_eq!(plan.materials.leaf, None, "{kind}");
+        assert_eq!(plan.materials.cutoff, 0., "{kind}");
     }
 }

@@ -102,7 +102,7 @@ type ImpostorMaterialKey = CombinedBindGroupData<StandardMaterialKey, ImpostorPi
 pub use impostor::default_deadwood_impostor;
 pub use material::{
     BarkTextures, DeadwoodExtension, DeadwoodKey, DeadwoodMaterial, DeadwoodSurface, EndTextures,
-    LeafTextures, bake_copy, deadwood_material, leaf_material,
+    bake_copy, deadwood_material, leaf_material,
 };
 
 use material::DeadwoodMaterialKey;
@@ -127,13 +127,9 @@ pub struct DeadwoodPlugin {
     /// when small on screen. Defaults to [`default_deadwood_impostor`].
     /// `None` draws each piece's lower mesh until it is culled instead.
     pub impostor: Option<BakeSettings>,
-    /// Paint surfaces and load authored foliage cards. Disable for plain colours.
+    /// Paint bark and end grain on the wood. Turn it off for plain colours.
     pub textures: bool,
-    /// Asset folder containing `leaves/`. Cards carry the authored silhouette.
-    pub card_root: String,
-    /// Select the BC7 or UASTC edition of each card.
-    pub card_compression: procgena_deadwood::TextureCompression,
-    /// Resolution of generated surfaces. Cards retain their authored size.
+    /// Resolution of the painted bark and end grain.
     pub texture_size: TextureSize,
 }
 
@@ -142,8 +138,6 @@ impl Default for DeadwoodPlugin {
         Self {
             impostor: Some(default_deadwood_impostor()),
             textures: true,
-            card_root: "textures".into(),
-            card_compression: procgena_deadwood::TextureCompression::Bc7,
             texture_size: TextureSize::Size1k,
         }
     }
@@ -180,9 +174,7 @@ impl Plugin for DeadwoodPlugin {
             }));
         }
         add_systems(app);
-        let textures = self.textures.then(|| spawn::TextureSettings {
-            root: self.card_root.clone(),
-            compression: self.card_compression,
+        let textures = self.textures.then_some(spawn::TextureSettings {
             size: self.texture_size,
         });
         app.insert_resource(SpawnSettings {
@@ -215,7 +207,6 @@ pub(crate) fn add_systems(app: &mut App) {
     app.init_asset::<DeadwoodRecipeAsset>()
         .register_asset_loader(DeadwoodRecipeLoader { library })
         .init_resource::<DeadwoodCache>()
-        .init_resource::<procgena_impostor_bevy::FileFingerprints>()
         .init_resource::<LodQuality>()
         .init_resource::<SpawnSettings>()
         .add_systems(

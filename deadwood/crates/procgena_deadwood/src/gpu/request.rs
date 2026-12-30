@@ -5,20 +5,25 @@ use crate::{
     EndKind,
     colour::{Palette, linear_from_hex},
     seed_keys::*,
+    shoots::{Form, SHELF_FUNGUS},
 };
 
-/// Vertices and triangles of a modelled shoot: `SPROUT_POINTS` and `SPROUT_TRIANGLES`
-/// in `shaders/sprout.wesl`.
-const SPROUT: [u64; 2] = [560, 460];
-/// Pieces that could have more shoots than this draw them as cards, to fit in memory.
-const MAX_SPROUTS: u32 = 512;
+/// The share of the device's largest buffer that leaves may fill.
+const LEAF_ROOM: f64 = 0.6;
+/// Shoots keep at least about this share of their triangles. A piece with room for less than
+/// that has fewer shoots instead.
+const PLAINEST: f32 = 0.2;
 
 #[derive(Clone, Copy)]
 pub(super) struct Reservation {
     pub limbs: u32,
     pub cards: u32,
-    /// Whether modelled maple shoots take the place of the cards.
-    pub sprouts: bool,
+    /// The shape of each shoot, plain enough for all of them to fit in memory.
+    form: Form,
+    /// The share of the shoots that fit.
+    room: f32,
+    /// Shoots in the place of each card: 1, or 2 if they are crossed.
+    panes: u32,
     pub patches: u32,
     pub retained: u64,
     pub bytes: u64,
@@ -37,6 +42,12 @@ fn end(shape: EndKind) -> [f32; 4] {
         } => [3., jaggedness, splinters as f32, one_sided],
         EndKind::Taper {} => [4., 0., 0., 0.],
     }
+}
+
+/// The most triangles that a preview can have on the device.
+fn triangle_limit(d: &Device) -> u64 {
+    let groups = u64::from(d.limits().max_compute_workgroups_per_dimension);
+    (limit(d) / 64).min(64 * groups) / 3
 }
 
 impl Reservation {
@@ -82,10 +93,23 @@ impl Reservation {
         {
             return Err("deadwood controls exceed the device storage or dispatch limits".into());
         }
+
+        // Make each shoot plainer until all of them fit, then leave some out.
+        let panes = 1 + u32::from(o.leaves.crossed && o.leaves.texture != SHELF_FUNGUS);
+        let most = [limit(d) / super::STRIDE, triangle_limit(d)].map(|n| LEAF_ROOM * n as f64);
+        let share = |form: &Form| {
+            let size = form.size().map(f64::from);
+            let shoots = f64::from(cards.max(1)) * f64::from(panes);
+            (most[0] / (shoots * size[0])).min(most[1] / (shoots * size[1])) as f32
+        };
+        let form = Form::of(&o.leaves.texture);
+        let form = form.plainer(share(&form).max(PLAINEST));
         Ok(Self {
             limbs,
             cards,
-            sprouts: o.leaves.texture == "maple" && cards <= MAX_SPROUTS,
+            form,
+            room: share(&form).min(1.),
+            panes,
             patches,
             retained,
             bytes,
@@ -101,20 +125,17 @@ impl Reservation {
         let sides = u64::from(detail.sides);
         let rows = (16. * detail.segments_per_diameter).ceil() as u64;
         let caps = u64::from(detail.cap_rings);
-        // Each card or shoot can have a second one at right angles.
-        let [leaf_vertices, leaf_triangles] = if self.sprouts { SPROUT } else { [4, 2] };
+        let shoots = u64::from(self.cards) * u64::from(self.panes);
+        let [leaf_vertices, leaf_triangles] = self.form.size().map(u64::from);
         // One extra solid covers both the hollow and its blind cap.
         let solids = u64::from(self.limbs) + 1;
-        let vertices = solids * ((sides + 1) * (rows + 1) + 2 * sides * (caps + 3))
-            + 2 * leaf_vertices * u64::from(self.cards);
-        let indices = solids * 6 * sides * (rows + 2 * (caps + 1))
-            + 2 * 3 * leaf_triangles * u64::from(self.cards);
+        let vertices =
+            solids * ((sides + 1) * (rows + 1) + 2 * sides * (caps + 3)) + leaf_vertices * shoots;
+        let indices = solids * 6 * sides * (rows + 2 * (caps + 1)) + 3 * leaf_triangles * shoots;
         let budget = limit(d);
-        let max_indices =
-            (budget / 64).min(64 * u64::from(d.limits().max_compute_workgroups_per_dimension));
         // Sparse children can use less than the upper bound. The shader
         // publishes only a complete draw when the actual result fits.
-        let drawable = indices.min(max_indices) / 3 * 3;
+        let drawable = indices.min(3 * triangle_limit(d));
         let native = vertices.min(budget / super::STRIDE);
         if drawable == 0 || native == 0 {
             return Err("deadwood mesh exceeds device limits".into());
@@ -133,7 +154,15 @@ impl Reservation {
         let p = Palette::new(&o.material);
         let colour = |[x, y, z]: [f32; 3], w: bool| [x, y, z, f32::from(w)];
         let salt = |key| f32::from_bits(procgena_core::hash::salt(key));
-        let controls = [
+        // Shelf fungi stick out level from the sides of the wood.
+        let shelf = l.texture == SHELF_FUNGUS;
+        let [top, up, flatten] = if shelf {
+            [-1., 0., 1.]
+        } else {
+            [l.top, l.up, l.flatten]
+        };
+        let tint = linear_from_hex(&l.tint).unwrap_or([1.; 3]);
+        let mut controls = vec![
             [
                 f32::from_bits(o.default_seed),
                 o.kind as u32 as f32,
@@ -193,14 +222,9 @@ impl Reservation {
                 salt(BARK_CRACKS),
             ],
             [salt(HOLLOW_WALL), salt(LEAF_SPRAYS), salt(LEAF_KEEP), 0.],
-            [l.per_metre, l.cards as f32, l.ends, l.top],
-            [l.lean, l.up, l.spread, l.flatten],
-            [
-                l.size,
-                l.size_variance,
-                f32::from(l.crossed),
-                f32::from(self.sprouts),
-            ],
+            [l.per_metre, l.cards as f32, l.ends, top],
+            [l.lean, up, l.spread, flatten],
+            [l.size, l.size_variance, (self.panes - 1) as f32, 0.],
             [
                 detail.sides as f32,
                 detail.segments_per_diameter,
@@ -209,7 +233,7 @@ impl Reservation {
             ],
             [
                 detail.ribbon_radius,
-                detail.leaf_share,
+                detail.leaf_share.min(self.room),
                 self.limbs as f32,
                 self.cards as f32,
             ],
@@ -218,8 +242,9 @@ impl Reservation {
             colour(p.sapwood, false),
             colour(p.heartwood, false),
             colour(p.rot, false),
-            colour(linear_from_hex(&l.tint).unwrap_or([1.; 3]), false),
         ];
+        // `FORM` in `shaders/sprout.wesl` is the first of these rows.
+        controls.extend(self.form.words(tint));
         d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Deadwood controls"),
             contents: bytemuck::cast_slice(&controls),

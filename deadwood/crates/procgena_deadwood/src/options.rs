@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::colour::parse_hex;
 use crate::detail::DeadwoodDetail;
-use crate::texture::{BARK_TEXTURE_SETS, END_TEXTURE_SETS, LEAF_TEXTURE_SETS};
+use crate::shoots::LEAF_KINDS;
+use crate::texture::{BARK_TEXTURE_SETS, END_TEXTURE_SETS};
 
 /// Highest decay class. Decay runs from 0 (just fallen) to this value (a
 /// soft, crumbling mound).
@@ -366,16 +367,20 @@ pub struct RootOptions {
 
 /// Leaves, ferns or shelf fungi growing out of the main stem.
 ///
-/// Each is a flat, see-through picture (a card) showing a shoot, a frond or
-/// a fungus shelf, from the texture set named by [`texture`](Self::texture).
-/// The `"maple"` set grows shoots modelled from triangles in place of its
-/// cards, except on a piece with room for more than 512 of them. The other
-/// settings treat a shoot as a card.
+/// Each is a small plant modelled from triangles, called a shoot here: a
+/// twig with its leaves, a tuft of fronds or a few tiers of a fungus. Its
+/// kind is [`texture`](Self::texture), and its colours are vertex colours.
+/// On a piece with a great many shoots, each is plainer, and some are left
+/// out if they still don't fit in the memory of the graphics card.
 ///
-/// Cards grow in sprays: small fans of [`cards`](Self::cards) cards from
+/// Shoots grow in sprays: small fans of [`cards`](Self::cards) shoots from
 /// one point on the main stem's surface. Placement is worked out after the
 /// piece has come to rest, so "up" means up in the world. Points below the
 /// ground, or below the suggested burial depth, get no spray.
+///
+/// Shelf fungi always stick out level, mostly from the sides of the wood.
+/// For them, [`up`](Self::up), [`flatten`](Self::flatten),
+/// [`top`](Self::top) and [`crossed`](Self::crossed) have no effect.
 ///
 /// Decay does not change the leaves. Leaves don't affect how a piece
 /// settles, and aren't part of [`crate::Piece::specimen`], so nothing grows
@@ -388,18 +393,17 @@ pub struct LeafOptions {
     /// that find no free spot above ground are left out, so a piece can
     /// get fewer.
     pub per_metre: f32,
-    /// Name of the card texture set, one of [`crate::LEAF_TEXTURE_SETS`]
-    /// such as `"maple"`.
+    /// What grows, one of [`crate::LEAF_KINDS`] such as `"maple"`.
     pub texture: String,
-    /// Cards in each spray, from 1 through [`MAX_SPRAY_CARDS`].
+    /// Shoots in each spray, from 1 through [`MAX_SPRAY_CARDS`].
     pub cards: u32,
-    /// Length of a card, in metres. Must be positive. Cards are square.
+    /// Length of a shoot, in metres. Must be positive.
     pub size: f32,
     /// Random size variation as a fraction of [`size`](Self::size), from 0
-    /// through 0.9. For example, 0.3 makes cards from 70% to 130% of the
+    /// through 0.9. For example, 0.3 makes shoots from 70% to 130% of the
     /// size.
     pub size_variance: f32,
-    /// How far each card in a spray fans out from the spray's centre line,
+    /// How far each shoot in a spray fans out from the spray's centre line,
     /// in degrees, from 0 (all upright together) through 90 (spread flat).
     pub spread: f32,
     /// Largest random tilt of a spray's centre line away from straight out
@@ -409,9 +413,8 @@ pub struct LeafOptions {
     /// pointing straight up, from 0 through 1, as shoots grow toward the
     /// light.
     pub up: f32,
-    /// How far each card turns toward lying level with its face up, from 0
-    /// through 1. Use 1 for shelf fungi, which stick straight out of the
-    /// wood like brackets.
+    /// How far each shoot turns toward lying level with its face up, from 0
+    /// through 1.
     pub flatten: f32,
     /// Preference for the upper side of the stem, from 0 (anywhere around
     /// it) through 1 (mostly on top). Undersides of a lying log get few
@@ -421,11 +424,11 @@ pub struct LeafOptions {
     /// through 1. For a stump, that is near the top and near the flared
     /// base.
     pub ends: f32,
-    /// Adds a second card at right angles to each card, so sprays look
-    /// fuller from the side, at twice the triangles.
+    /// Adds a second shoot in the place of each, turned at right angles to
+    /// it, so sprays look fuller, at twice the triangles.
     pub crossed: bool,
-    /// Colour multiplied with the card texture, as `"#rrggbb"`; `"#ffffff"`
-    /// keeps the texture's own colours.
+    /// Colour multiplied with the leaves, as `"#rrggbb"`; `"#ffffff"` keeps
+    /// their own colours.
     pub tint: String,
 }
 
@@ -711,8 +714,8 @@ pub enum OptionsError {
         /// The name given.
         value: String,
     },
-    /// [`LeafOptions::texture`] names a set that isn't in
-    /// [`crate::LEAF_TEXTURE_SETS`].
+    /// [`LeafOptions::texture`] names a kind that isn't in
+    /// [`crate::LEAF_KINDS`].
     LeafTexture {
         /// The name given.
         value: String,
@@ -766,7 +769,7 @@ impl fmt::Display for OptionsError {
             OptionsError::LeafTexture { value } => write!(
                 f,
                 "leaves.texture is {value:?}, but must be one of the names in \
-                 LEAF_TEXTURE_SETS"
+                 LEAF_KINDS"
             ),
         }
     }
@@ -777,9 +780,8 @@ impl std::error::Error for OptionsError {}
 impl DeadwoodOptions {
     /// The names of the procedural textures a renderer paints for this
     /// piece: the bark and end-grain sets [`MaterialOptions::bark_texture`]
-    /// and [`MaterialOptions::end_texture`] name, when set. The leaf cards'
-    /// [`LeafOptions::texture`] is a set of image files, not a painted
-    /// texture, so it is left out. Pass them to the texture fingerprint of
+    /// and [`MaterialOptions::end_texture`] name, when set. Leaves are drawn
+    /// in plain colours, so they have none. Pass them to the texture fingerprint of
     /// anything that keeps the piece's painted pixels, such as an impostor.
     #[must_use]
     pub fn texture_names(&self) -> Vec<&str> {
@@ -857,7 +859,7 @@ impl DeadwoodOptions {
 
         let l = &self.leaves;
         within("leaves.per_metre", l.per_metre, 0.0, MAX_SPRAYS_PER_METRE)?;
-        if !LEAF_TEXTURE_SETS.contains(&l.texture.as_str()) {
+        if !LEAF_KINDS.contains(&l.texture.as_str()) {
             return Err(OptionsError::LeafTexture {
                 value: l.texture.clone(),
             });
