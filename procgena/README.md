@@ -583,7 +583,7 @@ trees are in the separate **Fruit** library.
 | Orbit, pan, zoom | Drag, right or middle drag, scroll |
 | Fit | Double-click or F |
 | Isolate the selected group | I |
-| Close the LODlets menu, else clear selection | Esc |
+| Close the open menu, then LODlets, then clear the selection | Esc |
 | Turntable | Space |
 | Browse seeds, reroll | B, R |
 | Save, save as | Cmd/Ctrl S, Cmd/Ctrl Shift S |
