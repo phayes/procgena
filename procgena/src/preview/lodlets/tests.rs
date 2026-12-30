@@ -409,13 +409,23 @@ struct Pot {
 impl Pot {
     /// Grows the built-in plant `key` at full detail, and waits for its model.
     fn new(key: &str) -> Self {
+        let layer = procgena_core::library::Layer::BuiltIn;
+        let pot = Self::of(key, |library| {
+            Specimen::resolve(library, "flora", key, layer).unwrap()
+        });
+        assert!(!pot.mesh.materials.cards, "{key} has cards");
+        pot
+    }
+
+    /// Does the same for the specimen that `find` returns from the library. `key` is only a
+    /// name for it.
+    fn of(key: &str, find: impl FnOnce(&procgena_core::library::Library) -> Specimen) -> Self {
         let (d, q) = device();
         let generator = Arc::new(Generator::new(&d));
         let stage = Stage::new(&d);
         let mut viewer = Viewer::new(&d, &q, generator.clone());
         let library = stage.maps.library().clone();
-        let layer = procgena_core::library::Layer::BuiltIn;
-        let spec = Specimen::resolve(&library, "flora", key, layer).unwrap();
+        let spec = find(&library);
 
         let mut encoder = d.create_command_encoder(&Default::default());
         let host = Default::default();
@@ -429,7 +439,6 @@ impl Pot {
             None,
         );
         let mesh = grown.unwrap().shown;
-        assert!(!mesh.materials.cards, "{key} has cards");
         let (tx, rx) = channel();
         mesh.measure(&d, &mut encoder, move |own| tx.send(own).unwrap());
         q.submit([encoder.finish()]);
@@ -662,4 +671,159 @@ fn a_plant_is_drawn_alone_with_its_model() {
         }
         assert_eq!(last, 0, "{name}: triangles from far away");
     }
+}
+
+/// A plant or piece of dead wood that [`portraits`] draws.
+#[derive(serde::Deserialize)]
+struct Portrait {
+    name: String,
+    /// The recipe to draw, such as `flora/tg_salal`, or nothing for a TreeGen plant that
+    /// `settings` describes in full.
+    #[serde(default)]
+    recipe: String,
+    /// Settings that replace those of the recipe.
+    #[serde(default)]
+    settings: serde_json::Value,
+    /// Width of the close-up in metres.
+    #[serde(default = "Portrait::usual_width")]
+    width: f32,
+}
+
+impl Portrait {
+    fn usual_width() -> f32 {
+        0.5
+    }
+
+    fn specimen(&self, library: &procgena_core::library::Library) -> Specimen {
+        let name = &self.name;
+        let Some((kind, key)) = self.recipe.split_once('/') else {
+            let plant = procgena_flora::import_treegen(&self.settings.to_string());
+            let plant = plant.unwrap_or_else(|error| panic!("{name}: {error}"));
+            let mut spec = Specimen::resolve(
+                library,
+                "flora",
+                "tg_salal",
+                procgena_core::library::Layer::BuiltIn,
+            )
+            .unwrap();
+            spec.value = Arc::new(serde_json::to_value(&plant.options).unwrap());
+            return spec;
+        };
+        let layer = procgena_core::library::Layer::BuiltIn;
+        let mut spec = Specimen::resolve(library, kind, key, layer).unwrap();
+        fn merge(value: &mut serde_json::Value, changes: &serde_json::Value) {
+            match changes.as_object() {
+                Some(changes) => {
+                    for (key, change) in changes {
+                        merge(&mut value[key], change);
+                    }
+                }
+                None if changes.is_null() => {}
+                None => *value = changes.clone(),
+            }
+        }
+        merge(Arc::make_mut(&mut spec.value), &self.settings);
+        spec
+    }
+}
+
+/// Draws plants and dead wood from the same places every time, to compare two versions of
+/// Studio. Each gets a picture of the whole and a close-up of its leaves, both also in neutral
+/// light, and the same whole with the detail that LODlets gives it from 4 and 16 times as far
+/// away.
+///
+/// Set `PROCGENA_PORTRAITS` to a folder with a `portraits.json`, a list of [`Portrait`]s, or
+/// the test does nothing. `cameras.json` there keeps where each was seen from. Delete it to aim
+/// again. The pictures and their triangle counts go to the folder `PROCGENA_PORTRAITS_OUT`.
+#[test]
+#[ignore = "requires a GPU and only draws pictures"]
+fn portraits() {
+    use std::collections::BTreeMap;
+    let Some(folder) = std::env::var_os("PROCGENA_PORTRAITS").map(PathBuf::from) else {
+        return;
+    };
+    let out = PathBuf::from(std::env::var_os("PROCGENA_PORTRAITS_OUT").unwrap());
+    let read = |name: &str| std::fs::read_to_string(folder.join(name));
+    let wanted: Vec<Portrait> = serde_json::from_str(&read("portraits.json").unwrap()).unwrap();
+    // The middle and width in metres of the whole view, then of the close-up.
+    let mut cameras: BTreeMap<String, [[f32; 4]; 2]> = read("cameras.json").map_or_else(
+        |_| Default::default(),
+        |s| serde_json::from_str(&s).unwrap(),
+    );
+    let only = std::env::var("PROCGENA_PORTRAITS_ONLY").unwrap_or_default();
+    let mut counts = String::new();
+
+    for portrait in wanted.iter().filter(|p| p.name.contains(&only)) {
+        let name = &portrait.name;
+        let mut pot = Pot::of(name, |library| portrait.specimen(library));
+        let (d, q) = &pot.gpu;
+        let (vertices, sprigs) = pot.mesh.read_parts(d, q).unwrap();
+        let (middle, extent) = match pot.frame {
+            Frame::Plant { centre, size } => (centre, size),
+            _ => unreachable!(),
+        };
+        let usual = View {
+            grid: false,
+            ..Default::default()
+        };
+
+        // Aim the close-up at the leaf nearest the camera.
+        let eye = usual.axes()[2];
+        let own = vertices.iter().filter(|v| v.material == super::model::LEAF);
+        let own = own.map(|v| Vec3::from(v.position));
+        let placed = sprigs.iter().flat_map(|s| &s.placements);
+        let nearest = own
+            .chain(placed.map(|p| Vec3::from(p.position)))
+            .max_by(|a, b| a.dot(eye).total_cmp(&b.dot(eye)))
+            .unwrap_or(middle);
+        let [whole, close] = *cameras.entry(name.clone()).or_insert([
+            middle.extend(1.44 * extent).to_array(),
+            nearest.extend(portrait.width).to_array(),
+        ]);
+        let aim = |[x, y, z, width]: [f32; 4]| {
+            let mut view = View {
+                zoom: 1.44 * extent / width,
+                ..usual
+            };
+            view.centre_on((Vec3::new(x, y, z) - middle) / extent);
+            view
+        };
+
+        // Draw the mesh, then its model.
+        let save = |label: &str, picture: &RgbaImage| {
+            let path = out.join(format!("{name}_{label}.png"));
+            picture.save(path).unwrap();
+        };
+        save("whole", &pot.draw(aim(whole)));
+        save("close", &pot.draw(aim(close)));
+        for (label, camera) in [("neutral", whole), ("neutral_close", close)] {
+            let view = View {
+                mode: crate::preview::Mode::Reference,
+                ..aim(camera)
+            };
+            save(label, &pot.draw(view));
+        }
+        for times in [1., 4., 16.] {
+            let view = View {
+                plant: Some(LodletsView {
+                    quality: ViewQuality::HIGH,
+                    distance: Some(times * 1.5 * whole[3]),
+                    paint: false,
+                }),
+                ..aim(whole)
+            };
+            save(&format!("lod{times}"), &pot.draw(view));
+        }
+
+        let copies = sprigs
+            .iter()
+            .map(|s| s.vertices.len() / 3 * s.placements.len());
+        let triangles = vertices.len() / 3 + copies.sum::<usize>();
+        let cards = pot.mesh.materials.cards || pot.mesh.materials.cutoff > 0.;
+        counts += &format!("{name}\t{triangles}\t{cards}\n");
+        eprintln!("{name}: {triangles} triangles, cards {cards}");
+        std::fs::write(out.join("counts.tsv"), &counts).unwrap();
+    }
+    let cameras = serde_json::to_string_pretty(&cameras).unwrap();
+    std::fs::write(folder.join("cameras.json"), cameras).unwrap();
 }
