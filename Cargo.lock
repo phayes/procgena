@@ -3993,13 +3993,15 @@ dependencies = [
 [[package]]
 name = "lodlets"
 version = "0.1.0"
-source = "git+https://github.com/phayes/lodlets?rev=d3aeb0218a660c86ed30e58a0dadcd5d2635b2a2#d3aeb0218a660c86ed30e58a0dadcd5d2635b2a2"
+source = "git+https://github.com/phayes/lodlets?rev=8f1c115ea0c00009d238e4fb582cb7ba5a127f61#8f1c115ea0c00009d238e4fb582cb7ba5a127f61"
 dependencies = [
  "anyhow",
  "bytemuck",
  "glam",
+ "glob",
  "half",
  "image",
+ "indexmap",
  "pecania",
  "serde",
  "serde_json",
@@ -4011,7 +4013,7 @@ dependencies = [
 [[package]]
 name = "lodlets_wesl"
 version = "0.1.0"
-source = "git+https://github.com/phayes/lodlets?rev=d3aeb0218a660c86ed30e58a0dadcd5d2635b2a2#d3aeb0218a660c86ed30e58a0dadcd5d2635b2a2"
+source = "git+https://github.com/phayes/lodlets?rev=8f1c115ea0c00009d238e4fb582cb7ba5a127f61#8f1c115ea0c00009d238e4fb582cb7ba5a127f61"
 dependencies = [
  "nibe_gpu",
  "pecania",
@@ -4023,7 +4025,7 @@ dependencies = [
 [[package]]
 name = "lodlets_wgpu"
 version = "0.1.0"
-source = "git+https://github.com/phayes/lodlets?rev=d3aeb0218a660c86ed30e58a0dadcd5d2635b2a2#d3aeb0218a660c86ed30e58a0dadcd5d2635b2a2"
+source = "git+https://github.com/phayes/lodlets?rev=8f1c115ea0c00009d238e4fb582cb7ba5a127f61#8f1c115ea0c00009d238e4fb582cb7ba5a127f61"
 dependencies = [
  "anyhow",
  "bytemuck",

@@ -11,7 +11,7 @@ use crate::preview::{
     viewed,
 };
 use crate::recipes::{self, ECOTOPE};
-use ::lodlets::ViewQuality;
+use ::lodlets::{ModelFile, ViewQuality};
 use futures_lite::future::block_on;
 use glam::{Mat4, Vec3};
 use image::RgbaImage;
@@ -393,6 +393,9 @@ fn specimens_bake_into_models() {
         let start = Instant::now();
         let file = baker.read(&model, [0; 16]).unwrap().to_bytes().unwrap();
         eprintln!("  saved: {} MB in {:?}", file.len() >> 20, start.elapsed());
+        let saved = ModelFile::from_bytes(&file).unwrap();
+        assert_eq!(saved.recipe(), &model.layout.recipe, "{name}");
+        assert!(saved.recipe().tags.contains_key("Solid"), "{name}");
     }
 }
 
