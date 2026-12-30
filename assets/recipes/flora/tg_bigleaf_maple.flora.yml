@@ -22,24 +22,24 @@ flora:
   recipe:
     weathering: 0.65
     irregularity: 1.2
-    height: 5.98
-    radius: 0.27
+    height: 24
+    radius: 0.95
     bend: 0.7
     flare: 0.07
     stems: 3
     stemAngle: 16
     crook: 0.5
     crownDome: 0
-    shoots: 5
-    branches: 11
-    start: 0.4
-    spread: 0.8
+    shoots: 6
+    branches: 13
+    start: 0.3
+    spread: 0.7
     lift: 1.4
     twist: 0.6
-    forks: 7
+    forks: 8
     tipRadius: 0.1
-    density: 0.32
-    leafSize: 0.32
+    density: 0.85
+    leafSize: 0.19
     droop: 0.75
     leaf: "#658a34"
     tips: "#a9c456"
@@ -49,5 +49,4 @@ flora:
     lobeDepth: 0.72
     transmission: 1.1
     twigSmooth: 0.91
-    heightMode: legacy
     species: Bigleaf Maple
