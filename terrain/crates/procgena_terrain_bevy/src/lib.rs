@@ -1599,10 +1599,22 @@ mod tests {
 
     #[test]
     #[ignore = "requires a compute adapter"]
-    fn lookups_collision_and_the_drawn_ground_agree() {
+    fn lookups_collision_and_the_drawn_ground_agree_in_a_world() {
+        check_agreement(TerrainStream::world(mixed_world()));
+    }
+
+    #[test]
+    #[ignore = "requires a compute adapter"]
+    fn lookups_collision_and_the_drawn_ground_agree_on_one_terrain() {
+        check_agreement(TerrainStream::terrain(hills()));
+    }
+
+    /// Streams `stream` and checks that every way of asking for its ground
+    /// gives the height of the triangles drawn.
+    fn check_agreement(stream: TerrainStream) {
         let _streaming = streaming();
         let mut app = app();
-        app.world_mut().spawn(TerrainStream::world(mixed_world()));
+        app.world_mut().spawn(stream);
         // The regions' borders here put flat and steep ground in view.
         let eye = Vec3::new(500.0, 40.0, 300.0);
         app.world_mut().spawn((
