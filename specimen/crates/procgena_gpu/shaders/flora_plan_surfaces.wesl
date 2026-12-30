@@ -1,7 +1,7 @@
 // Turns the pieces of a planned plant into triangles, one invocation for each piece. After
 // ProcThreeTree 2.31.0, plants/wild-organs.js and plants/wild-plan.js. See
 // flora/LICENSE-TreeGen.
-import package::flora_common::{p, draw, vertices, bounds, Vertex, reserve, tag, skin_tag};
+import package::flora_common::{p, draw, vertices, bounds, Vertex, tag, skin_tag};
 import package::surface::{PI, UP, unit};
 import nibe_gpu::bits::float::ordered::{encode_ordered_vec3f, decode_ordered_vec3f};
 import package::flora_plan_data as d;
@@ -13,6 +13,7 @@ import package::flora_plan_brush::{CONE, RIBBED, PEAR, LEMON, ALMOND};
 import package::flora_plan_own::{own_sample, FOLDED_LEAF};
 import package::flora_plan_cacti::cactus_place;
 import package::flora_plants_surfaces::translucent;
+import package::flora_order::{begin_piece, claim, counting, end_piece};
 
 const TAU=6.28318530717959;
 
@@ -487,7 +488,8 @@ fn corner(index:u32,row:u32,i:u32) {
 fn draw_surface() {
     let rows=surface.rows;
     let cols=surface.cols;
-    var next=reserve(rows*cols*6u);
+    var next=claim(rows*cols*6u);
+    if counting {return;}
     for(var filled=0u;filled<=rows+1u;filled++) {
         if filled<=rows {fill_row(filled);}
         if filled==0u {continue;}
@@ -769,7 +771,8 @@ fn draw_leaf() {
     for(var h=0u;h<halves;h++) {
         let half=begin_half(h);
         let corners=row_corners(half);
-        let first=reserve(half.rows*corners);
+        let first=claim(half.rows*corners);
+        if counting {continue;}
         for(var i=0u;i<half.rows;i++) {
             for(var m=0u;m<corners;m++) {
                 let index=first+i*corners+m;
@@ -856,8 +859,10 @@ fn fit_plant() {
     }
 }
 
+// Draws a piece, or only counts its vertices, see `flora_order`.
 fn draw_piece(id:u32) {
     if id>=min(stems.pieces,arrayLength(&pieces)) {return;}
+    begin_piece(id);
     piece=pieces[id];
     lowest=vec3f(1e30);
     highest=vec3f(-1e30);
@@ -920,5 +925,6 @@ fn draw_piece(id:u32) {
         default:{is_surface=false;}
     }
     if is_surface {draw_surface();}
+    end_piece(id);
     widen_bounds();
 }

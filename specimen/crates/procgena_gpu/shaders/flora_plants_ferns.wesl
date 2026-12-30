@@ -1,6 +1,7 @@
 // After ProcThreeTree 2.31.0, plants/fern-geometry.js. See flora/LICENSE-TreeGen.
 // Frond and crozier paths are shared with Western Sword Fern.
-import package::flora_common::{p, UP, PI, unit, reserve};
+import package::flora_common::{p, UP, PI, unit};
+import package::flora_order::{claim, counting};
 import package::flora_fern::{Frond, Crozier, frond_point, frond_tangent, crozier_point, blade_tile, STRAW};
 import package::flora_plants_forms as f;
 import package::flora_plants_surfaces::{attach, base, accent, STEP, TURN, TAU, phase, state, rand, vary, form, count, width, variant, spread, tube, part, sample_at, Sample, quad};
@@ -90,7 +91,8 @@ fn segment(root:vec3f,axis:vec3f,normal:vec3f,len:f32,w:f32,c:vec3f,style:u32,ro
     let s=Segment(root,axis,normal,unit(cross(axis,normal)),len,w,c,style,roll,blade_tile(panel_id));
     panel_id++;
     part(13u);
-    var first=reserve(6u*rows*cols);
+    var first=claim(6u*rows*cols);
+    if counting {return;}
     for(var j=0u;j<rows;j++) {
         var a=segment_point(s,j,rows,0.0);
         var d=segment_point(s,j+1u,rows,0.0);
@@ -146,8 +148,9 @@ fn simple(fr:Frond,az:f32,col:vec3f,scale:f32) {
     var fingers=p.plant[3].x;
     if form()==f::PAW {fingers=u32(max(1.0,2.0+floor(0.5+1.54*noise())));}
     let rows=select(24u,fingers*6u+6u,lobed());
-    var first=reserve(6u*3u*rows*12u);
+    var first=claim(6u*3u*rows*12u);
     part(13u);
+    if counting {return;}
     for(var section=0u;section<3u;section++){
         let b=Simple(fr,az,col,scale,f32(fingers),section);
         for(var j=0u;j<rows;j++){

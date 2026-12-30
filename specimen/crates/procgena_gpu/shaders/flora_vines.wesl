@@ -1,7 +1,8 @@
 // Climbers of New Zealand: puawananga, a clematis, and kiekie. Ported from
 // nature/new-zealand-ferns.js of ProcThreeTree 2.31. Lengths are in metres.
 import package::flora_brush::{add_hoops, add_leaf, add_twig, hoop, ink, leaf, Curve, Hoop, FOLIAGE};
-import package::flora_common::{radial, reserve, unit, PI, UP};
+import package::flora_common::{radial, unit, PI, UP};
+import package::flora_order::{claim, counting};
 import package::flora_plants_forms as f;
 import package::flora_plants_surfaces::{accent, attach, base, bead, count, form, jitter, part, phase, quad, rand, ring, sample_at, vary, Sample, TAU, TURN};
 
@@ -370,8 +371,11 @@ fn strap_spot(s: Strap, u: f32, t: f32) -> Sample {
 
 fn add_strap(s: Strap) {
     let rows = 8u;
-    var first = reserve(rows * 2u * 6u);
+    var first = claim(rows * 2u * 6u);
     part(FOLIAGE);
+    if counting {
+        return;
+    }
     for (var j = 0u; j < rows; j++) {
         let t = vec2f(f32(j), f32(j + 1u)) / f32(rows);
         for (var k = 0u; k < 2u; k++) {

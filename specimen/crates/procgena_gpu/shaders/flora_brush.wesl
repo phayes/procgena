@@ -1,7 +1,8 @@
 // Surfaces shared by the shrubs, climbers and rock daisies: leaves cut by an outline, leaves
 // that bend in an arc, and tubes along a curve. Each call adds one surface to the part of the
 // plant that `begin` in `flora_plants_surfaces.wesl` started.
-import package::flora_common::{reserve, unit, PI, UP};
+import package::flora_common::{unit, PI, UP};
+import package::flora_order::{claim, counting};
 import package::flora_plants_surfaces::{part, quad, ring, sample_at, Sample, TAU};
 
 // Values for the first argument of `part`: what a surface belongs to.
@@ -73,8 +74,11 @@ fn leaf_spot(l: Leaf, u: f32, row: u32) -> Sample {
 }
 
 fn add_leaf(l: Leaf) {
-    var first = reserve(l.rows * l.cols * 6u);
+    var first = claim(l.rows * l.cols * 6u);
     part(select(FOLIAGE, FLOWER, l.tile == 2u));
+    if counting {
+        return;
+    }
     for (var j = 0u; j < l.rows; j++) {
         for (var k = 0u; k < l.cols; k++) {
             let u = vec2f(f32(k), f32(k + 1u)) / f32(l.cols);
@@ -147,8 +151,11 @@ fn sheet_spot(s: Sheet, u: f32, t: f32) -> Sample {
 }
 
 fn add_sheet(s: Sheet) {
-    var first = reserve(s.rows * s.cols * 6u);
+    var first = claim(s.rows * s.cols * 6u);
     part(select(FOLIAGE, FLOWER, s.tile == 2u));
+    if counting {
+        return;
+    }
     for (var j = 0u; j < s.rows; j++) {
         let t = vec2f(f32(j), f32(j + 1u)) / f32(s.rows);
         for (var k = 0u; k < s.cols; k++) {
@@ -200,8 +207,11 @@ fn hoop_spot(h: Hoop, u: f32, tile: u32) -> Sample {
 
 // Joins two rings with `sides` faces. The rings of one tube must not turn sharply.
 fn add_hoops(a: Hoop, b: Hoop, sides: u32, tile: u32) {
-    let first = reserve(sides * 6u);
+    let first = claim(sides * 6u);
     part(select(STEM, FLOWER, tile == 2u));
+    if counting {
+        return;
+    }
     for (var k = 0u; k < sides; k++) {
         let u = vec2f(f32(k), f32(k + 1u)) / f32(sides);
         quad(first + 6u * k, hoop_spot(a, u.x, tile), hoop_spot(a, u.y, tile), hoop_spot(b, u.y, tile), hoop_spot(b, u.x, tile));
