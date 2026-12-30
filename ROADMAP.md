@@ -1068,6 +1068,9 @@ to omit an unsupported v1 shader graph.
   in parallel and stored in whatever order they finish. The plant looks the
   same, but where two surfaces are equally near, either can win in its
   texture: Stinkgrass and Wood Club-Rush textures differ between runs.
+  *Done for field plants in [issue 24](https://github.com/phayes/procgena/issues/24):
+  their mesh and textures are now the same in every run. The wood and leaf
+  cards of trees and shrubs are still stored in whatever order they finish.*
 - Replace leaf cards with modelled leaves. The 573 field plants use modelled
   leaves by default. Trees and shrubs grow *sprigs* (`detail: sprigs`) by
   default: modelled twigs, small branches, single leaves, flowers, fruit and
