@@ -585,6 +585,7 @@ mod cuts;
 mod days;
 mod model_keys;
 mod paint_keys;
+mod repeats;
 mod sprigs;
 mod sums;
 
