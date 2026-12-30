@@ -17,7 +17,7 @@ request, close an issue or push to `master`: the user does.
 |---|---|---|
 | When | A person started the run in this conversation | The arguments say `autonomous`, or a schedule or another agent started the run |
 | Issues allowed | `agent: autonomous` and `agent: guided` | `agent: autonomous` only |
-| Before starting workers | Show your picks and wait for a yes, unless the user named the issues | Start straight away |
+| Before starting workers | Present your choices and wait for the user to approve them (see "Get approval") | Start straight away |
 | Open questions | Ask the user | Never wait for an answer. Finish what can be finished, and publish the question on the issue (see "Outcomes") |
 
 An issue with no `agent:` label counts as guided. An autonomous run never
@@ -27,15 +27,25 @@ and say so.
 ## 1. Pick issues
 
 ```bash
-gh issue list --state open --limit 200 --json number,title,labels,assignees,body
-gh api repos/phayes/procgena/issues/<n>/dependencies/blocked_by --jq '.[] | select(.state == "open") | .number'
+# Number, labels, assignees, open blocking issues, Remote Blocker, title
+gh api --paginate 'repos/phayes/procgena/issues?state=open&per_page=100' --jq '.[] | select(.pull_request | not) | [.number, ([.labels[].name] | join(", ")), ([.assignees[].login] | join(",")), .issue_dependencies_summary.blocked_by, ([.issue_field_values[]? | select(.issue_field_name == "Remote Blocker") | .value] | first // "-"), .title] | @tsv'
 gh pr list --state open --json number,title,headRefName,body
 ```
+
+An issue can be blocked in two ways, and either one is enough:
+
+- **A "blocked by" relationship** with another issue in this repository that is
+  still open.
+- **Remote Blocker**, a text field with the URL of something elsewhere, such
+  as a pull request in another project. Look at the URL. While it is open, the
+  issue is blocked. Once it is merged or closed, read the issue's comments,
+  because the work may also need a release that includes it. If you can't tell
+  whether it is resolved, count the issue as blocked and say so in the report.
 
 Take `priority: high` first, then medium, then low, then issues with no
 priority. Leave out an issue when:
 
-- an open issue blocks it, or it is an umbrella for other issues;
+- it is blocked in either way, or it is an umbrella for other issues;
 - an open pull request or a running session already works on it (check
   `list_sessions`);
 - it is assigned to someone, which means it waits for that person. The user
@@ -50,6 +60,20 @@ they usually collide. If two overlap, take one now and leave the other.
 Pick **3** issues unless told otherwise, and run at most **3** workers at a
 time. Each worktree has its own `target/`, often 10 to 20 GB, so check
 `df -h /opt` first and start only as many workers as leave 50 GB free.
+
+### Get approval (user-initiated)
+
+Always do this, even when the user named the issues, said how to choose them
+or told you to start. Don't create branches or start sessions before the yes.
+For each issue, show:
+
+- its number, title and link, and why you chose it;
+- the outcome you expect: a pull request, one with an artifact, or a report;
+- the model its worker will use, and whether it gets a prior-art review.
+
+Name one or two issues you left out that the user might prefer. If the user
+changes the list, show the new one and ask again only if you had to choose
+something they didn't.
 
 ## 2. Start the workers
 
@@ -222,7 +246,20 @@ who decides whether to share it, so also put the main result in words in the
 pull request or comment.
 
 **Stuck.** Leave the branch and worktree in place, unpushed, and name the
-branch in the comment.
+branch in the comment. If something else has to be finished first, also record
+the blocker, so that later runs skip the issue: add a "blocked by"
+relationship when it is an issue in this repository, or set Remote Blocker to
+its URL when it is anywhere else.
+
+```bash
+# <id> is the blocking issue's id, from: gh api repos/phayes/procgena/issues/<n> --jq .id
+gh api -X POST repos/phayes/procgena/issues/<n>/dependencies/blocked_by -F issue_id=<id>
+# <node> is this issue's node_id, from the same call with --jq .node_id
+gh api graphql -f query='mutation { setIssueFieldValue(input: { issueId: "<node>", issueFields: [{ fieldId: "IFT_kgDOAxyhRA", textValue: "<url>" }] }) { issue { number } } }'
+```
+
+Nothing but the blocker itself goes in Remote Blocker. An issue that only
+waits for an answer from the user isn't blocked: comment and assign it.
 
 ## 5. Final report
 
