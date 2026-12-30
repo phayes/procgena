@@ -322,7 +322,8 @@ impl Editor {
         {
             return;
         }
-        // Escape closes one thing at a time, and an open list closes itself.
+        // Escape closes one thing at a time, and an open list or menu closes
+        // itself.
         let listing = Popup::is_any_open(ctx);
         ctx.input(|input| {
             if input.modifiers.command {
@@ -337,11 +338,11 @@ impl Editor {
                     self.save(input.modifiers.shift);
                 }
             } else if input.modifiers.is_none() {
-                if input.key_pressed(Key::Escape) {
-                    if !self.lodlets.is_open() {
-                        self.inspector.clear();
-                    } else if !listing {
+                if input.key_pressed(Key::Escape) && !listing {
+                    if self.lodlets.is_open() {
                         self.lodlets.close();
+                    } else {
+                        self.inspector.clear();
                     }
                 }
                 if self.view.focus != 0 && !lodlet && input.key_pressed(Key::I) {

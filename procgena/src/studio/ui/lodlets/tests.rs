@@ -27,7 +27,7 @@ use std::{
 pub(in crate::studio::ui) struct Bench {
     pub editor: Editor,
     ctx: Context,
-    preview: Preview,
+    pub preview: Preview,
     /// The size of the window.
     pub window: Vec2,
 }
@@ -116,7 +116,7 @@ impl Bench {
         self.click_at(pos);
     }
 
-    fn press(&mut self, key: Key) {
+    pub fn press(&mut self, key: Key) {
         self.frame(vec![Event::Key {
             key,
             physical_key: None,

@@ -21,7 +21,7 @@ pub(super) fn tilts(biome: bool) -> RangeInclusive<f32> {
 
 /// How far the camera can zoom, where 1 fits everything in view.
 pub(super) fn zooms(biome: bool) -> RangeInclusive<f32> {
-    if biome { 0.25..=2048. } else { 0.2..=12. }
+    if biome { View::BIOME_ZOOMS } else { 0.2..=12. }
 }
 
 /// The same direction as `angle`, from -π up to π.
@@ -52,8 +52,7 @@ impl Editor {
             .button(LABEL)
             .on_hover_text("Lighting, backdrop and camera");
 
-        // Several settings are often changed in a row, so only a click outside
-        // the menu closes it.
+        // Clicks inside the menu leave it open.
         Popup::from_toggle_button_response(&button)
             .id(Id::new("scene menu"))
             .align(RectAlign::BOTTOM_END)
@@ -99,7 +98,7 @@ impl Editor {
             let defaults = View::default();
             self.view = View {
                 yaw: defaults.yaw,
-                pitch: defaults.pitch,
+                pitch: self.usual_pitch(),
                 zoom: defaults.zoom,
                 pan: defaults.pan,
                 sun: defaults.sun,
