@@ -131,14 +131,22 @@ fn leader(i:u32)->u32 {
 fn leader_count()->u32 {
     let w=p.s;
     if w.stems>1u {return w.stems;}
-    if w.birch+w.alder+w.grey_mangrove+w.mountain+w.acai+w.andean>0u {return 3u;}
     return max(w.canes,w.crown_stems);
 }
 
-// Foot of a palm's sucker, `share` trunk radii out from the middle. Suckers rise from below
-// the ground, so each stands on its own.
-fn sucker_foot(step:vec3f,share:f32)->vec3f {
-    return unit(vec3f(step.x,0.0,step.z))*(p.radius*share);
+// Foot of a slender stem that leans along `step`, `share` times as far from the middle as the
+// stems of its tree are on average.
+fn spaced_foot(step:vec3f,share:f32)->vec3f {
+    // The outer stems stand in a ring, where many are closer to each other than to the middle.
+    let outer=max(2.0,f32(leader_count())-1.0);
+    let ring=p.s.stem_spacing/min(1.0,2.0*sin(PI/outer));
+    return unit(vec3f(step.x,0.0,step.z))*(ring*share);
+}
+
+// Heading of slender stem `i`, counted from the second. The first two stand on opposite sides,
+// `apart` radians from each other, and later pairs fill the gaps between them.
+fn stem_heading(i:u32,apart:f32)->f32 {
+    return apart*f32(i)+1.5*f32(i/2u);
 }
 
 // Several slender stems that rise from one collar. The outer ones lean over the ground, so
@@ -153,7 +161,7 @@ fn grow_stems(first:u32,state:ptr<function,u32>) {
         step.y=h*w.stem*(0.68+0.27*rng(state));
         step.x+=h*p.lean;
         // The stems leave the ground a little apart.
-        var foot=axis_at(0u,0.004)+sucker_foot(step,1.6+2.6*rng(state));
+        var foot=axis_at(0u,0.004)+spaced_foot(step,(1.6+2.6*rng(state))/2.9);
         foot.y=-0.01*h;
         let id=first+k-1u;
         limb(id,state,Limb(0u,0.004,foot,step,p.radius*(0.7+0.22*rng(state)),16u,12u,1u,0.1,0.0));
@@ -204,30 +212,35 @@ fn native_leaders(first:u32,state:ptr<function,u32>) {
         next+=w.crown_stems-1u;
     }
     grow_ropes(first,state);
-    // Full trunks take the place of the stems and forks that the species has of its own.
-    let own=w.stems<=1u;
-    if own && w.grey_mangrove!=0u {
+    // Stems fork from the first one, unless the recipe spreads their feet over the ground.
+    let outer=max(w.canes,1u)-1u;
+    let spread=w.stem_spacing>0.0;
+    let forked=w.grey_mangrove+w.birch+w.alder+w.mountain+w.acai+w.andean>0u;
+    if w.grey_mangrove!=0u && outer>0u {
         let phase=signed(state)*PI;
-        for(var i=0u;i<2u;i++){
-            let d=radial(phase+2.87*f32(i))*h*p.spread*0.45+UP*h*(0.52+0.065*signed(state));
-            limb(next,state,Limb(0u,0.115,axis_at(0u,0.115),d,p.radius*0.71,15u,12u,1u,-0.12,0.0));
+        for(var i=0u;i<outer;i++){
+            let d=radial(phase+stem_heading(i,2.87))*h*p.spread*0.45+UP*h*(0.52+0.065*signed(state));
+            let t=select(0.115,0.0,spread);
+            limb(next,state,Limb(0u,t,axis_at(0u,t)+spaced_foot(d,1.0),d,p.radius*0.71,15u,12u,1u,-0.12,0.0));
             next++;
         }
     }
-    for(var k=1u;own && k<w.canes;k++){
+    // The suckers of a clump.
+    for(var k=1u;!forked && k<w.canes;k++){
         let a=f32(k)*2.4+0.2*signed(state);
         let step=radial(a)*h*p.spread*(0.29+0.24*rng(state))*w.splay+UP*h*w.stem*(1.0-0.53*f32(k)/f32(w.canes));
-        limb(next,state,Limb(0u,0.0,sucker_foot(step,1.9+0.8*f32(k)),step,p.radius*0.84,16u,9u,1u,-0.11,0.82));
+        let share=(1.9+0.8*f32(k))/(1.9+0.4*f32(w.canes));
+        limb(next,state,Limb(0u,0.0,spaced_foot(step,share),step,p.radius*0.84,16u,9u,1u,-0.11,0.82));
         next++;
     }
-    if own && w.birch+w.alder+w.mountain+w.acai+w.andean>0u {
-        for(var i=0u;i<2u;i++){
-            let a=select(0.27,3.26,i==1u);
+    if w.birch+w.alder+w.mountain+w.acai+w.andean>0u {
+        for(var i=0u;i<outer;i++){
+            let a=0.27+stem_heading(i,2.99);
             if w.river+w.himalayan>0u {
-                let t=select(0.021,0.04,w.river!=0u);
+                let t=select(select(0.021,0.04,w.river!=0u),0.0,spread);
                 var d=radial(a+select(0.29,0.56,w.river!=0u)*signed(state))*h*p.spread*select(0.51,0.68,w.river!=0u);
                 d.y=h*(0.62+0.19*signed(state)); d.x+=p.lean*h;
-                limb(next,state,Limb(0u,t,axis_at(0u,t),d,p.radius*select(0.79,0.69,w.river!=0u),21u,14u,1u,0.082,0.0));
+                limb(next,state,Limb(0u,t,axis_at(0u,t)+spaced_foot(d,1.0),d,p.radius*select(0.79,0.69,w.river!=0u),21u,14u,1u,0.082,0.0));
             } else {
                 let az=a+0.34*signed(state);
                 var d=radial(az)*h*p.spread*(0.42+0.08*signed(state));
@@ -235,22 +248,24 @@ fn native_leaders(first:u32,state:ptr<function,u32>) {
                 d.y=h*select(select(0.81+0.09*j,0.55+0.12*j,w.mountain+w.andean>0u),0.54+0.1*j,w.acai!=0u);d.x+=h*p.lean;
                 if w.quadrijuga!=0u {
                     d*=0.78+0.4*rng(state);
-                    let t=0.095+0.22*rng(state);
-                    let foot=axis_at(0u,t);
+                    let t=select(1.0,0.0,spread)*(0.095+0.22*rng(state));
+                    let foot=axis_at(0u,t)+spaced_foot(d,1.0);
                     // A stem that reached the edge of the crown would turn there at a right
                     // angle. It ends inside, so that its last bough can carry on upwards.
                     if w.dome>0.0 {d=trim_to_shell(crown_shell(),foot+d,0.7)-foot;}
                     limb(next,state,Limb(0u,t,foot,d,p.radius*0.8,22u,15u,1u,-0.048,0.0));
                 } else {
                     let palm=w.acai!=0u;
-                    let foot=select(axis_at(0u,0.017),sucker_foot(d,3.1),palm);
-                    limb(next,state,Limb(0u,select(0.017,0.0,palm),foot,d,p.radius*0.79,24u,16u,1u,-0.038,select(0.0,0.78,palm)));
+                    let t=select(0.017,0.0,palm || spread);
+                    let foot=select(axis_at(0u,t),vec3f(0),palm)+spaced_foot(d,1.0);
+                    limb(next,state,Limb(0u,t,foot,d,p.radius*0.79,24u,16u,1u,-0.038,select(0.0,0.78,palm)));
                 }
             }
             next++;
         }
     }
-    if own && w.doum!=0u {
+    // One trunk forks into four crowns. Several full trunks have a crown each instead.
+    if w.doum!=0u && w.stems<=1u {
         let a=signed(state)*PI;
         for(var sign=-1;sign<=1;sign+=2){
             let d=radial(a)*h*p.spread*0.42*f32(sign)+UP*h*(0.22+0.035*signed(state));
@@ -281,7 +296,10 @@ fn trunk() {
             let a=2.0*PI*(phase+(f32(i)+0.5*signed(&stems))/f32(w.stems));
             let f=sqrt(rng(&stems));
             let tilt=w.stem_angle*f;
-            origin=radial(a)*p.radius*f;
+            // The feet fill one base, or a round patch with as much ground for each as the
+            // spacing asks for.
+            let patch_radius=select(p.radius,w.stem_spacing*sqrt(f32(w.stems)/PI),w.stem_spacing>0.0);
+            origin=radial(a)*(patch_radius*f);
             d+=radial(a)*d.y*sin(tilt);
             d.y*=cos(tilt);
         }

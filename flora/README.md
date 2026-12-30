@@ -96,6 +96,27 @@ The original imported bigleaf maple is `tg_bigleaf_maple_treegen`. Choose
 `tg_bigleaf_maple` for a tree of several stems packed close together or
 `tg_bigleaf_maple_medium` for a single winding trunk.
 
+`stems` is how many stems a tree has, from 1 to 16. Each species starts with the
+number that it has in nature. Every stem carries at least one branch, so a tree
+never has more stems than `branches`. With two or more, these settings shape
+them:
+
+- `stemForm: slender` grows one trunk with thinner stems around it that lean
+  outwards, each with a part of the crown. `stemForm: trunks` grows full trunks
+  that share one crown.
+- `stemSpacing` is about how far apart neighbouring stems stand, in metres. At 0
+  they share one base.
+- `stemAngle` is the greatest angle in degrees between full trunks and the
+  vertical. Slender stems don't use it.
+
+Gums and other trees with scaffold arms, and a few with crowns of their own, such
+as the doum palm, only grow full trunks and have no `stemForm`. Pollarding leaves
+one stem of a tree whose slender stems grow from the ground. Seven species
+decide on their stems themselves and ignore `stems`: each of the `branches` of a
+serviceberry or staghorn sumac is a stem, and the red mallee, dwarf apple,
+narrow-leaved paperbark, snow gum and coastal tea tree have stems that are part
+of their crowns.
+
 `crook`, from 0 to 1, makes the stems and branches of a tree turn at random as
 they grow. Thin branches turn the most and stems the least. At 0, the usual
 value, they grow in smooth arcs. `bend` and `twist` instead curve a whole

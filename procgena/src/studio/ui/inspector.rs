@@ -1010,6 +1010,54 @@ mod tests {
     }
 
     #[test]
+    fn trees_show_the_stem_settings_that_they_use() {
+        let mut editor = Editor::new(Library::open(None));
+        let mut frame = panel();
+        let mut shown = |editor: &mut Editor, key: &str, edits: &[(&str, Value)]| {
+            let id = editor.library.find("flora", key, true).unwrap();
+            editor.select(id);
+            let mut tree = editor.library.current().saved.clone();
+            for (setting, value) in edits {
+                flora::apply(&mut tree, setting, value.clone());
+            }
+            editor.library.selected().edit(tree, false);
+            frame(editor, vec![]);
+            frame(editor, vec![])
+        };
+        // Which of the settings for several stems the panel lists.
+        let listed = |texts: &std::collections::HashMap<String, (Pos2, Color32)>| {
+            ["Stem form", "Stem spacing", "Stem angle"].map(|label| texts.contains_key(label))
+        };
+
+        // A tree with one stem needs only the number.
+        let beech = shown(&mut editor, "tg_american_beech", &[]);
+        assert!(beech.contains_key("Stems"));
+        assert_eq!(listed(&beech), [false; 3]);
+        let beech = shown(&mut editor, "tg_american_beech", &[("stems", 3.into())]);
+        assert_eq!(listed(&beech), [true; 3]);
+        assert!(beech.contains_key("Full trunks"));
+
+        // Slender stems have no angle of their own.
+        let karo = shown(&mut editor, "tg_karo", &[]);
+        assert_eq!(listed(&karo), [true, true, false]);
+        assert!(karo.contains_key("Slender"));
+        let karo = shown(&mut editor, "tg_karo", &[("stemForm", "trunks".into())]);
+        assert_eq!(listed(&karo), [true; 3]);
+
+        // Pollarding leaves one of them, but full trunks can still be chosen.
+        let karo = shown(&mut editor, "tg_karo", &[("habit", "pollarded".into())]);
+        assert_eq!(listed(&karo), [true, false, false]);
+        assert!(karo.contains_key("One, as it is pollarded"));
+
+        // A gum has only full trunks, and a young toothed lancewood is a single pole.
+        let gum = shown(&mut editor, "tg_river_red_gum", &[("stems", 2.into())]);
+        assert_eq!(listed(&gum), [false, true, true]);
+        let pole = shown(&mut editor, "tg_toothed_lancewood", &[]);
+        assert!(!pole.contains_key("Stems"));
+        assert_eq!(listed(&pole), [false; 3]);
+    }
+
+    #[test]
     fn clearing_the_highlight_keeps_the_open_tab() {
         let mut inspector = Inspector::default();
         inspector.select("flora", 0x0d00_0055);

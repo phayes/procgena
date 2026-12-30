@@ -3,7 +3,7 @@
 use super::shrub_flowers::Measured;
 use super::tree_ferns;
 use super::twiglets::Twiglet;
-use procgena_flora::Settings;
+use procgena_flora::{Settings, arm_count, arm_slots};
 use serde_json::Value;
 
 fn number(v: &Value, fallback: f64) -> f64 {
@@ -97,7 +97,7 @@ fn dome(p: &Settings) -> f64 {
         || p.bush
         || p.habit == "windswept"
         || p.species == "Monterey Cypress"
-        || arm_count(p) > 0
+        || arm_count(p, p.host) > 0
     {
         return 0.;
     }
@@ -149,11 +149,31 @@ fn spired(p: &Settings) -> bool {
 
 // Stems of a tree that branches from the ground like a shrub, or 0 for a single trunk.
 fn crown_stems(p: &Settings) -> u32 {
-    // Several full trunks take the place of the slender stems.
-    if p.habit == "pollarded" || p.stems > 1 {
+    let own = procgena_flora::grows_own_stems(&p.species);
+    if p.habit == "pollarded" || p.stem_form != "slender" || own || p.stems < 2 {
         return 0;
     }
-    p.host["crown"]["stems"].as_u64().unwrap_or(0) as u32
+    p.stems
+}
+
+/// Slender stems of a tree whose species has a way of its own to grow them, the first
+/// included, or 1 for other trees.
+pub(super) fn suckers(p: &Settings) -> u32 {
+    let own = procgena_flora::grows_own_stems(&p.species);
+    if own && p.stem_form == "slender" {
+        p.stems.max(1)
+    } else {
+        1
+    }
+}
+
+/// Full trunks. Slender stems don't count.
+pub(super) fn trunks(p: &Settings) -> u32 {
+    if p.stem_form == "slender" {
+        1
+    } else {
+        p.stems.max(1)
+    }
 }
 
 // How the sprays of a conifer hang, or 0 for the usual way. The numbers are listed in
@@ -346,32 +366,6 @@ pub(super) fn wand(p: &Settings) -> bool {
     p.stem_form == "wand"
 }
 
-fn arm_count(p: &Settings) -> u32 {
-    if p.habit == "pollarded" {
-        return 0;
-    }
-    let form = &p.host["scaffold"];
-    let arms = form["arms"].as_u64().unwrap_or(0) as u32;
-    if form["adultLength"].is_number() {
-        arms
-    } else {
-        arms.min((p.branches as u32).saturating_sub(1))
-    }
-}
-
-// A gum may grow one more scaffold arm, plus an offset leader. Only the
-// compute kernel samples the number and weight of the leaders it grows.
-fn arm_slots(p: &Settings) -> u32 {
-    let arms = arm_count(p);
-    let form = &p.host["scaffold"];
-    if arms > 0 && form["adultLength"].is_number() {
-        (arms + 1).min((p.branches as u32).saturating_sub(1))
-            + u32::from(form["basal"] != true && p.branches >= 4)
-    } else {
-        arms
-    }
-}
-
 pub(super) fn spines(p: &Settings) -> u32 {
     match p.species.as_str() {
         "Babul" => 6,
@@ -406,19 +400,14 @@ fn roots(p: &Settings) -> u32 {
 }
 
 pub(super) fn basal(p: &Settings) -> u32 {
-    let leaders = match p.species.as_str() {
-        // Full trunks take the place of the stems and forks that the species has of its own.
-        _ if p.stems > 1 => 0,
-        "Doum Palm" => 6,
-        "Grey Mangrove" | "Black Mangrove" | "Paper Birch" | "Himalayan Birch" | "River Birch"
-        | "Black Alder" | "Açaí Palm" | "Mountain Birch" | "Andean Polylepis" => 2,
-        name if name.starts_with("Polylepis") => 2,
-        _ => {
-            (number(&p.host["frond"]["canes"], 1.) as u32).saturating_sub(1)
-                + crown_stems(p).saturating_sub(1)
-        }
+    // The trunk of a doum palm forks twice, unless it has several.
+    let forks = if p.species == "Doum Palm" && trunks(p) == 1 {
+        6
+    } else {
+        0
     };
-    roots(p) + leader_shoots(p) + ropes(p) + leaders + arm_slots(p) + p.stems.saturating_sub(1)
+    let stems = trunks(p) - 1 + suckers(p) - 1 + crown_stems(p).saturating_sub(1);
+    roots(p) + leader_shoots(p) + ropes(p) + forks + arm_slots(p, p.host) + stems
 }
 
 // Roots that clasp the trunk of a tree that began its life on the branches of another.
@@ -852,7 +841,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         c.is_object() as u32,
         c["bole"].is_array() as u32,
         number(&c["tiers"], 0.) as u32,
-        arm_count(p),
+        arm_count(p, p.host),
         native,
         shrub_bloom(p),
         shrub_shoots(p),
@@ -864,7 +853,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         frond_pairs(p),
         rosette(p),
         cane(p) as u32,
-        number(&f["canes"], 1.) as u32,
+        suckers(p),
     ]);
     let bits = |n: f64| (n as f32).to_bits();
     for curve in ["widths", "bole"] {
@@ -1090,7 +1079,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         0.74 * build.stout
     };
     data.extend([
-        p.stems.max(1),
+        trunks(p),
         bits(p.stem_angle.to_radians()),
         u32::from(p.uses_card()),
         u32::from(p.organ == "cone"),

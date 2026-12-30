@@ -84,7 +84,7 @@ impl Settings {
         Self::supports_surface_roots(&self.species, &self.habit)
     }
 
-    fn new(recipe: &Recipe) -> Self {
+    pub(crate) fn new(recipe: &Recipe) -> Self {
         let mut p = recipe.clone();
         let name = p.species.as_str();
         let host = profile(name).unwrap_or(&Value::Null);
@@ -240,6 +240,18 @@ impl Settings {
             p.height *= p.vigour;
             p.radius *= p.vigour;
             p.leaf_size /= p.vigour.sqrt();
+        }
+        if !bush && p.stems > 0 {
+            // Every stem needs a branch.
+            p.stems = p.stems.min(crate::stems::stem_limit(&p, host));
+            // Pollarding leaves only the first of several slender stems.
+            if p.habit == "pollarded" && p.stem_form == "slender" && !crate::grows_own_stems(name) {
+                p.stems = 1;
+            }
+            // Stems stand further apart as they thicken.
+            if recipe.radius > 0. {
+                p.stem_spacing *= p.radius / recipe.radius;
+            }
         }
         p.leaf_high = p.leaf_high.max(p.leaf_low);
         if p.habit == "uprooted" {

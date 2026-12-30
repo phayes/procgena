@@ -97,12 +97,9 @@ impl Parts {
     }
 }
 
-/// Number of stems: the full trunks that the recipe asks for, or else the species' own stems.
+/// Number of stems.
 pub(super) fn stems(p: &Settings) -> u32 {
-    if p.stems > 1 {
-        return p.stems;
-    }
-    p.host["frond"]["canes"].as_u64().unwrap_or(1) as u32
+    p.stems.max(1)
 }
 
 /// Pairs of leaflets on each living frond and on each dead one.
