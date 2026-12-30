@@ -236,7 +236,7 @@ impl Stage {
             depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
                 view: &attachment(d, [1, 1], DEPTH, 1),
                 depth_ops: Some(Operations {
-                    load: LoadOp::Clear(1.),
+                    load: LoadOp::Clear(0.),
                     store: StoreOp::Discard,
                 }),
                 stencil_ops: None,

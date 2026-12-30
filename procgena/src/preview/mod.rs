@@ -3,6 +3,7 @@
 mod atlas;
 mod biome;
 pub(crate) use biome::rule_colour;
+mod develop;
 mod ecotope;
 mod export;
 mod eye;
@@ -19,7 +20,7 @@ use saved::save_when_drawn;
 pub use saved::{PICTURE, Previews, SavedPicture};
 mod terrain;
 mod tiles;
-pub(crate) use terrain::{TRIANGLE_CAP, TerrainStats, TerrainView};
+pub(crate) use terrain::{TRIANGLE_CAP, TerrainMode, TerrainStats, TerrainView};
 #[cfg(test)]
 mod tests;
 
@@ -36,7 +37,7 @@ use lodlets::{Model, Placed, Viewer};
 use procgena_core::library::Library;
 use procgena_gpu::{Generator, GpuMesh, Measured, Specimen};
 use procgena_terrain::BorderWarp;
-pub use render::{AssetLod, LodletsView, PRESETS, View};
+pub use render::{AssetLod, LodletsView, Mode, PRESETS, View};
 use render::{Stage, Target};
 use std::{
     collections::HashMap,
@@ -58,7 +59,7 @@ impl Plugin for PreviewPlugin {
 
 #[derive(Clone)]
 pub struct Picture {
-    handle: Handle<Image>,
+    pub(crate) handle: Handle<Image>,
     pub texture: TextureId,
     pub specimen: Specimen,
     /// Where the picture is kept on disk, for a library picture of saved

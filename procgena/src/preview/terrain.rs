@@ -16,8 +16,9 @@ pub(crate) use selection::TRIANGLE_CAP;
 mod tests;
 use super::{
     biome::Region,
+    develop::{Developer, LIGHT},
     eye::Eye,
-    render::{DEPTH, FORMAT, Target, View},
+    render::{CameraUniform, DEPTH, Mode, Target, View},
 };
 use crate::recipes;
 use bevy::render::{render_resource::TextureId, texture::GpuImage};
@@ -34,6 +35,31 @@ use wgpu::{util::DeviceExt, *};
 /// The shader that draws terrain in the preview.
 pub(super) const TERRAIN_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/terrain.wgsl"));
 
+/// How the Terrain view lights and colours the ground. Must match `tile.w` in
+/// `shaders/terrain.wesl`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TerrainMode {
+    /// As lifelike as possible: outdoors under a clear sky.
+    #[default]
+    Beautiful,
+    /// Even white light on a plain background.
+    Reference,
+    /// Lines of equal height over colours for the height.
+    Contours,
+    /// The edges of all triangles.
+    Wire,
+}
+
+impl TerrainMode {
+    /// How to develop its picture.
+    fn develops_as(self) -> Mode {
+        match self {
+            Self::Beautiful => Mode::Beautiful,
+            Self::Reference | Self::Contours | Self::Wire => Mode::Reference,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub struct TerrainView {
     pub provisional: bool,
@@ -44,7 +70,7 @@ pub struct TerrainView {
     eye: Option<(Eye, Vec3)>,
     pub swap: bool,
     pub extent: u8,
-    pub mode: usize,
+    pub mode: TerrainMode,
     pub show_tags: bool,
     // 0 shows all, 1..=11 pick a tag, 12..=15 select a local measure.
     pub tag_filter: usize,
@@ -95,7 +121,7 @@ impl Default for TerrainView {
             eye: None,
             swap: false,
             extent: Self::REGION,
-            mode: 0,
+            mode: TerrainMode::default(),
             show_tags: false,
             tag_filter: 0,
             tag_scope: 0,
@@ -354,6 +380,7 @@ pub(super) struct Stage {
     shadow: TextureView,
     thumbnail_shadow: TextureView,
     sampler: Sampler,
+    developer: Developer,
     scene: Option<Scene>,
     job: Option<Job>,
     planned: Option<(TerrainView, [u32; 2])>,
@@ -448,12 +475,17 @@ impl Stage {
             mag_filter: FilterMode::Linear,
             ..Default::default()
         });
-        let pipeline = |entry, cast: bool, fragment: &str, format: TextureFormat| {
+        // Without a format, the fragment shader returns light for a picture.
+        let pipeline = |entry, cast: bool, fragment: &str, format: Option<TextureFormat>| {
             let water = fragment == "water";
-            let mut target = ColorTargetState::from(format);
-            if water {
-                target.blend = Some(BlendState::ALPHA_BLENDING);
-            }
+            let formats = format.map_or(LIGHT.to_vec(), |format| vec![format]);
+            let targets = formats.into_iter().map(|format| {
+                Some(ColorTargetState {
+                    blend: water.then_some(BlendState::ALPHA_BLENDING),
+                    ..format.into()
+                })
+            });
+            let targets: Vec<_> = targets.collect();
             d.create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some(entry),
                 layout: None,
@@ -466,14 +498,19 @@ impl Stage {
                 fragment: (!cast).then_some(FragmentState {
                     module: &module,
                     entry_point: Some(fragment),
-                    targets: &[Some(target)],
+                    targets: &targets,
                     compilation_options: Default::default(),
                 }),
                 primitive: PrimitiveState::default(),
                 depth_stencil: Some(DepthStencilState {
                     format: DEPTH,
                     depth_write_enabled: Some(!water),
-                    depth_compare: Some(CompareFunction::LessEqual),
+                    // Depth is reversed, except in shadows.
+                    depth_compare: Some(if cast {
+                        CompareFunction::LessEqual
+                    } else {
+                        CompareFunction::GreaterEqual
+                    }),
                     stencil: Default::default(),
                     bias: if cast {
                         DepthBiasState {
@@ -486,7 +523,7 @@ impl Stage {
                     },
                 }),
                 multisample: MultisampleState {
-                    count: if cast || format != FORMAT { 1 } else { 4 },
+                    count: if cast || format.is_some() { 1 } else { 4 },
                     // The figure's soft edge becomes partial coverage.
                     alpha_to_coverage_enabled: fragment == "figure_pixel",
                     ..Default::default()
@@ -496,26 +533,27 @@ impl Stage {
             })
         };
         let pipelines = |vertex, shadow| Pipelines {
-            shaded: pipeline(vertex, false, "shade", FORMAT),
-            shadow: pipeline(shadow, true, "shade", FORMAT),
-            pick: pipeline(vertex, false, "pick_ground", pivot::FORMAT),
+            shaded: pipeline(vertex, false, "shade", None),
+            shadow: pipeline(shadow, true, "shade", None),
+            pick: pipeline(vertex, false, "pick_ground", Some(pivot::FORMAT)),
         };
         Ok(Self {
             generator,
             worker: refinement::Worker::new(d, q)?,
             retained: None,
             mesh: pipelines("vertex", "shadow_vertex"),
-            water: pipeline("water_vertex", false, "water", FORMAT),
-            field_water: pipeline("field_water_vertex", false, "water", FORMAT),
-            tagged: pipeline("tag_vertex", false, "shade", FORMAT),
-            figure: pipeline("figure_vertex", false, "figure_pixel", FORMAT),
-            inspect_face: pipeline("tag_vertex", false, "inspect_ground", hover::FORMAT),
-            inspect_join: pipeline("join_vertex", false, "inspect_ground", hover::FORMAT),
+            water: pipeline("water_vertex", false, "water", None),
+            field_water: pipeline("field_water_vertex", false, "water", None),
+            tagged: pipeline("tag_vertex", false, "shade", None),
+            figure: pipeline("figure_vertex", false, "figure_pixel", None),
+            inspect_face: pipeline("tag_vertex", false, "inspect_ground", Some(hover::FORMAT)),
+            inspect_join: pipeline("join_vertex", false, "inspect_ground", Some(hover::FORMAT)),
             field: pipelines("field_vertex", "field_shadow"),
             measure_field: compute("measure_field"),
             shadow: shadow(2048),
             thumbnail_shadow: shadow(256),
             sampler,
+            developer: Developer::multisampled(d),
             boundary: compute("boundary"),
             join: pipelines("join_vertex", "join_shadow"),
             export: compute("export_mesh"),
@@ -1123,27 +1161,21 @@ impl Stage {
             });
             self.draw_tiles(d, &mut pass, scene, view, target.size, Pass::Shadow);
         }
+        // Haze surrounds the land in the Beautiful view, and grey in the others.
+        let [r, g, b] = match view.mode {
+            TerrainMode::Beautiful => [0.52, 0.64, 0.79],
+            _ => [0.115; 3],
+        };
+        let behind = LoadOp::Clear(Color { r, g, b, a: 1. });
+        let exposure = &target.exposure;
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("GPU terrain viewport"),
-            color_attachments: &[Some(RenderPassColorAttachment {
-                view: &target.colour,
-                depth_slice: None,
-                resolve_target: Some(output),
-                ops: Operations {
-                    load: LoadOp::Clear(Color {
-                        r: 0.039,
-                        g: 0.059,
-                        b: 0.070,
-                        a: 1.,
-                    }),
-                    store: StoreOp::Discard,
-                },
-            })],
+            color_attachments: &exposure.targets([behind, LoadOp::Clear(Color::BLACK)]),
             depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
-                view: &target.depth,
+                view: &exposure.depth,
                 depth_ops: Some(Operations {
-                    load: LoadOp::Clear(1.),
-                    store: StoreOp::Discard,
+                    load: LoadOp::Clear(0.),
+                    store: StoreOp::Store,
                 }),
                 stencil_ops: None,
             }),
@@ -1162,6 +1194,24 @@ impl Stage {
         if view.sea_level {
             self.draw_tiles(d, &mut pass, scene, view, target.size, Pass::Water);
         }
+        drop(pass);
+
+        // Turn the light into a picture.
+        let mode = view.mode.develops_as();
+        let from_clip = selection::from_clip(view, target.size, scene);
+        let camera = CameraUniform::parallel(target.size, mode, from_clip);
+        let camera = d.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("Terrain camera"),
+            contents: bytemuck::bytes_of(&camera),
+            usage: BufferUsages::UNIFORM,
+        });
+        let camera = BufferBinding {
+            buffer: &camera,
+            offset: 0,
+            size: BufferSize::new(camera.size()),
+        };
+        self.developer
+            .record(d, encoder, camera, mode, exposure, output);
     }
 }
 
@@ -1214,7 +1264,7 @@ fn camera_rows(
     [side, start, scale]: [f32; 3],
 ) -> [[f32; 4]; 10] {
     [
-        [west, north, tile_size, view.mode as f32],
+        [west, north, tile_size, f32::from(view.mode as u8)],
         [
             view.yaw,
             view.pitch,

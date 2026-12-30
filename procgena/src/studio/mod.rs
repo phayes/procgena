@@ -3,7 +3,7 @@ mod library;
 mod project;
 mod ui;
 
-use crate::preview::{Preview, TerrainView, View};
+use crate::preview::{Preview, TerrainMode, TerrainView, View};
 use crate::recipes::{BIOME, RecipeId, TERRAIN, WORLD, family};
 use bevy::{prelude::*, window::WindowCloseRequested};
 use bevy_egui::{EguiContext, EguiPrimaryContextPass, EguiUserTextures, PrimaryEguiContext};
@@ -163,7 +163,7 @@ impl Editor {
                 Some("--neighbours") => around = Some(args.next()),
                 Some("--zoom") => zoom = args.next().and_then(|v| v.to_str()?.parse::<f32>().ok()),
                 Some("--tags") => state.terrain.show_tags = true,
-                Some("--wire") => state.terrain.mode = 2,
+                Some("--wire") => state.terrain.mode = TerrainMode::Wire,
                 Some("--map") => state.terrain.set_map(true),
                 Some("--wide") => state.terrain.extent = TerrainView::WIDE,
                 Some("--no-borders") => state.terrain.borders = false,

@@ -2,10 +2,10 @@
 // the same camera and light as the specimens on the region.
 
 import package::camera::{camera, recentred};
-import package::canopy::canopy_colour;
-import package::light::illumination;
+import package::canopy::canopy_light;
+import package::light::surface_light;
 import package::maps::{repeat_sampler, surface};
-import package::shadow::visibility;
+import package::shading::{Lit, Substance, unlit};
 import package::terrain::borders::draw_borders;
 import package::terrain::geometry::{Vertex, field_vertex_at, indices, join_sample, vertices};
 
@@ -82,7 +82,7 @@ fn painted(paint: texture_2d<f32>, uv: vec2f) -> vec3f {
 }
 
 @fragment
-fn ground_colour(v: Land) -> @location(0) vec4f {
+fn ground_colour(v: Land) -> Lit {
     let px = v.bary / max(fwidth(v.bary), vec3f(0.00001));
     let dx = dpdx(v.local.xz);
     let dy = dpdy(v.local.xz);
@@ -95,18 +95,18 @@ fn ground_colour(v: Land) -> @location(0) vec4f {
         albedo = painted(beyond, saturate(0.5 * v.local.xz / ground.paint.w + 0.5));
     }
     let mode = camera.settings.z;
-    if mode == 1. { albedo = vec3f(0.64, 0.57, 0.48); }
     if mode == 2. { albedo = vec3f(0.15, 0.44, 0.6); }
     let n = normalize(v.normal);
-    let visible_light = visibility(v.local / camera.entry.w + n * (0.001 * camera.entry.y), 0.0016);
-    var colour = albedo * illumination(n, visible_light);
+    var own = surface_light(v.local / camera.entry.w, n, Substance(albedo, 0.95, 0., 0.));
     if mode == 3. {
-        colour = mix(vec3f(0.019), colour, smoothstep(0.25, 1.13, min(px.x, min(px.y, px.z))));
+        let inside = smoothstep(0.25, 1.13, min(px.x, min(px.y, px.z)));
+        own = unlit(mix(vec3f(0.019), own.direct.rgb, inside));
     }
-    colour = canopy_colour(v.local, colour);
+    own = canopy_light(v.local, own);
     if ground.outline.w > 0. {
         let p = v.local.xz + ground.anchor.xz - ground.outline.xy;
-        colour = draw_borders(colour, p, ground.outline.z, dx, dy);
+        let whole = own.direct.rgb + own.ambient.rgb;
+        own = unlit(draw_borders(whole, p, ground.outline.z, dx, dy));
     }
-    return vec4f(colour, 1.);
+    return own;
 }

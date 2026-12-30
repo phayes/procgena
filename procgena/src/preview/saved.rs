@@ -404,6 +404,7 @@ fn shader_digest(kind: &'static str) -> [u8; 8] {
 /// The text of every shader that draws a picture of `kind`.
 fn shaders(kind: &str) -> Vec<&'static str> {
     let mut shaders = vec![STAGE_WGSL];
+    shaders.extend(super::develop::TARGET_WGSL);
     let terrain = |shaders: &mut Vec<&'static str>| {
         shaders.push(TERRAIN_WGSL);
         shaders.extend(procgena_terrain_gpu::SHADERS);

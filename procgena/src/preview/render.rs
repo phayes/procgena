@@ -1,9 +1,10 @@
 use super::{
     atlas::{self, Atlas},
     biome::Survey,
+    develop::{Developer, Exposure, LIGHT},
     eye::{self, Eye},
     hosts::SampleHost,
-    lodlets::{self, Shot, Viewer},
+    lodlets::{Shot, Viewer},
     terrain,
 };
 use ::lodlets::ViewQuality;
@@ -96,6 +97,28 @@ impl Default for LodletsView {
     }
 }
 
+/// How the preview lights and colours what it shows. Must match `settings.z` in
+/// `shaders/camera.wesl`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    /// As lifelike as possible: outdoors under a clear sky.
+    #[default]
+    Beautiful,
+    /// Even white light on a plain background, to judge an asset by.
+    Reference,
+    /// A colour for each kind of part.
+    Parts,
+    /// The edges of all triangles.
+    Wire,
+}
+
+impl Mode {
+    /// Whether things keep their own colours.
+    pub fn is_lit(self) -> bool {
+        matches!(self, Self::Beautiful | Self::Reference)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub struct View {
     pub yaw: f32,
@@ -104,7 +127,7 @@ pub struct View {
     pub pan: [f32; 2],
     pub sun: f32,
     pub power: f32,
-    pub mode: usize,
+    pub mode: Mode,
     pub focus: u32,
     pub isolate: bool,
     pub paper: bool,
@@ -141,7 +164,7 @@ impl Default for View {
             pan: [0., 0.],
             sun: -0.49,
             power: 1.18,
-            mode: 0,
+            mode: Mode::default(),
             focus: 0,
             isolate: false,
             paper: false,
@@ -178,7 +201,7 @@ fn direction(yaw: f32, pitch: f32) -> Vec3 {
 // lighting are common to every batch in a draw.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct Camera {
+pub(super) struct CameraUniform {
     view: [[f32; 4]; 4],
     inverse_view: [[f32; 4]; 4],
     light: [[f32; 4]; 4],
@@ -199,7 +222,18 @@ struct Camera {
     cover: [f32; 4],
 }
 
-impl Camera {
+impl CameraUniform {
+    /// What a [`Developer`] needs to know about a camera with parallel rays that
+    /// looks along negative Z. `from_clip` is the matrix out of its clip space.
+    pub fn parallel([w, h]: [u32; 2], mode: Mode, from_clip: Mat4) -> Self {
+        Self {
+            inverse_view: from_clip.to_cols_array_2d(),
+            position: [0., 0., 1., 0.],
+            settings: [w as f32, h as f32, f32::from(mode as u8), 0.],
+            ..bytemuck::Zeroable::zeroed()
+        }
+    }
+
     fn material(&mut self, m: &procgena_gpu::Materials) {
         self.selection[0] = m.cutoff;
         self.pattern_colour = m.pattern_colour;
@@ -342,7 +376,13 @@ impl View {
         }
     }
 
-    fn uniform(self, [w, h]: [u32; 2], at: [f32; 2], frame: Frame<'_>, sample: Sample) -> Camera {
+    fn uniform(
+        self,
+        [w, h]: [u32; 2],
+        at: [f32; 2],
+        frame: Frame<'_>,
+        sample: Sample,
+    ) -> CameraUniform {
         let own = frame.eye(self);
         let eye = own.map_or(direction(self.yaw, self.pitch), |own| own.axes()[2]);
         let sun = direction(self.sun, SUN_PITCH);
@@ -360,7 +400,7 @@ impl View {
         } else {
             light
         };
-        Camera {
+        CameraUniform {
             view: view.to_cols_array_2d(),
             inverse_view: view.as_dmat4().inverse().as_mat4().to_cols_array_2d(),
             position: position.to_array(),
@@ -368,7 +408,7 @@ impl View {
             light: light.to_cols_array_2d(),
             eye: eye.extend(f32::from(self.paper)).to_array(),
             sun: sun.extend(self.power).to_array(),
-            settings: [w, h, self.mode as f32, f32::from(self.grid)],
+            settings: [w, h, f32::from(self.mode as u8), f32::from(self.grid)],
             selection: [
                 0.,
                 self.focus as f32 * if self.isolate { -1. } else { 1. },
@@ -695,6 +735,8 @@ pub struct Stage {
     floor_pick: RenderPipeline,
     /// For a [`Target`], then for a [`Viewer`].
     shading: [Shading; 2],
+    /// For a [`Target`].
+    developer: Developer,
     sprigs: SprigPipelines,
     shadow: TextureView,
     sampler: Sampler,
@@ -734,8 +776,7 @@ struct SprigGroups {
 /// Size-dependent attachments are shared between draws of the same size.
 pub struct Target {
     pub size: [u32; 2],
-    pub(super) depth: TextureView,
-    pub(super) colour: TextureView,
+    pub(super) exposure: Exposure,
 }
 
 pub(super) fn attachment(
@@ -787,8 +828,7 @@ impl Target {
     pub fn new(device: &Device, size: [u32; 2]) -> Self {
         Self {
             size,
-            depth: attachment(device, size, DEPTH, 4),
-            colour: attachment(device, size, FORMAT, 4),
+            exposure: Exposure::new(device, size, 4),
         }
     }
 }
@@ -892,18 +932,15 @@ impl Stage {
                 &meshes
             };
             let pair = [Some(FORMAT.into()), Some(atlas::DETAIL.into())];
-            let targets = [Some(
-                if pick {
-                    TextureFormat::R32Uint
-                } else if floor_pick {
-                    FLOOR_PICK
-                } else if averaged {
-                    lodlets::COLOUR
-                } else {
-                    FORMAT
-                }
-                .into(),
-            )];
+            let single = |format: TextureFormat| [Some(format.into()), None];
+            let light = LIGHT.map(|format| Some(format.into()));
+            let targets = if pick {
+                single(TextureFormat::R32Uint)
+            } else if floor_pick {
+                single(FLOOR_PICK)
+            } else {
+                light
+            };
             device.create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some(vertex),
                 layout: None,
@@ -928,6 +965,8 @@ impl Stage {
                         &[]
                     } else if bake {
                         &pair
+                    } else if pick || floor_pick {
+                        &targets[..1]
                     } else {
                         &targets
                     },
@@ -943,7 +982,7 @@ impl Stage {
                 },
                 depth_stencil: Some(DepthStencilState {
                     format: DEPTH,
-                    depth_write_enabled: Some(!floor || averaged),
+                    depth_write_enabled: Some(true),
                     // Depth is reversed: 1 is nearest, and 0 is infinitely far.
                     depth_compare: Some(CompareFunction::GreaterEqual),
                     stencil: Default::default(),
@@ -963,9 +1002,9 @@ impl Stage {
             })
         };
         let pipeline = |vertex, fragment| make(vertex, fragment, false);
-        let shading = |averaged, [cards, floor, figure]: [&str; 3]| Shading {
+        let shading = |averaged, [cards, figure]: [&str; 2]| Shading {
             cards: make("card_model", Some(cards), averaged),
-            floor: make("stage", Some(floor), averaged),
+            floor: make("stage", Some("backdrop"), averaged),
             figure: make("figure_vertex", Some(figure), averaged),
             meshes: make("model", Some("shade"), averaged),
             sprigs: make("sprig_model", Some("shade"), averaged),
@@ -1019,12 +1058,10 @@ impl Stage {
             }),
             floor_pick: pipeline("stage", Some("floor_pick")),
             shading: [
-                shading(false, ["shade_card", "backdrop", "figure_pixel"]),
-                shading(
-                    true,
-                    ["shade_card_dithered", "solid_backdrop", "figure_dithered"],
-                ),
+                shading(false, ["shade_card", "figure_pixel"]),
+                shading(true, ["shade_card_dithered", "figure_dithered"]),
             ],
+            developer: Developer::multisampled(device),
             sprigs: SprigPipelines {
                 cast: pipeline("sprig_shadow", Some("mask")),
                 pick: pipeline("sprig_pick", Some("id_at")),
@@ -1290,8 +1327,8 @@ impl Stage {
 
     /// Draws the next frame of a single plant whose model is in `viewer`, as
     /// [`draw_scene`](Self::draw_scene) does. The picture is framed and lit as
-    /// [`draw`](Self::draw) would, but shaded or in clay whatever the mode and
-    /// without focus on a part. `frame` must describe `mesh`, which only serves
+    /// [`draw`](Self::draw) would, but always in its own colours and without focus
+    /// on a part. `frame` must describe `mesh`, which only serves
     /// to pick its parts.
     ///
     /// # Errors
@@ -1316,8 +1353,11 @@ impl Stage {
             transforms: self.identity.clone().into(),
             draw: Draw::Mesh,
         }];
-        // A model has no separate parts to leave out, so any part can be picked.
+        // A model has no separate parts to leave out, so any part can be picked. It
+        // has no colours or wires for them either.
+        let mode = Some(view.mode).filter(|mode| mode.is_lit());
         let view = View {
+            mode: mode.unwrap_or_default(),
             focus: 0,
             isolate: false,
             ..view
@@ -1336,12 +1376,7 @@ impl Stage {
         pick: Option<Pick>,
         frame: Frame<'_>,
     ) -> Result<(), String> {
-        // Clay would hide the colours of the detail levels.
         let paint = view.lodlets(frame).paint;
-        let view = match (&canvas, paint) {
-            (Canvas::Viewer(..), true) => View { mode: 0, ..view },
-            _ => view,
-        };
         let (size, sample) = match &mut canvas {
             Canvas::Target(target) => (target.size, Sample::default()),
             Canvas::Viewer(viewer) => (viewer.size(), viewer.advance((view, frame.eye(view)))),
@@ -1389,7 +1424,7 @@ impl Stage {
         // the maximum size of a uniform binding. The last record is for a
         // Biome's ground, which the batches' own settings must not change.
         let count = batches.len().max(1);
-        let bytes = size_of::<Camera>() as u64;
+        let bytes = size_of::<CameraUniform>() as u64;
         let stride =
             bytes.next_multiple_of(device.limits().min_uniform_buffer_offset_alignment.into());
         let ground_record = stride * count as u64;
@@ -1801,16 +1836,10 @@ impl Stage {
         let mut pass = match &mut canvas {
             Canvas::Target(target) => encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Specimen stage"),
-                color_attachments: &[Some(RenderPassColorAttachment {
-                    view: &target.colour,
-                    depth_slice: None,
-                    resolve_target: Some(output),
-                    ops: Operations {
-                        load: LoadOp::Clear(Color::TRANSPARENT),
-                        store: StoreOp::Discard,
-                    },
-                })],
-                depth_stencil_attachment: Some(depth(&target.depth)),
+                color_attachments: &target
+                    .exposure
+                    .targets([LoadOp::Clear(Color::TRANSPARENT); 2]),
+                depth_stencil_attachment: Some(depth(&target.exposure.depth)),
                 ..Default::default()
             }),
             Canvas::Viewer(viewer) => {
@@ -1849,8 +1878,23 @@ impl Stage {
             pass.draw(0..4, 0..1);
         }
         drop(pass);
-        if let Canvas::Viewer(viewer) = canvas {
-            viewer.finish(device, encoder, sample, output);
+
+        // Turn the light into a picture.
+        let camera = BufferBinding {
+            buffer: &cameras,
+            offset: 0,
+            size: BufferSize::new(bytes),
+        };
+        match canvas {
+            Canvas::Target(target) => {
+                let exposure = &target.exposure;
+                self.developer
+                    .record(device, encoder, camera, view.mode, exposure, output);
+            }
+            Canvas::Viewer(viewer) => {
+                viewer.develop(device, encoder, camera, view.mode);
+                viewer.finish(device, encoder, sample, output);
+            }
         }
         Ok(())
     }

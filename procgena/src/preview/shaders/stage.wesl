@@ -12,7 +12,9 @@ import package::instance::{
 import package::maps::flip;
 import package::material::{Varyings, cutout, finish, pigment};
 import package::shadow::visibility;
-import package::light::{Substance, surface_light};
+import package::light::{is_beautiful, lit, surface_light};
+import package::shading::{Lit, Substance, unlit};
+import package::sky::clear_sky;
 import package::sprig::{SprigPlacement, on_tree, tinted, turned};
 
 struct Mask {
@@ -170,7 +172,7 @@ fn model_corner(
 }
 
 @fragment
-fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+fn shade(v: Varyings, @builtin(front_facing) front: bool) -> Lit {
     clip_ground(v.p.y);
     transition(v.fade, v.clip.xy);
     let surface_detail = finish(v,select(-v.normal, v.normal, front));
@@ -178,9 +180,6 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
     let px = v.bary / max(fwidth(v.bary), vec3f(0.00001));
     let mode = camera.settings.z;
     var albedo = pigment(v, n) * surface_detail.ao;
-    if mode == 1.0 {
-        albedo = vec3f(0.64, 0.57, 0.48);
-    }
     if mode == 2.0 {
         let tags = array<vec3f, 19>(
                 vec3f(0.15, 0.44, 0.6),
@@ -211,12 +210,18 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
     var c = surface_light(v.p, n, substance);
     let focus = u32(abs(camera.selection.y));
     if focus != 0u && (focus & (1u << v.part)) == 0u {
-        c = mix(c, vec3f(dot(c, vec3f(0.26, 0.64, 0.10))), 0.65) * 0.52;
+        c = Lit(vec4f(dimmed(c.direct.rgb), 1), vec4f(dimmed(c.ambient.rgb), c.ambient.a));
     }
     if mode == 3.0 {
-        c = mix(vec3f(0.019), c, smoothstep(0.25, 1.13, min(px.x, min(px.y, px.z))));
+        let inside = smoothstep(0.25, 1.13, min(px.x, min(px.y, px.z)));
+        c = unlit(mix(vec3f(0.019), c.direct.rgb, inside));
     }
-    return vec4f(c, 1);
+    return c;
+}
+
+// Returns the colour of a part that isn't the one in focus.
+fn dimmed(c: vec3f) -> vec3f {
+    return mix(c, vec3f(dot(c, vec3f(0.26, 0.64, 0.10))), 0.65) * 0.52;
 }
 
 // Returns the height in metres of the flat floor under a specimen or an
@@ -295,18 +300,25 @@ fn figure_vertex(@builtin(vertex_index) i: u32) -> FigureCard {
     return FigureCard(camera.view * vec4f(frame(p), 1), corner);
 }
 
+// The figure is dark on a light backdrop, and light on a dark one.
+fn figure_colour() -> vec3f {
+    return figure_ink(select(camera.eye.w, 1.0, is_beautiful()));
+}
+
 @fragment
-fn figure_pixel(v: FigureCard) -> @location(0) vec4f {
+fn figure_pixel(v: FigureCard) -> Lit {
     let coverage = figure_coverage(v.card);
     if coverage <= 0.0 { discard; }
-    return vec4f(figure_ink(camera.eye.w), coverage);
+    var own = unlit(figure_colour());
+    own.direct.a = coverage;
+    return own;
 }
 
 // The same for a target with one sample per pixel.
 @fragment
-fn figure_dithered(v: FigureCard) -> @location(0) vec4f {
+fn figure_dithered(v: FigureCard) -> Lit {
     if figure_coverage(v.card) <= dither(v.clip.xy) { discard; }
-    return vec4f(figure_ink(camera.eye.w), 1);
+    return unlit(figure_colour());
 }
 
 @vertex
@@ -319,53 +331,94 @@ fn screen_position(pixel: vec4f) -> vec2f {
     return pixel.xy / camera.settings.xy * vec2f(2, -2) + vec2f(-1, 1);
 }
 
-@fragment
-fn backdrop(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
-    return backdrop_colour(screen_position(pixel));
-}
-
 struct Backdrop {
-    @location(0) colour: vec4f,
+    @location(0) direct: vec4f,
+    @location(1) ambient: vec4f,
+    // A flat floor hides what is below it.
     @builtin(frag_depth) depth: f32,
 }
 
-// The same, but a flat floor hides what is below it.
 @fragment
-fn solid_backdrop(@builtin(position) pixel: vec4f) -> Backdrop {
+fn backdrop(@builtin(position) pixel: vec4f) -> Backdrop {
     let ndc = screen_position(pixel);
     let floor = floor_point(ndc);
     let clip = camera.view * vec4f(floor.p, 1);
+    // A Biome already draws and shades its own ground.
     let has_floor = camera.entry.y == 0.0 && floor.slope > 0.01;
     let depth = select(0.0, saturate(clip.z / clip.w), has_floor);
-    return Backdrop(backdrop_colour(ndc), depth);
+    let line = floor_lines(floor);
+    var own: Lit;
+    if is_beautiful() {
+        own = landscape(ndc, floor, line);
+    } else {
+        own = unlit(plain_backdrop(floor, line));
+    }
+    return Backdrop(own.direct, own.ambient, depth);
 }
 
-fn backdrop_colour(ndc: vec2f) -> vec4f {
-    let glow = exp(-1.7 * dot(ndc, ndc));
-    let dark = vec3f(0.035, 0.052, 0.062) + vec3f(0.086, 0.107, 0.113) * glow;
-    let paper = vec3f(0.64, 0.65, 0.58) + vec3f(0.2, 0.19, 0.19) * glow;
-    var c = mix(dark, paper, camera.eye.w);
-    // A Biome already draws and shades its own ground.
-    if camera.entry.y > 0.0 {
-        return vec4f(c, 1);
-    }
-    let floor = floor_point(ndc);
-    let p = floor.p;
-    let r = length(p.xz);
-    if camera.entry.w > 0.0 && max(abs(p.x), abs(p.z)) <= 0.5 && floor.slope > 0.0 {
-        c = vec3f(0.19, 0.205, 0.16);
-    }
+// Returns how strongly the ground grid shows at a point on the floor.
+fn floor_lines(floor: FloorPoint) -> f32 {
     // Measure from the ground origin so the main lines mark whole metres at
     // any zoom level. Around small specimens or when you zoom in, fainter
     // lines appear every 10 cm once there's room to tell them apart on screen.
-    let metres = unframe(p).xz;
+    let metres = unframe(floor.p).xz;
     let line = max(
         grid_lines(metres, 1.0, vec2f(3.0, 6.0)),
         0.45 * grid_lines(metres, 0.1, vec2f(8.0, 16.0)),
     );
+    let near = exp(-dot(floor.p.xz, floor.p.xz));
+    return line * near * camera.settings.w * smoothstep(0.03, 0.28, floor.slope);
+}
+
+// Whether the floor there belongs to the square that an Ecotope covers.
+fn on_patch(floor: FloorPoint) -> bool {
+    let beside = max(abs(floor.p.x), abs(floor.p.z));
+    return camera.entry.w > 0.0 && beside <= 0.5 && floor.slope > 0.0;
+}
+
+// An even grey, on which only shadows and the grid show where the floor is.
+fn plain_backdrop(floor: FloorPoint, line: f32) -> vec3f {
+    let c = vec3f(mix(0.115, 0.74, camera.eye.w));
+    if camera.entry.y > 0.0 { return c; }
+    let patch_colour = select(c, vec3f(0.2), on_patch(floor));
     let fade = smoothstep(0.03, 0.28, floor.slope);
-    let ao = 0.27 * exp(-12.0 * r * r);
-    let cast_shadow = 1.0 - visibility(p, 0.012);
-    c *= 1.0 + fade * (line * camera.settings.w * exp(-r * r) * 0.32 - ao - cast_shadow * 0.42);
-    return vec4f(c, 1);
+    let shade = fade * 0.42 * (1.0 - visibility(floor.p, 0.004));
+    return patch_colour * (1.0 + 0.32 * line - shade);
+}
+
+// Bare ground that reaches the horizon under a clear sky.
+fn landscape(ndc: vec2f, floor: FloorPoint, line: f32) -> Lit {
+    let sun = camera.sun.xyz;
+    let ray = view_ray(ndc);
+    let air = clear_sky(ray, sun);
+    if camera.entry.y > 0.0 || floor.slope <= 0.0 { return unlit(air); }
+
+    let colour = select(vec3f(0.30, 0.275, 0.235), vec3f(0.17, 0.155, 0.115), on_patch(floor));
+    let soil = Substance(colour * (1.0 + 0.2 * line), 0.95, 0.0, 0.0);
+    let sunlight = visibility(floor.p, 0.004);
+    let own = lit(soil, vec3f(0, 1, 0), toward_eye(floor.p), sunlight);
+
+    // The ground fades into the haze. Parallel rays never reach a horizon, so
+    // pretend that they come from an ordinary camera.
+    let away = max(distance(camera.position.xyz, floor.p) - 2.0, 0.0);
+    let far = 1.0 - exp(-0.3 * away);
+    let haze = select(smoothstep(-0.34, -0.02, ray.y), far, camera.position.w > 0.0);
+    return Lit(
+        vec4f(mix(own.direct.rgb, air, haze), 1),
+        vec4f(own.ambient.rgb * (1.0 - haze), own.ambient.a),
+    );
+}
+
+// Returns the direction in which an ordinary camera looks at the screen
+// position `ndc`, even if the stage's camera sees parallel rays.
+fn view_ray(ndc: vec2f) -> vec3f {
+    if camera.position.w > 0.0 {
+        let on_ray = camera.inverse_view * vec4f(ndc, 0.01, 1);
+        return -toward_eye(on_ray.xyz / on_ray.w);
+    }
+    let back = camera.eye.xyz;
+    let right = normalize(cross(vec3f(0, 1, 0), back));
+    let up = cross(back, right);
+    let edge = 0.414 * camera.settings.xy / min(camera.settings.x, camera.settings.y);
+    return normalize(right * (ndc.x * edge.x) + up * (ndc.y * edge.y) - back);
 }

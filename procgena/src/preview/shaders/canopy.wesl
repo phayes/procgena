@@ -2,8 +2,9 @@
 // Biome's ground when the specimens are too small to draw one by one.
 
 import package::camera::{camera, magnification, toward_eye};
-import package::light::illumination;
+import package::light::lit;
 import package::maps::{leaf, repeat_sampler, secondary};
+import package::shading::{Lit, Substance};
 
 // Returns how much the tiles replace the cover drawn one by one at `p`, a
 // position in metres, from 0 to 1. Keep in step with `Canopy::fraction`.
@@ -23,11 +24,12 @@ fn canopy_share(p: vec3f) -> f32 {
     return max(share, smoothstep(0.85, 1.0, edge) * camera.cover.w);
 }
 
-// Returns the colour of ground at `p`, in metres, with the tiles over it.
+// Returns the light from the ground at `p`, in metres, with the tiles over it.
+// `soil` is the light from the ground alone.
 //
 // Trilinear sampling merges the 128 m pages into 256 m, 512 m and
 // larger groups. Offset the eye ray with the canopy's local height.
-fn canopy_colour(p: vec3f, soil: vec3f) -> vec3f {
+fn canopy_light(p: vec3f, soil: Lit) -> Lit {
     let share = canopy_share(p);
     if share == 0.0 { return soil; }
     let place = p / camera.entry.w;
@@ -43,6 +45,15 @@ fn canopy_colour(p: vec3f, soil: vec3f) -> vec3f {
     let albedo = mix(a,b,0.45);
     let surface_data = mix(d,e,0.45) / max(albedo.a, 0.01);
     let n = normalize(surface_data.xyz * 2.0 - 1.0 + vec3f(0,0.001,0));
-    let ambient = soil * (1.0 - a.a * 0.45);
-    return mix(soil,ambient * (1.-albedo.a) + albedo.rgb * illumination(n, 1.),share);
+    // The tiles' colours are already multiplied by how much they cover.
+    let crowns = lit(Substance(albedo.rgb / max(albedo.a, 0.01), 0.9, 0.0, 0.0), n, eye, 1.0);
+    let below = share * (1.0 - (1.0 - a.a * 0.45) * (1.0 - albedo.a));
+    let above = share * albedo.a;
+    return Lit(
+        vec4f(soil.direct.rgb * (1.0 - below) + crowns.direct.rgb * above, 1),
+        vec4f(
+            soil.ambient.rgb * (1.0 - below) + crowns.ambient.rgb * above,
+            mix(soil.ambient.a, crowns.ambient.a, above),
+        ),
+    );
 }

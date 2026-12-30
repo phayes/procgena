@@ -14,7 +14,7 @@ pub(super) use world::WorldView;
 use super::Library;
 use super::library::settle_links;
 use super::{Dialog, Editor, FLORA_SEEDS, seed_offset};
-use crate::preview::{Preview, View};
+use crate::preview::{Mode, Preview, View};
 use crate::recipes::{RecipeId, TERRAIN, family, kinds, metadata, validate};
 use bevy_egui::egui::{self, *};
 use procgena_core::library::{BUILTIN, Layer, Reference};
