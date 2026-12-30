@@ -275,6 +275,15 @@ fn donor_default(next: &Specimen, info: &Value, key: &str, lo: f64, hi: f64) -> 
         .clamp(lo, hi)
 }
 
+/// Whether the plant `s` has settings for its wood as well as its foliage, as
+/// trees and shrubs do. False if its species is unknown.
+pub(super) fn is_woody(s: &Specimen) -> bool {
+    s.value["recipe"]["species"]
+        .as_str()
+        .and_then(profile)
+        .is_some_and(|info| info["settings"].get("leafSource").is_some())
+}
+
 pub(super) fn identity(ui: &mut Ui, item: &Draft, inspector: &mut Inspector) {
     let Some(info) = item.current.value["recipe"]["species"]
         .as_str()
@@ -419,7 +428,8 @@ pub(super) fn show(
             .show(ui, next);
         return;
     }
-    let id = (key, inspector.tab, inspector.scope, filtered);
+    let listed = inspector.listed_part(next);
+    let id = (key, inspector.tab, listed, filtered);
     ui.spacing_mut().item_spacing.y = 4.;
     ScrollArea::vertical()
         .id_salt(("flora", id))
@@ -431,14 +441,18 @@ pub(super) fn show(
                 return;
             }
             let mut found = false;
-            let woody = info["settings"].get("leafSource").is_some();
+            let woody = is_woody(next);
             let sections = if woody { SECTIONS } else { PATCH_SECTIONS };
             for section in sections {
                 if !filtered && section.tab != inspector.tab {
                     continue;
                 }
-                if !section.part.is_empty()
-                    && inspector.scope.is_some_and(|scope| scope != section.part)
+                // A search, Changed and Overrides cover both parts. Sections
+                // without a part, such as the time of year, belong to the
+                // whole plant.
+                if !filtered
+                    && !section.part.is_empty()
+                    && listed.is_some_and(|part| part != section.part)
                 {
                     continue;
                 }
@@ -536,7 +550,7 @@ pub(super) fn show(
                     "No settings found"
                 });
                 if ui.button("Show all").clicked() {
-                    *inspector = Inspector::default();
+                    inspector.clear();
                 }
             }
         });

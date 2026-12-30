@@ -226,7 +226,7 @@ impl Editor {
                     .on_hover_text("Leave part inspection · Esc")
                     .clicked()
                 {
-                    self.inspector = Inspector::default();
+                    self.inspector.clear();
                     self.view.focus = 0;
                     self.view.isolate = false;
                 }
