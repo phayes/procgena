@@ -716,7 +716,12 @@ fn studio_draws_a_plant_with_lodlets_while_the_menu_is_open() {
 
     // A plant with cards closes it.
     studio.editor().lodlets.open = true;
-    open(&mut studio, "tg_western_sword_fern_balanced");
+    let mut flat = studio.editor().library.current().current.clone();
+    std::sync::Arc::make_mut(&mut flat.value)["recipe"]["detail"] = "balanced".into();
+    studio.editor().library.selected().edit(flat.clone(), false);
+    studio.wait("the plant with cards", |own| {
+        own.takes_lodlets(&flat) == Some(false)
+    });
     studio.app.update();
     assert!(!studio.editor().lodlets.open && studio.editor().lodlets.offered.is_none());
     studio.shoot(folder, "cards");
