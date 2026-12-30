@@ -513,7 +513,10 @@ below ground. Mesh export keeps the full specimen at its resting position.
 
 Each hit has a part tag and an instance number. Controls apply to the
 part type or branch level indicated under the search field. The Flora inspector groups
-growth, branching, foliage and material settings. The bark texture selector
+growth, branching, foliage and material settings. For trees and shrubs, **Wood**
+and **Foliage** choose whose settings are listed. Settings for the whole plant,
+such as the time of year and mesh detail, are listed under both, and a search
+covers both. Other plants have a single list. The bark texture selector
 and foliage card selector are independent. Imported plant recipes keep
 their original species defaults until edited.
 
