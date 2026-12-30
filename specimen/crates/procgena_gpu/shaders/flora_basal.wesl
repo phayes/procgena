@@ -204,7 +204,9 @@ fn native_leaders(first:u32,state:ptr<function,u32>) {
         next+=w.crown_stems-1u;
     }
     grow_ropes(first,state);
-    if w.grey_mangrove!=0u {
+    // Full trunks take the place of the stems and forks that the species has of its own.
+    let own=w.stems<=1u;
+    if own && w.grey_mangrove!=0u {
         let phase=signed(state)*PI;
         for(var i=0u;i<2u;i++){
             let d=radial(phase+2.87*f32(i))*h*p.spread*0.45+UP*h*(0.52+0.065*signed(state));
@@ -212,13 +214,13 @@ fn native_leaders(first:u32,state:ptr<function,u32>) {
             next++;
         }
     }
-    for(var k=1u;k<w.canes;k++){
+    for(var k=1u;own && k<w.canes;k++){
         let a=f32(k)*2.4+0.2*signed(state);
         let step=radial(a)*h*p.spread*(0.29+0.24*rng(state))*w.splay+UP*h*w.stem*(1.0-0.53*f32(k)/f32(w.canes));
         limb(next,state,Limb(0u,0.0,sucker_foot(step,1.9+0.8*f32(k)),step,p.radius*0.84,16u,9u,1u,-0.11,0.82));
         next++;
     }
-    if w.birch+w.alder+w.mountain+w.acai+w.andean>0u {
+    if own && w.birch+w.alder+w.mountain+w.acai+w.andean>0u {
         for(var i=0u;i<2u;i++){
             let a=select(0.27,3.26,i==1u);
             if w.river+w.himalayan>0u {
@@ -248,7 +250,7 @@ fn native_leaders(first:u32,state:ptr<function,u32>) {
             next++;
         }
     }
-    if w.doum!=0u {
+    if own && w.doum!=0u {
         let a=signed(state)*PI;
         for(var sign=-1;sign<=1;sign+=2){
             let d=radial(a)*h*p.spread*0.42*f32(sign)+UP*h*(0.22+0.035*signed(state));

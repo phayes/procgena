@@ -407,6 +407,8 @@ fn roots(p: &Settings) -> u32 {
 
 pub(super) fn basal(p: &Settings) -> u32 {
     let leaders = match p.species.as_str() {
+        // Full trunks take the place of the stems and forks that the species has of its own.
+        _ if p.stems > 1 => 0,
         "Doum Palm" => 6,
         "Grey Mangrove" | "Black Mangrove" | "Paper Birch" | "Himalayan Birch" | "River Birch"
         | "Black Alder" | "Açaí Palm" | "Mountain Birch" | "Andean Polylepis" => 2,

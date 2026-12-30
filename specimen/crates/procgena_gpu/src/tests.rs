@@ -586,6 +586,7 @@ mod days;
 mod model_keys;
 mod paint_keys;
 mod sprigs;
+mod stems;
 mod sums;
 
 #[test]
