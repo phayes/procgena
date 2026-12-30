@@ -27,8 +27,7 @@ pub struct Recipe {
     pub trunk_smooth: f64,
     pub flare: f64,
     pub surface_roots: f64,
-    /// Native controls for branched bases and authored foliage.
-    pub branching: String,
+    /// How many stems a tree has. They grow close together from one base.
     pub stems: u32,
     pub stem_angle: f64,
     /// Average distance in metres between neighbouring stems of a shrub, whose number is
@@ -43,6 +42,12 @@ pub struct Recipe {
     /// like the others, to 1. Only the `wand` form shows it.
     pub new_growth: f64,
     pub shoots: u32,
+    /// How crookedly the stems and branches of a tree grow, from 0 for smooth arcs to 1. They
+    /// turn at random along their way, thin branches the most and stems the least.
+    pub crook: f64,
+    /// How far a tree's crown is rounded off, from 0 for branches that end wherever they grow
+    /// to, to 1 for a full dome. `None` follows the species.
+    pub crown_dome: Option<f64>,
     pub leaf_card: String,
     pub branches: usize,
     pub start: f64,

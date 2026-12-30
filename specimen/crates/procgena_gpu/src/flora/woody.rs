@@ -101,6 +101,9 @@ fn dome(p: &Settings) -> f64 {
     {
         return 0.;
     }
+    if let Some(dome) = p.crown_dome {
+        return dome;
+    }
     match p.species.as_str() {
         "Ghaf Tree" => return 0.85,
         "Sea Grape" => return 0.5,
@@ -1096,7 +1099,6 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         bits(plank(p)),
         u32::from(matches!(name, "Red Tingle" | "Yellow Tingle")),
         u32::from(name == "Hingot"),
-        u32::from(p.branching == "continuation"),
         bits(p.stem_spacing),
         u32::from(wand(p)),
         bits(p.new_growth),
@@ -1125,6 +1127,7 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         bits(stout),
         u32::from(s["bellScale"].is_number()),
         u32::from(name == "Tualang"),
+        bits(p.crook),
     ]);
 
     // The girth and the bark of the trunk.

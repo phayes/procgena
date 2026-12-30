@@ -169,6 +169,34 @@ fn stem_settings_suit_the_kind_of_shrub() {
 }
 
 #[test]
+fn branch_settings_suit_trees_with_ordinary_limbs() {
+    let read = |species: &str, key: &str, value: Value| {
+        import_treegen(&json!({"species": species, key: value}).to_string())
+    };
+    let settings = [
+        ("crook", json!(0.6), json!(0)),
+        ("crownDome", json!(0), json!(null)),
+    ];
+    for (key, value, usual) in settings {
+        // Each changes the identity of a tree, and its default leaves it as it was.
+        let oak = import_treegen(r#"{"species":"English Oak"}"#)
+            .unwrap()
+            .options;
+        let pool = |v: &Value| {
+            let read = read("English Oak", key, v.clone()).unwrap();
+            read.options.pool_id()
+        };
+        assert_ne!(pool(&value), oak.pool_id(), "{key}");
+        assert_eq!(pool(&usual), oak.pool_id(), "{key}");
+
+        for species in ["Coconut Palm", "Salal", "Tasmanian Blue Gum"] {
+            let error = read(species, key, value.clone()).unwrap_err();
+            assert!(error.contains(key), "{species} {key}: {error}");
+        }
+    }
+}
+
+#[test]
 fn recipe_and_slot_seed_domains_are_separate() {
     let mut options = import_treegen(r#"{"species":"English Oak","seed":0}"#)
         .unwrap()

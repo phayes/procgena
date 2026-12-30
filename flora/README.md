@@ -96,12 +96,22 @@ Choose a botanical species or import a TreeGen plant. The
 tags. Project recipe keys are independent of scientific and display names.
 
 The original imported bigleaf maple is `tg_bigleaf_maple_treegen`. Choose
-`tg_bigleaf_maple` for a five-stem tree or `tg_bigleaf_maple_medium` for a
-single leader. The `continuation` branching option on Bigleaf Maple carries
-the end frame of a stem into the next branch order. Each order includes a
-continuation in its fork or shoot count. Height controls the total length
-of the path before bending. Start controls the fraction spent on the stem.
-The stem count determines how many leaders grow.
+`tg_bigleaf_maple` for a tree of several stems packed close together or
+`tg_bigleaf_maple_medium` for a single winding trunk.
+
+`crook`, from 0 to 1, makes the stems and branches of a tree turn at random as
+they grow. Thin branches turn the most and stems the least. At 0, the usual
+value, they grow in smooth arcs. `bend` and `twist` instead curve a whole
+stem.
+
+`crownDome`, from 0 to 1, sets how far the crown is rounded off. At 0,
+branches end wherever they grow to and the outline is ragged. `null`, the usual
+value, follows the species. The two maples use 0, with few, small leaves, so
+that their limbs show through the crown.
+
+Palms, trees that end in rosettes and trees with scaffold arms, such as gums,
+have neither setting. On trees with a crown of their own, such as the monkey
+puzzle, `crook` turns only the stems.
 
 ## Cut and pruned plants
 

@@ -547,7 +547,7 @@ fn trees_of_one_recipe_share_their_sprigs() {
 }
 
 /// Built-in recipes that between them use most kinds of sprig.
-const SPRIG_PLANTS: [&str; 19] = [
+const SPRIG_PLANTS: [&str; 21] = [
     "tg_babul",
     "tg_coastal_wattle",
     "tg_american_elderberry",
@@ -559,6 +559,8 @@ const SPRIG_PLANTS: [&str; 19] = [
     "tg_flowering_dogwood",
     "tg_bigleaf_maple",
     "tg_bigleaf_maple_medium",
+    "tg_bigleaf_maple_card",
+    "tg_bigleaf_maple_medium_card",
     "tg_common_hazel",
     "tg_salal",
     "tg_red_huckleberry",
@@ -577,6 +579,7 @@ fn full(key: &str) -> procgena_flora::FloraRecipe {
     recipe
 }
 
+mod boughs;
 mod compile;
 mod cuts;
 mod days;
@@ -892,9 +895,12 @@ fn maple_stems_and_authored_branch_cards() {
     let (d, q) = device();
     let generator = Generator::new(&d);
     for (recipe, trunks) in [
-        (crate::test_library::flora_with_cards("tg_bigleaf_maple"), 5),
         (
-            crate::test_library::flora_with_cards("tg_bigleaf_maple_medium"),
+            crate::test_library::flora_with_cards("tg_bigleaf_maple_card"),
+            3,
+        ),
+        (
+            crate::test_library::flora_with_cards("tg_bigleaf_maple_medium_card"),
             1,
         ),
     ] {

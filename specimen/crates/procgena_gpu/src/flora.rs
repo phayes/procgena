@@ -376,7 +376,7 @@ impl Request {
                 (GameLevel::Mobile, _) => (8, 2),
             };
             branches * ribs * rows * 6
-        } else if self.level == GameLevel::Full || p.branching == "continuation" {
+        } else if self.level == GameLevel::Full {
             leaves
                 * if p.uses_card() {
                     6
@@ -553,10 +553,11 @@ impl Request {
                     9 * forks * blades(1.14),
                 ),
                 _ => {
-                    let rows = if p.branching == "continuation" {
-                        6
-                    } else if woody::hanging(p) || p.species == "Silver Birch" {
+                    let rows = if woody::hanging(p) || p.species == "Silver Birch" {
                         8
+                    } else if p.crook > 0. {
+                        // `SHOOT_JOINTS` in `flora_boughs.wesl`.
+                        6
                     } else {
                         3
                     };
@@ -586,9 +587,7 @@ impl Request {
                         10 => 0,
                         _ => forks * sprays * flowers,
                     };
-                    let blades_per_shoot = if p.branching == "continuation" {
-                        10
-                    } else if woody::parasol(p) > 0 {
+                    let blades_per_shoot = if woody::parasol(p) > 0 {
                         (f64::from(woody::parasol(p)) * p.density * p.spacing).ceil() as u64
                     } else {
                         blades(woody::spray(p))

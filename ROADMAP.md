@@ -1037,8 +1037,9 @@ profiles with a shared reader and inspector. It includes 958 trees, 229
 shrubs, 573 field plants and 298 other plants. Flora supplies trees for
 Studio and Ecotopes. Independent `plant` cover remains available. The renderer
 uses GPU growth, mesh generation, distance reduction, atlas projection and
-material synthesis. The two Procgena bigleaf maples use continuation growth
-and authored sprays. Studio can import the base plant when the user chooses
+material synthesis. The two Procgena bigleaf maples grow, leaves
+included, with the [settings](flora/README.md#tree-architecture) of all
+ordinary trees. Studio can import the base plant when the user chooses
 to omit an unsupported v1 shader graph.
 
 - Compare the crowns and trunk flares against the source at close range.
@@ -1111,7 +1112,7 @@ shared rest mesh. The reduced fern cards bind to the origin.
 
 The [texture library](texture/README.md) provides 73 surface recipes and 43
 GPU patterns. Of the recipes, 69 cover 101 entries in six family catalogues.
-Bigleaf Maple Bark serves both continuation trees. Arbutus bark, polished
+Bigleaf Maple Bark serves both Procgena bigleaf maples. Arbutus bark, polished
 marble and clouded ice are standalone recipes.
 The [comparison tool](texture/README.md#compare-surface-maps) renders the
 catalogue, checks original map hashes and can compare a previous GPU export.

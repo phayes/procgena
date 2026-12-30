@@ -1,4 +1,4 @@
-import package::flora_continuation::maple_stems;
+import package::flora_boughs::bend_crooked;
 // Root fans, stem groups and primary leaders from grow.js and
 // plants/australian-trees.js. Each leader is an actual parent in the rig.
 import package::flora_common::{p,axes,UP,PI,FALLING,signed,rng,radial,unit};
@@ -270,11 +270,6 @@ fn trunk() {
     var state=p.seed;
     var stems=p.seed^0x518836e7u;
     let phase=rng(&stems);
-    if w.continuation!=0u {
-        maple_stems();
-        _ = roots(10u,&state);
-        return;
-    }
     for(var i=0u;i<w.stems;i++){
         let id=select(0u,w.first-w.stems+i,i>0u);
         var d=vec3f(p.height*p.lean*select(1.0,0.14,p.bush!=0u),p.height*w.stem,0.0);
@@ -290,6 +285,7 @@ fn trunk() {
         }
         let tip=select(select(0.0,0.42,w.caudex!=0u),0.62,w.habit==5u);
         limb(id,&state,Limb(0u,0.0,origin,d,p.radius,select(24u,36u,i==0u),select(16u,32u,i==0u),0u,0.0,tip));
+        bend_crooked(id);
     }
     var next=roots(10u,&state);
     if w.spired!=0u {
@@ -297,6 +293,9 @@ fn trunk() {
         next+=10u;
     }
     native_leaders(next,&state);
+    if w.stems<=1u {
+        for(var i=1u;i<leader_count();i++){bend_crooked(leader(i));}
+    }
     if w.fern.grows!=0u {stain_stems();}
     axes[0].bud_seed=state;
     if w.drawn==FEROX || (w.joshua+w.tuft!=0u && w.habit!=5u) {mark_spray(0u,axis_at(0u,1.0),0.0,1.0);}

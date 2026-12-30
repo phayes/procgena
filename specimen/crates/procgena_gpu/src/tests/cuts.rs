@@ -18,7 +18,7 @@ const PLANTS: [&str; 10] = [
     "tg_common_hazel",
     "tg_common_box",
     "tg_red_mangrove",
-    "tg_bigleaf_maple",
+    "tg_bigleaf_maple_card",
     "tg_coconut_palm",
     "tg_red_huckleberry",
 ];
@@ -568,7 +568,7 @@ fn twigs_go_with_their_leaves() {
         "tg_scots_pine",
         "tg_norway_spruce",
         "tg_weeping_willow",
-        "tg_bigleaf_maple",
+        "tg_bigleaf_maple_card",
         "tg_coconut_palm",
     ] {
         // The middle of the wood of each twig, as a share of the plant's height.

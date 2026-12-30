@@ -13,7 +13,7 @@ const PLANTS: [&str; 12] = [
     "tg_peach_tree",
     "tg_scots_pine",
     "tg_northern_white_cedar",
-    "tg_bigleaf_maple",
+    "tg_bigleaf_maple_card",
     "tg_coconut_palm",
     "tg_european_rowan",
     "tg_common_lilac",

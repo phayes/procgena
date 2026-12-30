@@ -1,4 +1,4 @@
-import package::flora_continuation::maple_crown;
+import package::flora_boughs::limb_crooked;
 // Woody growth: the trunk, its roots and the crown of main limbs.
 //
 // `trunk` must finish before any `crown` invocation starts. Each `crown`
@@ -53,9 +53,7 @@ fn crown(i: u32) {
         // A damaged plant may lose the frond that these grow with.
         clear_axes(first_part(i),first_part(i+1u));
     }
-    if p.s.continuation!=0u {
-        next=maple_crown(i);
-    } else if p.s.cane!=0u {
+    if p.s.cane!=0u {
         next = cane_main(first,i,angle,&state);
     } else if p.bush != 0u {
         next = shrub_main(first, i, angle, &state);
@@ -403,7 +401,9 @@ fn tree_main(
     }
     if round {main_delta=trim_to_shell(shell,main_origin+main_delta,1.0)-main_origin;}
     let main_arch=branch_arch(u,state);
-    limb(main_id,state,Limb(parent,main_t,main_origin,main_delta,radius,12u,select(16u,24u,p.close!=0u),1u,main_arch,0.0));
+    let main_limb=Limb(parent,main_t,main_origin,main_delta,radius,12u,select(16u,24u,p.close!=0u),1u,main_arch,0.0);
+    if w.crook>0.0 {limb_crooked(main_id,state,main_limb);}
+    else {limb(main_id,state,main_limb);}
     var next=main_id+1u;
     if w.bristle!=0u && (i%4u==0u || (i%3u==0u && u>0.64)) {
         let prong=radial(a-0.6)*h*0.089+UP*h*(0.12+0.08*signed(state));
@@ -486,10 +486,12 @@ fn tree_main(
         if w.willow==0u {fork_arch=-0.047+signed(state)*0.13;}
         let fork_id = next;
         next++;
-        limb(fork_id, state, Limb(
+        let fork_limb = Limb(
             main_id, fork_t, fork_origin, fork_delta,
             fork_radius, 6u, 7u, 2u, fork_arch, 0.0,
-        ));
+        );
+        if w.crook > 0.0 {limb_crooked(fork_id, state, fork_limb);}
+        else {limb(fork_id, state, fork_limb);}
 
         if w.babul+w.jujube!=0u {
             // Paired pale stipules on Babul and solitary woody spines
@@ -568,11 +570,13 @@ fn tree_main(
                 let len=full/select(1.0,0.56,p.narrow!=0u);
                 shoot_radius=min(0.002+0.005*min(1.0,len),gum_radius(fork_radius,t,2u,0.0)*select(0.36,0.24,added));
             }
-            limb(next, state, Limb(
+            let shoot = Limb(
                 fork_id, t, shoot_origin, delta,
                 shoot_radius, select(3u,8u,w.willow+w.silver>0u), 3u, 3u,
                 select(select(select(0.16,-0.055,native_fir),0.21,w.silver!=0u),0.024,w.willow!=0u), select(0.0, 0.49, conifer),
-            ));
+            );
+            if w.crook > 0.0 {limb_crooked(next, state, shoot);}
+            else {limb(next, state, shoot);}
             // Only the last two shoots of a fork carry a parasol of large leaves.
             if w.parasol==0u || m+2u>=p.shoots {
                 mark_spray(next, cluster, light, w.spray*(0.4+0.6*taper));

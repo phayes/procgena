@@ -124,7 +124,6 @@ impl Kind {
             || woody::rosette(p) > 0
             || woody::hanging(p)
             || p.habit == "pollarded"
-            || p.branching == "continuation"
             // Models of leafy shoots can't show bare ones.
             || woody::flowers_first(p)
             || (gum || tips || scattered || scales)

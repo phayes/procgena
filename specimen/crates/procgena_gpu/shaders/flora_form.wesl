@@ -39,7 +39,7 @@ struct Wood {
     ber:u32, gugal:u32, sumac:u32, elder:u32, choke:u32, bare:u32,
     service:u32, ninebark:u32,
     stems:u32, stem_angle:f32, authored_card:u32, cone:u32, roots:u32,
-    peel_kind:u32, peels:u32, peel_lift:f32, plank:f32,tingle:u32, hingot:u32, continuation:u32,
+    peel_kind:u32, peels:u32, peel_lift:f32, plank:f32,tingle:u32, hingot:u32,
     stem_spacing:f32, wand:u32, new_growth:f32,
     // The outline of a tree's crown. `flora_shell.wesl` uses these.
     dome:f32, flat:f32, spired:u32, taper_band:f32,
@@ -49,6 +49,8 @@ struct Wood {
     // How a shrub's stems, twigs and leaves differ from those of a common thicket.
     lively:f32, trailing:f32, skirt:u32, joints:f32, twigs:f32, stout:f32,
     bell_shoots:u32, tualang:u32,
+    // How much a tree's stems and branches turn at random: the recipe's `crook`.
+    crook:f32,
     // The girth and the bark of the trunk. `bole_girth` widens the bark of bottle trunks.
     girth:f32, girth_reach:f32, bole_girth:f32, bark_tile:f32,
     mottled:u32, girdled:u32, tight:u32, sleek:u32, paper:u32,

@@ -1,5 +1,5 @@
 name: Bigleaf Maple Large
-description: Five twisting leaders split into a broad, uneven crown of maple sprays.
+description: Winding stems packed close together, whose rising limbs reach for the light in a sparse, ragged crown.
 group: Broadleaf trees
 tags:
 - tree
@@ -21,31 +21,32 @@ flora:
   bark_texture: bigleaf_maple_bark
   recipe:
     weathering: 0.65
-    irregularity: 0.34
-    height: 5.98
-    radius: 0.198
-    bend: 0.13
+    irregularity: 1.2
+    height: 24
+    radius: 0.95
+    bend: 0.7
     flare: 0.07
-    branching: continuation
-    stems: 5
-    stemAngle: 0.0
-    shoots: 5
-    leafCard: maple
-    branches: 5
-    start: 0.27090301
-    spread: 0.5
-    lift: 0.0
-    twist: 0.03
-    forks: 3
-    density: 1.0
-    leafSize: 0.9
-    droop: 0.1
-    leaf: "#bcd39e"
-    tips: "#dce9bf"
+    stems: 3
+    stemAngle: 16
+    crook: 0.5
+    crownDome: 0
+    shoots: 6
+    branches: 13
+    start: 0.3
+    spread: 0.7
+    lift: 1.4
+    twist: 0.6
+    forks: 8
+    tipRadius: 0.1
+    density: 0.85
+    leafSize: 0.19
+    droop: 0.75
+    leaf: "#658a34"
+    tips: "#a9c456"
     bark: "#756c61"
     barkScale: 1.16
-    leafWidth: 0.5
-    transmission: 0.1
+    leafWidth: 0.72
+    lobeDepth: 0.72
+    transmission: 1.1
     twigSmooth: 0.91
-    heightMode: legacy
     species: Bigleaf Maple
