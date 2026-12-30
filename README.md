@@ -64,7 +64,8 @@ deadwood materials from [texture recipes](texture/README.md). They use the
 GPU for surfaces. To edit one, open **Textures** in Studio or run
 `cargo run --locked -p procgena -- --kind texture --recipe silver_furrowed_bark`.
 
-Flora and deadwood can use authored branch, twig and leaf cards.
+Flora drawn by the Bevy plugins, or with `detail: balanced`, can use authored
+branch, twig and leaf cards.
 Studio downloads each card it draws into `assets/textures/leaves/`, checks
 it, and reads it from there afterwards. Run
 `uv run --project tools textures download tree --only cards` for the Bevy viewers.

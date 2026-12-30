@@ -5,8 +5,7 @@ use naga::{Expression, Function, Handle, Module, Statement, TypeInner};
 use procgena_flora::{FloraOptions, FloraRecipe};
 use std::collections::{BTreeSet, HashSet};
 
-/// Plants whose models are built by different passes: leafy shoots, single leaves, forked
-/// twigs, needles, flowers with petals, flower heads, fruit and twiglets.
+/// Plants whose models are built by different passes: leafy shoots, single leaves, needles, flowers with petals, flower heads, fruit and twiglets.
 const PLANTS: [&str; 12] = [
     "tg_english_oak_full",
     "tg_black_ash",

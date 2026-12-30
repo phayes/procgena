@@ -37,7 +37,7 @@ fn position(b: Blade, x: f32, y: f32) -> vec3f {
     if p.s.arc_second>0.0 && !b.blossom {return on_arc(b,x,y);}
     var pos = b.base + b.size * (b.dir * y + b.side * (b.width * x));
     // Cards that show a whole branch stay flat. The leaves of a sprig curl.
-    if p.s.authored_card!=0u && p.sprigs==0u {return pos;}
+    if p.s.authored_card!=0u {return pos;}
     if b.twig {
         let lift = b.width * y * (abs(x) * (0.32 + p.leaf_fold + p.leaf_cup * y) + p.leaf_twist * x);
         pos += unit(cross(b.side,b.dir)) * (b.size * (lift - p.leaf_curl * y * y));
@@ -129,11 +129,6 @@ fn expand(b: Blade, id: u32, support:vec3f) {
     }
 }
 
-// Length in metres of the branch that a leaf card shows, before each card's own scale.
-fn card_length() -> f32 {
-    return select(paint.shoot_length, p.s.blade_length, p.s.authored_card != 0u);
-}
-
 // Whether picture `tile` shows a flower, fruit or cone instead of leaves.
 fn organ_tile(tile: u32) -> bool {
     return (paint.blooms != 0u || paint.blossom == BLOOMS) && tile >= 2u;
@@ -141,7 +136,7 @@ fn organ_tile(tile: u32) -> bool {
 
 // Length in metres of the model that takes the place of picture `tile`.
 fn model_length(tile: u32) -> f32 {
-    return select(organ_length(), card_length(), p.sprigs == CARD_SPRIGS && !organ_tile(tile));
+    return select(organ_length(), paint.shoot_length,p.sprigs == CARD_SPRIGS && !organ_tile(tile));
 }
 
 // Notes where a model takes the place of card `id`. The list of cards is bound in
@@ -190,11 +185,7 @@ fn linear_colour(c:vec3f) -> vec3f {
 // linear colour when moving autumn pigments into the vertex tint.
 fn autumn_tint(base:vec3f,roll:f32,tint:vec3f,shade:f32,bloom:bool) -> vec3f {
     let weight=smoothstep(0.0,0.32,paint.autumn);
-    var green=mix(p.leaf_colour,p.tip_colour,select(0.30,0.015,bloom));
-    if p.sprigs==CARD_SPRIGS {
-        // Forked twigs are painted in the colours of the card they replace.
-        green=mix(linear_colour(paint.leaf),linear_colour(paint.tips),0.30);
-    }
+    let green=mix(p.leaf_colour,p.tip_colour,select(0.30,0.015,bloom));
     let srgb=select(1.055*pow(green,vec3f(1.0/2.4))-0.055,12.92*green,green<vec3f(0.0031308));
     let atlas=linear_colour(mix(srgb,vec3f(0.94,0.88,0.69),weight));
     let gold=linear_colour(vec3f(232,184,46)/255.0);

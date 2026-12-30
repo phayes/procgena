@@ -83,6 +83,7 @@ impl Request {
         if level != GameLevel::Full {
             recipe.detail = "balanced".into();
         }
+        let recipe = recipe.with_modelled_card();
         let plant = plants::supports(&recipe);
         let fern = plant || !recipe.planes.is_empty();
         let mut p = growth_settings(&recipe);
@@ -91,7 +92,7 @@ impl Request {
         if p.bush && p.season.as_ref().is_some_and(|season| season.leaves == 0.) {
             p.recipe.density = 0.;
         }
-        // A bare tree has nothing for sprigs to model, unless it flowers or fruits on its day.
+        // Whether the plant has leaves, or flowers or fruits on its day while it is bare.
         let maps = |p| {
             crate::flora_maps::bloom(p).is_some()
                 || crate::flora_maps::harvest(p).is_some()
@@ -100,7 +101,6 @@ impl Request {
         let leafy = p.density > 0. || (p.season.is_some() && maps(&p));
         // New shoots after a cut keep their shape while they are bare.
         let kind = recipe.uses_sprigs().then(|| sprigs::Kind::of(&p));
-        let sprigs = kind.filter(|_| leafy);
         if fern {
             p.recipe = recipe;
         }
@@ -146,7 +146,7 @@ impl Request {
             GameLevel::Game => 0.12,
             GameLevel::Mobile => 0.028,
         };
-        Ok(Self {
+        let mut request = Self {
             p,
             level,
             factor,
@@ -156,11 +156,16 @@ impl Request {
             fern,
             plant,
             plan,
-            sprigs,
+            sprigs: None,
             patch_atlas: fern && o.recipe.detail == "closeup",
             regrowth,
             back_buds,
-        })
+        };
+
+        // Some plants have room for leaves while they are bare, such as the dead fronds of a
+        // tree fern. Sprigs would have nothing to model on the others.
+        request.sprigs = kind.filter(|_| leafy || request.cards() > 0);
+        Ok(request)
     }
 
     // Match Settings in flora_common.wesl. Vectors begin at a 16-byte boundary.
@@ -1118,6 +1123,53 @@ mod tests {
         for key in ["tg_western_sword_fern", "tg_california_poppy"] {
             assert!(!shows(key, |r| r.detail = "closeup".into()), "{key}");
             assert!(shows(key, |r| r.detail = "balanced".into()), "{key}");
+        }
+    }
+
+    #[test]
+    fn no_plant_at_full_detail_shows_cards_unless_it_is_asked_to() {
+        let shows = |name: &str, options: &FloraOptions| {
+            let mut options = options.clone();
+            options.game_level = GameLevel::Full;
+            let request = Request::new(&options, false);
+            request
+                .unwrap_or_else(|e| panic!("{name}: {e}"))
+                .shows_cards()
+        };
+
+        // Every built-in recipe, and every species with the settings that TreeGen gives it.
+        let mut cards = vec![];
+        for entry in crate::test_library::library().entries("flora") {
+            let recipe = crate::test_library::flora(&entry.key);
+            if shows(&entry.key, &recipe.flora) {
+                cards.push(entry.key.to_string());
+            }
+        }
+        for species in procgena_flora::species() {
+            let input = serde_json::json!({ "species": species }).to_string();
+            let options = procgena_flora::import_treegen(&input).unwrap().options;
+            if shows(species, &options) {
+                cards.push(species.to_string());
+            }
+        }
+        assert!(cards.is_empty(), "{cards:?} show cards");
+
+        // Trees that lie on their side, and those with the leaves of something else.
+        let mut settings = vec![
+            ("habit", serde_json::json!("uprooted")),
+            ("leafSource", serde_json::json!("Ginkgo")),
+            ("leafForm", serde_json::json!("bilobed")),
+            ("basalNotch", serde_json::json!(0.3)),
+            ("splitTip", serde_json::json!(0.46)),
+        ];
+        settings.extend(procgena_flora::LEAF_KINDS.map(|card| ("leafCard", card.into())));
+        for (key, value) in settings {
+            for species in ["English Oak", "Scots Pine", "Coconut Palm"] {
+                let input = serde_json::json!({ "species": species, key: value });
+                let options = procgena_flora::import_treegen(&input.to_string());
+                let options = options.unwrap_or_else(|e| panic!("{input}: {e}")).options;
+                assert!(!shows(&input.to_string(), &options), "{input}");
+            }
         }
     }
 

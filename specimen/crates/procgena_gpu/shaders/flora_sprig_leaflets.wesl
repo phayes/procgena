@@ -5,7 +5,7 @@ import package::flora_paint_common::p as paint;
 import package::flora_common::{p, PI};
 import package::flora_compound::{arc, joined_row, joined_rows, joined_width};
 import package::flora_spray::Blade;
-import package::flora_sprig_leaves::{above_petiole, leaf_triangle, petiole, raised_point, STALK_FOOT};
+import package::flora_sprig_leaves::{above_petiole, leaf_triangle, on_stalk, petiole, raised_point, STALK_FOOT};
 import package::flora_toothed::{teeth_per_vein, toothed_leaflet, toothed_width, tooth_shift, vein_count, worn_width, Toothed, TOOTHED};
 import package::surface::Point;
 
@@ -158,11 +158,13 @@ fn extend_strip(blade: Blade, a: vec2f, b: vec2f, leaf: u32) {
 // The stalk that carries all the leaflets.
 fn stalk(blade: Blade, width: f32, top: f32, leaf: u32) {
     lie_flat(ARCH);
+    on_stalk = true;
     begin_strip(blade, vec2f(-width, STALK_FOOT), vec2f(width, STALK_FOOT));
     for (var j = 1u; j <= STALK_STEPS; j++) {
         let v = mix(STALK_FOOT, top, f32(j) / f32(STALK_STEPS));
         extend_strip(blade, vec2f(-width, v), vec2f(width, v), leaf);
     }
+    on_stalk = false;
 }
 
 // The leaflet at the end of the stalk, from height `base` to `tip`.

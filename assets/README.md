@@ -31,7 +31,7 @@ notice to `LICENSES/`.
 ## Cards
 
 `textures/cards.json` lists the leaf cards: transparent images of leaves and
-branch tips that trees and dead wood draw. The images are downloaded into
+branch tips for trees that are drawn with leaf cards. The images are downloaded into
 `textures/leaves/` rather than committed. Studio downloads each card it
 draws and checks it against its checksum; for the Bevy viewers, run
 `uv run --project tools textures download tree --only cards`. The

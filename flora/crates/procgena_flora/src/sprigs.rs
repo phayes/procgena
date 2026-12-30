@@ -1,14 +1,14 @@
 //! A sprig is a small piece of a plant's crown shaped from triangles, such as a twig with
 //! its leaves, a small branch with needles, or a flower. A plant repeats the same sprigs
 //! in many places throughout its crown.
-use crate::{FloraOptions, Recipe, card_leaf_colours, leaf_donor, profile};
+use crate::{FloraOptions, Recipe, profile};
 use serde_json::Value;
 
 /// Value of `detail` that selects sprigs.
 pub(crate) const DETAIL: &str = "sprigs";
 
 /// Returns whether the species supports `detail: sprigs`. Pass the exact species name,
-/// such as `English Oak`. Use [`FloraOptions::validate`] to check the other settings.
+/// such as `English Oak`.
 #[must_use]
 pub fn has_sprigs(species: &str) -> bool {
     profile(species).is_some_and(suits)
@@ -19,15 +19,8 @@ pub(crate) fn suits(profile: &Value) -> bool {
     profile["plantKind"] == "tree" || profile["plantKind"] == "shrub"
 }
 
-/// Returns whether the recipe's settings are compatible with sprigs, or it doesn't use
-/// them.
-#[must_use]
-pub fn fit(recipe: &Recipe) -> bool {
-    validate(recipe).is_ok()
-}
-
 impl Recipe {
-    /// Returns whether this recipe requests sprigs, even if the settings are incompatible.
+    /// Returns whether this recipe requests sprigs, even if the species has none.
     #[must_use]
     pub fn uses_sprigs(&self) -> bool {
         self.detail == DETAIL
@@ -56,57 +49,13 @@ impl FloraOptions {
     }
 }
 
-/// Reports the first setting incompatible with sprigs. Other recipes pass this check.
+/// Reports a recipe that asks for sprigs of a species that has none, such as a fern.
 pub(crate) fn validate(p: &Recipe) -> Result<(), String> {
-    if !p.uses_sprigs() {
+    if !p.uses_sprigs() || has_sprigs(&p.species) {
         return Ok(());
     }
-    let unsupported = |setting: &str| {
-        Err(format!(
-            "Sprigs can't be grown with this recipe.{setting}. Set recipe.detail to balanced."
-        ))
-    };
-
-    // Sprigs model the plant's own leaves, not those of another species. They can stand
-    // in for the maple card on a maple.
-    let Some(profile) = profile(&p.species).filter(|_| has_sprigs(&p.species)) else {
-        return unsupported("species");
-    };
-    if leaf_donor(p) != p.species || profile["settings"]["shape"] != *p.shape {
-        return unsupported("leafSource");
-    }
-    let card = p.uses_card();
-    if card && (p.leaf_card != p.shape || card_leaf_colours(&p.leaf_card).is_none()) {
-        return unsupported("leafCard");
-    }
-
-    // The ground flattens the crown of an uprooted plant, but sprigs keep their shape.
-    if p.habit == "uprooted" {
-        return unsupported("habit");
-    }
-
-    // Only leaves with a central vein can have these notches cut into them.
-    let notch = if p.basal_notch != 0. {
-        Some("basalNotch")
-    } else if p.split_tip != 0. {
-        Some("splitTip")
-    } else if p.leaf_form == "bilobed" {
-        Some("leafForm")
-    } else {
-        None
-    };
-    let own = &profile["foliage"];
-    let parted = matches!(
-        p.shape.as_str(),
-        "oak" | "maple" | "star" | "compound" | "palmate" | "pleated"
-    ) || p.pinnae.is_some_and(|n| n > 0.)
-        || p.leaf_lobes.is_some_and(|n| n > 0.)
-        || matches!(p.leaf_form.as_str(), "cordate" | "lobed")
-        || ["pinnae", "fingers", "lobes"]
-            .iter()
-            .any(|key| own[key].as_f64().is_some_and(|n| n > 0.));
-    match notch {
-        Some(setting) if parted => unsupported(setting),
-        _ => Ok(()),
-    }
+    Err(format!(
+        "{} can't be grown with recipe.detail sprigs. Set it to closeup.",
+        p.species
+    ))
 }

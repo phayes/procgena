@@ -3,7 +3,7 @@
 use super::*;
 use crate::preview::View;
 use procgena_core::library::Entry;
-use procgena_flora::{Recipe, choices, donor_keys, fits_sprigs, has_sprigs, is_integer, profile};
+use procgena_flora::{choices, donor_keys, has_sprigs, is_integer, profile};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Tab {
@@ -684,8 +684,9 @@ pub(super) fn apply(next: &mut Specimen, key: &str, value: Value) {
         data["game_level"] = "full".into();
     }
     let r = &mut data["recipe"];
-    if matches!(key, "leafSource" | "shape") && r.get("leafCard").is_some() {
+    if matches!(key, "leafSource" | "shape") && r.get("leafCard").is_some_and(|c| c != "native") {
         r["leafCard"] = "native".into();
+        native_leaf_colours(r);
         if r["leafSize"].as_f64().is_some_and(|n| n > 0.8) {
             r["leafSize"] = 0.8.into();
         }
@@ -719,14 +720,25 @@ pub(super) fn apply(next: &mut Specimen, key: &str, value: Value) {
         let limit = if value == "native" { 0.8 } else { 0.9 };
         r["leafSize"] = size.clamp(0.04, limit).into();
     }
+    if key == "leafCard" {
+        if value == "native" {
+            native_leaf_colours(r);
+        } else {
+            // The leaf colours tint an authored card, so white shows its own.
+            for colour in ["leaf", "tips"] {
+                r[colour] = "#ffffff".into();
+            }
+        }
+    }
     r[key] = value;
+}
 
-    // Fall back to leaf cards when a setting changes to one that sprigs can't show.
-    if key != "detail"
-        && let Ok(recipe) = serde_json::from_value::<Recipe>(r.clone())
-        && !fits_sprigs(&recipe)
-    {
-        r["detail"] = "balanced".into();
+/// Gives the leaves of `recipe` the colours that its species has.
+fn native_leaf_colours(recipe: &mut Value) {
+    if let Some(host) = recipe["species"].as_str().and_then(profile) {
+        for colour in ["leaf", "tips"] {
+            recipe[colour] = host["settings"][colour].clone();
+        }
     }
 }
 
@@ -811,9 +823,11 @@ fn row(
         field.spacing_mut().button_padding = vec2(4., 3.);
         field
     };
-    let authored = next.value["recipe"]["leafCard"]
-        .as_str()
-        .is_some_and(procgena_flora::authored_card);
+    let recipe = &next.value["recipe"];
+    let authored = recipe["detail"] != "sprigs"
+        && recipe["leafCard"]
+            .as_str()
+            .is_some_and(procgena_flora::authored_card);
     let title = match (key, info["plantKind"].as_str()) {
         ("leafSize", _) if authored => "Card size".to_owned(),
         ("leafSize", _) => "Leaf scale".to_owned(),
@@ -872,10 +886,8 @@ fn row(
             "The day where the plant grows, if the plant is ahead of its neighbours or behind them. It decides whether the dead stems are cut yet."
         }
         "bark_texture" => "Select a texture recipe or use the species bark settings",
-        "leafCard" => "Generated foliage or an authored branch, leaf or twig card",
-        "detail" => {
-            "Balanced draws foliage as cut-out cards. Close-up adds geometry. Sprigs models every leaf."
-        }
+        "leafCard" => "The species’ own leaves, or the leaves and colours in a picture",
+        "detail" => "Sprigs and Close-up model every leaf. Balanced draws leaves as cut-out cards.",
         _ => &title,
     };
     cell(rect.left(), split)

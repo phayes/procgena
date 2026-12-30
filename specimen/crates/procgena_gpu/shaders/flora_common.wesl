@@ -99,9 +99,12 @@ fn tag(kind:u32,source:u32,joint:u32,weight:f32){
 }
 // Conditions operate on the evaluated mesh. All joints must undergo the
 // same transformation as the surface, including the entire root plate.
+const UPROOTED=9u;
+// How far an uprooted plant turns around the Z axis as it falls, in radians.
+const FALL=-1.32;
 fn rotate_fallen(v:vec3f)->vec3f {
-    let c=cos(-1.32);
-    let s=sin(-1.32);
+    let c=cos(FALL);
+    let s=sin(FALL);
     return vec3f(v.x*c-v.y*s,v.x*s+v.y*c,v.z);
 }
 fn topple(v:vec3f)->vec3f {
@@ -199,7 +202,7 @@ fn settle(sample:Point,part:u32)->Point {
         pt.n=prune_normal(pt.p,pt.n);
         pt.p=prune(pt.p);
     }
-    if p.s.habit==9u {pt.p=topple(pt.p);pt.n=rotate_fallen(pt.n);}
+    if p.s.habit==UPROOTED {pt.p=topple(pt.p);pt.n=rotate_fallen(pt.n);}
     return pt;
 }
 // Writes a vertex just as it is, and extends the bounds.

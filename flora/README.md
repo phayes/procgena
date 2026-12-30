@@ -61,21 +61,18 @@ sprig is depends on the plant:
 |---|---|
 | Most broadleaf trees and shrubs | One of 24 twigs with all its leaves. Flowers, berries, catkins and fruit are two more models. |
 | Conifers with needles or scales | One of 4 small branches. Cones are models too. Very large trees have fewer, wider needles. |
-| Trees with a leaf card of their own species, such as bigleaf maple with `leafCard: maple` | One of 4 forked twigs, which takes the place of the card. The recipe's leaf colours tint the leaves as they tint the card. |
 | Palms, tree ferns, rosettes such as the Joshua tree, canes, willows, gums, araucarias and pollarded trees | One of 4 single leaves, leaflets, flowers or fruit. |
 
 Plants with a great many leaves or flowers get plainer ones, to keep the
 whole plant small enough to export.
 
-Set `detail: balanced` to draw a tree or shrub with leaf cards. A recipe that
-leaves out `detail` gets cards when sprigs can't show it, and one that asks for
-`sprigs` is refused. That applies to:
+Leaves borrowed from another species (`leafSource`, `shape`) are the sprigs of
+that species. A `leafCard` stands for the leaves in its picture: the tree
+grows those of a species that has them, in the colours of the picture, which
+the recipe's leaf colours tint. White colours show them as they are. The twigs
+of an uprooted tree that would lie below the ground are moved up to rest on it.
 
-- Leaves borrowed from another species (`leafSource`, `shape`), and a
-  `leafCard` of another shape.
-- `habit: uprooted`, where the ground flattens the crown.
-- `basalNotch`, `splitTip` or `leafForm: bilobed` on leaves with lobes,
-  fingers or leaflets.
+Set `detail: balanced` to draw a tree or shrub with leaf cards instead.
 
 Studio shows sprigs when you open the plant itself and in its Ecotope and Biome
 viewers, and writes them to exports. Bevy, impostors, the lower mesh and dense
@@ -303,11 +300,11 @@ same plant grown up into a dense mound.
 `bark_texture` names a texture recipe. An empty value uses the species
 settings. A tree that names one is grown with `procgena_gpu`'s
 `Generator::encode_flora`, which takes the texture's settings: look them up
-with `TextureOptions::find(&library, name)`. `recipe.leafCard` selects an authored cutout independently of
-the surface. The `native` choice uses the species atlas. Bevy looks for
-authored cards in the `leaves/` folder under `FloraCardRoot`, by default
-`textures/leaves/` in the app's assets folder. Keep the maple card
-available when using the two Procgena maples.
+with `TextureOptions::find(&library, name)`. `recipe.leafCard` selects the leaves of an authored picture independently of
+the surface, and `native` keeps those of the species. Only plants drawn with
+leaf cards show the picture itself. Bevy looks for the pictures in the
+`leaves/` folder under `FloraCardRoot`, by default `textures/leaves/` in the
+app's assets folder.
 
 ## Run examples
 

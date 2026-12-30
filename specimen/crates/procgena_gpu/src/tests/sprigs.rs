@@ -299,7 +299,8 @@ fn check_sprigs(
         let share = shown as f32 / all as f32;
         // Leaves divided into hundreds of tiny leaflets have plainer ones.
         let r = &recipe.flora.recipe;
-        let own = &procgena_flora::profile(&r.species).unwrap()["foliage"]["pinnae"];
+        let donor = procgena_flora::leaf_donor(r);
+        let own = &procgena_flora::profile(donor).unwrap()["foliage"]["pinnae"];
         let divided = r.pinnae.unwrap_or(own.as_f64().unwrap_or(0.)) > 0.;
         if share < if divided { 0.75 } else { 0.93 } {
             fault(format!("leaves fill {share:.3} of their outline"));
@@ -328,6 +329,10 @@ fn sprigs_of_every_plant_follow_their_painted_pictures() {
 }
 
 /// Settings can give a plant leaves, flowers or branches that its own species lacks.
+///
+/// Set `PROCGENA_SPRIG_SETTINGS` to a file with a list of TreeGen recipes, such as
+/// `[{"species": "English Oak", "leafSource": "Ginkgo"}]`, to print what is wrong with each of
+/// those instead.
 #[test]
 #[ignore = "requires a GPU"]
 fn sprigs_follow_settings_that_other_species_use() {
@@ -336,6 +341,20 @@ fn sprigs_follow_settings_that_other_species_use() {
     let generator = Generator::new(&d);
     let painter = crate::flora_maps::Painter::default();
     let mut faults = vec![];
+    if let Some(path) = std::env::var_os("PROCGENA_SPRIG_SETTINGS") {
+        let plants = std::fs::read_to_string(path).unwrap();
+        let plants: Vec<serde_json::Value> = serde_json::from_str(&plants).unwrap();
+        for plant in plants {
+            let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
+            let options = procgena_flora::import_treegen(&plant.to_string());
+            recipe.flora = options.unwrap_or_else(|e| panic!("{plant}: {e}")).options;
+            match check_sprigs(&d, &q, &generator, &painter, &recipe) {
+                Ok(r) => eprintln!("{plant}\t{:?}\t{}", r.triangles, r.faults.join("; ")),
+                Err(error) => eprintln!("{plant}\tFAILED\t{error}"),
+            }
+        }
+        return;
+    }
     for (species, key, value) in [
         ("English Oak", "leafForm", json!("cordate")),
         ("Common Hazel", "leafForm", json!("bilobed")),
@@ -350,6 +369,20 @@ fn sprigs_follow_settings_that_other_species_use() {
         ("Quaking Aspen", "leafForm", json!("strap")),
         ("White Ash", "pinnae", json!(4)),
         ("Bigleaf Maple", "leafLobes", json!(7)),
+        // Plants on their side.
+        ("English Oak", "habit", json!("uprooted")),
+        ("Scots Pine", "habit", json!("uprooted")),
+        ("Coconut Palm", "habit", json!("uprooted")),
+        // Leaves of other species, whole and divided.
+        ("English Oak", "leafSource", json!("Ginkgo")),
+        ("English Oak", "leafSource", json!("White Ash")),
+        ("Salal", "leafSource", json!("English Oak")),
+        ("Scots Pine", "leafSource", json!("European Beech")),
+        ("English Oak", "splitTip", json!(0.46)),
+        // Leaves in place of an authored card.
+        ("English Oak", "leafCard", json!("maple")),
+        ("English Oak", "leafCard", json!("black_locust")),
+        ("English Oak", "leafCard", json!("fir")),
     ] {
         let name = format!("{species} with {key} {value}");
         let input = json!({"species": species, "detail": "sprigs", key: value});

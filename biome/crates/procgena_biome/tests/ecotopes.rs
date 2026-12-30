@@ -1,5 +1,7 @@
 use glam::{DVec2, Vec2, Vec3};
-use procgena_biome::{Asset, Ecotope, EcotopeRecipe, PlacementArea, PlacementInput, place_layers};
+use procgena_biome::{
+    Asset, AssetOptions, Ecotope, EcotopeRecipe, PlacementArea, PlacementInput, place_layers,
+};
 use procgena_core::{ChildKey, FlatGround, Ground, RegionId};
 use std::collections::BTreeMap;
 
@@ -46,6 +48,28 @@ fn catalogue_round_trips_and_places_all_families() {
         kinds.into_iter().collect::<Vec<_>>(),
         ["deadwood", "flora", "mushroom", "plant", "stone"]
     );
+}
+
+#[test]
+fn placed_plants_are_modelled() {
+    // At full detail, trees and shrubs are drawn without flat cards if they use sprigs, and
+    // ferns and other small plants if they are modelled up close.
+    let mut plants = 0;
+    for recipe in support::builtin_ecotopes() {
+        for layer in recipe.ecotope.layers.values() {
+            for entry in layer.entries.values() {
+                let AssetOptions::Flora(options) = entry.asset.options() else {
+                    continue;
+                };
+                let plant = &options.recipe;
+                let sprigs = procgena_flora::has_sprigs(&plant.species);
+                let detail = if sprigs { "sprigs" } else { "closeup" };
+                assert_eq!(plant.detail, detail, "{}: {}", recipe.key, plant.species);
+                plants += 1;
+            }
+        }
+    }
+    assert!(plants > 0);
 }
 
 #[test]

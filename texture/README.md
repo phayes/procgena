@@ -57,7 +57,7 @@ painted as before. A project's textures are always painted.
 
 ## Authored cards
 
-Native trees and deadwood select leaf, twig and branch artwork by card
+Trees drawn with leaf cards select leaf, twig and branch artwork by card
 kind. The colour image contains the alpha cutout. Bevy uses the authored
 normal map where available. A surface recipe with the same key cannot
 change the image, its alpha mask or the placement of the card.

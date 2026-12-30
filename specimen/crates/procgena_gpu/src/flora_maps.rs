@@ -19,7 +19,7 @@ pub(crate) use lobes::lobes;
 pub(crate) use outlines::{has_bites, native_teeth};
 use outlines::{marks, native_form};
 pub(crate) use pinnules::pinnules;
-use procgena_flora::{FloraOptions, Maps, card_leaf_colours, srgb};
+use procgena_flora::{FloraOptions, Maps, srgb};
 use procgena_texture::Pattern;
 pub use procgena_texture::TextureOptions;
 pub(crate) use profile::{Blossom, blossom, cleft};
@@ -60,6 +60,12 @@ pub fn cut_size(o: &FloraOptions) -> Option<u32> {
     cut_ends::size(o)
 }
 
+/// The recipe that a plant's maps show, from the one that was saved: the plant on its day, with
+/// modelled leaves in place of an authored card if it uses sprigs.
+fn drawn(r: &procgena_flora::Recipe) -> procgena_flora::Recipe {
+    r.on_its_day().with_modelled_card()
+}
+
 /// At 4x4 each quadrant still has an independent 2x2 footprint. Sampling
 /// the final levels of a mixed atlas turns green leaves the colour of its
 /// fruit or flowers. Keep all mip levels for downloads and coverage tests.
@@ -67,7 +73,7 @@ pub fn cut_size(o: &FloraOptions) -> Option<u32> {
 /// `bark` is as for [`size`].
 pub fn last_albedo_mip(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> u32 {
     let last = size(o, bark, foliage).max(1).ilog2();
-    let recipe = o.recipe.on_its_day();
+    let recipe = drawn(&o.recipe);
     let blossom = profile::blossom(&recipe);
     if foliage && matches!(blossom, Some(Blossom::Blooms | Blossom::Petals)) {
         // These pictures of petals fill their quadrants to the edge, beside those of stalks, so
@@ -140,7 +146,7 @@ fn paint_words(
     host: &procgena_flora::Recipe,
 ) -> Vec<u32> {
     let foliage = target == Target::Foliage;
-    let [r, host] = &[o.recipe.on_its_day(), host.on_its_day()];
+    let [r, host] = &[drawn(&o.recipe), drawn(host)];
     let species = |s: &str| match s {
         "Douglas Fir" => 1,
         "Salal" => 2,
@@ -203,12 +209,9 @@ fn paint_words(
         ]
         .map(|v| (v as f32).to_bits()),
     );
-    // Sprigs in place of a card take the colours of its leaves. The recipe's own
-    // colours tint them, as they would the card.
-    let card = card_leaf_colours(&r.leaf_card).filter(|_| foliage && r.uses_sprigs());
     let petals = petal_colour(r);
-    let [leaf, tips] = card.unwrap_or([&r.leaf, petals.as_deref().unwrap_or(&r.tips)]);
-    for c in [leaf, &r.bark, tips] {
+    let tips = petals.as_deref().unwrap_or(&r.tips);
+    for c in [&r.leaf, &r.bark, tips] {
         words.extend(srgb(c).map(|v| (v as f32).to_bits()));
         words.push(0);
     }
@@ -297,7 +300,7 @@ enum Part {
 /// texture. For the first of these, [`swatch_key`] may have a key.
 #[must_use]
 pub fn paint_key(o: &FloraOptions, foliage: bool) -> Option<PaintKey> {
-    if foliage && holds_pictures(&o.recipe.on_its_day()) || !foliage && !o.bark_texture.is_empty() {
+    if foliage && holds_pictures(&drawn(&o.recipe)) || !foliage && !o.bark_texture.is_empty() {
         return None;
     }
     Some(key(o, if foliage { Part::Foliage } else { Part::Bark }))
@@ -310,7 +313,7 @@ pub fn paint_key(o: &FloraOptions, foliage: bool) -> Option<PaintKey> {
 /// at the full level of detail have one.
 #[must_use]
 pub fn swatch_key(o: &FloraOptions) -> Option<PaintKey> {
-    let r = o.recipe.on_its_day();
+    let r = drawn(&o.recipe);
     let close = r.detail == "closeup" && o.game_level == procgena_flora::GameLevel::Full;
     (close && holds_pictures(&r)).then(|| key(o, Part::Swatch))
 }
@@ -321,7 +324,7 @@ fn holds_pictures(r: &procgena_flora::Recipe) -> bool {
 }
 
 fn key(o: &FloraOptions, part: Part) -> PaintKey {
-    let r = o.recipe.on_its_day();
+    let r = drawn(&o.recipe);
     let foliage = part != Part::Bark;
     let target = if foliage {
         Target::Foliage
@@ -794,7 +797,7 @@ fn encode(
     };
     let params = paint_buffer(d, o, target, surface, height, &o.recipe);
     let controls = buf(6, &params);
-    let r = &o.recipe.on_its_day();
+    let r = &drawn(&o.recipe);
     let tunnels = barks::tunnels(r, o.default_seed)
         .filter(|_| !foliage && surface.is_none())
         .map(|seed| {

@@ -311,9 +311,7 @@ impl Settings {
         self.conifer() && self.donor() == self.species
     }
     pub fn width(&self) -> f64 {
-        // `leafWidth` is the width of the card, not of the leaves that sprigs put there.
-        let card = self.uses_card();
-        if card && !self.uses_sprigs() {
+        if self.uses_card() {
             return self.leaf_width.unwrap_or(0.5);
         }
         let juvenile = self.foliage["juvenile"] == true;
@@ -324,7 +322,6 @@ impl Settings {
                 1.
             };
         self.leaf_width
-            .filter(|_| !card)
             .or_else(|| self.foliage["width"].as_f64())
             .map_or_else(
                 || match self.shape.as_str() {

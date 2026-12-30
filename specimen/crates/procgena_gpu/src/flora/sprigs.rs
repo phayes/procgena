@@ -16,8 +16,7 @@ const ORGAN_KINDS: u32 = 2;
 // The same for plants whose flowers come in more shapes: `flower_models` in
 // `flora_organ.wesl`.
 const VARIED_KINDS: u32 = 4;
-// Models of the small branches that take the place of leaf cards: one for each picture
-// on a conifer's cards, and as many versions of the forked twig on other trees.
+// Models of the small branches of a conifer: one for each picture on its cards.
 const BRANCH_KINDS: u32 = 4;
 // Models of single leaves, flowers and fruit: one for each picture.
 const LEAF_KINDS: u32 = 4;
@@ -60,12 +59,6 @@ const JOINED_ROWS: [u32; 2] = [2, 3];
 // `Detail::twiglet_rows` for twiglets whose leaves are as fine as all others. Keep in step
 // with `flora_sprig_twiglets.wesl`.
 const FULL_LEAF: u32 = 0;
-// Leaves and stem triangles of a forked twig in `flora_sprig_twigs.wesl`: a main stem
-// of four sections and six side twigs of two, each with four pairs of leaves and one
-// at the tip.
-const SPRAY_TWIGS: u32 = 7;
-const SPRAY_LEAVES: u32 = SPRAY_TWIGS * (2 * 4 + 1);
-const SPRAY_STEMS: u32 = (4 + 6 * 2) * 3 * 2;
 // Each twig has four sections with three sides and two triangles per side.
 const TWIG: u32 = 4 * 3 * 2;
 
@@ -99,7 +92,7 @@ const STROKES: u64 = 4 * 32768;
 pub(super) enum Kind {
     /// Whole shoots with their leaves, and each flower and fruit on its own.
     Shoots = 1,
-    /// The small branch that each leaf card would show.
+    /// The small branch with needles or scales that each card of a conifer would show.
     Cards = 2,
     /// Single leaves, flowers and fruit, for plants whose leaves don't grow on
     /// ordinary shoots.
@@ -115,7 +108,7 @@ impl Kind {
         let tips = p.foliage["tipSpray"] == true;
         let scattered = matches!(woody::organ(p), 2 | 3 | 10);
         let scales = matches!(p.species.as_str(), "Monkey Puzzle" | "Paraná Pine");
-        if needles(p) || p.uses_card() {
+        if needles(p) {
             Self::Cards
         } else if p.palm
             || woody::cane(p)
@@ -228,8 +221,7 @@ impl Pass {
 pub(super) enum Pass {
     /// Lays out the stems and needles of a conifer's branch models.
     Strokes,
-    /// Builds the twigs and leaves of the shared meshes of leafy shoots and forked twigs, and
-    /// single leaves.
+    /// Builds the twigs and leaves of the shared meshes of leafy shoots, and single leaves.
     Model,
     /// Puts those together. Run it right after `Model`.
     Pack,
@@ -773,9 +765,8 @@ fn most_leaves(r: &Request) -> u32 {
 fn pieces(r: &Request, kind: Kind) -> u32 {
     match kind {
         Kind::Shoots => 1 + most_leaves(r),
-        // Every twig of the spray has a stem.
-        Kind::Cards => SPRAY_LEAVES + SPRAY_TWIGS,
-        Kind::Leaves => 1,
+        // `Pass::Needles` builds the branches of conifers.
+        Kind::Cards | Kind::Leaves => 1,
     }
 }
 
@@ -811,7 +802,7 @@ fn needle_triangles(cards: u64, pruned: bool) -> u64 {
 /// About how many triangles each branch of a pruned conifer would have on the same plant before
 /// it was pruned, or 0 for any other plant.
 pub(super) fn unpruned_branch(r: &Request) -> u32 {
-    if !super::cuts::is_pruned(&r.p) || r.sprigs != Some(Kind::Cards) || !needles(&r.p) {
+    if !super::cuts::is_pruned(&r.p) || r.sprigs != Some(Kind::Cards) {
         return 0;
     }
     needle_triangles(r.unpruned_cards().max(1), false) as u32
@@ -898,11 +889,7 @@ fn measure_foliage(r: &Request, kind: Kind, detail: Detail) -> Size {
             (kinds, largest, shoots.max(organs), total, flowers)
         }
         Kind::Cards => {
-            let branch = if needles(p) {
-                needle_triangles(cards, super::cuts::is_pruned(p))
-            } else {
-                u64::from(SPRAY_STEMS) + u64::from(SPRAY_LEAVES) * leaf
-            };
+            let branch = needle_triangles(cards, super::cuts::is_pruned(p));
             // Cones stand in for some of the branches.
             let branch = branch.max(organ);
             (BRANCH_KINDS, branch, cards, cards * branch, cards * organ)
@@ -1065,7 +1052,7 @@ pub(super) fn buffers(
         loose: None,
         twiglets: kind != Kind::Cards && Twiglet::of(p).is_some(),
         cards: listed.then(|| buffer("Sprig cards", list, U::empty())),
-        strokes: (kind == Kind::Cards && needles(p)).then(|| {
+        strokes: (kind == Kind::Cards).then(|| {
             // Each stroke has two vec4s, each count one and each fit half of one.
             [STROKES * 32, 4 * 16, 4 * 8].map(|size| buffer("Conifer strokes", size, U::empty()))
         }),

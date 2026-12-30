@@ -577,8 +577,9 @@ Select **Textures** in the library to edit a [procedural surface](../texture/REA
 **Front view** shows the tile face on. Save a project texture to make it
 available in the tree bark and stone surface selectors. The preview and GLB
 export use the same GPU painters for colour, normals and material maps.
-Native leaf and branch selectors address authored cards separately. Studio
-downloads each card into the assets folder's `textures/leaves/`, checks it
+The leaf card of a tree names the leaves it grows. Only a plant with
+`detail: balanced` or a recipe of the older `tree` family shows the card's
+picture. Studio downloads each card into the assets folder's `textures/leaves/`, checks it
 against its checksum, and reads it from there afterwards. GLB embeds that image at the original top-level resolution.
 
 The library's pictures are drawn once and saved as 256-pixel PNGs, so

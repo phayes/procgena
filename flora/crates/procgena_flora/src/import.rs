@@ -256,21 +256,7 @@ pub(super) fn deserialize_recipe<'de, D: Deserializer<'de>>(d: D) -> Result<Reci
         }
         settings[key] = v.clone();
     }
-    let mut recipe: Recipe = serde_json::from_value(settings).map_err(serde::de::Error::custom)?;
-
-    if input.get("detail").is_none() {
-        recipe = or_cards(recipe);
-    }
-    Ok(recipe)
-}
-
-// Some settings show leaves that sprigs can't. A recipe that has sprigs only by default
-// then gets leaf cards instead.
-fn or_cards(recipe: Recipe) -> Recipe {
-    if crate::sprigs::fit(&recipe) {
-        return recipe;
-    }
-    recipe.with_cards()
+    serde_json::from_value(settings).map_err(serde::de::Error::custom)
 }
 pub(super) fn hash(recipe: &Recipe, h: &mut ContentHasher) {
     // Use the same order even when a consumer enables serde_json's preserve_order.
@@ -556,10 +542,7 @@ fn read(text: &str, allow_base: bool) -> Result<Import, String> {
         .unwrap()
         .as_u64()
         .unwrap() as u32;
-    let mut recipe: Recipe = serde_json::from_value(resolved).map_err(|e| e.to_string())?;
-    if !input.contains_key("detail") {
-        recipe = or_cards(recipe);
-    }
+    let recipe: Recipe = serde_json::from_value(resolved).map_err(|e| e.to_string())?;
     let options = FloraOptions {
         recipe,
         default_seed,

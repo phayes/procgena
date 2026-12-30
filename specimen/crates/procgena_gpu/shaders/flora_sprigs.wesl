@@ -3,15 +3,14 @@
 // according to the foliage above it.
 //
 // On broadleaf plants a sprig is a shoot with all its leaves, and flowers and fruit
-// have models of their own. On conifers it is one small branch with its needles, and
-// on trees that use a picture of a whole branch it is a forked twig in its place.
-// Palms, rosettes and other plants without ordinary shoots have single leaves.
+// have models of their own. On conifers it is one small branch with its needles. Palms,
+// rosettes and other plants without ordinary shoots have single leaves.
 //
 // A sprig starts at the origin and points along +X before tilting up or down.
 // With +Y as up, turning the sprig to follow a shoot keeps its leaves facing skyward.
 
 import package::flora_paint_common::p as paint;
-import package::flora_common::{p, axes, bounds, density, vertices, UP, PI, unit, rng, signed, voxel, deposit_leaf, CARD_SPRIGS, LEAF_SPRIGS, SHOOT_SPRIGS, SNOW};
+import package::flora_common::{p, axes, bounds, density, vertices, UP, PI, unit, rng, signed, voxel, deposit_leaf, rotate_fallen, topple, CARD_SPRIGS, FALL, LEAF_SPRIGS, SHOOT_SPRIGS, SNOW, UPROOTED};
 import package::flora_sprig_fans::{grow_fan, has_fans};
 import package::flora_buds::{cane_share, flat_angle, group_size, shoot_radius, FLAT_BRANCHES, FLAT_RANK, FLAT_ROLL, FLAT_TILT};
 import package::flora_limb::{axis_at, wooded};
@@ -22,7 +21,6 @@ import package::flora_organ::{BLOOMS, PETALS};
 import package::flora_sprig_organs::{grow_organ, organ_length};
 import package::flora_sprig_petals::{grow_truss, grow_trussless, trussless};
 import package::flora_sprig_twiglets::grow_twiglet;
-import package::flora_sprig_twigs::{grow_spray, SPRAY_LEAVES};
 import package::flora_trim::{box_share, into_box, is_pruned, prune_copy, stays, SAWN};
 import package::streams::{qmul, axis_angle, between};
 import package::surface::{Point, rotate};
@@ -214,10 +212,8 @@ fn pack_sprig(id: u32, number: u32, lane: u32, lanes: u32) {
 fn grow_piece(id: u32) {
     if is_shoot(id) {
         grow_leafy_shoot(id);
-    } else if p.sprigs == LEAF_SPRIGS {
-        grow_single_leaf(id);
     } else {
-        grow_spray(id);
+        grow_single_leaf(id);
     }
 }
 
@@ -560,9 +556,6 @@ fn gather_cards(kind: u32) {
         return;
     }
     let tile = tile_of(kind);
-    // Leave room for the number of every leaf on a forked twig. Other models have one
-    // number, that of their card.
-    let numbers = select(1u, SPRAY_LEAVES, p.sprigs == CARD_SPRIGS && p.s.authored_card != 0u);
     let start = kind * placement_capacity();
     var count = 0u;
     for (var i = 0u; i < arrayLength(&vertices); i++) {
@@ -572,7 +565,7 @@ fn gather_cards(kind: u32) {
         let card = vertices[i];
         placements[start + count] = Placement(
             card.position, card.uv.y, vec4f(card.normal, card.uv.x), card.colour, 1.0,
-            card.instance * numbers, card.material, card.padding.x, 0u,
+            card.instance, card.material, card.padding.x, 0u,
         );
         count++;
     }
@@ -602,8 +595,24 @@ fn extent_of(kind: u32, place: Placement) -> array<vec3f, 2> {
     return array(low, high);
 }
 
+// The most that a sprig is raised to keep its leaves above the ground, in lengths of its twig.
+const MOST_LIFT = 0.4;
+
+// Moves a sprig of an uprooted plant to where it lies once the plant has fallen. `reach` runs
+// from its foot to its far end. A twig that would end in the ground lies along it instead.
+fn fell(place: Placement, reach: vec3f) -> Placement {
+    var fallen = place;
+    fallen.position = topple(place.position);
+    let way = unit(rotate_fallen(reach));
+    let bent = unit(topple(place.position + reach) - fallen.position);
+    let turned = qmul(axis_angle(vec3f(0, 0, 1), FALL), place.rotation);
+    fallen.rotation = qmul(between(way, bent), turned);
+    return fallen;
+}
+
 // Once the shade from overhead leaves is known, darken the sprig in `slot` of the
-// placements and expand the specimen's bounds to include its twig and leaves.
+// placements and expand the specimen's bounds to include its twig and leaves. Lay it down if
+// the plant is uprooted.
 fn settle_sprig(slot: u32) {
     let kind = slot / placement_capacity();
     if kind >= kinds() || slot % placement_capacity() >= sprig_draws[kind].instances {
@@ -646,10 +655,21 @@ fn settle_sprig(slot: u32) {
         let shift = into_box(low, high, grown[0], grown[1]);
         low += shift;
         high += shift;
-        placements[slot].position = place.position + shift;
-        placements[slot].scale = place.scale * share;
-        placements[slot].rotation = place.rotation;
+        place.position += shift;
+        place.scale *= share;
     }
+    if p.s.habit == UPROOTED {
+        place = fell(place, place.scale * rotate(place.rotation, end_of(kind)));
+        var lying = extent_of(kind, place);
+        // Leaves that hang from the far end of the twig rest on the ground too.
+        let lift = clamp(-lying[0].y, 0.0, MOST_LIFT * length(reach));
+        place.position.y += lift;
+        low = max(lying[0] + UP * lift, vec3f(-3.4e38, 0.0, -3.4e38));
+        high = lying[1] + UP * lift;
+    }
+    placements[slot].position = place.position;
+    placements[slot].scale = place.scale;
+    placements[slot].rotation = place.rotation;
     let lows = encode_ordered_vec3f(-low);
     let highs = encode_ordered_vec3f(high);
     for (var d = 0u; d < 3u; d++) {

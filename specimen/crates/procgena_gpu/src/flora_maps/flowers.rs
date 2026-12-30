@@ -1617,6 +1617,8 @@ pub(crate) fn flower(r: &Recipe) -> Option<Flower> {
         {
             None
         }
+        // Leaves of another shape come with the flowers of that shape, or with none.
+        "native" if host["settings"]["shape"] != r.shape.as_str() => unnamed(r, host),
         "native" => species(&r.species)
             .or_else(|| unnamed(r, host))
             // Some shrubs only have models of their flowers on the days that they open.

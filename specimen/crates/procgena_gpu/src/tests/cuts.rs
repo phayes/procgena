@@ -568,7 +568,7 @@ fn twigs_go_with_their_leaves() {
         "tg_scots_pine",
         "tg_norway_spruce",
         "tg_weeping_willow",
-        "tg_bigleaf_maple_card",
+        "tg_blakelys_red_gum",
         "tg_coconut_palm",
     ] {
         // The middle of the wood of each twig, as a share of the plant's height.

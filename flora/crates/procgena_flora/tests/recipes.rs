@@ -115,29 +115,47 @@ fn sprigs_are_refused_where_they_would_show_the_wrong_leaves() {
             "{species}"
         );
     }
-    for (key, value) in [
+}
+
+#[test]
+fn trees_keep_their_sprigs_whatever_their_leaves_and_habit() {
+    let settings = [
         ("leafSource", json!("Salal")),
-        ("leafCard", json!("oak")),
-        ("leafCard", json!("maple")),
         ("leafForm", json!("bilobed")),
         ("basalNotch", json!(0.3)),
         ("splitTip", json!(0.46)),
         ("habit", json!("uprooted")),
-    ] {
-        let mut recipe = json!({"species": "English Oak", key: value});
-        let fallback = read(recipe.clone()).unwrap().options.recipe;
-        assert_eq!(fallback.detail, "balanced", "{key}");
-        recipe["detail"] = "sprigs".into();
-        let error = read(recipe).unwrap_err();
-        assert!(error.contains(key), "{key}: {error}");
+    ];
+    let cards = procgena_flora::LEAF_KINDS.map(|card| ("leafCard", json!(card)));
+    for (key, value) in settings.into_iter().chain(cards) {
+        for species in ["English Oak", "Bigleaf Maple", "Scots Pine"] {
+            let recipe = json!({"species": species, key: value});
+            let grown = import_treegen(&recipe.to_string());
+            let grown = grown.unwrap_or_else(|error| panic!("{recipe}: {error}"));
+            assert!(grown.options.recipe.uses_sprigs(), "{recipe}");
+        }
     }
+}
 
-    // A maple's sprigs can replace its card, on the branches that the card needs.
-    let maple = |key: &str, value: Value| {
-        read(json!({"species": "Bigleaf Maple", "detail": "sprigs", key: value}))
-    };
-    assert!(maple("leafCard", json!("maple")).is_ok());
-    assert!(maple("leafCard", json!("oak")).is_err());
+#[test]
+fn modelled_cards_have_leaves_of_their_own() {
+    let grown = |recipe: Value| import_treegen(&recipe.to_string()).unwrap().options.recipe;
+    for card in procgena_flora::LEAF_KINDS {
+        // The leaves are those of a species that has them, in place of the picture.
+        let oak = grown(json!({"species": "English Oak", "leafCard": card}));
+        assert!(oak.uses_card(), "{card}");
+        let modelled = oak.with_modelled_card();
+        assert!(!modelled.uses_card(), "{card}");
+        assert!(modelled.uses_sprigs(), "{card}");
+        let bare = card.starts_with("bare_twig");
+        assert_eq!(modelled.density == 0., bare, "{card}");
+        assert!(bare || modelled.leaf_source != oak.leaf_source, "{card}");
+
+        // A plant that asks for cards keeps its picture.
+        let flat = json!({"species": "English Oak", "leafCard": card, "detail": "balanced"});
+        let flat = grown(flat);
+        assert_eq!(flat.with_modelled_card(), flat, "{card}");
+    }
 }
 
 #[test]

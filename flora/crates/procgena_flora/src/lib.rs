@@ -1,7 +1,7 @@
 //! TreeGen vegetation controls. The production generator lives in procgena_gpu.
 //! See flora/LICENSE-TreeGen for the upstream notice.
 mod cards;
-pub use cards::{LEAF_KINDS, authored_card, card_leaf_colours, leaf_has_normal_map};
+pub use cards::{LEAF_KINDS, authored_card, leaf_has_normal_map};
 mod import;
 pub mod plan;
 mod recipe;
@@ -25,7 +25,7 @@ pub use season::{
     seasonal_organs,
 };
 pub use settings::{Settings, growth_settings, leaf_donor};
-pub use sprigs::{fit as fits_sprigs, has_sprigs};
+pub use sprigs::has_sprigs;
 
 pub const FLORA_META: &str = include_str!("flora.meta.yml");
 /// Source credits for bundled recipes and exported flora.

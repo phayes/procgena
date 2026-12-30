@@ -402,6 +402,22 @@ fn unfold_cleft(blade: Blade, leaf: u32) {
     }
 }
 
+// Whether the points being placed belong to a stalk, which runs on through a notch in the base
+// of its leaf.
+var<private> on_stalk: bool = false;
+
+// Moves a point at height `v` and distance `x` from the central vein out of the notches that
+// the recipe cuts into the base and the tip of the leaf, to the edge of the notch.
+fn notched(v: f32, x: f32) -> f32 {
+    if paint.basal_notch == 0.0 && tip_split() == 0.0 {
+        return v;
+    }
+    let near = exp(-x * 5.0);
+    let low = above_petiole(paint.basal_notch * near);
+    let high = above_petiole(1.0 - tip_split() * near);
+    return min(max(v, select(v, low, paint.basal_notch > 0.0)), high);
+}
+
 // Locate a point from the base of the leaf stalk (`v = 0`) to the tip (`v = 1`).
 // Measure `across` from the central vein in units of half the image width.
 fn leaf_point(blade: Blade, v: f32, across: f32) -> Point {
@@ -411,7 +427,7 @@ fn leaf_point(blade: Blade, v: f32, across: f32) -> Point {
 // As `leaf_point`, but lifted off the leaf's surface by `lift` leaf lengths. `slope` is
 // how steeply the lift grows across the leaf, then along it, and tilts the normal.
 fn raised_point(blade: Blade, v: f32, across: f32, lift: f32, slope: vec2f) -> Point {
-    let uv = cell_at(blade.tile, v, across);
+    let uv = cell_at(blade.tile, select(notched(v, abs(across)), v, on_stalk), across);
     let cell = fract(2.0 * uv);
     let card = (cell - vec2f(0.5, 0.005)) / vec2f(0.495, 0.99);
 
@@ -447,10 +463,13 @@ const STALK_FOOT = -0.0167;
 // Join the twig to the broad part of the leaf with a narrow stalk that ends at height `join`.
 fn petiole(blade: Blade, join: f32, leaf: u32) {
     let width = 0.022;
+    let top = notched(join, 0.0);
+    on_stalk = true;
     let stalk = array<Point, 4>(
         leaf_point(blade, STALK_FOOT, -width), leaf_point(blade, STALK_FOOT, width),
-        leaf_point(blade, join, width), leaf_point(blade, join, -width),
+        leaf_point(blade, top, width), leaf_point(blade, top, -width),
     );
+    on_stalk = false;
     leaf_triangle(stalk[0], stalk[1], stalk[2], leaf);
     leaf_triangle(stalk[0], stalk[2], stalk[3], leaf);
 }
