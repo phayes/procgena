@@ -8,7 +8,8 @@
 > **Ground paint removed 2026-11-26** (the user): the ground-materials
 > overlay, the terrain's ground textures and GM0–GM5 are gone, and the
 > terrain view draws flat grey. The Ecotope editor's ground-layer panel is
-> kept unconnected for Biome ground paint (ROADMAP BP), with the ground
+> kept unconnected for Ecotope ground textures
+> ([phayes/procgena#42](https://github.com/phayes/procgena/issues/42)), with the ground
 > texture list and the texture download machinery. Mentions of ground
 > paint below are history.
 >
@@ -20,8 +21,8 @@
 > - **World settings** own Biome suitability, prevalence, affinity and
 >   pins, with a regional preview that needs no terrain realization
 >   ([the world-generation plan](../docs/procgena-world-generation-plan.md)).
-> - **Paint** belongs to the Biome and is independent of placement (BP);
->   far tints are cover rendering (FF). The kept ground-layer panel is
+> - **Ground textures** belong to each Ecotope (since 2026-12-29) and don't
+>   depend on placed assets; far tints are cover rendering (FF). The kept ground-layer panel is
 >   bones only.
 > - **View controls** (quality, camera, render origin) stay separate from
 >   content settings and never change generated content.

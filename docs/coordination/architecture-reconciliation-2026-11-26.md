@@ -1,5 +1,10 @@
 # Procgena: architecture reconciliation and design changes
 
+> **A11 superseded in part 2026-12-29** (the user): each Ecotope owns its
+> ground texture, not the Biome. It still doesn't depend on placed assets,
+> and far cover is still separate
+> ([Architecture §9](../../ARCHITECTURE.md#9-ground-materials-and-surface-appearance)).
+
 > **Amended 2026-12-15.** Pecania is the current name of MopMesh.
 > [Architecture §5](../../ARCHITECTURE.md#5-terrain-from-procedural-target-to-canonical-ground)
 > supersedes proposals for a runtime CPU terrain fallback. Production

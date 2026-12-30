@@ -24,8 +24,9 @@
 
 > **Paint parts removed 2026-11-26** (the user): ground paint, its sites,
 > weights and GPU2 no longer exist; the terrain draws flat grey. Mentions
-> of paint below are history. Biome ground paint from labels is ROADMAP
-> BP.
+> of paint below are history. Since 2026-12-29 (the user) there is no
+> Biome painter either: each Ecotope owns its ground texture
+> ([phayes/procgena#42](https://github.com/phayes/procgena/issues/42)).
 >
 > **Superseded in part 2026-11-26** (the user): every chunk level is now a
 > canonical TIN level, and the TIN is the ground everywhere

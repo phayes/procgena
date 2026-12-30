@@ -50,8 +50,9 @@ differ a little from side to side.
 > - **GPU `H*` and GPU TIN construction** with Pecania are core work
 >   ([the Pecania plan](../docs/procgena-mopmesh-terrain-plan.md)); the
 >   CPU stays the reference.
-> - **Appearance:** terrain draws flat grey; Biome paint from TIN class
->   weights is ROADMAP BP. No label-driven terrain material here.
+> - **Appearance:** terrain draws flat grey. Each Ecotope owns its ground
+>   texture ([phayes/procgena#42](https://github.com/phayes/procgena/issues/42)).
+>   No label-driven terrain material here.
 > - **Bevy:** positions reach the scene through the shared coordinate
 >   bridge ([phayes/procgena#33](https://github.com/phayes/procgena/issues/33)),
 >   not by narrowing world positions to `f32`.

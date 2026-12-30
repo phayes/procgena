@@ -1,5 +1,12 @@
 # Ground materials: Ecotope-owned, driven by terrain measures and labels
 
+> **Since 2026-12-29** (the user): Ecotopes own their ground texture again,
+> and it follows terrain tags only through where each Ecotope grows. The
+> Biome-layer paint described in the next note is dropped. This brings back
+> the ownership, not the design below: see
+> [Architecture §9](../../ARCHITECTURE.md#9-ground-materials-and-surface-appearance)
+> and [phayes/procgena#42](https://github.com/phayes/procgena/issues/42).
+
 > **Superseded 2026-11-26: paint removed; Biome-layer paint from labels
 > to be designed.** The user removed ground paint entirely (the terrain,
 > the Ecotope's ground layers and the Biome base ground). Ground paint

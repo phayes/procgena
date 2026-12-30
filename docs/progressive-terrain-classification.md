@@ -145,7 +145,7 @@ flowchart TD
     S -->|Surviving feature contributions| T
     T --> F[Publish face tags and query data]
     T --> C[Supply context for finer generators]
-    F --> E[Ecotope eligibility and Biome paint]
+    F --> E[Ecotope coverage, cover and ground textures]
 ```
 
 1. **Resolve inputs.** Work back from a requested product through the

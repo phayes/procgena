@@ -314,9 +314,9 @@ All settings that determine the distribution and relationships of Biomes belong 
 | Owner | Responsibility |
 |---|---|
 | World | Seed, scales, region geometry, geographical fields, eligible Biomes, prevalence, suitability, affinity, relaxation controls and pins. |
-| Biome | Terrain recipe or inline options, Ecotope rules, ground materials (independent of placement) and local composition. |
+| Biome | Terrain recipe or inline options, Ecotope rules and local composition. |
 | Terrain | Physical landscape, relief, waterways and features. |
-| Ecotope | Local ecological composition: keyed placement layers and their asset entries (2026-11-26, EL; placement is no longer a level of its own). |
+| Ecotope | Ground texture and local ecological composition: keyed placement layers and their asset entries (2026-11-26, EL; placement is no longer a level of its own). |
 
 Keep the versioned `biome_selection` configuration in section 7 as the single source of truth. The existing `suitability` keys form the selectable candidate set: disabling a Biome removes it from this set, not from the reusable catalogue. The Studio may keep disabled entries in its transient editing state to preserve values while editing; only active candidates participate in sampling. Pinned-only Biomes remain supported as defined in section 7. Affinity is the UI term for the mathematical compatibility weights; keep one persisted representation (`compatibility`) rather than duplicate matrices. Do not store these controls in Biome recipes, render settings or a separate UI-only configuration.
 

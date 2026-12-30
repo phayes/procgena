@@ -1,5 +1,10 @@
 # Procgena: GPU-resident canonical adaptive terrain with MopMesh
 
+> **Biome paint superseded 2026-12-29** (the user): each Ecotope owns its
+> ground texture, placed by its coverage. "Biome paint" and §10.3 below no
+> longer apply
+> ([Architecture §9](../ARCHITECTURE.md#9-ground-materials-and-surface-appearance)).
+>
 > **Region borders superseded 2026-12-17** (the user): the TB border field
 > (shared 1-D profiles, relative edges, corner targets, equivalent-relief
 > fast path) that this plan ports to the GPU is replaced by

@@ -40,8 +40,7 @@ flowchart TD
     E --> C[Ecotope cover realization]
     Q --> C
     C --> A[Asset copies and shared specimens]
-    B --> P[Biome ground materials]
-    Q --> P
+    E --> P[Ecotope ground textures]
     M --> R[Terrain rendering and collision]
     A --> D[Instancing, impostors, promotion]
     P --> R
@@ -68,7 +67,7 @@ Procgena is a Cargo workspace with engine-independent generator crates and Bevy-
 | `terrain/crates/procgena_terrain` | Terrain options, recipes, sampling descriptors, spatial queries and chunk definitions. Its CPU height evaluation and planning are deprecated and move to the GPU |
 | `terrain/crates/procgena_terrain_gpu` | GPU sampling with implicit region blending, adaptive triangulation, validation, progressive classification, publication and resident triangle queries |
 | `terrain/crates/procgena_terrain_bevy` | Terrain streaming, GPU terrain work, surface rendering, water drawing and scene integration |
-| `biome/crates/procgena_biome` | Biome definitions, Ecotope rules, coverage, Ecotope layers, asset entries, placement and Biome material rules |
+| `biome/crates/procgena_biome` | Biome definitions, Ecotope rules, coverage, Ecotope layers, asset entries, placement and each Ecotope's ground texture |
 | `biome/crates/procgena_biome_bevy` | Cover realization, placement scheduling, rendering and ground-paint integration |
 | `world/crates/procgena_world` | World definitions, world-scale settings, region-to-Biome selection, cross-region orchestration |
 | `flora/`, `plant/`, `stone/`, `deadwood/`, `mushroom/`, `fruit/` | Individual asset generators, their recipes, and associated Bevy integration |
@@ -345,7 +344,7 @@ Generators read only earlier immutable stages. When newly introduced relief must
 
 Each face carries multiple tags. Its centroid samples compact XZ context grids from declared source levels, so flips and clipping need no face ancestry. Local shape and exposed feature provenance remain distinguishable from inherited context. A flat ledge can be part of a cliff without being steep. Point queries sample their own position. A dominant `Landform` supports single-colour maps. Exact exclusions read feature vectors.
 
-GPU classification reuses triangle heights on a regular lattice, shares bounded stencils across rules and uses packed masks to skip ineligible work. Geometry can supply neighbouring stencils before its own tags are ready. A classification reads same-level geometry across seams and earlier classifications only. Consumers require matching revisions. The internal context grid is independent of Biome paint.
+GPU classification reuses triangle heights on a regular lattice, shares bounded stencils across rules and uses packed masks to skip ineligible work. Geometry can supply neighbouring stencils before its own tags are ready. A classification reads same-level geometry across seams and earlier classifications only. Consumers require matching revisions. The internal context grid is independent of ground textures.
 
 ## 6. Biomes, Ecotopes and cover
 
@@ -359,7 +358,7 @@ Rules can overlap inside a region. Each matching rule multiplies its weight by t
 
 ### 6.2 Ecotope
 
-An Ecotope represents one ecological cover character: a pine forest floor, a bog, a meadow. It is the unit of reusable cover content. The Biome determines where the Ecotope applies; the Ecotope determines which assets occur there, how they are distributed and how they interact. Ground paint belongs to the Biome and does not depend on these placements.
+An Ecotope represents one ecological cover character: a pine forest floor, a bog, a meadow. It is the unit of reusable cover content. The Biome determines where the Ecotope applies; the Ecotope determines which assets occur there, how they are distributed and how they interact. It also owns the ground texture beneath them ([§9](#9-ground-materials-and-surface-appearance)), which does not depend on where individual assets are placed.
 
 Scatters are not independent content types or a compositional level. An `.ecotope.yml` definition contains keyed **layers**, each with keyed **entries**. A layer selects one of the built-in placement algorithms and owns its priority, clearance and layer-wide settings. Entries select assets and own their placement parameters: density, spacing, slope limits, size ranges, patches and clustering. An entry references an asset recipe or inline options. Asset generators receive options and a seed, never the recipe key or placement settings. For example, stand density and spacing belong to the entry rather than to a tree recipe.
 
@@ -484,24 +483,24 @@ The CPU and GPU either implement the same qualified profile or are explicitly di
 
 ## 9. Ground materials and surface appearance
 
-Ground appearance is owned by the Biome and is a separate product from terrain geometry and cover placement. Terrain describes what the land is; the Biome defines what its surface is made of. Ground paint and Ecotope coverage share terrain classification inputs but neither reads the other's output. Changing a material does not retriangulate a chunk or move its vegetation; felling a tree does not repaint the authoritative ground.
+Each Ecotope owns its ground texture: a pine forest floor brings its needles and soil, and a bog brings its mud. Terrain describes what the land is, the Biome's rules decide from terrain tags which Ecotopes cover each point, and the Ecotopes there define what the surface is made of. The ground reads Ecotope coverage, never individual placed assets. Changing a texture does not retriangulate a chunk or move its vegetation; felling a tree does not repaint the authoritative ground.
 
 | Responsibility | Owner |
 |---|---|
-| Height, normals, landform labels, soft class weights and feature measures | Terrain |
-| Rules mapping terrain classification to rock, soil, sand, mud, snow and other surface materials | Biome |
-| Asset distribution, exclusion and cover influence | Ecotope |
-| Texture sampling, material blending and view-dependent shading | GPU renderer |
+| Height, normals, terrain tags and feature measures | Terrain |
+| Rules mapping terrain tags to Ecotopes | Biome |
+| Ground texture, asset distribution, exclusion and cover influence | Ecotope |
+| Texture sampling, blending and view-dependent shading | GPU renderer |
 
-For example, a steep exposed slope in an alpine Biome may be grey rock, while the same terrain class in a desert Biome may be sandstone. The material catalogue and texture assets are shared resources; terrain geometry is not responsible for choosing the material.
+For example, the cliffs of an alpine Biome may use an Ecotope of bare grey rock, while the cliffs of a desert Biome use one of sandstone. Textures are shared resources that any Ecotope can use; terrain geometry is not responsible for choosing them. What the ground looks like where no Ecotope grows is still to be decided ([phayes/procgena#42](https://github.com/phayes/procgena/issues/42)).
 
-The same scale-aware label definition serves point queries for placement and per-vertex classification for paint. Each TIN vertex carries soft landform class weights; wet landforms are classes rather than a separate wetness attribute. The fragment shader interpolates weights and adds local slope, height bands, aspect and world-space noise breakup, then blends the selected textures. Additional continuous shape attributes are justified only if the material rules need them. A coarse class raster (for example 4–8 m) is reserved for patterns that geometry and simple fields cannot express; dense weight textures per terrain chunk are not the default.
+Where Ecotopes or Biomes meet, the ground blends their textures by the same coverage weights that place their cover, so ground and plants change together. World-space noise can break up the blend, but slope, height and aspect do not choose a texture on their own: they act only through terrain tags. Dense weight textures per terrain chunk are not the default.
 
-Placement uses a fixed canonical classification policy, while appearance can evaluate the currently drawn canonical level and blend across Biome boundaries. Physical measurement scales are explicit, so a landform measured over 10 m need not mean the same thing as one measured over 200 m. The precise level for Biome-wide coverage classification remains a subsystem policy; it cannot follow the current camera selection. A CPU material query uses the same rule definition at an explicit canonical level, not rendered colours.
+Coverage uses a fixed canonical classification policy. Physical measurement scales are explicit, so a tag measured over 10 m need not mean the same thing as one measured over 200 m. The precise level for Biome-wide coverage classification remains a subsystem policy; it cannot follow the current camera selection. A CPU query of the ground's texture uses the same coverage at an explicit canonical level, not rendered colours.
 
-Far-field vegetation is a separate **cover rendering product**. Tile impostors and canopy overlays represent vegetation at long range; an extreme-distance colour overlay can derive from Ecotope coverage without generating every tree. It is visual cover, not part of authoritative Biome ground paint and not a placement input. This keeps ground painting independent of asset realization while maintaining forested horizons.
+Far-field vegetation is a separate **cover rendering product**. Tile impostors and canopy overlays represent vegetation at long range; an extreme-distance colour overlay can derive from Ecotope coverage without generating every tree. It is visual cover, not part of an Ecotope's ground texture and not a placement input. This keeps the ground independent of asset realization while maintaining forested horizons.
 
-See [Biome ground paint (BP)](ROADMAP.md#bp-biome-ground-paint-from-labels-and-segmentation).
+See [phayes/procgena#42](https://github.com/phayes/procgena/issues/42).
 
 ## 10. Streaming, loading and scheduling
 
@@ -515,7 +514,7 @@ flowchart LR
     B --> C[Place required cover]
     B --> D[Prepare terrain display]
     C --> E[Build / reuse specimens and draw copies]
-    B --> P[Biome ground paint]
+    B --> P[Ecotope ground textures]
     C --> F[Bake far-field cover tiles]
     D --> G[Render scene]
     E --> G
@@ -574,7 +573,7 @@ Game-level mesh -> one lower-detail mesh -> specimen impostor -> cull
 
 The switch uses projected size on screen, not a different geometric rule for each species. `DistanceChain` and `ViewScale` translate size thresholds into fade bands. The shared `Quality` setting changes presentation distances, not game geometry, specimen budgets or copy identities. Dither transitions use the same convention in relevant render passes. Mesh levels cast shadows; distant impostors generally do not.
 
-An asset owns how its lower detail is derived. A renderer chooses when to draw it. An attachment follows its own size and detail chain until the host impostor takes over; the host bake includes its attachments. Grass can transition to a far cover appearance rather than retaining individual distant blades. This does not change authoritative ground paint.
+An asset owns how its lower detail is derived. A renderer chooses when to draw it. An attachment follows its own size and detail chain until the host impostor takes over; the host bake includes its attachments. Grass can transition to a far cover appearance rather than retaining individual distant blades. This does not change the ground's own texture.
 
 ### 11.2 Shared instanced renderer
 
@@ -600,7 +599,7 @@ Beyond the distance where individual specimen impostors are economical, renderin
 
 Each level is built from the preceding representation where appropriate. Tile products aggregate all copies inside the tile, regardless of Biome or Ecotope ownership. They are not baked as entire arbitrary-shaped Ecotopes. The tile hierarchy follows the world chunk grid and can merge four children into a larger product. This keeps rebuilds spatially bounded and makes far views practical.
 
-Far canopy and cover tints approximate the visual effect of many objects, independently of Biome ground painting; they do not define new objects, collision or authoritative cover. The same principle applies to terrain LODs: visual aggregation is not world generation.
+Far canopy and cover tints approximate the visual effect of many objects, independently of Ecotope ground textures; they do not define new objects, collision or authoritative cover. The same principle applies to terrain LODs: visual aggregation is not world generation.
 
 ## 12. Recipes, data and the studio
 
@@ -758,10 +757,10 @@ Caching is an optimization over a deterministic dependency graph. It is not part
 | Placement | Chunk, Ecotope and layer identity, canonical placement level, classification inputs, coverage, placement dependencies and edits |
 | Specimen | Specimen ID and relevant geometry detail |
 | Impostor | Settings content hash and build seed, game-level geometry and bake settings |
-| Ground paint | Canonical level and class attributes, Biome material rules and relevant texture inputs (no placement dependency) |
+| Ground texture | Canonical level and terrain tags, Biome rules, Ecotope coverage weights and relevant texture inputs (no dependency on placed assets) |
 | Far-field tile | Tile identity and the revisions of its constituent visual products |
 
-Cache entries include the information needed to identify incompatible versions and reject stale results. An edit to a material does not rebuild terrain topology. A change to a tree's options changes its specimen pool and any affected footprints or attachments. A cover-only edit can invalidate placement and far cover products, but not Biome ground paint. An elevation or road edit propagates through canonical geometry and ground-dependent placement. A classification change rebuilds finer geometry only where a feature plan depends on the changed input. A camera move changes only requests and presentation. A floating-origin shift changes only frame transforms and origin-relative proxies.
+Cache entries include the information needed to identify incompatible versions and reject stale results. An edit to a material does not rebuild terrain topology. A change to a tree's options changes its specimen pool and any affected footprints or attachments. An edit to an Ecotope's layers can invalidate placement and far cover products, but not its ground texture. An edit to where Ecotopes grow changes both. An elevation or road edit propagates through canonical geometry and ground-dependent placement. A classification change rebuilds finer geometry only where a feature plan depends on the changed input. A camera move changes only requests and presentation. A floating-origin shift changes only frame transforms and origin-relative proxies.
 
 GPU execution follows the same dependency graph. WESL modules expose reusable algorithms; WGPU compute pipelines dispatch independent work across batches, retain intermediate buffers and build compact draw data. Synchronization is explicit between dependent passes. Allocation and job ordering are implementation details, not inputs to canonical content. CPU implementations provide a reference for testing, except for terrain height: the CPU H* is deprecated and will be removed, and terrain is tested on the GPU. Terrain generation requires a compatible compute device even in headless tools.
 
@@ -777,8 +776,8 @@ Consider a camera moving toward a hillside several kilometres away, where a rive
 4. As requests reach finer levels, Pecania partitions the prescribed parent mesh, applies child contracts and newly active feature constraints, evaluates residuals and refines dirty cavities across GPU passes. Each completed canonical level becomes the next baseline. Physics requests level 0 where needed.
 5. Each finer level publishes its own classification. The Biome independently evaluates Ecotope coverage and surface-material rules. TIN class weights and GPU shaders supply the ground's appearance.
 6. Ecotope layers run their `points` or `cover` algorithms at their fixed placement levels. Trees and boulders can compete within one mixed layer; higher layers constrain lower ones. Feature vectors keep objects off roads even when their placement-level mesh does not carry road edges. Entries select asset definitions, and copies receive stable addresses and shared specimen slots.
-7. Far cover first appears as canopy or tile products, then specimen impostors and meshes. As a committed finer child replaces its drawn parent, copies re-rest on that drawn TIN without changing their identity or horizontal placement. Ground paint is independent of which trees are realized.
-8. A player cuts down a tree. Picking resolves its stable address and the game records a removal or replacement. Affected placement, instance and far-cover products update; the terrain mesh, Biome ground paint and unrelated specimens remain usable.
+7. Far cover first appears as canopy or tile products, then specimen impostors and meshes. As a committed finer child replaces its drawn parent, copies re-rest on that drawn TIN without changing their identity or horizontal placement. The ground's texture is independent of which trees are realized.
+8. A player cuts down a tree. Picking resolves its stable address and the game records a removal or replacement. Affected placement, instance and far-cover products update; the terrain mesh, ground texture and unrelated specimens remain usable.
 9. The render origin shifts during travel. Bevy entities, GPU view-relative transforms and physics proxies update together. No regional plan, TIN, placement stream or seed changes as a result.
 
 The same requests can originate from a server without a camera or from an exporter. Display becomes richer without generating a different world.
@@ -793,7 +792,7 @@ When adding a feature, identify which representation it owns and which upstream 
 | Stable spatial ownership | Regions plan, chunks own ground, placement cells name candidates, GPU patches schedule topology |
 | Canonical ground at every level | Placement reads its fixed canonical level, physics uses level 0, visual rest reads the drawn TIN; no runtime ground fallback to H* |
 | Hierarchical terrain reuse | A prescribed parent is the baseline for each finer canonical child; camera and cache history cannot decide topology |
-| Independent ground paint | Biome material rules read terrain classification, not asset placement |
+| Ground owned by Ecotopes | Each Ecotope's ground texture follows its coverage, which comes from terrain tags, not from placed assets |
 | Deterministic identity | Derive seeds from named roles and stable keys, never iteration or allocation order |
 | Bounded dependencies | Declare margins, halos and feature influence; avoid unbounded global iteration |
 | Explicit ordering | Keep dependency stages acyclic and use stable tie rules where operations conflict |
@@ -826,8 +825,8 @@ The design documents explain the detailed policies and rationale:
 - [Terrain and canonical TIN](docs/procgena-canonical-tin-design.md), [Pecania terrain and coordinate design](docs/procgena-mopmesh-terrain-plan.md), [terrain plan](terrain/plan.md), [terrain features](docs/decisions/terrain-features.md), [world terrain](terrain/world_plan.md), [terrain editing and caching](terrain/edit_cache_plan.md), and [road builder](docs/procgena-road-builder-redesign.md).
 - [Shared crate and Ground contracts (D1)](docs/decisions/D1.md), [placement and masks background (D2)](docs/decisions/D2.md), [seeds and identities (D3)](docs/decisions/D3.md), [region geometry (D4)](docs/decisions/D4.md) and [world scale (D5)](docs/decisions/D5.md).
 - [Asset alignment](docs/asset-alignment.md): the numbered rules every asset follows (one LOD chain, one content hash, two ids, one renderer, recipes and files, export, the shared Bevy pattern) and naming.
-- [Ecotope layers](docs/decisions/ecotope-layers.md), [Biome ground paint](ROADMAP.md#bp-biome-ground-paint-from-labels-and-segmentation), [canonical terrain levels](terrain/terrain_lod.md), [implicit region blending](docs/implicit-region-blending.md), [SDF terrain features](docs/sdf-terrain-features.md) (proposed), [World generation](docs/procgena-world-generation-plan.md), [shared LOD and impostors](docs/decisions/IX-plan.md), [Ecotope GPU design](docs/decisions/ecotope-gpu.md), and [saved-file format](docs/decisions/saved-file-format.md).
+- [Ecotope layers](docs/decisions/ecotope-layers.md), [canonical terrain levels](terrain/terrain_lod.md), [implicit region blending](docs/implicit-region-blending.md), [SDF terrain features](docs/sdf-terrain-features.md) (proposed), [World generation](docs/procgena-world-generation-plan.md), [shared LOD and impostors](docs/decisions/IX-plan.md), [Ecotope GPU design](docs/decisions/ecotope-gpu.md), and [saved-file format](docs/decisions/saved-file-format.md).
 - [Architecture reconciliation (2026-11-26)](docs/coordination/architecture-reconciliation-2026-11-26.md): the change register (A01–A16) that brought earlier documents in line with this architecture.
-- [ROADMAP.md](ROADMAP.md) organizes work and implementation dependencies. Historical decisions and plans record their original rationale; this architecture defines the unified system. Where earlier plans describe integer-centimetre meshes, conditional GPU construction, independently built terrain levels, standalone Scatters, Rough/Mid/Fine tiers, or placement-driven terrain paint, the float-metre, GPU-native progressive TIN hierarchy, Ecotope layers and Biome paint contracts here take precedence. The CPU terrain height reference is deprecated and will be removed; fixed-point H* is not an architectural prerequisite. Exact numeric qualification, classification level policy, selector tuning and point-pin semantics remain subsystem decisions.
+- [ROADMAP.md](ROADMAP.md) organizes work and implementation dependencies. Historical decisions and plans record their original rationale; this architecture defines the unified system. Where earlier plans describe integer-centimetre meshes, conditional GPU construction, independently built terrain levels, standalone Scatters, Rough/Mid/Fine tiers, or placement-driven terrain paint, the float-metre, GPU-native progressive TIN hierarchy, Ecotope layers and Ecotope ground textures described here take precedence. The CPU terrain height reference is deprecated and will be removed; fixed-point H* is not an architectural prerequisite. Exact numeric qualification, classification level policy, selector tuning and point-pin semantics remain subsystem decisions.
 
 The workspace uses Cargo. Run focused crate tests while developing, then the relevant integration and conformance suites. The workspace README describes build and texture acquisition commands; examples and studio views are useful for inspecting generated output independently of a full game.

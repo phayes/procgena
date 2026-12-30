@@ -9,7 +9,7 @@
 > is agreed, though some headings still say "proposed". Since
 > 2026-11-26 (reconciliation A10, A11): copies come from Ecotope layers,
 > and far tints and grouped impostors are cover rendering products,
-> separate from Biome ground paint. `game_level` and the bake chain
+> separate from ground textures. `game_level` and the bake chain
 > stand. Since 2026-12-18 a bake is keyed by the specimen's settings and
 > build seed, not its `SpecimenId` (ARCHITECTURE §11.3). Step 3 deleted the
 > old metre `Lod` once the renderer took the chain in Step 4. "Near level"

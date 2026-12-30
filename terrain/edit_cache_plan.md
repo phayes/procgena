@@ -10,8 +10,9 @@
 > ([TR](../ROADMAP.md#tr-retire-the-cpu-terrain-height)).
 >
 > **Ground paint removed 2026-11-26** (the user): the ground-paint and
-> GPU2 parts below no longer apply; the terrain draws flat grey. Biome
-> ground paint from labels is ROADMAP BP.
+> GPU2 parts below no longer apply; the terrain draws flat grey. Each
+> Ecotope will own its ground texture
+> ([phayes/procgena#42](https://github.com/phayes/procgena/issues/42)).
 >
 > **Superseded in part 2026-11-26** by the new architecture
 > ([reconciliation](../docs/coordination/architecture-reconciliation-2026-11-26.md)
