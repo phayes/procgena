@@ -13,6 +13,7 @@ use glam::{DMat4, Mat4, Vec2, Vec3Swizzles, camera::rh::proj::directx::orthograp
 use procgena_gpu::{GpuMesh, Measured, Placement, Sprigs, Vertex};
 use std::{
     collections::{BTreeSet, HashMap},
+    ops::RangeInclusive,
     sync::Mutex,
 };
 use wgpu::{util::DeviceExt, *};
@@ -254,6 +255,9 @@ impl CameraUniform {
 }
 
 impl View {
+    /// How far the view of a Biome can zoom, where 1 fits everything in view.
+    pub const BIOME_ZOOMS: RangeInclusive<f32> = 0.25..=2048.;
+
     pub fn fit(&mut self) {
         self.zoom = 1.;
         self.pan = [0., 0.];
@@ -271,8 +275,12 @@ impl View {
         self.pan = [-point.dot(right) * scale, point.dot(up) * scale];
     }
 
+    /// Zooms in on a Biome by `factor`, as far as [`BIOME_ZOOMS`](Self::BIOME_ZOOMS)
+    /// allows. What is at `cursor` stays there: an offset from the middle of the
+    /// picture, in halves of its shorter side.
     pub fn zoom_at(&mut self, factor: f32, cursor: [f32; 2]) {
-        let zoom = (self.zoom * factor).clamp(0.25, 2048.);
+        let (least, most) = Self::BIOME_ZOOMS.into_inner();
+        let zoom = (self.zoom * factor).clamp(least, most);
         for (offset, anchor) in self.pan.iter_mut().zip(cursor) {
             *offset = anchor + (*offset - anchor) * (zoom / self.zoom);
         }

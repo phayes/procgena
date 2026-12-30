@@ -347,15 +347,7 @@ impl Editor {
             preview,
         };
         if kind == "flora" {
-            flora::show(
-                ui,
-                inspector,
-                &mut self.view,
-                &mut pickers,
-                &d.key,
-                &mut next,
-                saved,
-            );
+            flora::show(ui, inspector, &mut pickers, &d.key, &mut next, saved);
         } else {
             let query = inspector.search.trim().to_lowercase();
             let changes = inspector.changed || inspector.inherited;

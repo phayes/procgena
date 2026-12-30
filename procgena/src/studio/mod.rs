@@ -251,14 +251,21 @@ impl Editor {
         // Positions in one recipe's frame mean nothing in another's.
         self.view.figure_at = None;
         self.terrain.figure_at = None;
+        // Single assets keep the camera's tilt.
         if self.is_patch() {
-            self.view.pitch = if self.library.current().current.kind == BIOME {
-                1.05
-            } else {
-                0.58
-            };
+            self.view.pitch = self.usual_pitch();
         }
         self.terrain.swap = false;
+    }
+
+    /// The camera's usual tilt for the open recipe, in radians above the
+    /// horizon. Biomes and Ecotopes are seen from higher up than single assets.
+    fn usual_pitch(&self) -> f32 {
+        match self.library.current().current.kind {
+            BIOME => 1.05,
+            _ if self.is_patch() => 0.58,
+            _ => View::default().pitch,
+        }
     }
 
     /// The kind of recipe the neighbouring regions hold: Biomes around a

@@ -364,6 +364,11 @@ impl Preview {
         let mut feedback = self.feedback.lock().unwrap();
         (feedback.distance, feedback.baking) = (Some(distance), baking);
     }
+    /// Reports `point` as the ground in the middle of a Biome's picture.
+    #[cfg(test)]
+    pub fn pretend_pivot(&self, point: Vec3) {
+        self.feedback.lock().unwrap().pivot = Some(point);
+    }
     /// How far what [`View::plant`] asks for is in the main picture. `None` if it
     /// asks for nothing, or LODlets can't draw what is shown.
     pub fn plant_status(&self) -> Option<PlantStatus> {

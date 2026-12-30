@@ -349,9 +349,9 @@ impl Editor {
         }
     }
 
-    /// The button in the viewport's bar, and the menu below it while open. Shows
+    /// The button in the viewport's bar that opens and closes the menu. Shows
     /// nothing for what LODlets can't draw.
-    pub(super) fn lodlets_menu(&mut self, ui: &mut Ui, preview: &Preview) {
+    pub(super) fn lodlets_button(&mut self, ui: &mut Ui) {
         let Some(drawn) = self.lodlets.offered else {
             return;
         };
@@ -369,21 +369,25 @@ impl Editor {
                 name += &format!(" · {metres:.0} m");
             }
         }
-        let button = ui
-            .toggle_value(&mut self.lodlets.open, name)
+        ui.toggle_value(&mut self.lodlets.open, name)
             .on_hover_text(if drawn == Drawn::Scene {
                 "How much detail trees, stones and other placed assets keep. Less detail draws faster. Ground cover doesn't change."
             } else {
                 "Show it as it is drawn in an Ecotope or Biome"
             });
-        if !self.lodlets.open {
+    }
+
+    /// The menu itself while open, below the viewport's bar, which ends at
+    /// `bar_bottom`.
+    pub(super) fn lodlets_menu(&mut self, ui: &Ui, bar_bottom: f32, preview: &Preview) {
+        let Some(drawn) = self.lodlets.offered.filter(|_| self.lodlets.open) else {
             return;
-        }
+        };
 
         // Egui's own menus close with any click outside them, or when another
         // opens. This one stays, and goes below those. It keeps to the right to
         // leave the middle in view.
-        let corner = pos2(ui.max_rect().right(), button.rect.bottom() + 5.);
+        let corner = pos2(ui.max_rect().right(), bar_bottom + 5.);
         Area::new(Id::new("lodlets menu"))
             .order(Order::Middle)
             .pivot(Align2::RIGHT_TOP)
