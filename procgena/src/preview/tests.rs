@@ -16,6 +16,13 @@ fn flora_with_cards(key: &str) -> Specimen {
     super::without_sprigs(flora(key))
 }
 
+/// The bigleaf maple with the authored maple card in place of single leaves.
+fn card_maple() -> Specimen {
+    let mut maple = flora_with_cards("tg_bigleaf_maple");
+    std::sync::Arc::make_mut(&mut maple.value)["recipe"]["leafCard"] = "maple".into();
+    maple
+}
+
 #[test]
 #[ignore = "requires a GPU"]
 fn gallery() {
@@ -254,7 +261,7 @@ fn exported_maple_has_embedded_cutout_foliage() {
         &Generator::new(&d),
         &d,
         &mut e,
-        &flora_with_cards("tg_bigleaf_maple"),
+        &card_maple(),
         &asset_library(),
     )
     .unwrap();
@@ -1570,7 +1577,7 @@ fn texture_preview_and_project_export() {
     library
         .add("texture", "project_bark", project_bark, None)
         .unwrap();
-    let mut maple = flora_with_cards("tg_bigleaf_maple");
+    let mut maple = card_maple();
     std::sync::Arc::make_mut(&mut maple.value)["bark_texture"] = "project_bark".into();
     let mut tree = super::grow(&generator, &d, &mut e, &maple, &library).unwrap();
     q.submit([e.finish()]);

@@ -12,15 +12,30 @@ pub(crate) fn library() -> Library {
     LIBRARY.clone()
 }
 
-/// The built-in flora recipe `key`.
+/// The two built-in bigleaf maples with the authored maple card in place of single leaves.
+/// Their key is that of the maple and `_card`.
+const CARD_MAPLES: [&str; 2] = ["tg_bigleaf_maple", "tg_bigleaf_maple_medium"];
+
+/// The built-in flora recipe `key`, or one of [`CARD_MAPLES`].
 ///
 /// # Panics
 ///
 /// If there is none.
 pub(crate) fn flora(key: &str) -> Arc<FloraRecipe> {
-    library()
+    static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
+        let mut library = library();
+        for maple in CARD_MAPLES {
+            let text = format!(
+                "base: builtin:{maple}\nflora:\n  recipe:\n    leafCard: maple\n    density: 0.12\n"
+            );
+            let key = format!("{maple}_card");
+            library.add("flora", &key, &text, None).unwrap();
+        }
+        library
+    });
+    LIBRARY
         .resolve(key)
-        .unwrap_or_else(|error| panic!("no built-in flora recipe {key}: {error}"))
+        .unwrap_or_else(|error| panic!("no flora recipe {key}: {error}"))
 }
 
 /// The recipe `key` with only its species, seed and level kept, and every other setting

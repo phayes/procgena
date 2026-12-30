@@ -29,7 +29,6 @@ flora:
     crook: 0.5
     crownDome: 0
     shoots: 6
-    leafCard: maple
     branches: 13
     start: 0.36
     spread: 0.65
@@ -37,15 +36,16 @@ flora:
     twist: 0.6
     forks: 6
     tipRadius: 0.1
-    density: 0.1
-    leafSize: 0.34
-    droop: 0.1
-    leaf: "#bcd39e"
-    tips: "#dce9bf"
+    density: 0.32
+    leafSize: 0.3
+    droop: 0.75
+    leaf: "#658a34"
+    tips: "#a9c456"
     bark: "#756c61"
     barkScale: 1.16
-    leafWidth: 0.5
-    transmission: 0.1
+    leafWidth: 0.72
+    lobeDepth: 0.72
+    transmission: 1.1
     twigSmooth: 0.91
     heightMode: legacy
     species: Bigleaf Maple
