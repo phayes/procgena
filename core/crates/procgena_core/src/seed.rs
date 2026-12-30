@@ -1,10 +1,11 @@
-//! Seeds for children from their parent's seed, and the keys that name them.
+//! The seeds of Worlds, specimens and places, all made from one base seed,
+//! and the keys that name the parts of recipes.
 
 use std::borrow::Cow;
 use std::fmt;
 
-use crate::RegionId;
-use crate::hash::{derive_seed, pcg3d, salt, seed_for};
+use crate::hash::{derive_seed, pcg2, pcg3d, salt, seed_for};
+use crate::{AddressPrefix, RegionId};
 
 /// The most bytes a [`ChildKey`] may have.
 pub const CHILD_KEY_MAX_LEN: usize = 32;
@@ -16,9 +17,10 @@ pub const CHILD_KEY_MAX_LEN: usize = 32;
 /// letters, digits or `_` (for example `pines` or `pine_floor`). It has no
 /// dots, so it can never be mistaken for a code seed key.
 ///
-/// The key is the child's identity: its seed and the ids of its copies come
+/// The key is the child's identity: the places and ids of its copies come
 /// from it. Keys must be unique within their parent, and are frozen once
-/// worlds are built from them. Renaming a key gives the child a new seed.
+/// worlds are built from them. Renaming a key moves its copies elsewhere,
+/// but keeps the specimens they show.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ChildKey(Cow<'static, str>);
 
@@ -152,22 +154,74 @@ const fn check(key: &str) -> Result<(), KeyError> {
     Ok(())
 }
 
-/// The seed of the child named `key`, of kind `kind`, under the seed
-/// `parent`.
+/// The base seed a user sets, together with the World seed made from it.
 ///
-/// `kind` is a code seed key naming what sort of child this is, such as
-/// `"ecotope.layer"`. It keeps a child keyed `hills` apart from a
-/// code role such as `"terrain.relief.hills"` under the same parent, and
-/// keeps children of different kinds with equal keys apart.
-pub fn child_seed(parent: u32, kind: &str, key: &ChildKey) -> u32 {
-    derive_seed(seed_for(parent, kind), key.salt())
+/// Every World made from one base seed has the same specimens, but its own
+/// land and its own places for them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WorldSeeds {
+    /// The number a user sets. Specimens are seeded from it: see
+    /// [`specimen_seed`].
+    pub base: u32,
+    /// The World seed. The land, the choice of Biomes and the places of
+    /// copies come from it.
+    pub world: u32,
 }
 
-/// The seed of one region of a World for one role, such as its Biome's
-/// seed or its Terrain's own per-region choices.
+impl WorldSeeds {
+    /// The seeds of the first World of base seed `base`.
+    pub fn new(base: u32) -> Self {
+        Self {
+            base,
+            world: world_seed(base, 0),
+        }
+    }
+}
+
+/// The seed of World number `index` of base seed `base`. Pass 0 unless you
+/// make several Worlds from one base seed.
+pub fn world_seed(base: u32, index: u32) -> u32 {
+    pcg2(seed_for(base, WORLD_SEED), index)
+}
+
+/// The seed that slot `slot` of any recipe is generated from, for base seed
+/// `base`.
+///
+/// It doesn't depend on the recipe. Slot 3 of an oak and slot 3 of a boulder
+/// have equal seeds, and changing a recipe's settings keeps the seeds of
+/// its specimens. For a specimen outside any World, pass the recipe's
+/// `default_seed` as `base`.
+pub fn specimen_seed(base: u32, slot: u32) -> u32 {
+    pcg2(seed_for(base, SPECIMEN_SEED), slot)
+}
+
+/// The seed that places the copies of one layer in the World with seed
+/// `world`.
+///
+/// `prefix` names the region, the Ecotope and the layer. Without `entry`
+/// the seed is for draws that the whole layer shares, such as where its
+/// candidates stand. With the key of one of the layer's entries, it is for
+/// draws of that entry's own, such as the scale of its copies.
+pub fn placement_seed(world: u32, prefix: AddressPrefix, entry: Option<&ChildKey>) -> u32 {
+    let role = match entry {
+        None => PLACEMENT_LAYER,
+        Some(_) => PLACEMENT_ENTRY,
+    };
+    let AddressPrefix {
+        region: RegionId(region),
+        ecotope,
+        layer,
+    } = prefix;
+    let mut seed = pcg3d([seed_for(world, role), (region >> 32) as u32, region as u32])[0];
+    seed = pcg3d([seed, ecotope, layer])[0];
+    entry.map_or(seed, |key| derive_seed(seed, key.salt()))
+}
+
+/// The seed of one region of a World for one role, such as its Terrain's
+/// own per-region choices.
 ///
 /// `world` is the World seed and `role` a code seed key naming what the
-/// seed is for, such as `"biome.region.local"`. Every region gets its own
+/// seed is for, such as `"terrain.region.local"`. Every region gets its own
 /// seed for each role, worked out from the World seed and the region's id
 /// alone, so it never depends on which regions were built first. Two
 /// regions can still get equal seeds by chance.
@@ -180,12 +234,18 @@ pub fn region_seed(world: u32, role: &str, region: RegionId) -> u32 {
 // frozen: renaming one changes every world built from it. Add a new key for
 // a new role, and list it in `KEYS`.
 
-/// The root of every specimen's seed (see [`crate::SpecimenId::seed`]).
-pub(crate) const SPECIMEN_SEED: &str = "core.specimen.seed";
+/// The root of a base seed's Worlds (see [`world_seed`]).
+const WORLD_SEED: &str = "core.world.seed";
+/// The root of a base seed's specimens (see [`specimen_seed`]).
+const SPECIMEN_SEED: &str = "core.specimen.seed";
+/// Placement draws that a whole layer shares (see [`placement_seed`]).
+const PLACEMENT_LAYER: &str = "core.placement.layer";
+/// Placement draws of one entry (see [`placement_seed`]).
+const PLACEMENT_ENTRY: &str = "core.placement.entry";
 
 /// Every seed key in this crate, for the test that they are all different.
 #[cfg(test)]
-pub(crate) const KEYS: &[&str] = &[SPECIMEN_SEED];
+const KEYS: &[&str] = &[WORLD_SEED, SPECIMEN_SEED, PLACEMENT_LAYER, PLACEMENT_ENTRY];
 
 #[cfg(test)]
 mod tests {
@@ -263,11 +323,34 @@ mod tests {
     /// Reference values computed outside this crate, in Python, from the
     /// published FNV-1a and PCG3D definitions.
     #[test]
-    fn child_seed_matches_reference_values() {
+    fn seeds_from_the_base_seed_match_reference_values() {
+        assert_eq!(world_seed(0, 0), 0xcc7b_5ab1);
+        assert_eq!(world_seed(42, 0), 0x6791_9a08);
+        assert_eq!(world_seed(42, 3), 0x7bc7_1861);
+        assert_eq!(specimen_seed(0, 0), 0x26b9_e85b);
+        assert_eq!(specimen_seed(42, 0), 0x7fab_4df4);
+        assert_eq!(specimen_seed(42, 3), 0x6851_8a20);
+        assert_eq!(
+            WorldSeeds::new(42),
+            WorldSeeds {
+                base: 42,
+                world: 0x6791_9a08
+            }
+        );
+    }
+
+    /// Reference values computed as above, for region (3, −2).
+    #[test]
+    fn placement_seed_matches_reference_values() {
+        let prefix = AddressPrefix {
+            region: RegionId(0x3_ffff_fffe),
+            ecotope: salt("pine_floor"),
+            layer: salt("canopy"),
+        };
         let pines = ChildKey::from_static("pines");
-        assert_eq!(child_seed(0, "ecotope.layer", &pines), 0xead0_0b8d);
-        assert_eq!(child_seed(42, "ecotope.layer", &pines), 0xa051_34df);
-        assert_eq!(child_seed(42, "biome.ecotope", &pines), 0xdacd_ce41);
+        assert_eq!(placement_seed(0, AddressPrefix::ALONE, None), 0x9dc6_9cf3);
+        assert_eq!(placement_seed(42, prefix, None), 0xf22c_e6a8);
+        assert_eq!(placement_seed(42, prefix, Some(&pines)), 0xf162_bcb1);
     }
 
     /// Reference values computed outside this crate, in Python, from the
@@ -291,26 +374,38 @@ mod tests {
     }
 
     #[test]
-    fn child_seeds_separate_parents_kinds_and_keys() {
-        let pines = ChildKey::from_static("pines");
-        let firs = ChildKey::from_static("firs");
-        let layer = "ecotope.layer";
-        let ecotope = "biome.ecotope";
-
-        // Each input changes the seed.
-        assert_ne!(child_seed(7, layer, &pines), child_seed(8, layer, &pines));
-        assert_ne!(child_seed(7, layer, &pines), child_seed(7, ecotope, &pines));
-        assert_ne!(child_seed(7, layer, &pines), child_seed(7, layer, &firs));
-        // A child is not seeded like its parent's own role of the same name.
-        assert_ne!(child_seed(7, layer, &pines), seed_for(7, layer));
-        assert_ne!(child_seed(7, layer, &pines), seed_for(7, "pines"));
+    fn slots_and_worlds_of_a_base_seed_all_differ() {
+        for seed in [specimen_seed, world_seed] {
+            let mut seeds: Vec<u32> = (0..256).map(|i| seed(42, i)).collect();
+            seeds.push(seed(43, 0));
+            seeds.sort_unstable();
+            seeds.dedup();
+            assert_eq!(seeds.len(), 257);
+        }
+        assert_ne!(specimen_seed(42, 0), world_seed(42, 0));
     }
 
     #[test]
-    fn a_data_key_never_meets_a_code_key() {
-        let hills = ChildKey::from_static("hills");
-        let child = child_seed(7, "ecotope.layer", &hills);
-        assert_ne!(child, seed_for(7, "terrain.relief.hills"));
-        assert_ne!(child, seed_for(7, "hills"));
+    fn every_part_of_an_address_moves_its_copies() {
+        let pines = ChildKey::from_static("pines");
+        let firs = ChildKey::from_static("firs");
+        let here = AddressPrefix {
+            region: RegionId(5),
+            ecotope: 7,
+            layer: 9,
+        };
+        let region = RegionId(5 << 32);
+        let seeds = [
+            placement_seed(1, here, None),
+            placement_seed(2, here, None),
+            placement_seed(1, AddressPrefix { region, ..here }, None),
+            placement_seed(1, AddressPrefix { ecotope: 9, ..here }, None),
+            placement_seed(1, AddressPrefix { layer: 7, ..here }, None),
+            placement_seed(1, here, Some(&pines)),
+            placement_seed(1, here, Some(&firs)),
+        ];
+        for (i, a) in seeds.iter().enumerate() {
+            assert!(!seeds[i + 1..].contains(a), "{i}");
+        }
     }
 }

@@ -227,7 +227,7 @@ impl Editor {
             ui.add(DragValue::new(&mut options.seed).speed(1));
             if ui
                 .button("Reroll")
-                .on_hover_text("New World seed  ·  R")
+                .on_hover_text("New seed  ·  R")
                 .clicked()
             {
                 options.seed = next_seed(options.seed);

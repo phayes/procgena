@@ -205,7 +205,7 @@ impl Skeleton {
 }
 
 /// Grows every slot's cluster specimen. A tree outside a World uses the
-/// cluster settings' own seed as the World seed, so every tree with the
+/// cluster settings' own seed as the base seed, so every tree with the
 /// same cluster settings shares the same specimens.
 ///
 /// # Panics

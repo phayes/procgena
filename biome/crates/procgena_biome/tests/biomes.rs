@@ -220,7 +220,7 @@ fn a_biome_on_the_default_terrain_still_writes_it() {
 
 #[test]
 fn hard_filters_use_the_actual_ground_at_each_instance() {
-    use procgena_terrain::{Flags, Landform};
+    use procgena_terrain::{Flags, Landform, STEEP_SLOPE, SampleDetail};
     let mut biome = BiomeRecipe::find(&support::library(), "pine_glade")
         .unwrap()
         .biome;
@@ -239,12 +239,20 @@ fn hard_filters_use_the_actual_ground_at_each_instance() {
     assert!(!plants.is_empty());
     for plant in plants {
         let p = plant.transform.translation;
-        assert!(matches!(
-            terrain
-                .annotate(DVec2::new(p.x.into(), p.z.into()))
-                .landform,
-            Landform::Plain | Landform::Valley | Landform::Basin
-        ));
+        let p = DVec2::new(p.x.into(), p.z.into());
+        let sample = terrain.query(p, SampleDetail::Labels);
+        let landform = sample.labels.unwrap().landform;
+        // Placement reads slopes on the GPU, which rounds them differently
+        // from the CPU, so a copy may stand just past the limit of a plain.
+        let slope = sample.measures.unwrap().slope;
+        let at_the_limit = landform == Landform::Slope && slope < STEEP_SLOPE + 0.0005;
+        assert!(
+            matches!(
+                landform,
+                Landform::Plain | Landform::Valley | Landform::Basin
+            ) || at_the_limit,
+            "{landform:?} with slope {slope} at {p}"
+        );
     }
     biome.ecotope_rules[0].required = Flags::ROAD_BANK;
     let filtered = biome.place(&terrain, input).unwrap();

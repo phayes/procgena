@@ -471,22 +471,21 @@ impl StoneOptions {
     }
 
     /// Returns the settings of shape `slot` in a set of related rocks built
-    /// from these settings, in a World seeded with `world_seed`.
+    /// from these settings, for base seed `base_seed`.
     ///
     /// The set is a pool: these settings plus `stretch_jitter`, whatever
-    /// their own [`default_seed`](Self::default_seed). Slot `slot`'s seed is the
-    /// [`SpecimenId`] seed of that pool and slot in `world_seed`'s World, so
-    /// every World grows its own shapes, and each slot's shape is the same
-    /// wherever it is used in one World. A set built on its own, outside any
-    /// World, passes its own seed as `world_seed`.
+    /// their own [`default_seed`](Self::default_seed). A slot has the same
+    /// shape wherever the set is used with one base seed, and another shape
+    /// with another base seed. For a set built on its own, outside any
+    /// World, pass its own `default_seed` as `base_seed`.
     ///
     /// Each of the shape's [`stretch`](Self::stretch) axes is also reduced
     /// by a repeatable random share of up to `stretch_jitter`: 0.3 shrinks
     /// each axis to between 70% and 100%. Pass a `stretch_jitter` of at
     /// least 0 and below 1; this method does not check it.
-    pub fn variant(&self, world_seed: u32, slot: u32, stretch_jitter: f32) -> StoneOptions {
+    pub fn variant(&self, base_seed: u32, slot: u32, stretch_jitter: f32) -> StoneOptions {
         let mut options = self.clone();
-        options.default_seed = self.variant_id(world_seed, slot, stretch_jitter).seed();
+        options.default_seed = self.variant_id(base_seed, slot, stretch_jitter).seed();
         for (axis, stretch) in options.stretch.iter_mut().enumerate() {
             *stretch *= 1.0 - stretch_jitter * unit_hash(options.default_seed, axis as u32);
         }
@@ -494,10 +493,10 @@ impl StoneOptions {
     }
 
     /// The [`SpecimenId`] of shape `slot` in the set [`variant`](Self::variant)
-    /// draws from, in a World seeded with `world_seed`.
-    pub fn variant_id(&self, world_seed: u32, slot: u32, stretch_jitter: f32) -> SpecimenId {
+    /// draws from, for base seed `base_seed`.
+    pub fn variant_id(&self, base_seed: u32, slot: u32, stretch_jitter: f32) -> SpecimenId {
         let pool = PoolId::new(STONE_KIND, OptionsHash::of(&(self, stretch_jitter)));
-        SpecimenId::new(world_seed, pool, slot)
+        SpecimenId::new(base_seed, pool, slot)
     }
 }
 

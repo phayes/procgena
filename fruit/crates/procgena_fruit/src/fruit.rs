@@ -35,18 +35,18 @@ pub struct Fruit {
 }
 
 impl Fruit {
-    /// Grows specimen `slot` of `options`' pool in a World seeded with
-    /// `world_seed`. The same inputs always grow the same cluster.
+    /// Grows specimen `slot` of `options`' pool for base seed `base_seed`.
+    /// The same inputs always grow the same cluster.
     ///
     /// # Errors
     ///
     /// Returns invalid settings or a GPU generation failure.
-    pub fn new(options: FruitOptions, world_seed: u32, slot: u32) -> Result<Self, OptionsError> {
+    pub fn new(options: FruitOptions, base_seed: u32, slot: u32) -> Result<Self, OptionsError> {
         options.validate()?;
         Self::with_compute(
             &Compute::headless().map_err(OptionsError::Gpu)?,
             options,
-            world_seed,
+            base_seed,
             slot,
         )
     }
@@ -58,11 +58,11 @@ impl Fruit {
     pub fn with_compute(
         compute: &Compute,
         options: FruitOptions,
-        world_seed: u32,
+        base_seed: u32,
         slot: u32,
     ) -> Result<Self, OptionsError> {
         options.validate()?;
-        let id = options.specimen_id(world_seed, slot);
+        let id = options.specimen_id(base_seed, slot);
         let skeleton = gpu::skeleton(compute, &options, id.seed())?;
         Ok(Self {
             options,
@@ -72,7 +72,7 @@ impl Fruit {
     }
 
     /// Grows the first specimen of a recipe on its own, using its
-    /// [`default_seed`](FruitOptions::default_seed) as the World seed.
+    /// [`default_seed`](FruitOptions::default_seed) as the base seed.
     ///
     /// # Errors
     ///

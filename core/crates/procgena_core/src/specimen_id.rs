@@ -1,8 +1,8 @@
 //! Ids for pools of specimens and for one specimen in a pool.
 
 use crate::content_hash::{ContentHash, ContentHasher, OptionsHash};
-use crate::hash::{derive_seed, salt, seed_for};
-use crate::seed::SPECIMEN_SEED;
+use crate::hash::salt;
+use crate::seed::specimen_seed;
 
 /// Which generator builds a specimen: tree, stone, mushroom and so on.
 ///
@@ -52,9 +52,10 @@ impl PoolId {
 /// can be keyed by it (with the detail level added for meshes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SpecimenId {
-    /// The World seed, or the asset's `default_seed` when it is built on its
-    /// own, outside any World. Each World grows its own specimens.
-    pub world_seed: u32,
+    /// The base seed (see [`WorldSeeds`](crate::WorldSeeds)), or the asset's
+    /// `default_seed` when it is built on its own, outside any World. All
+    /// Worlds of one base seed share their specimens.
+    pub base_seed: u32,
     /// The pool the specimen belongs to.
     pub pool: PoolId,
     /// The specimen's slot in its pool, from 0 up to the pool's budget.
@@ -62,31 +63,23 @@ pub struct SpecimenId {
 }
 
 impl SpecimenId {
-    /// The id of the specimen in `slot` of `pool`, in a World seeded with
-    /// `world_seed`.
-    pub const fn new(world_seed: u32, pool: PoolId, slot: u32) -> Self {
+    /// The id of the specimen in `slot` of `pool`, for base seed
+    /// `base_seed`.
+    pub const fn new(base_seed: u32, pool: PoolId, slot: u32) -> Self {
         Self {
-            world_seed,
+            base_seed,
             pool,
             slot,
         }
     }
 
-    /// The seed the generator builds this specimen from.
+    /// The seed the generator builds this specimen from: the
+    /// [`specimen_seed`] of its base seed and slot.
     ///
-    /// Every input of the id changes it: the World seed, the generator kind,
-    /// the options hash and the slot.
+    /// The pool doesn't change it, so specimens of different pools can have
+    /// equal seeds. Use the whole id to tell specimens apart.
     pub fn seed(&self) -> u32 {
-        let Self {
-            world_seed,
-            pool: PoolId { kind, options },
-            slot,
-        } = *self;
-        let mut seed = seed_for(world_seed, SPECIMEN_SEED);
-        seed = derive_seed(seed, kind.salt());
-        seed = derive_seed(seed, options.0 as u32);
-        seed = derive_seed(seed, (options.0 >> 32) as u32);
-        derive_seed(seed, slot)
+        specimen_seed(self.base_seed, self.slot)
     }
 }
 
@@ -106,15 +99,15 @@ impl ContentHash for PoolId {
     }
 }
 
-/// Writes the World seed, the pool, then the slot.
+/// Writes the base seed, the pool, then the slot.
 impl ContentHash for SpecimenId {
     fn content_hash(&self, hasher: &mut ContentHasher) {
         let Self {
-            world_seed,
+            base_seed,
             pool,
             slot,
         } = self;
-        hasher.write_u32(*world_seed);
+        hasher.write_u32(*base_seed);
         hasher.write(pool);
         hasher.write_u32(*slot);
     }
@@ -127,42 +120,29 @@ mod tests {
     const TREE: GeneratorKind = GeneratorKind::from_key("tree.generator.kind");
     const STONE: GeneratorKind = GeneratorKind::from_key("stone.generator.kind");
 
-    fn id(world_seed: u32, kind: GeneratorKind, options: u64, slot: u32) -> SpecimenId {
-        SpecimenId::new(world_seed, PoolId::new(kind, OptionsHash(options)), slot)
+    fn id(base_seed: u32, kind: GeneratorKind, options: u64, slot: u32) -> SpecimenId {
+        SpecimenId::new(base_seed, PoolId::new(kind, OptionsHash(options)), slot)
     }
 
     /// Reference values computed outside this crate, in Python, from the
-    /// published FNV-1a and PCG3D definitions. A failure means every
+    /// published FNV-1a, PCG and PCG3D definitions. A failure means every
     /// specimen in every World would change shape.
     #[test]
     fn seeds_match_reference_values() {
-        assert_eq!(id(0, TREE, 0, 0).seed(), 0xaae9_5777);
-        assert_eq!(id(42, TREE, 0x0123_4567_89ab_cdef, 3).seed(), 0xa1a1_b69f);
+        assert_eq!(id(0, TREE, 0, 0).seed(), 0x26b9_e85b);
+        assert_eq!(id(42, TREE, 0x0123_4567_89ab_cdef, 3).seed(), 0x6851_8a20);
     }
 
     #[test]
-    fn every_input_changes_the_seed() {
-        let base = id(42, TREE, 0x0123_4567_89ab_cdef, 3);
-        let others = [
-            id(43, TREE, 0x0123_4567_89ab_cdef, 3),
-            id(42, STONE, 0x0123_4567_89ab_cdef, 3),
-            id(42, TREE, 0x0123_4567_89ab_cdee, 3),
-            id(42, TREE, 0x0123_4566_89ab_cdef, 3),
-            id(42, TREE, 0x0123_4567_89ab_cdef, 4),
-        ];
-        let mut seeds = vec![base.seed()];
-        for other in others {
-            assert!(!seeds.contains(&other.seed()), "{other:?}");
-            seeds.push(other.seed());
+    fn a_slot_has_the_same_seed_in_every_pool() {
+        let oak = id(42, TREE, 0x0123_4567_89ab_cdef, 3);
+        for same in [id(42, TREE, 9, 3), id(42, STONE, 9, 3)] {
+            assert_ne!(oak, same);
+            assert_eq!(oak.seed(), same.seed());
         }
-    }
-
-    #[test]
-    fn slots_of_one_pool_get_distinct_seeds() {
-        let mut seeds: Vec<u32> = (0..256).map(|slot| id(42, TREE, 9, slot).seed()).collect();
-        seeds.sort_unstable();
-        seeds.dedup();
-        assert_eq!(seeds.len(), 256);
+        for other in [id(43, TREE, 9, 3), id(42, TREE, 9, 4)] {
+            assert_ne!(oak.seed(), other.seed(), "{other:?}");
+        }
     }
 
     #[test]

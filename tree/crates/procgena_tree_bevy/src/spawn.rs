@@ -270,7 +270,7 @@ pub(crate) struct TreeKey(TreeCacheKey);
 
 impl TreeKey {
     /// The tree's specimen id: slot 0 of its pool, with its build seed (its
-    /// options' `default_seed`) in the World seed's place.
+    /// options' `default_seed`) as the base seed.
     pub(crate) fn specimen_id(self) -> SpecimenId {
         SpecimenId::new(self.0.seed as u32, self.0.pool, 0)
     }

@@ -195,11 +195,11 @@ pub(super) fn slot_identity(
     key: &ChildKey,
     slot: u32,
 ) -> (u32, Option<procgena_core::SpecimenId>) {
-    let seed = layer.variant_seed(key, slot);
+    let seed = layer.specimen_seed(slot);
     if let procgena_biome::AssetOptions::Flora(o) = layer.settings.entries[key].asset.options() {
         (
             procgena_flora::slot_seed(seed),
-            Some(o.specimen_id(layer.specimen_seed(key), slot)),
+            Some(o.specimen_id(layer.base_seed(), slot)),
         )
     } else {
         (seed, None)

@@ -7,11 +7,12 @@ use super::*;
 use crate::{Algorithm, BlendedLand, Entry, Instance, Layer, PlacementInput, coverage::Transition};
 use glam::{Affine3A, DVec2, I64Vec2, Vec2};
 use procgena_core::{
-    AddressPrefix, CellId, ChildKey, Ground, GroundShape, HeightGrid, child_seed,
+    AddressPrefix, CellId, ChildKey, Ground, GroundShape, HeightGrid,
     placement::{
         DEFAULT_SPACING_ROUNDS, Disc, Fixed2, FixedRect, Footprints, Lattice, Mask, MaskLayer,
         lattice::{chance, to_fixed, to_metres},
     },
+    placement_seed,
 };
 use procgena_terrain::{Boundary, RegionKey, Terrain};
 use procgena_terrain_gpu::{
@@ -1627,7 +1628,7 @@ impl Engine {
                         let at = I64Vec2::new(origin.x, origin.z);
                         let patches = I64Vec2::splat(patch);
                         Species {
-                            stream: child_seed(src.seed, "ecotope.entry", key),
+                            stream: placement_seed(src.input.seeds.world, src.prefix, Some(key)),
                             variants: d.variants,
                             density: e.instance_density(),
                             spacing: to_fixed(f64::from(d.spacing)) as i32,
@@ -2222,6 +2223,7 @@ mod tests {
         PlacementArea,
     };
     use procgena_core::library::{Library, assets_dir};
+    use procgena_core::{WorldSeeds, choose_slot, hash::pcg};
 
     thread_local! {
         /// Overrides the room for a tile's candidates.
@@ -2262,7 +2264,11 @@ mod tests {
         let biomes = ["rock_garden", "pine_glade"]
             .map(|name| Arc::new(crate::BiomeRecipe::find(library, name).unwrap().biome));
         let graph = procgena_terrain::RegionGraph::new(Default::default(), 11).unwrap();
-        let land = BlendedLand::new(graph, 11, Default::default(), move |key| {
+        let seeds = WorldSeeds {
+            base: 11,
+            world: 11,
+        };
+        let land = BlendedLand::new(graph, seeds, Default::default(), move |key| {
             Ok(biomes[key.0.y.rem_euclid(2) as usize].clone())
         })
         .unwrap();
@@ -2310,6 +2316,37 @@ mod tests {
             .unwrap();
         let read = gpu.read(encoder, &[(&samples, 0, bytes)]).unwrap();
         bytemuck::pod_collect_to_vec(&read[0])
+    }
+
+    /// `SLOT_SALT` in placement.wesl.
+    const SLOT_SALT: u32 = 0x510e_527f;
+
+    #[test]
+    fn the_gpu_chooses_the_slots_that_choose_slot_does() {
+        let library = crate::library::test_library();
+        let recipe = library.resolve::<EcotopeRecipe>("pine_stand").unwrap();
+        let mut ecotope = recipe.ecotope.clone();
+        for variants in [1, 4, 32] {
+            for entry in ecotope
+                .layers
+                .values_mut()
+                .flat_map(|l| l.entries.values_mut())
+            {
+                entry.placement.variants = variants;
+            }
+            let area = PlacementArea::new(DVec2::new(-40., 25.), Vec2::splat(48.));
+            let placed = ecotope.place_flat(area, 5).unwrap();
+            let mut copies = 0;
+            for layer in placed.layers() {
+                let grid = Lattice::new(layer.settings.cell);
+                for copy in layer.copies() {
+                    let key = pcg(grid.hash(layer.seed(), copy.address.cell) ^ SLOT_SALT);
+                    assert_eq!(copy.variant, choose_slot(key, variants));
+                    copies += 1;
+                }
+            }
+            assert!(copies > 50, "{copies}");
+        }
     }
 
     #[test]
@@ -2591,7 +2628,7 @@ mod tests {
                 exclude,
                 ..PlacementInput::new(&procgena_core::FlatGround, area, 5)
             };
-            let sources = [Source::alone(ecotope, input)];
+            let sources = [Source::new(ecotope, input)];
             let ground = |_| Some(input.ground);
             let placed = evaluate(&sources, ground, None, None, Surface::Flat, known).unwrap();
             let layers = placed.layers().iter();

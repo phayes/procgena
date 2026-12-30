@@ -149,14 +149,10 @@ fn links_change_no_specimen_or_placement() {
     for (a, b) in plain.layers().iter().zip(from_links.layers()) {
         assert!(!a.copies().is_empty());
         assert_eq!(a.copies(), b.copies());
-        for key in a.settings.entries.keys() {
-            for slot in 0..3 {
-                assert_eq!(
-                    a.variant_seed(key, slot),
-                    b.variant_seed(key, slot),
-                    "{key}"
-                );
-            }
+        assert_eq!(a.base_seed(), b.base_seed());
+        for (key, entry) in &a.settings.entries {
+            let linked = &b.settings.entries[key];
+            assert_eq!(entry.asset.options(), linked.asset.options(), "{key}");
         }
     }
 }

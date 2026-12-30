@@ -75,8 +75,9 @@ struct Rendered(bool);
 pub struct EcotopeParams {
     /// The Ecotope to place.
     pub ecotope: Arc<Ecotope>,
-    /// The seed to place it with, such as its
-    /// [`default_seed`](Ecotope::default_seed).
+    /// The base seed to place it with, such as its
+    /// [`default_seed`](Ecotope::default_seed). It picks both where copies
+    /// stand and the shapes of the specimens they draw.
     pub seed: u32,
     /// The ground its copies stand on.
     pub ground: Arc<dyn Ground>,
@@ -526,6 +527,7 @@ fn unchanged(old: &Drawn, params: &EcotopeParams, placement: &GpuPlacement, inde
     old.params.same_ground(params)
         && old_placement.compute().is_same(placement.compute())
         && old_layer.seed() == layer.seed()
+        && old_layer.base_seed() == layer.base_seed()
         && old.params.ecotope.layers.get(key) == params.ecotope.layers.get(key)
         && above.len() == old_above.len()
         && above
@@ -1096,7 +1098,7 @@ ecotope:
             .unwrap();
         let mut expected = BTreeMap::new();
         for copy in layer.copies() {
-            let seed = layer.variant_seed(&copy.entry, copy.variant);
+            let seed = layer.specimen_seed(copy.variant);
             *expected.entry(seed).or_insert(0) += 1;
         }
         assert!(layer.copies().len() > 2);

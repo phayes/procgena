@@ -3,9 +3,9 @@
 use std::fmt;
 
 use glam::Vec3;
-use procgena_core::SpecimenId;
 use procgena_core::chain::Step;
 use procgena_core::placement::Placement;
+use procgena_core::specimen_seed;
 use procgena_specimen::{Specimen, SurfaceError, TagFilter};
 use serde::{Deserialize, Serialize};
 
@@ -25,8 +25,8 @@ pub const MAX_SITES: u32 = 20_000;
 pub struct AttachmentOptions {
     /// [`AttachedMushrooms::on`] uses it directly: it picks the growing
     /// spots, sizes, turns, which variant grows at each spot and how each
-    /// spot's cluster is laid out, and stands in for the World seed of the
-    /// variants' specimen ids, so it picks their shapes too. The same seed,
+    /// spot's cluster is laid out, and is the base seed of the variants'
+    /// specimen ids, so it picks their shapes too. The same seed,
     /// settings and host always give the same attachment.
     pub default_seed: u32,
     /// Which parts of the host mushrooms grow on, chosen by their tags, such
@@ -189,8 +189,8 @@ impl AttachedMushrooms {
     /// different bodies. For a single mushroom these are the specimens in
     /// slots 0, 1, … of the mushroom's pool; for a cluster they are the
     /// bodies of the specimen in slot 0. Each specimen is seeded from its
-    /// [`SpecimenId`], with [`AttachmentOptions::default_seed`] as the World
-    /// seed, and the mushroom's own
+    /// [`SpecimenId`](procgena_core::SpecimenId), with
+    /// [`AttachmentOptions::default_seed`] as the base seed, and the mushroom's own
     /// [`default_seed`](MushroomOptions::default_seed) is not used.
     ///
     /// Mushrooms grow only on the parts of the host's most detailed level
@@ -233,8 +233,7 @@ impl AttachedMushrooms {
         options.validate()?;
         mushroom.validate()?;
         let cluster = &mushroom.cluster;
-        let pool = mushroom.pool();
-        let specimen_seed = |slot| SpecimenId::new(options.default_seed, pool, slot).seed();
+        let specimen_seed = |slot| specimen_seed(options.default_seed, slot);
         let bodies = if cluster.stems == 1 {
             (0..cluster.variants)
                 .map(|slot| MushroomBody::single(gpu, mushroom, specimen_seed(slot)))

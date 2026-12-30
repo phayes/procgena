@@ -8,7 +8,7 @@ use crate::{
     coverage::{place_resolved, transitions},
 };
 use glam::DVec2;
-use procgena_core::FlatGround;
+use procgena_core::{FlatGround, WorldSeeds};
 use procgena_terrain::{
     ElevationOptions, RegionGraph, RegionKey, TerrainOptions, WorldScale,
     cover_map::CoverMap,
@@ -39,7 +39,7 @@ type Biomes = dyn Fn(RegionKey) -> Result<Arc<Biome>, String> + Send + Sync;
 pub struct BlendedLand {
     graph: Arc<RegionGraph>,
     warp: Warp,
-    seed: u32,
+    seeds: WorldSeeds,
     elevation: ElevationOptions,
     scale: WorldScale,
     biomes: Arc<Biomes>,
@@ -51,29 +51,35 @@ pub struct BlendedLand {
 }
 
 impl BlendedLand {
-    /// Makes a World with seed `seed` on the regions of `graph`. `biomes`
-    /// gives the Biome of each region. It is called often and from several
-    /// threads, and must always give a region the same Biome.
+    /// Makes a World from `seeds` on the regions of `graph`, which must be
+    /// made with the same World seed. `biomes` gives the Biome of each
+    /// region. It is called often and from several threads, and must always
+    /// give a region the same Biome.
     ///
     /// # Errors
     ///
     /// If the graph's border warp is out of range.
     pub fn new(
         graph: RegionGraph,
-        seed: u32,
+        seeds: WorldSeeds,
         elevation: ElevationOptions,
         biomes: impl Fn(RegionKey) -> Result<Arc<Biome>, String> + Send + Sync + 'static,
     ) -> Result<Self, String> {
         Ok(Self {
-            warp: Warp::new(seed, &graph.options().warp).map_err(|e| e.to_string())?,
-            map: Arc::new(CoverMap::new(&graph, seed)),
+            warp: Warp::new(seeds.world, &graph.options().warp).map_err(|e| e.to_string())?,
+            map: Arc::new(CoverMap::new(&graph, seeds.world)),
             graph: Arc::new(graph),
-            seed,
+            seeds,
             elevation,
             scale: WorldScale::default(),
             biomes: Arc::new(biomes),
             blends: None,
         })
+    }
+
+    /// The seeds given to [`new`](Self::new).
+    pub fn seeds(&self) -> WorldSeeds {
+        self.seeds
     }
 
     /// Stretches the landscape by `scale` and turns off [ground
@@ -233,10 +239,11 @@ impl BlendedLand {
             regions = wider;
         };
 
-        let offers = offers(&biomes, self.seed);
+        let offers = offers(&biomes);
         let fields = transitions(&offers)?;
         let request = PlacementInput {
             ground: &FlatGround,
+            seeds: self.seeds,
             ..request
         };
         let surface = Surface::Blended(self, &fields);
@@ -264,11 +271,11 @@ impl BlendedLand {
     }
 }
 
-/// The offers of every one of `biomes` in a World seeded with `seed`.
-pub(crate) fn offers(biomes: &[(RegionKey, Arc<Biome>)], seed: u32) -> Vec<CoverageOffer<'_>> {
+/// The offers of every one of `biomes`.
+pub(crate) fn offers(biomes: &[(RegionKey, Arc<Biome>)]) -> Vec<CoverageOffer<'_>> {
     biomes
         .iter()
-        .flat_map(|(key, biome)| biome.offers(seed, key.id()))
+        .flat_map(|(key, biome)| biome.offers(key.id()))
         .collect()
 }
 
@@ -278,7 +285,7 @@ impl BlendSource for BlendedLand {
     }
 
     fn seed(&self) -> u32 {
-        self.seed
+        self.seeds.world
     }
 
     fn elevation(&self) -> &ElevationOptions {
@@ -286,7 +293,7 @@ impl BlendSource for BlendedLand {
     }
 
     fn terrain(&self, key: RegionKey) -> Result<TerrainOptions, String> {
-        Ok(self.biome(key)?.terrain_options(self.seed))
+        Ok(self.biome(key)?.terrain_options(self.seeds.world))
     }
 
     fn scale(&self) -> WorldScale {

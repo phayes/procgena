@@ -44,10 +44,9 @@ fn hashes_are_pinned() {
     for (key, value) in pinned {
         assert_eq!(hash(&recipe(key).mushroom), value, "{key}");
     }
-    // The seed of slot 0 of the default pool in a World (or attachment) seeded
-    // with 1.
+    // The seed of slot 0 of the default pool for base seed 1.
     let pool = MushroomOptions::default().pool();
-    assert_eq!(SpecimenId::new(1, pool, 0).seed(), 0xd362_d2a1);
+    assert_eq!(SpecimenId::new(1, pool, 0).seed(), 0xaec6_d135);
 }
 
 #[test]

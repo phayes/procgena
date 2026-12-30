@@ -98,13 +98,13 @@ impl TreeOptions {
         PoolId::new(TREE_KIND, self.options_hash())
     }
 
-    /// Specimen `slot` of this pool in a World with seed `world_seed`.
+    /// Specimen `slot` of this pool for base seed `base_seed`.
     ///
     /// Its [`SpecimenId::seed`] is the seed that specimen grows from. A tree
     /// built on its own uses its [`default_seed`](Self::default_seed) as the
-    /// World seed.
-    pub fn specimen_id(&self, world_seed: u32, slot: u32) -> SpecimenId {
-        SpecimenId::new(world_seed, self.pool_id(), slot)
+    /// base seed.
+    pub fn specimen_id(&self, base_seed: u32, slot: u32) -> SpecimenId {
+        SpecimenId::new(base_seed, self.pool_id(), slot)
     }
 
     /// The key of the shape these settings grow, and the detail it is built

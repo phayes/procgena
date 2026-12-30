@@ -600,7 +600,7 @@ fn show_ecotope(
             }
             let mut pool = StonePool::new(stone, entry.placement.variants);
             pool.stretch_jitter = 0.;
-            pool.world_seed = layer.specimen_seed(key);
+            pool.base_seed = layer.base_seed();
             let handle = pools.add(pool);
             for copy in layer.copies().iter().filter(|c| c.entry == *key) {
                 commands.spawn((

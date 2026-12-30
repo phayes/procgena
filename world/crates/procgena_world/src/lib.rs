@@ -2,9 +2,9 @@
 //!
 //! A World is the whole map: the plane split into regions, each region
 //! filled by its own Biome, all standing on land that joins without seams
-//! at the borders. One World seed fixes everything in it.
+//! at the borders. One base seed fixes everything in it.
 //!
-//! [`WorldOptions`] set the World's seed, its scale, how it is split into
+//! [`WorldOptions`] set the base seed, the World's scale, how it is split into
 //! regions, the world elevation E, and how each region's Biome is chosen:
 //! smooth selector fields (ruggedness and moisture) read with E at each
 //! region, rules that turn those values into Biomes or, optionally,
@@ -36,7 +36,7 @@
 //! let world = World::with_biomes(medium.world.clone(), biomes)?;
 //! let p = DVec2::new(500.0, 2500.0);
 //! let biome = world.biome_at(p);
-//! println!("{} (seed {}) on E = {} m", biome.recipe.name, biome.seed, biome.fields.elevation);
+//! println!("{} on E = {} m", biome.recipe.name, biome.fields.elevation);
 //! // `world.terrain()` is the land: pass it to `procgena_terrain_gpu` to sample it.
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```

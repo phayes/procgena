@@ -12,8 +12,9 @@
 //! belongs to a recipe and the seed it is built from, so this example
 //! builds every built-in stone, dead wood and mushroom recipe once at its
 //! own `default_seed`, waits until each impostor is baked (or read back)
-//! and saved, and exits. A copy placed in a World grows from another seed,
-//! so it has an impostor of its own, baked when it is first drawn. The
+//! and saved, and exits. The copies in an Ecotope or a World draw other
+//! specimens, grown from seeds made from the base seed, and their impostors
+//! are baked when they are first drawn. The
 //! example opens no window, but needs a GPU.
 //!
 //! Options:

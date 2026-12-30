@@ -23,7 +23,7 @@ pub(super) fn draw(
     let groups: Vec<_> = groups
         .map(|group| ClumpGroup {
             copies: group.copies,
-            seed: layer.variant_seed(key, group.variant),
+            seed: layer.specimen_seed(group.variant),
         })
         .collect();
     if groups.is_empty() {
@@ -120,7 +120,7 @@ mod tests {
         for (group, variant) in drawn.groups.iter().zip(variants) {
             let own = copies.iter().filter(|copy| copy.variant == variant);
             assert_eq!(group.copies.len(), own.count());
-            assert_eq!(group.seed, layer.variant_seed(entry, variant));
+            assert_eq!(group.seed, layer.specimen_seed(variant));
         }
 
         // Each cover draws the ranges of its own species, and together they
@@ -135,7 +135,7 @@ mod tests {
             let own = own.filter(|group| (group.entry == *entry) == bracken);
             let own: Vec<_> = own
                 .map(|group| ClumpGroup {
-                    seed: layer.variant_seed(&group.entry, group.variant),
+                    seed: layer.specimen_seed(group.variant),
                     copies: group.copies,
                 })
                 .collect();

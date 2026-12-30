@@ -18,7 +18,9 @@ use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
 use procgena_biome::{AssetOptions, Ecotope, GpuLayer, Mask, PlacementArea, PlacementInput};
 use procgena_core::chain::{DistanceChain, Lod, Step, ViewScale};
-use procgena_core::{ContentHasher, Ground, LodRange, PoolId, Quality, SpecimenId, content_hash};
+use procgena_core::{
+    ContentHasher, Ground, LodRange, PoolId, Quality, SpecimenId, content_hash, specimen_seed,
+};
 use procgena_core_bevy::instanced::{
     InstanceBatch, InstancedCopies, InstancedCopy, InstancedPart, InstancedSlot, PartMesh,
     PlacedBuffer, PlacedCopies, PlacedGroup,
@@ -724,8 +726,7 @@ fn placed_clusters(
         let AssetOptions::Mushroom(base) = entry.asset.options() else {
             return None;
         };
-        let seed = layer.specimen_seed(&group.entry);
-        let id = SpecimenId::new(seed, base.pool(), group.variant);
+        let id = SpecimenId::new(layer.base_seed(), base.pool(), group.variant);
         let game_level = content_hash(&base.game_level);
         Some(((id, game_level), base, group.copies))
     })
@@ -820,7 +821,7 @@ fn build(gpu: &Compute, input: &Input, known: &KnownClusters) -> Result<Built, M
                         continue;
                     };
                     for slot in 0..entry.placement.variants {
-                        let id = SpecimenId::new(layer.specimen_seed(key), base.pool(), slot);
+                        let id = SpecimenId::new(layer.base_seed(), base.pool(), slot);
                         let offset = variants.len() as u32;
                         let mushroom = grow(gpu, base, id, &mut variants, &mut pieces)?;
                         for copy in layer
@@ -932,17 +933,17 @@ fn grow(
     Ok(mushroom)
 }
 
-/// The specimen a instanced body belongs to, and its piece (its place among
-/// the specimen's bodies): the body's pool in the World seeded with
-/// `world_seed`, at the slot below `slots` whose specimen seed grew it.
+/// The specimen an instanced body belongs to, and its piece (its place among
+/// the specimen's bodies): the body's pool for base seed `base_seed`, at the
+/// slot below `slots` whose specimen seed grew it.
 ///
 /// A body that no such slot grew (which an attachment never makes) gets slot
 /// `u32::MAX`, past any real slot.
-fn body_piece(body: BodyId, world_seed: u32, slots: u32) -> (SpecimenId, u32) {
+fn body_piece(body: BodyId, base_seed: u32, slots: u32) -> (SpecimenId, u32) {
     let slot = (0..slots)
-        .find(|&slot| SpecimenId::new(world_seed, body.pool, slot).seed() == body.seed)
+        .find(|&slot| specimen_seed(base_seed, slot) == body.seed)
         .unwrap_or(u32::MAX);
-    (SpecimenId::new(world_seed, body.pool, slot), body.index)
+    (SpecimenId::new(base_seed, body.pool, slot), body.index)
 }
 
 /// The details a mushroom made from `options` is drawn at: its game level
@@ -1887,7 +1888,7 @@ ecotope:
                 panic!("only mushrooms grow here");
             };
             let mut options = base.clone();
-            options.default_seed = layer.variant_seed(&variant.entry, variant.variant);
+            options.default_seed = layer.specimen_seed(variant.variant);
             let grown = Mushroom::new(options).unwrap();
             largest = largest.max(grown.members().len());
             for member in grown.members() {

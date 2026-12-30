@@ -29,9 +29,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorldOptions {
-    /// The World seed. Everything in the World comes from it: the region
-    /// graph, E, the selector fields, every region's Biome and Terrain
-    /// seeds. The same seed and settings always give the same World.
+    /// The base seed. Everything in the World comes from it: the regions,
+    /// the land, each region's Biome, where copies stand, and the shapes of
+    /// the specimens they draw. The same seed and settings always give the
+    /// same World. See [`World::seeds`](crate::World::seeds).
     pub seed: u32,
     /// How much the World stretches its landscape: see [`WorldScale`].
     pub scale: WorldScale,

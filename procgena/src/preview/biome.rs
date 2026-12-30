@@ -8,7 +8,7 @@ use procgena_biome::{
     Biome, BlendedLand, EcotopePlacement, EcotopeRule, PlacementArea, PlacementInput,
     SurveyCoverage, SurveyGrid,
 };
-use procgena_core::{FlatGround, Ground, GroundSample};
+use procgena_core::{FlatGround, Ground, GroundSample, WorldSeeds};
 use procgena_gpu::Specimen;
 use procgena_terrain::{BorderWarp, ElevationOptions, Labels, RegionKey};
 use std::{collections::BTreeSet, sync::Arc};
@@ -23,7 +23,7 @@ const SURROUNDINGS: f64 = 1.1;
 pub(super) struct Biomes {
     pub centre: Arc<Biome>,
     pub around: Arc<Biome>,
-    /// The World seed.
+    /// The base seed. The World seed comes from it: see [`WorldSeeds`].
     pub seed: u32,
     /// Controls the shape of ground borders between regions.
     pub warp: BorderWarp,
@@ -297,10 +297,10 @@ impl Region {
     /// The land around the region at the World's origin. A `thumbnail` has
     /// fewer samples.
     pub fn with_detail(biomes: &Biomes, thumbnail: bool) -> Result<Arc<Region>, String> {
-        let seed = biomes.seed;
-        let graph = regions(biomes.warp, seed)?;
+        let seeds = WorldSeeds::new(biomes.seed);
+        let graph = regions(biomes.warp, seeds.world)?;
         let around = biomes.around.clone();
-        let ground = BlendedLand::new(graph, seed, ElevationOptions::default(), move |_| {
+        let ground = BlendedLand::new(graph, seeds, ElevationOptions::default(), move |_| {
             Ok(around.clone())
         })?;
         let key = ground
@@ -318,7 +318,7 @@ impl Region {
         let recipes = [&biomes.centre, &biomes.around].map(|biome| Specimen {
             kind: crate::recipes::TERRAIN,
             value: Arc::new(procgena_core::recipe::to_value(
-                &biome.terrain_options(seed),
+                &biome.terrain_options(seeds.world),
             )),
         });
 

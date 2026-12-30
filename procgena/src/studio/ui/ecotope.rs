@@ -87,7 +87,7 @@ pub(super) fn key_controls(ui: &mut Ui, key: &str) -> Option<String> {
                 .data_mut(|d| d.get_temp::<String>(id))
                 .unwrap_or_else(|| key.into());
             ui.add(TextEdit::singleline(&mut text).desired_width(142.));
-            ui.weak("A new key changes the seed.");
+            ui.weak("A new key moves the copies.");
             if let Err(e) = ChildKey::new(&text) {
                 ui.colored_label(Color32::LIGHT_RED, e.to_string());
             } else if ui.button("Apply key").clicked() {

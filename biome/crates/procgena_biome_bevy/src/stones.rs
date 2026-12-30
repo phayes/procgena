@@ -20,14 +20,25 @@ pub(crate) struct PooledClass {
 }
 
 /// The pool assets drawing the classes on screen, each kept while some
-/// class with equal settings is drawn, so a redrawn layer reuses its
-/// generated shapes.
+/// class on screen could draw from it, so a redrawn layer, or another entry
+/// with the same stone, reuses its generated shapes.
 #[derive(Resource, Default)]
 pub(crate) struct ClassPools(Vec<(StonePool, Handle<StonePool>)>);
 
-/// Gives each new [`PooledClass`] its pool asset, reusing an equal one, and
-/// the [`PlacedStones`] that draw it. Forgets pools no class draws any
-/// more. Does nothing until the stone plugin's pools are set up.
+/// Whether `pool` holds every shape of `wanted`: the same stone and seed,
+/// with at least as many variants.
+fn holds(pool: &StonePool, wanted: &StonePool) -> bool {
+    pool.variants >= wanted.variants
+        && *pool
+            == StonePool {
+                variants: pool.variants,
+                ..wanted.clone()
+            }
+}
+
+/// Gives each new [`PooledClass`] its pool asset, reusing one that holds its
+/// shapes, and the [`PlacedStones`] that draw it. Forgets pools no class
+/// needs any more. Does nothing until the stone plugin's pools are set up.
 pub(crate) fn spawn_pooled_stones(
     mut commands: Commands,
     added: Query<(Entity, &PooledClass), Added<PooledClass>>,
@@ -40,9 +51,12 @@ pub(crate) fn spawn_pooled_stones(
         return;
     };
 
-    // Each new class's pool and stones.
-    for (entity, class) in &added {
-        let handle = match pools.0.iter().find(|(pool, _)| *pool == class.pool) {
+    // Each new class's pool and stones. Classes with the most variants come
+    // first, so smaller ones of the same stone share their pools.
+    let mut added: Vec<_> = added.iter().collect();
+    added.sort_by_key(|(_, class)| std::cmp::Reverse(class.pool.variants));
+    for (entity, class) in added {
+        let handle = match pools.0.iter().find(|(pool, _)| holds(pool, &class.pool)) {
             Some((_, handle)) => handle.clone(),
             None => {
                 let handle = assets.add(class.pool.clone());
@@ -57,10 +71,10 @@ pub(crate) fn spawn_pooled_stones(
         });
     }
 
-    // Drop the pools no class on screen draws.
+    // Drop the pools no class on screen could draw from.
     if removed.read().count() > 0 {
         pools
             .0
-            .retain(|(pool, _)| drawn.iter().any(|class| class.pool == *pool));
+            .retain(|(pool, _)| drawn.iter().any(|class| holds(pool, &class.pool)));
     }
 }

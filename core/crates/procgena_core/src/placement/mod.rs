@@ -11,6 +11,7 @@ pub use mask::{FOOTPRINT_TEXEL_SHIFT, MaskLayer};
 
 use glam::{DVec2, Mat3, Quat, Vec2, Vec3};
 
+use crate::WorldSeeds;
 use crate::address::AddressPrefix;
 use crate::ground::{Ground, GroundSample};
 
@@ -91,7 +92,7 @@ impl<F: Fn(DVec2) -> f32 + Send + Sync> Mask for F {
 }
 
 /// What every Layer gets from the level above it: where the ground is,
-/// where copies may stand, which stretch of ground to fill, a seed, how its
+/// where copies may stand, which stretch of ground to fill, the seeds, how its
 /// copies are addressed, and what it must keep clear of.
 ///
 /// The same input and options always give the same copies.
@@ -104,9 +105,9 @@ pub struct PlacementInput<'a> {
     /// The stretch of ground to fill: the Layer places the copies whose
     /// lattice cell's corner lies inside it (see [`PlacementArea::bounds`]).
     pub area: PlacementArea,
-    /// Picks where copies stand and how each one varies. Different seeds
-    /// give different copies over the same ground.
-    pub seed: u32,
+    /// The World seed picks where copies stand and how each is scaled and
+    /// turned. The base seed picks the specimens they show.
+    pub seeds: WorldSeeds,
     /// What every copy's address starts with: the region, Ecotope and
     /// Layer that placed it. [`AddressPrefix::ALONE`] for a Layer built
     /// on its own.
@@ -118,13 +119,14 @@ pub struct PlacementInput<'a> {
 
 impl<'a> PlacementInput<'a> {
     /// An input over `area` of `ground`, with no mask, no exclusions and the
-    /// address prefix of a Layer built on its own.
-    pub fn new(ground: &'a dyn Ground, area: PlacementArea, seed: u32) -> Self {
+    /// address prefix of a Layer built on its own. The copies are those of
+    /// the first World of `base_seed`: see [`WorldSeeds::new`].
+    pub fn new(ground: &'a dyn Ground, area: PlacementArea, base_seed: u32) -> Self {
         Self {
             ground,
             mask: None,
             area,
-            seed,
+            seeds: WorldSeeds::new(base_seed),
             prefix: AddressPrefix::ALONE,
             exclude: None,
         }

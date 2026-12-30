@@ -7,6 +7,7 @@ use std::borrow::Cow;
 
 use glam::{DVec2, IVec2};
 use procgena_biome::BiomeRecipe;
+use procgena_core::world_seed;
 use procgena_terrain::{
     ElevationOptions, NoiseLayer, RegionId, RegionKey, TerrainGenerator, fixtures,
 };
@@ -147,7 +148,7 @@ fn biomes_follow_the_selector_fields() {
 }
 
 #[test]
-fn neighbours_may_share_a_biome_type_but_not_a_seed() {
+fn neighbours_may_share_a_biome_but_not_a_terrain_seed() {
     let world = common::world(WorldOptions {
         biomes: all_plains(),
         ..WorldOptions::default()
@@ -155,9 +156,37 @@ fn neighbours_may_share_a_biome_type_but_not_a_seed() {
     .expect("valid World");
     let a = RegionKey(IVec2::ZERO).id();
     let b = neighbour(&world, a);
-    let (biome_a, biome_b) = (world.biome(a), world.biome(b));
-    assert_eq!(biome_a.recipe.key, biome_b.recipe.key);
-    assert_ne!(biome_a.seed, biome_b.seed);
+    assert_eq!(world.biome(a).recipe.key, world.biome(b).recipe.key);
+    assert_ne!(world.terrain_local_seed(a), world.terrain_local_seed(b));
+}
+
+#[test]
+fn another_base_seed_gives_another_world() {
+    let world = |seed| {
+        common::world(WorldOptions {
+            seed,
+            ..WorldOptions::default()
+        })
+        .expect("valid World")
+    };
+    let (a, again, b) = (world(1), world(1), world(2));
+    assert_eq!(a.seeds(), again.seeds());
+    assert_ne!(a.seeds().world, b.seeds().world);
+
+    // The regions, the fields and the land's settings all differ.
+    let points = || (0..50).map(|i| DVec2::new(f64::from(i) * 731.0, f64::from(i * i) * 13.0));
+    let fields = |world: &World| points().map(|p| world.fields(p)).collect::<Vec<_>>();
+    let sites = |world: &World| {
+        let sites = regions(6).into_iter().map(|r| world.terrain().site(r));
+        sites.collect::<Vec<_>>()
+    };
+    assert_eq!(fields(&a), fields(&again));
+    assert_eq!(sites(&a), sites(&again));
+    assert_ne!(fields(&a), fields(&b));
+    assert_ne!(sites(&a), sites(&b));
+    for region in regions(6) {
+        assert_ne!(a.terrain_local_seed(region), b.terrain_local_seed(region));
+    }
 }
 
 #[test]
@@ -192,7 +221,7 @@ fn pinned_regions_keep_their_biome() {
         assert!(!biome.pinned);
     }
     let mut expected = common::terrain("mountains").terrain.clone();
-    expected.default_seed = 3;
+    expected.default_seed = world_seed(3, 0);
     assert_eq!(world.terrain().terrain_options(pinned), Ok(expected));
 }
 
@@ -224,8 +253,7 @@ fn a_pin_at_a_point_stays_at_its_place() {
 
 #[test]
 fn seeds_are_stable() {
-    // Reference values from `procgena_core::region_seed`'s own test, which
-    // were worked out outside the crate.
+    // Reference values worked out outside the crate.
     let world = common::world(WorldOptions {
         seed: 42,
         ..WorldOptions::default()
@@ -233,11 +261,11 @@ fn seeds_are_stable() {
     .expect("valid World");
     let region = RegionKey(IVec2::new(3, -2)).id();
     assert_eq!(region, RegionId(0x3_ffff_fffe));
-    assert_eq!(world.biome_seed(region), 0x2e49_3036);
-    assert_eq!(world.terrain_local_seed(region), 0x2d9a_d2c9);
-    assert_eq!(world.biome(region).seed, 0x2e49_3036);
+    assert_eq!(world.seeds().base, 42);
+    assert_eq!(world.seeds().world, 0x6791_9a08);
+    assert_eq!(world.terrain_local_seed(region), 0x42c7_a470);
 
-    // Only the World seed and the region move them: not the rules, the
+    // Only the base seed and the region move them: not the rules, the
     // pins or the scale.
     let other = common::world(WorldOptions {
         seed: 42,
@@ -250,10 +278,9 @@ fn seeds_are_stable() {
         ..WorldOptions::default()
     })
     .expect("valid World");
+    assert_eq!(world.seeds(), other.seeds());
     for r in regions(4) {
-        assert_eq!(world.biome_seed(r), other.biome_seed(r));
         assert_eq!(world.terrain_local_seed(r), other.terrain_local_seed(r));
-        assert_ne!(world.biome_seed(r), world.terrain_local_seed(r));
     }
 }
 
@@ -293,7 +320,7 @@ fn one_terrain_recipe_gives_each_region_its_own_land() {
     let here = plains.terrain().terrain_options(region).expect("valid");
     let there = plains.terrain().terrain_options(other).expect("valid");
     assert_eq!(here, there);
-    assert_eq!(here.default_seed, 5);
+    assert_eq!(here.default_seed, world_seed(5, 0));
     let seed = plains.terrain_local_seed(region);
     assert_ne!(seed, plains.terrain_local_seed(other));
 

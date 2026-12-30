@@ -45,7 +45,6 @@ fn every_query_gives_the_same_biome() {
         let one = world.biome(id);
         assert_eq!(one.recipe.key, batch.recipe.key);
         assert_eq!(one.fields, batch.fields);
-        assert_eq!(one.seed, batch.seed);
         assert!(!one.pinned);
         let at = world.biome_at(world.terrain().site(id));
         assert_eq!(at.region, id);
@@ -58,8 +57,8 @@ fn every_query_gives_the_same_biome() {
 
 #[test]
 fn the_land_takes_the_selected_biomes_terrain() {
-    let seed = 12;
-    let world = common::world(weighted(seed)).expect("valid World");
+    let world = common::world(weighted(12)).expect("valid World");
+    let seed = world.seeds().world;
     let mut keys = BTreeSet::new();
     for region in patch(10) {
         let recipe = world.biome(region).recipe;

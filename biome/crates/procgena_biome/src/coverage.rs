@@ -2,9 +2,9 @@
 use crate::CachedFootprints;
 use crate::ecotope::Source;
 use crate::gpu::{self, Surface};
-use crate::{Biome, Ecotope, EcotopeError, EcotopePlacement, PlacementInput, biome_seed};
+use crate::{Biome, Ecotope, EcotopeError, EcotopePlacement, PlacementInput};
 use glam::DVec2;
-use procgena_core::{AddressPrefix, ChildKey, Ground, RegionId, child_seed};
+use procgena_core::{AddressPrefix, ChildKey, Ground, RegionId, WorldSeeds};
 use procgena_terrain::{Flags, Labels, Landform, Terrain};
 #[cfg(test)]
 use std::sync::Mutex;
@@ -54,22 +54,17 @@ impl EcotopeRule {
 pub struct CoverageOffer<'a> {
     pub rule: &'a EcotopeRule,
     pub region: RegionId,
-    seed: u32,
-    /// Picks the specimens, the same in every region of a World.
-    specimens: u32,
 }
 
 impl<'a> CoverageOffer<'a> {
-    /// The rule's Ecotope placed as `request` asks, under its own address
-    /// and seeds.
+    /// The rule's Ecotope placed as `request` asks, under its own address.
     fn source(&self, request: PlacementInput<'a>) -> Source<'a> {
-        let mut input = request;
-        input.prefix = self.prefix();
-        input.seed = self.seed;
         Source {
             ecotope: &self.rule.ecotope,
-            input,
-            specimens: self.specimens,
+            input: PlacementInput {
+                prefix: self.prefix(),
+                ..request
+            },
         }
     }
 
@@ -85,18 +80,9 @@ impl<'a> CoverageOffer<'a> {
 
 impl Biome {
     /// Offers can be collected across neighbouring regions before placement.
-    pub fn offers(
-        &self,
-        world_seed: u32,
-        region: RegionId,
-    ) -> impl Iterator<Item = CoverageOffer<'_>> {
-        let local = biome_seed(world_seed, region);
-        self.ecotope_rules.iter().map(move |rule| CoverageOffer {
-            region,
-            rule,
-            seed: child_seed(local, "biome.ecotope", &rule.key),
-            specimens: child_seed(world_seed, "biome.ecotope", &rule.key),
-        })
+    pub fn offers(&self, region: RegionId) -> impl Iterator<Item = CoverageOffer<'_>> {
+        let rules = self.ecotope_rules.iter();
+        rules.map(move |rule| CoverageOffer { rule, region })
     }
 }
 
@@ -212,7 +198,7 @@ impl Biome {
         budget: u64,
         density: impl Fn(usize, DVec2) -> f32 + Sync,
     ) -> Result<EcotopePlacement, EcotopeError> {
-        let offers: Vec<_> = self.offers(request.seed, region).collect();
+        let offers: Vec<_> = self.offers(region).collect();
         place_weighted(
             &offers,
             request,
@@ -240,14 +226,15 @@ impl Biome {
         {
             return Err("Expected a rectangular label grid with positive spacing".into());
         }
-        let offers: Vec<_> = self.offers(0, RegionId(0)).collect();
+        let offers: Vec<_> = self.offers(RegionId(0)).collect();
         let fields = transitions(&offers)?;
         gpu::coverage_grid(&fields, labels, columns, step)
     }
 
     /// Place one region on its built Terrain. The Terrain supplies the World
     /// seed and region. Compute samples its fields and labels at the sites.
-    /// The request supplies the area, external mask and existing footprints.
+    /// The request supplies the base seed, area, external mask and existing
+    /// footprints.
     /// Use [`BlendedLand`](crate::BlendedLand) for regions that blend into
     /// their neighbours, and [`place_coverage`] for custom surfaces.
     pub fn place(
@@ -255,11 +242,14 @@ impl Biome {
         terrain: &Terrain,
         request: PlacementInput<'_>,
     ) -> Result<EcotopePlacement, EcotopeError> {
-        let world_seed = terrain.generator().options().default_seed;
-        let offers: Vec<_> = self.offers(world_seed, terrain.region().id).collect();
+        let offers: Vec<_> = self.offers(terrain.region().id).collect();
         let fields = transitions(&offers)?;
         let request = PlacementInput {
             ground: terrain,
+            seeds: WorldSeeds {
+                world: terrain.generator().options().default_seed,
+                ..request.seeds
+            },
             ..request
         };
         let surface = Surface::Terrain(terrain, &fields);
@@ -447,7 +437,7 @@ fn negotiated_landform_field_crosses_a_straight_edge() {
     let biome = &crate::BiomeRecipe::find(crate::library::test_library(), "pine_glade")
         .unwrap()
         .biome;
-    let offers: Vec<_> = biome.offers(1, RegionId(1)).collect();
+    let offers: Vec<_> = biome.offers(RegionId(1)).collect();
     let field = |key: &str| {
         Transition::new(
             *offers.iter().find(|o| o.rule.key.as_str() == key).unwrap(),
@@ -518,7 +508,7 @@ fn coverage_grid_matches_scalar_negotiation_at_edges_and_on_flagged_sites() {
         .find(|r| r.key.as_str() == "grass")
         .unwrap();
     rule.required = Flags::WET;
-    let offers: Vec<_> = biome.offers(0, RegionId(0)).collect();
+    let offers: Vec<_> = biome.offers(RegionId(0)).collect();
     for (cols, rows) in [(1, 13), (17, 9), (28, 1)] {
         let labels: Vec<_> = (0..cols * rows)
             .map(|i| Labels {

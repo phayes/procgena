@@ -81,7 +81,12 @@ impl Entry {
 pub struct Distribution {
     /// Crowns per square metre for cover, instances per square metre for points.
     pub density: f32,
-    /// Distinct specimens in the pool for this entry.
+    /// How many different specimens the copies show, from 1 to 32.
+    ///
+    /// These are the first slots of the pool that everything with the same
+    /// recipe shares, so another entry with this recipe shows the same
+    /// specimens. After a change to this number, copies keep their specimen
+    /// unless its slot is gone or they draw one of the new ones.
     #[serde(default = "one_variant")]
     pub variants: u32,
     #[serde(default)]

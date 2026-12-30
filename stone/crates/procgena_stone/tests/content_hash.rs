@@ -24,7 +24,7 @@ fn hashes_match_pinned_values() {
     assert_eq!(content_hash(&StoneDetail::MEDIUM), 0x120f_6b32_3e4f_5043);
     assert_eq!(
         StoneOptions::default().variant(42, 3, 0.3).default_seed,
-        0xd56f_fa82
+        0x6851_8a20
     );
 }
 
@@ -120,7 +120,7 @@ fn variants_are_specimens_of_one_pool() {
         );
     }
 
-    // The base seed plays no part; the World seed and the jitter do.
+    // The settings' own seed plays no part; the base seed does.
     let mut reseeded = base.clone();
     reseeded.default_seed += 100;
     assert_eq!(
@@ -131,8 +131,10 @@ fn variants_are_specimens_of_one_pool() {
         base.variant(10, 2, 0.3).default_seed,
         base.variant(9, 2, 0.3).default_seed
     );
+    // The jitter makes another pool, whose shapes have other proportions.
+    assert_ne!(base.variant_id(9, 2, 0.2), base.variant_id(9, 2, 0.3));
     assert_ne!(
-        base.variant(9, 2, 0.2).default_seed,
-        base.variant(9, 2, 0.3).default_seed
+        base.variant(9, 2, 0.2).stretch,
+        base.variant(9, 2, 0.3).stretch
     );
 }

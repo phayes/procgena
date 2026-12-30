@@ -89,6 +89,9 @@ struct Batch {
 @group(0) @binding(7) var<storage, read> terrain: array<Sample>;
 @group(0) @binding(8) var<storage, read> weights: array<f32>;
 
+// Keeps the choice of a copy's specimen apart from the draws for its place.
+const SLOT_SALT = 0x510e527fu;
+
 fn pcg(x: u32) -> u32 {
     let s = x * 747796405u + 2891336453u;
     let word = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
@@ -97,6 +100,22 @@ fn pcg(x: u32) -> u32 {
 fn pcg2(a: u32, b: u32) -> u32 { return pcg(a ^ pcg(b)); }
 fn key(c: vec2i) -> u32 { return pcg2(bitcast<u32>(c.x), bitcast<u32>(c.y)); }
 fn unit(h: u32, salt: u32) -> f32 { return f32(pcg(h ^ salt) >> 8u) / 16777216.; }
+
+// Which of `slots` specimens a copy shows. When the number of slots changes,
+// only copies whose slot appears or disappears change theirs. Gives the same
+// slot as `choose_slot` in procgena_core's src/slot.rs: keep the two in step.
+fn choose_slot(key: u32, slots: u32) -> u32 {
+    var best = 0u;
+    var highest = pcg(key ^ pcg(0u));
+    for (var slot = 1u; slot < slots; slot++) {
+        let score = pcg(key ^ pcg(slot));
+        if score > highest {
+            best = slot;
+            highest = score;
+        }
+    }
+    return best;
+}
 
 // Multiply a 24-bit draw by the full cell width without truncating high bits.
 fn jitter(x: u32) -> i32 {
@@ -392,8 +411,10 @@ fn commit(@builtin(global_invocation_id) gid: vec3u) {
         q = multiply(turn(axis, atan(slope) * entry.conform), q);
     }
     let scale = site.scale;
+    // The specimen depends on the copy's address alone.
+    let variant = choose_slot(pcg(pcg2(p.seed, key(site.cell)) ^ SLOT_SALT), entry.variants);
     let slot = atomicAdd(&batch.committed, 1u);
-    copies[slot] = Copy(site.cell, site.species, hash % entry.variants,
+    copies[slot] = Copy(site.cell, site.species, variant,
         vec4f(rotate(q,vec3f(scale,0.,0.)), pos.x),
         vec4f(rotate(q,vec3f(0.,scale,0.)), sample.x - entry.sink),
         vec4f(rotate(q,vec3f(0.,0.,scale)), pos.y),

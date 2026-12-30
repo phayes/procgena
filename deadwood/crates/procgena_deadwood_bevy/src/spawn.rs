@@ -794,8 +794,8 @@ fn build(gpu: &Compute, input: &Input, known: &KnownVariants) -> Result<Built, D
         }
         Input::FlatLayer(ecotope, size) => ecotope_sticks(gpu, ecotope, *size, &FlatGround, 1.0),
         Input::Placed(layer) => {
-            let seed = |entry: &ChildKey| layer.specimen_seed(entry);
-            let (sticks, offsets) = build_variants(gpu, layer.settings(), seed, known)?;
+            let (sticks, offsets) =
+                build_variants(gpu, layer.settings(), layer.base_seed(), known)?;
 
             // Each group of copies draws one variant, straight from the
             // layer's buffer.
@@ -856,20 +856,20 @@ fn ecotope_sticks(
 }
 
 /// Every variant of `layer`'s dead wood in slot order: its entry, its specimen
-/// and its options. `specimen_seed` gives an entry's seed.
+/// for base seed `base_seed`, and its options.
 fn layer_variants(
     layer: &Layer,
-    specimen_seed: impl Fn(&ChildKey) -> u32,
+    base_seed: u32,
 ) -> impl Iterator<Item = (&ChildKey, SpecimenId, DeadwoodOptions)> {
-    let entries = layer.entries.iter().filter_map(move |(key, entry)| {
+    let entries = layer.entries.iter().filter_map(|(key, entry)| {
         let AssetOptions::Deadwood(base) = entry.asset.options() else {
             return None;
         };
-        Some((key, base, specimen_seed(key), entry.placement.variants))
+        Some((key, base, entry.placement.variants))
     });
-    entries.flat_map(|(key, base, seed, variants)| {
+    entries.flat_map(move |(key, base, variants)| {
         (0..variants).map(move |slot| {
-            let id = SpecimenId::new(seed, base.pool_id(), slot);
+            let id = SpecimenId::new(base_seed, base.pool_id(), slot);
             let mut options = base.clone();
             options.default_seed = id.seed();
             (key, id, options)
@@ -879,17 +879,17 @@ fn layer_variants(
 
 /// The key of every variant of a placed layer's dead wood.
 fn placed_keys(layer: &GpuLayer) -> impl Iterator<Item = VariantKey> {
-    let variants = layer_variants(layer.settings(), |entry| layer.specimen_seed(entry));
+    let variants = layer_variants(layer.settings(), layer.base_seed());
     variants.map(|(_, _, options)| VariantKey::of(&options))
 }
 
-/// Builds every variant of `layer`'s dead wood, without copies, and gives
-/// each entry's first slot. `specimen_seed` gives an entry's seed. `known`
-/// variants keep the meshes they have.
+/// Builds every variant of `layer`'s dead wood for base seed `base_seed`,
+/// without copies, and gives each entry's first slot. `known` variants keep
+/// the meshes they have.
 fn build_variants(
     gpu: &Compute,
     layer: &Layer,
-    specimen_seed: impl Fn(&ChildKey) -> u32,
+    base_seed: u32,
     known: &KnownVariants,
 ) -> Result<(Built, HashMap<ChildKey, u32>), DeadwoodBuildError> {
     let mut built = Built {
@@ -900,7 +900,7 @@ fn build_variants(
         specimens: Vec::new(),
     };
     let mut offsets = HashMap::new();
-    for (entry, id, options) in layer_variants(layer, specimen_seed) {
+    for (entry, id, options) in layer_variants(layer, base_seed) {
         let slot = built.variants.len() as u32;
         offsets.entry(entry.clone()).or_insert(slot);
         let key = VariantKey::of(&options);
@@ -935,9 +935,8 @@ fn listed_sticks(
     };
     let shrink = Mat4::from_scale(Vec3::splat(1.0 / scale));
     for layer in placed.layers() {
-        let seed = |entry: &ChildKey| layer.specimen_seed(entry);
         let none = KnownVariants::new();
-        let (built, offsets) = build_variants(gpu, &layer.settings, seed, &none)?;
+        let (built, offsets) = build_variants(gpu, &layer.settings, layer.base_seed(), &none)?;
         let first = all.variants.len() as u32;
         all.variants.extend(built.variants);
         all.specimens.extend(built.specimens);
@@ -1956,7 +1955,7 @@ mod tests {
         for (v, slot) in drawn.slots.iter().enumerate() {
             assert_eq!(
                 slot.specimen,
-                SpecimenId::new(wood.specimen_seed(&wood.copies()[0].entry), pool, v as u32)
+                SpecimenId::new(wood.base_seed(), pool, v as u32)
             );
             assert!(slot.parts.iter().any(|p| p.step == Step::Game));
         }
