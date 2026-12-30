@@ -38,6 +38,7 @@ pub struct Planner {
     sprays: ComputePipeline,
     layout: ComputePipeline,
     emit: ComputePipeline,
+    weld: ComputePipeline,
     expand: ComputePipeline,
 }
 
@@ -133,6 +134,7 @@ impl Planner {
             sprays: compile(&layout, "sprays"),
             layout: compile(&layout, "layout_mesh"),
             emit: compile(&mesh, "emit"),
+            weld: compile(&mesh, "weld"),
             expand: compile(&mesh, "expand"),
         }
     }
@@ -213,6 +215,20 @@ impl Planner {
                 (5, &indices),
             ],
             [8, patches],
+        );
+
+        // Join the end caps to the walls they meet.
+        dispatch(
+            d,
+            e,
+            &self.weld,
+            &[
+                (1, &layout.headers),
+                (2, data),
+                (3, &layout.draw),
+                (4, &vertices),
+            ],
+            [1, patches],
         );
         (vertices, indices)
     }

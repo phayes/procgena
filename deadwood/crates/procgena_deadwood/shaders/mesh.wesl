@@ -118,13 +118,19 @@ fn cap_normal(k: u32, e: u32, rho: f32, a: f32, dr: f32, dt: f32) -> vec3f {
     return safe(cross(across,around) * end_sign(e), frame(k,plane(k,e)).t * end_sign(e));
 }
 
+fn cap_rings(h: Patch) -> u32 {
+    let k = limb(h.instance);
+    let wood = data[end_at(k,h.flags)].x != 4.0;
+    return h.rows + 2u * u32(wood) + u32(data[k + 3u][h.flags] > 0.0);
+}
+
 fn cap(h: Patch, v0: u32, i0: u32, local: u32) -> Native {
     let k = limb(h.instance);
     let e = h.flags;
     let kind = data[end_at(k,e)].x;
     let wood = kind != 4.0;
     let open = data[k + 3u][e] > 0.0;
-    let rings = h.rows + 2u * u32(wood) + u32(open);
+    let rings = cap_rings(h);
     let centre = local == rings * h.sides;
     // End cap vertices are column-major with a single, shared fan centre.
     let row = local % rings;
@@ -264,6 +270,37 @@ fn emit(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) count
             default: { v = ribbon(h,prev.end,prev.data,i); }
         }
         vertices[prev.end + i] = v;
+    }
+}
+
+// Closes the seams around each end cap. The compiler may round the same
+// expression differently in `sheet` and `cap`, so neighbouring patches share
+// a rim only when one copies the other's positions. A stem's patches follow
+// one another: outer wall, base cap, tip cap, then the hollow's wall, if any.
+@compute @workgroup_size(64)
+fn weld(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) count: vec3u) {
+    if draw[6] != 0u || id.y >= draw[5] { return; }
+    let h = headers[id.y + 1u];
+    if h.mode != 1u { return; }
+    let e = h.flags;
+    let first = headers[id.y].end;
+    let rings = cap_rings(h);
+    let width = h.sides + 1u;
+
+    // The cap's outer ring takes the wall's last row at this end.
+    let outer = id.y - 1u - e;
+    let wall_rim = headers[outer].end + e * headers[outer + 1u].rows * width;
+    for (var j = id.x; j < h.sides; j += count.x * 64u) {
+        vertices[first + j * rings].v.position = vertices[wall_rim + j].v.position;
+    }
+
+    // An open hollow's wall takes the cap's inner ring.
+    if data[limb(h.instance) + 3u][e] == 0.0 { return; }
+    let inner = id.y + 2u - e;
+    let hollow_rim = headers[inner].end + e * headers[inner + 1u].rows * width;
+    for (var j = id.x; j < width; j += count.x * 64u) {
+        let ring = first + (j % h.sides) * rings + rings - 1u;
+        vertices[hollow_rim + j].v.position = vertices[ring].v.position;
     }
 }
 
