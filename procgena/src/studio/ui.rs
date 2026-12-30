@@ -338,7 +338,7 @@ impl Editor {
             } else if input.modifiers.is_none() {
                 if input.key_pressed(Key::Escape) {
                     if !self.lodlets.is_open() {
-                        self.inspector = Inspector::default();
+                        self.inspector.clear();
                     } else if !listing {
                         self.lodlets.close();
                     }
