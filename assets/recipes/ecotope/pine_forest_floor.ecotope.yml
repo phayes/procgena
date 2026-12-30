@@ -2,6 +2,7 @@ name: Pine forest floor
 description: Pines of three sizes over boulders, mossy fallen logs, porcini, a few
   fly agarics and an undergrowth of moss, ferns and leaf litter.
 group: Forest
+tags: [tree, woodland, conifer, pine, mushroom, deadwood, moss]
 ecotope:
   default_seed: 11
   layers:

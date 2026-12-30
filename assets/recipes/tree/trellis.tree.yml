@@ -3,6 +3,7 @@ description: >-
   A broadleaf tree configured to grow along a grid of guide wires. It suits a
   garden.
 group: Garden
+tags: [tree, broadleaf, garden, trained]
 tree:
   default_seed: 41563
   bark:

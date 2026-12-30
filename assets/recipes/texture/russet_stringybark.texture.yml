@@ -1,6 +1,7 @@
 name: Russet Stringybark
 description: Long fibres with reddish flecks and shallow seams.
 group: Bark
+tags: [broadleaf, eucalyptus, fibrous, red]
 texture:
   pattern: fibrous
   default_seed: 936712

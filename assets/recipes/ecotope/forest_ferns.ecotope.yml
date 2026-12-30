@@ -4,6 +4,7 @@ description: |-
 
   Sparse ferns leave space for the lower ground cover.
 group: Forest
+tags: [fern, woodland, shade]
 ecotope:
   default_seed: 0
   layers:

@@ -1,6 +1,7 @@
 name: TreeGen Oak Woodland
 description: English oaks on the same sites as the medium oaks in Oak Woodland.
 group: Woodland
+tags: [tree, woodland, broadleaf, oak]
 ecotope:
   default_seed: 1
   layers:

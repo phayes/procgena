@@ -1,6 +1,7 @@
 name: Split Heartwood
 description: A dark rim surrounds a cut face with a central split.
 group: End
+tags: [wood, sawn, split]
 texture:
   pattern: end
   default_seed: 127557

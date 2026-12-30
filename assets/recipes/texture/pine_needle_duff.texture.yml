@@ -1,6 +1,7 @@
 name: Pine Needle Duff
 description: Bent pine needles and pale chips over sandy forest duff.
 group: Litter
+tags: [needles, woodland, conifer, pine, brown]
 texture:
   pattern: needle_litter
   default_seed: 390927

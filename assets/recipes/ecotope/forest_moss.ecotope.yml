@@ -1,6 +1,7 @@
 name: Forest moss
 description: A dense carpet of very short, wide moss, in dark patches.
 group: Forest
+tags: [moss, woodland, shade, low, green]
 ecotope:
   default_seed: 0
   layers:

@@ -2,6 +2,7 @@ name: Burnt regrowth
 description: 'After a grass fire: charcoal stubble in grey ash, scorched stalks, and
   bright new shoots coming through in patches.'
 group: Biomes
+tags: [grass, burnt, dead, black]
 ecotope:
   default_seed: 0
   layers:

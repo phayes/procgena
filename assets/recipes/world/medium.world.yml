@@ -1,6 +1,7 @@
 name: Medium
 description: "Skyrim-like: twice reference scale, with 4 km regions."
 group: Scale classes
+tags: [scale]
 world:
   scale:
     horizontal: 2.0

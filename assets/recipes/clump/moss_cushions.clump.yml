@@ -1,6 +1,7 @@
 name: Moss Cushions
 description: A dozen rounded moss cushions, about 15 cm across, on tops and upper sides.
 group: Moss
+tags: [moss, green, cushion]
 clump:
   default_seed: 5
   mask:

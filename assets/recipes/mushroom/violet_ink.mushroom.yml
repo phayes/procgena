@@ -1,5 +1,6 @@
 name: Violet ink
 group: Studio
+tags: [capped, row, fantasy, purple]
 description: An uneven row of narrow lilac caps fading to dark ink at the edges.
 base: builtin:shaggy_ink_cap
 mushroom:

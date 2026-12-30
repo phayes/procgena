@@ -1,6 +1,7 @@
 name: Meadow
 description: Fresh green, soft, mixed heights. The default for temperate worlds.
 group: General
+tags: [grass, meadow, temperate, green]
 ecotope:
   default_seed: 0
   layers:

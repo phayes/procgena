@@ -2,6 +2,7 @@ name: Cotton bog
 description: 'A Baltic raised bog: low sedge in tussocks over red and ochre sphagnum,
   white tufts of cotton grass, and dark pools where the ground shows through.'
 group: Biomes
+tags: [sedge, wetland, bog, tussock, moss, white]
 ecotope:
   default_seed: 0
   layers:

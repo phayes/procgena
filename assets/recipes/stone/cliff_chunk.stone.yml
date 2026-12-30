@@ -1,6 +1,7 @@
 name: Cliff Chunk
 description: A large cliff fragment with many flat faces and a 4 m size setting.
 group: Large
+tags: [cliff, angular]
 stone:
   default_seed: 1203
   scale: 4.0

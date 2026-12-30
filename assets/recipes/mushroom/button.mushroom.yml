@@ -1,6 +1,7 @@
 name: Button
 description: A small white button mushroom.
 group: Mushrooms
+tags: [capped, small, white]
 mushroom:
   size: 0.045
   cap:

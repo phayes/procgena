@@ -1,6 +1,7 @@
 name: Birch log
 description: A thin log with pale bark.
 group: Logs
+tags: [log, birch, woodland, pale]
 deadwood:
   default_seed: 16
   decay: 2.0

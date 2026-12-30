@@ -1,6 +1,7 @@
 name: Standing Stone
 description: A tall, narrow upright stone with a 3 m size setting.
 group: Large
+tags: [standing, tall, narrow]
 stone:
   default_seed: 266
   scale: 3.0

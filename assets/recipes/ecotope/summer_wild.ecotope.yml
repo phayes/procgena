@@ -2,6 +2,7 @@ name: Summer wild
 description: 'Summer grass gone wild: tufts and bare spots, blades that twist and
   droop, yellower patches, dry tips, seed heads, broad leaves and a few flowers.'
 group: Wild
+tags: [grass, grassland, summer, wild, flower]
 ecotope:
   default_seed: 0
   layers:

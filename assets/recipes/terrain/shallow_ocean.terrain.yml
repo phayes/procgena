@@ -1,6 +1,7 @@
 name: Shallow ocean
 description: A rolling seabed with low submerged banks.
 group: Coasts and oceans
+tags: [ocean, underwater, flat]
 terrain:
   base:
     elevation: -32.0

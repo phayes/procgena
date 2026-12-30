@@ -1,6 +1,7 @@
 name: Deep ocean
 description: A deep basin with long trenches and gentle abyssal hills.
 group: Coasts and oceans
+tags: [ocean, underwater, trenches]
 terrain:
   base:
     elevation: -230.0

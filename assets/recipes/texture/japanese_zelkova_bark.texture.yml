@@ -1,6 +1,7 @@
 name: Japanese Zelkova Bark
 description: Grey bark with small patches of warmer exposed wood.
 group: Bark
+tags: [broadleaf, peeling, grey]
 texture:
   pattern: patchy
   default_seed: 768855

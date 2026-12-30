@@ -2,6 +2,7 @@ name: Tall prairie
 description: Deep green to straw tips, loose and flowing. For hiding in grass and
   dramatic wind.
 group: General
+tags: [grass, grassland, tall, green]
 ecotope:
   default_seed: 0
   layers:

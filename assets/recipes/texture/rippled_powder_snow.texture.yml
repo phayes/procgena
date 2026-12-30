@@ -1,6 +1,7 @@
 name: Rippled Powder Snow
 description: Clean snow with faint ripples and fine crystalline relief.
 group: Snow
+tags: [winter, cold, white]
 texture:
   pattern: snow
   default_seed: 803919

@@ -2,6 +2,7 @@ name: Pampas
 description: 'Pampas grass: every tuft a fountain of long arching leaves, with tall
   cream plumes standing out of it.'
 group: Biomes
+tags: [grass, grassland, tussock, tall]
 ecotope:
   default_seed: 0
   layers:

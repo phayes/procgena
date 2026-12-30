@@ -3,6 +3,7 @@ description: >-
   A thin moss carpet, about 3 cm deep with small lumps, over tops and upper
   sides. Ignores how sheltered the surface is.
 group: Moss
+tags: [moss, green, carpet]
 clump:
   default_seed: 3
   mask:

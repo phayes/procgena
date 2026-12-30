@@ -1,6 +1,7 @@
 name: Checked End Grain
 description: Pale sawn wood with fine rings and checks around the rim.
 group: End
+tags: [wood, sawn, rings, pale]
 texture:
   pattern: end
   default_seed: 582276

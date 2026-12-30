@@ -1,6 +1,7 @@
 name: Trident Maple Bark
 description: Dark brown skin with a fine, low-contrast grain.
 group: Bark
+tags: [broadleaf, maple, smooth, dark, brown]
 texture:
   pattern: fine_grain
   default_seed: 699560

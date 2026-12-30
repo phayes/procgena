@@ -1,6 +1,7 @@
 name: Ringed Palm Trunk
 description: Pale bark marked by horizontal scars.
 group: Bark
+tags: [palm, rings, pale]
 texture:
   pattern: banded
   default_seed: 97839

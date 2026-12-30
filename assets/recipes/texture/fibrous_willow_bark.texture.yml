@@ -1,6 +1,7 @@
 name: Fibrous Willow Bark
 description: Pale grey-brown fibres over narrow dark seams.
 group: Bark
+tags: [broadleaf, willow, fibrous, pale, brown]
 texture:
   pattern: fibrous
   default_seed: 535071

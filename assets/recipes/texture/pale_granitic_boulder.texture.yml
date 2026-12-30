@@ -1,6 +1,7 @@
 name: Pale Granitic Boulder
 description: Light granite with pale mineral inclusions.
 group: Rock
+tags: [stone, granite, pale]
 texture:
   pattern: grained
   default_seed: 975435

@@ -1,6 +1,7 @@
 name: Chinese Cedar Bark
 description: Fine vertical fibres in dark brown bark.
 group: Bark
+tags: [conifer, cedar, fibrous, dark, brown]
 texture:
   pattern: fibrous
   default_seed: 453706

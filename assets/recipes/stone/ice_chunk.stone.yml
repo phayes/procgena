@@ -3,6 +3,7 @@ description: >-
   A broad, flat, polished slab of faintly blue ice with a 2 m size setting,
   resting on the ground. Change the material's color for a stronger or weaker tint.
 group: Large
+tags: [ice, slab, flat, smooth, cold, blue]
 stone:
   default_seed: 15523
   scale: 2.0

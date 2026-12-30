@@ -1,6 +1,7 @@
 name: Ash Small
 description: A young ash with a light, open crown.
 group: Ash
+tags: [tree, broadleaf, ash, young]
 tree:
   default_seed: 26867
   bark:

@@ -1,6 +1,7 @@
 name: Snapped stump
 description: A tall stump where the trunk snapped, with a splintered top.
 group: Stumps
+tags: [stump, broken, tall]
 deadwood:
   default_seed: 33
   piece: stump

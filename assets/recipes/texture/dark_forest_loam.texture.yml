@@ -1,6 +1,7 @@
 name: Dark Forest Loam
 description: Dark forest soil with grit and scattered fragments of vegetation.
 group: Soil
+tags: [woodland, dark, brown]
 texture:
   pattern: soil
   default_seed: 517720

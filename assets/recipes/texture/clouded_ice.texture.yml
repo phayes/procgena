@@ -1,6 +1,7 @@
 name: Clouded Ice
 description: Large cloudy facets with pale interior fractures.
 group: Rock
+tags: [ice, cold, fractured, pale]
 texture:
   pattern: facets
   default_seed: 761034

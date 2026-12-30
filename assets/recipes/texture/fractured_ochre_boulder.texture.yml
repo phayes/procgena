@@ -1,6 +1,7 @@
 name: Fractured Ochre Boulder
 description: Light ochre rock divided by fine, connected fractures.
 group: Rock
+tags: [stone, fractured, yellow]
 texture:
   pattern: rock
   default_seed: 996250

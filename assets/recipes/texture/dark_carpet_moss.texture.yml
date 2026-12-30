@@ -1,6 +1,7 @@
 name: Dark Carpet Moss
 description: Soft, low mounds of dark green moss.
 group: Moss
+tags: [woodland, dark, green]
 texture:
   pattern: moss
   default_seed: 765807

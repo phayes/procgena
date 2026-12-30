@@ -2,6 +2,7 @@ name: Cosy pastel
 description: 'Short, soft, floppy mint grass with pastel flowers and four soft bands
   of light: cosy and casual games.'
 group: Toon
+tags: [grass, flower, stylised, toon, low]
 ecotope:
   default_seed: 0
   layers:

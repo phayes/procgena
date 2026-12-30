@@ -3,6 +3,7 @@ description: 'A cel-shaded field in the manner of open-world adventure games: wi
   saturated blades gathered into chunky tufts, two bands of light, and red and white
   flowers in clumps.'
 group: Toon
+tags: [grass, flower, stylised, toon]
 ecotope:
   default_seed: 0
   layers:

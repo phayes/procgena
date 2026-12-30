@@ -1,6 +1,7 @@
 name: Winter Thicket
 description: "A dense, many-stemmed willow thicket in winter: bare upright stems with no leaves, fruit or flowers."
 group: Winter
+tags: [shrub, willow, winter, bare, thicket]
 tree:
   default_seed: 45992
   bark:

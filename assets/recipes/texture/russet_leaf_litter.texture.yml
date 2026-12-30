@@ -1,6 +1,7 @@
 name: Russet Leaf Litter
 description: A dense layer of weathered reddish brown leaves.
 group: Litter
+tags: [leaves, woodland, autumn, red]
 texture:
   pattern: litter
   default_seed: 778937

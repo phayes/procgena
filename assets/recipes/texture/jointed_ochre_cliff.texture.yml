@@ -1,6 +1,7 @@
 name: Jointed Ochre Cliff
 description: Warm brown stone with worn edges and branching fractures.
 group: Rock
+tags: [stone, cliff, fractured, brown]
 texture:
   pattern: cliff
   default_seed: 637099

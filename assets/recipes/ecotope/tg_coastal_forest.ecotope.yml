@@ -1,6 +1,7 @@
 name: Coastal Forest
 description: Douglas firs above salal and sword ferns, with a floor of native moss and litter.
 group: Forest
+tags: [tree, woodland, conifer, evergreen, fern, coastal, north-america]
 ecotope:
   default_seed: 11
   layers:

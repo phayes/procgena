@@ -1,6 +1,7 @@
 name: Veined Black Slate
 description: Near-black strata cut by thin mineral seams.
 group: Rock
+tags: [stone, slate, veined, dark, black]
 texture:
   pattern: jointed
   default_seed: 100187

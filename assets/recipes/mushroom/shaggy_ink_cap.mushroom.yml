@@ -1,6 +1,7 @@
 name: Shaggy ink cap
 description: Tall egg-shaped white cap with shaggy scales.
 group: Mushrooms
+tags: [capped, scaly, tall, white]
 mushroom:
   size: 0.06
   cap:

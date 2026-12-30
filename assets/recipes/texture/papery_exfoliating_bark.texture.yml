@@ -1,6 +1,7 @@
 name: Papery Exfoliating Bark
 description: Cream flakes over a pale olive layer.
 group: Bark
+tags: [peeling, pale]
 texture:
   pattern: flaky
   default_seed: 636233

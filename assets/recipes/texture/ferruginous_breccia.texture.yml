@@ -1,6 +1,7 @@
 name: Ferruginous Breccia
 description: Brown aggregate with small dark pits and pale clasts.
 group: Rock
+tags: [stone, pitted, brown]
 texture:
   pattern: breccia
   default_seed: 519117

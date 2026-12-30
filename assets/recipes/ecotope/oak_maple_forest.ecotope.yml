@@ -3,6 +3,7 @@ description: A mature deciduous forest of oaks and big-leaf maples with the odd 
   over bushes, ferns and shrubs, mossy boulders, fallen logs, old stumps and clusters
   of mushrooms.
 group: Forest
+tags: [tree, woodland, broadleaf, oak, maple, mushroom, deadwood]
 ecotope:
   default_seed: 23
   layers:

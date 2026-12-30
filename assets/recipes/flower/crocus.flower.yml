@@ -1,5 +1,6 @@
 name: Crocus
 group: Studio
+tags: [spring, purple]
 description: Six deep violet petals cup a little gold pollen.
 base: builtin:dogwood_bloom
 flower:

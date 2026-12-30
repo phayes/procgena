@@ -1,5 +1,6 @@
 name: Red currant
 group: Studio
+tags: [berry, edible, red]
 description: Drooping strings of scarlet berries on fine green stalks.
 base: builtin:apple
 fruit:

@@ -1,6 +1,7 @@
 name: Knotted Pine Bark
 description: Dark pine bark with scattered knots and faint furrows.
 group: Bark
+tags: [conifer, pine, knotted, dark]
 texture:
   default_seed: 826658
   color:

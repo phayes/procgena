@@ -1,6 +1,7 @@
 name: Twig-Strewn Snow
 description: Grey snow over scattered needles and twigs.
 group: Snow
+tags: [winter, cold, twigs, grey]
 texture:
   pattern: snow
   default_seed: 397482

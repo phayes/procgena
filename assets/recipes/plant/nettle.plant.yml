@@ -4,7 +4,7 @@ description: |-
 
   Each opposite pair turns a quarter-turn from the previous pair.
 group: Understory
-tags: [weed, woodland, broad-leaved]
+tags: [weed, woodland, broadleaf]
 plant:
   density: 5.0
   height:

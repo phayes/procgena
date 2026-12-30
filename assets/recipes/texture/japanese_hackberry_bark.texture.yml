@@ -1,6 +1,7 @@
 name: Japanese Hackberry Bark
 description: Smooth warm grey bark with olive markings.
 group: Bark
+tags: [broadleaf, smooth, grey]
 texture:
   pattern: smooth
   default_seed: 866740

@@ -1,6 +1,7 @@
 name: River Stone
 description: A flat, rounded stone with a 60 cm size setting, resembling a river rock.
 group: Small
+tags: [river, rounded, flat, smooth]
 stone:
   default_seed: 31
   scale: 0.6

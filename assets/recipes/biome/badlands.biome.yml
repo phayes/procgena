@@ -1,5 +1,6 @@
 name: Badlands
 description: A high, eroded plain cut by branching ravines.
 group: Bare land
+tags: [bare, dryland, eroded, ravines]
 biome:
   terrain: badlands

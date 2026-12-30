@@ -1,6 +1,7 @@
 name: Spring Pussy Willow
 description: "A many-stemmed pussy willow shrub in early spring: bare upright stems studded with fuzzy, upward-pointing catkins."
 group: Fruit and Blossom
+tags: [shrub, willow, catkin, spring, bare]
 tree:
   default_seed: 2603
   bark:

@@ -1,6 +1,7 @@
 name: Bush 2
 description: A dense, compact bush.
 group: Bushes
+tags: [shrub, bush, dense]
 tree:
   default_seed: 45590
   bark:

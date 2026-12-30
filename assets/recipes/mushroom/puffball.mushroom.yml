@@ -1,6 +1,7 @@
 name: Puffball
 description: A white globe with fine bumps and almost no stem.
 group: Mushrooms
+tags: [round, white]
 mushroom:
   size: 0.07
   cap:

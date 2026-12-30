@@ -1,6 +1,7 @@
 name: Desert Varnish
 description: Rust-coloured patches with dark mottling and broken edges.
 group: Rock
+tags: [stone, desert, mottled, orange]
 texture:
   pattern: encrusted
   default_seed: 694131

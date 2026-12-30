@@ -4,6 +4,7 @@ description: |-
 
   Combines all understory plants in clumps, with leaf litter between them.
 group: Understory
+tags: [shrub, fern, moss, woodland]
 ecotope:
   default_seed: 0
   layers:

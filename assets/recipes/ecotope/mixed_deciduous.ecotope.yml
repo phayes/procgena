@@ -1,6 +1,7 @@
 name: Mixed Deciduous
 description: Big-leaf maple, ash, aspen and oak, each in loose stands.
 group: Woodland
+tags: [tree, woodland, broadleaf, maple, oak, aspen]
 ecotope:
   default_seed: 3
   layers:

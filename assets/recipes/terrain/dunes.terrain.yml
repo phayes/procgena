@@ -1,6 +1,7 @@
 name: Dunes
 description: Closely spaced single-octave crests and soft hollows.
 group: Drylands
+tags: [desert, dryland, dune]
 terrain:
   base:
     elevation: 16.0

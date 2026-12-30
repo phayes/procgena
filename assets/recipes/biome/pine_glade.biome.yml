@@ -1,6 +1,7 @@
 name: Pine glade
 description: Pines thin into meadow across the shoulders of the hills.
 group: Woodland
+tags: [woodland, meadow, conifer, hills]
 biome:
   terrain: rolling_hills
   default_seed: 4

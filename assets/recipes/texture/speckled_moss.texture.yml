@@ -1,6 +1,7 @@
 name: Speckled Moss
 description: Bright specks of moss against deep green shade.
 group: Moss
+tags: [woodland, shade, speckled, green]
 texture:
   pattern: moss
   default_seed: 594628

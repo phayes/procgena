@@ -3,6 +3,7 @@ description: 'A meadow on a frosty morning: stiff, glinting, near-white blades g
   out of snow, with straw stalks and frosted seed heads, and green where the frost
   has melted.'
 group: Biomes
+tags: [grass, meadow, winter, frost, white]
 ecotope:
   default_seed: 0
   layers:

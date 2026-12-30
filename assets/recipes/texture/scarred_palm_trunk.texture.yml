@@ -1,6 +1,7 @@
 name: Scarred Palm Trunk
 description: Fine horizontal streaks on muted brown bark.
 group: Bark
+tags: [palm, brown]
 texture:
   pattern: horizontal
   default_seed: 320876

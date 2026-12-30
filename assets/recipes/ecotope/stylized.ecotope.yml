@@ -1,6 +1,7 @@
 name: Stylised
 description: Flat toon bands, wide blades and no specular, for non-photoreal art.
 group: General
+tags: [grass, stylised, toon]
 ecotope:
   default_seed: 0
   layers:

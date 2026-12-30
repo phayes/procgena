@@ -2,6 +2,7 @@ name: Rye and cornflowers
 description: Ripening rye, green-gold with seed heads, with blue cornflowers and red
   poppies growing through it.
 group: Biomes
+tags: [grass, flower, crop, farmland, summer]
 ecotope:
   default_seed: 0
   layers:

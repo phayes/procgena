@@ -1,6 +1,7 @@
 name: Rock garden
 description: Boulders on the ridges with lavender in the hollows and tufts of grass throughout.
 group: Scrub
+tags: [rocky, shrub, flower, grass]
 biome:
   terrain: dunes
   default_seed: 7

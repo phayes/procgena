@@ -1,6 +1,7 @@
 name: Metasequoia Bark
 description: Reddish cedar-like fibres with sparse pale deposits.
 group: Bark
+tags: [conifer, fibrous, red]
 texture:
   pattern: fibrous
   default_seed: 304605

@@ -1,6 +1,7 @@
 name: Ferruginous Siltstone
 description: Muted brown stone with shallow stains and fine grit.
 group: Rock
+tags: [stone, sedimentary, brown]
 texture:
   pattern: rock
   default_seed: 74735

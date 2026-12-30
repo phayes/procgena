@@ -1,6 +1,7 @@
 name: Weathered Marble
 description: Weathered, pitted marble with angular fractures and dark mineral veins.
 group: Rock
+tags: [stone, marble, pitted, veined, fractured]
 texture:
   pattern: weathered_marble
   default_seed: 409846

@@ -1,6 +1,7 @@
 name: Japanese Camphor Bark
 description: Fine, light brown grain with shallow irregular cracks.
 group: Bark
+tags: [broadleaf, grainy, pale, brown]
 texture:
   pattern: fine_grain
   default_seed: 206863

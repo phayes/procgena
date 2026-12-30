@@ -1,6 +1,7 @@
 name: Brushed Steel
 description: Pale, reflective metal with small pits and hairline scratches.
 group: Rock
+tags: [metal, scratched, pale, grey]
 texture:
   pattern: metal
   default_seed: 355911

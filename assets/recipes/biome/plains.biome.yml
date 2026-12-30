@@ -1,5 +1,6 @@
 name: Plains
 description: "Bare plains: nearly flat land with slow swells, and no cover."
 group: Bare land
+tags: [bare, flat]
 biome:
   terrain: plains

@@ -1,6 +1,7 @@
 name: Twiggy Leaf Litter
 description: Broken twigs and fine brown leaf fragments with traces of green.
 group: Litter
+tags: [leaves, twigs, woodland, brown]
 texture:
   pattern: litter
   default_seed: 853120

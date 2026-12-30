@@ -1,5 +1,6 @@
 name: Marigold
 group: Studio
+tags: [garden, orange]
 description: Four rings of curled orange petals around a russet centre.
 base: builtin:dogwood_bloom
 flower:

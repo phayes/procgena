@@ -1,6 +1,7 @@
 name: Mossy log
 description: "A log that has lain for a few years (decay class 3): bark peeling, sagging onto the ground. Pairs well with moss from procgena_clump."
 group: Logs
+tags: [log, mossy, rotten, woodland]
 deadwood:
   default_seed: 13
   decay: 3.0

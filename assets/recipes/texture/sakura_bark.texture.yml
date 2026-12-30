@@ -1,6 +1,7 @@
 name: Sakura Bark
 description: Warm satin bark with short horizontal lenticels.
 group: Bark
+tags: [broadleaf, cherry, smooth, brown]
 texture:
   pattern: lenticel
   default_seed: 103303

@@ -1,6 +1,7 @@
 name: Mossy Pitted Outcrop
 description: Pitted tan stone with grey inclusions and traces of moss.
 group: Rock
+tags: [stone, mossy, pitted, tan]
 texture:
   pattern: outcrop
   default_seed: 235620

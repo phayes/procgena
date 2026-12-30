@@ -1,6 +1,7 @@
 name: Cushion Moss
 description: Fine green tufts over shallow mounds.
 group: Moss
+tags: [woodland, green]
 texture:
   pattern: moss
   default_seed: 775686

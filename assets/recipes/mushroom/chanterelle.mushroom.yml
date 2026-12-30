@@ -1,6 +1,7 @@
 name: Chanterelle
 description: Egg-yolk funnel with wavy rim and ridges running down the stem.
 group: Mushrooms
+tags: [funnel, woodland, yellow]
 mushroom:
   size: 0.07
   cap:

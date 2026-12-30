@@ -1,6 +1,7 @@
 name: Plated Pine Bark
 description: Brown plates with reddish flecks and dark irregular edges.
 group: Bark
+tags: [conifer, pine, plated, brown]
 texture:
   pattern: block
   default_seed: 371873

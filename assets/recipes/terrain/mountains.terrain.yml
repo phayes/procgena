@@ -1,6 +1,7 @@
 name: Mountains
 description: Ridged mountain ranges up to about 500 metres above their foothills.
 group: Land
+tags: [mountain, rocky, high]
 terrain:
   base:
     elevation: 60.0

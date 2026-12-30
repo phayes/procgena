@@ -1,6 +1,7 @@
 name: Fresh cut log
 description: A recently felled log, sawn at both ends, bark intact.
 group: Logs
+tags: [log, sawn, fresh]
 deadwood:
   default_seed: 11
   decay: 0.5

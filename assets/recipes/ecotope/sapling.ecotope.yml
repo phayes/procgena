@@ -4,6 +4,7 @@ description: |-
 
   Sparse sapling clumps leave the ground cover visible.
 group: Understory
+tags: [tree, woodland, broadleaf, moss]
 ecotope:
   default_seed: 0
   layers:

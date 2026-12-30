@@ -1,6 +1,7 @@
 name: Rain shadow
 description: Dry dunes give way to desert ridges, incised badlands and high mountains.
 group: Landscapes
+tags: [dryland, desert, dune, mountain]
 world:
   seed: 42
   elevation:

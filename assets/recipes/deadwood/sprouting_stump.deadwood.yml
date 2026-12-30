@@ -1,6 +1,7 @@
 name: Sprouting stump
 description: A sawn stump putting up clumps of leafy shoots around its top and base.
 group: Leafy
+tags: [stump, sawn, leafy]
 deadwood:
   default_seed: 35
   piece: stump

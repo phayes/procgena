@@ -1,6 +1,7 @@
 name: Pale Reticulate Stipe
 description: A light tan mushroom stem with pale raised netting.
 group: Stem
+tags: [mushroom, netted, pale, tan]
 texture:
   pattern: stem
   default_seed: 924974

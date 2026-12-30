@@ -1,6 +1,7 @@
 name: Blue Ore Stockwork
 description: A network of thin blue mineral veins cuts through a dark stone matrix.
 group: Rock
+tags: [ore, mineral, veined, dark, blue]
 texture:
   pattern: veined_ore
   default_seed: 171806

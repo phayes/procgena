@@ -2,6 +2,7 @@ name: Blighted
 description: 'Corrupted land: bruised violet blades that twist and hang, sickly green
   patches, dead stalks, and pale bone-white seed heads.'
 group: Fantasy
+tags: [grass, fantasy, dead, purple]
 ecotope:
   default_seed: 0
   layers:

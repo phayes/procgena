@@ -1,6 +1,7 @@
 name: Apple
 description: A short, spreading apple tree hung with ripe apples.
 group: Fruit and Blossom
+tags: [tree, broadleaf, apple, fruit, farmland, low]
 tree:
   default_seed: 29258
   bark:

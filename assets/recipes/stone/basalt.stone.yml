@@ -1,5 +1,6 @@
 name: Basalt
 group: Studio
+tags: [outcrop, volcanic, blocky, dark]
 description: A steep, dark basalt outcrop with blocky edges.
 base: builtin:standing_stone
 stone:

@@ -3,6 +3,7 @@ description: >-
   Broken chains of islands surrounded by tidal flats, shallow shelves and deep
   channels.
 group: Landscapes
+tags: [ocean, coastal, islands]
 world:
   seed: 27
   elevation:

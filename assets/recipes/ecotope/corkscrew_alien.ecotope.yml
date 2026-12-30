@@ -2,6 +2,7 @@ name: Corkscrew alien
 description: Wide violet-to-cyan ribbons, each twisted two full turns, with magenta
   seed pods among them. Flat two-band toon shading.
 group: Fantasy
+tags: [fantasy, alien, stylised, toon, purple]
 ecotope:
   default_seed: 0
   layers:

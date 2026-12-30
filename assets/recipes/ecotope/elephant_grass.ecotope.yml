@@ -2,6 +2,7 @@ name: Elephant grass
 description: 'Elephant grass: a wall of broad, arching blades twice as tall as a person,
   with sunlight glowing through it. Something to hide in.'
 group: Biomes
+tags: [grass, grassland, tall]
 ecotope:
   default_seed: 0
   layers:

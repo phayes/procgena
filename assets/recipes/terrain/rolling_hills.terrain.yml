@@ -1,6 +1,7 @@
 name: Rolling hills
 description: Hills ten to twenty metres high, with worn slopes.
 group: Land
+tags: [hills, low]
 terrain:
   base:
     elevation: 25.0

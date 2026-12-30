@@ -1,6 +1,7 @@
 name: Cedar Grove
 description: Cedars with a few pines and clumps of evergreen bushes.
 group: Conifer
+tags: [tree, woodland, conifer, evergreen, cedar]
 ecotope:
   default_seed: 5
   layers:

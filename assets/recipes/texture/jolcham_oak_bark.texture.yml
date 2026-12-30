@@ -1,6 +1,7 @@
 name: Jolcham Oak Bark
 description: Deep brown and olive oak bark with shallow furrows.
 group: Bark
+tags: [broadleaf, oak, furrowed, dark, brown]
 texture:
   default_seed: 812171
   color:

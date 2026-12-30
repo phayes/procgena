@@ -3,6 +3,7 @@ description: >-
   A slim, glossy lump of blue mineral ore with a 1.65 m size setting, resting on
   the ground.
 group: Medium
+tags: [ore, mineral, smooth, blue]
 stone:
   default_seed: 1312
   scale: 1.65

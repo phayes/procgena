@@ -1,6 +1,7 @@
 name: Liberty cap
 description: A small pointed cap on a thin, bent stem.
 group: Mushrooms
+tags: [capped, meadow, small, brown]
 mushroom:
   size: 0.02
   cap:

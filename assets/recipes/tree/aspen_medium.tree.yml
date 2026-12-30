@@ -1,6 +1,7 @@
 name: Aspen Medium
 description: A slender aspen with a narrow crown.
 group: Aspen
+tags: [tree, broadleaf, aspen, narrow]
 tree:
   default_seed: 18020
   bark:

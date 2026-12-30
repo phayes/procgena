@@ -4,6 +4,7 @@ description: |-
 
   Loose clumps add taller foliage without hiding all the ground cover.
 group: Understory
+tags: [shrub, woodland, moss, north-america]
 ecotope:
   default_seed: 0
   layers:

@@ -1,6 +1,7 @@
 name: Fly agaric
 description: Red cap with white warts, a white annulus and a bulbous base.
 group: Mushrooms
+tags: [capped, woodland, toxic, red]
 mushroom:
   size: 0.12
   cap:

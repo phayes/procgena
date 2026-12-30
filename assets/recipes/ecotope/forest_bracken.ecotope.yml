@@ -1,6 +1,7 @@
 name: Forest bracken
 description: 'Bracken in its autumn colour: rusty fern fronds over fallen leaves.'
 group: Forest
+tags: [fern, woodland, autumn, litter]
 ecotope:
   default_seed: 0
   layers:

@@ -1,6 +1,7 @@
 name: Lichen-Flecked Grey Bark
 description: Grey-brown furrows and patches of olive lichen.
 group: Bark
+tags: [furrowed, lichen, grey]
 texture:
   default_seed: 90981
   color:

@@ -1,6 +1,7 @@
 name: Aspen Small
 description: A young aspen sapling.
 group: Aspen
+tags: [tree, broadleaf, aspen, young]
 tree:
   default_seed: 36330
   bark:

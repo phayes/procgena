@@ -1,6 +1,7 @@
 name: Fly Agaric Cap
 description: A scarlet fly agaric cap dotted with irregular white warts.
 group: Cap
+tags: [mushroom, spotted, red]
 texture:
   pattern: cap
   default_seed: 260988

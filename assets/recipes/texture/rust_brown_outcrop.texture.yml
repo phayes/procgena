@@ -1,6 +1,7 @@
 name: Rust-Brown Outcrop
 description: A rust-brown face with sparse seams.
 group: Rock
+tags: [stone, brown]
 texture:
   pattern: outcrop
   default_seed: 578426

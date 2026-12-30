@@ -1,6 +1,7 @@
 name: Porcini
 description: "A bolete: a brown cushion cap with a cracked pattern on a fat, pale stem."
 group: Mushrooms
+tags: [capped, woodland, brown]
 mushroom:
   size: 0.14
   cap:

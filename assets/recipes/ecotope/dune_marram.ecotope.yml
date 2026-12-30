@@ -2,6 +2,7 @@ name: Dune marram
 description: 'Coastal dune grass: blue-grey, rolled, waxy blades in separate clumps
   on open sand, like marram on the Curonian Spit.'
 group: Biomes
+tags: [grass, coastal, dune, tussock, blue]
 ecotope:
   default_seed: 0
   layers:

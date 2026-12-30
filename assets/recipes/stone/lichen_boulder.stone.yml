@@ -1,6 +1,7 @@
 name: Lichen Boulder
 description: A boulder with softer edges and a lichen-covered appearance.
 group: Large
+tags: [boulder, lichen, rounded]
 stone:
   default_seed: 412
   carve:

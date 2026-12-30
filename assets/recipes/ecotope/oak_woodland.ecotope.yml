@@ -2,6 +2,7 @@ name: Oak Woodland
 description: Medium oaks with a few large ones, small stands of ash and scattered
   bushes.
 group: Woodland
+tags: [tree, woodland, broadleaf, oak]
 ecotope:
   default_seed: 1
   layers:

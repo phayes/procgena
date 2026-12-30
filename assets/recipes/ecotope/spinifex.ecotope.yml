@@ -2,6 +2,7 @@ name: Spinifex
 description: 'Spinifex: stiff, needle-thin blades splayed out of round hummocks on
   bare red earth. Outback, desert and wasteland.'
 group: Biomes
+tags: [grass, desert, dryland, tussock]
 ecotope:
   default_seed: 0
   layers:

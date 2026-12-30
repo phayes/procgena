@@ -3,6 +3,7 @@ description: >-
   A single knobbly burl, about 35 cm across, bulging out of the thick part of a
   trunk or rock on any side.
 group: Burl
+tags: [burl, wood, bark]
 clump:
   default_seed: 1
   mask:

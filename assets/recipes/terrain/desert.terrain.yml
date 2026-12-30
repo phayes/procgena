@@ -1,6 +1,7 @@
 name: Desert
 description: Low, smooth ridges break up a gently rippled desert floor.
 group: Drylands
+tags: [desert, dryland, flat]
 terrain:
   base:
     elevation: 28.0

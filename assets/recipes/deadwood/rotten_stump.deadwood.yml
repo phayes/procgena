@@ -1,6 +1,7 @@
 name: Rotten stump
 description: An old, hollow stump with no bark left.
 group: Stumps
+tags: [stump, rotten, hollow, bare]
 deadwood:
   default_seed: 34
   piece: stump

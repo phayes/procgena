@@ -1,6 +1,7 @@
 name: Blue Gum Bark
 description: Broad grey-brown plates with scattered scars.
 group: Bark
+tags: [broadleaf, eucalyptus, plated, brown]
 texture:
   pattern: patchy
   default_seed: 348857

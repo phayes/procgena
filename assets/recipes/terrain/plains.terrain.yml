@@ -1,6 +1,7 @@
 name: Plains
 description: Nearly flat land with slow swells and small bumps.
 group: Land
+tags: [flat, low]
 terrain:
   base:
     elevation: 10.0

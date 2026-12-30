@@ -1,6 +1,7 @@
 name: Twig
 description: A small twig.
 group: Branches
+tags: [branch, small]
 deadwood:
   default_seed: 24
   piece: branch

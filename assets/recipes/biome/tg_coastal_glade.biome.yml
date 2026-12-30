@@ -1,6 +1,7 @@
 name: Coastal glade
 description: Douglas firs thin into meadow across the shoulders of the hills.
 group: Woodland
+tags: [woodland, meadow, conifer, hills, north-america]
 biome:
   terrain: rolling_hills
   default_seed: 4

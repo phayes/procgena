@@ -1,6 +1,7 @@
 name: Pebble
 description: A small, smooth pebble with a 15 cm size setting.
 group: Small
+tags: [pebble, rounded, smooth]
 stone:
   default_seed: 7
   scale: 0.15

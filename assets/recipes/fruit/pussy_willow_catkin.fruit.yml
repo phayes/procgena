@@ -1,6 +1,7 @@
 name: Pussy Willow Catkin
 description: A small upright spray of three fuzzy, silver-grey pussy willow catkins.
 group: Fruit
+tags: [catkin, willow, spring, grey]
 fruit:
   default_seed: 2603
   facing: up

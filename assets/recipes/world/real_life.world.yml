@@ -1,6 +1,7 @@
 name: Real life
 description: "Earth-like: twenty times as wide and eight times as high as reference scale, with 16 km regions. A stretch goal: rivers don't grow across regions yet."
 group: Scale classes
+tags: [scale]
 world:
   scale:
     horizontal: 20.0

@@ -1,6 +1,7 @@
 name: Dry savanna
 description: Yellow-brown, sparse and stiff. Arid and late-summer biomes.
 group: General
+tags: [grass, grassland, dryland, summer, yellow]
 ecotope:
   default_seed: 0
   layers:

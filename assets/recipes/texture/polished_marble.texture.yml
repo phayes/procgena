@@ -1,6 +1,7 @@
 name: Polished Marble
 description: Smooth light marble with dark flowing veins.
 group: Rock
+tags: [stone, marble, smooth, veined, pale]
 texture:
   pattern: marble
   default_seed: 409846

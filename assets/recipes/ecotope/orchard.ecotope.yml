@@ -1,6 +1,7 @@
 name: Orchard
 description: Apple trees spread evenly, standing straight and of similar size.
 group: Cultivated
+tags: [tree, farmland, crop, broadleaf, apple]
 ecotope:
   default_seed: 6
   layers:

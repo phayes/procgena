@@ -1,6 +1,7 @@
 name: Rotten log
 description: A soft, flattened, barkless log sinking into the forest floor (decay class 4.5).
 group: Logs
+tags: [log, rotten, bare, woodland]
 deadwood:
   default_seed: 15
   decay: 4.5

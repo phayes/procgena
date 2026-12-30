@@ -3,6 +3,7 @@ description: >-
   A flowering dogwood bloom of four broad, notched white bracts around a
   green-gold centre.
 group: Flowers
+tags: [spring, white]
 flower:
   default_seed: 2718
   facing: outward

@@ -1,6 +1,7 @@
 name: Sunbreak meadow
 description: Open grass, drifts of poppies and cornflowers, and a few small pines sheltering beside worn stones.
 group: Meadow
+tags: [grass, flower, meadow, pine, stone]
 ecotope:
   default_seed: 137
   layers:

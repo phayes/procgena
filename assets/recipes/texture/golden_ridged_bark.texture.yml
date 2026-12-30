@@ -1,6 +1,7 @@
 name: Golden Ridged Bark
 description: Warm brown ridges with fine longitudinal cracks.
 group: Bark
+tags: [ridged, brown]
 texture:
   default_seed: 959222
   color:

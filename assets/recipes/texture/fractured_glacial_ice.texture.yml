@@ -1,6 +1,7 @@
 name: Fractured Glacial Ice
 description: Deep folds and bright fractures in smoky grey ice.
 group: Rock
+tags: [ice, cold, fractured, grey]
 texture:
   pattern: glacial
   default_seed: 761034

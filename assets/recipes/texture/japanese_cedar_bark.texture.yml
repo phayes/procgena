@@ -1,6 +1,7 @@
 name: Japanese Cedar Bark
 description: Dark upright fibres and thin, shallow slits.
 group: Bark
+tags: [conifer, cedar, fibrous, dark]
 texture:
   pattern: fibrous
   default_seed: 642948

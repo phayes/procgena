@@ -1,6 +1,7 @@
 name: Pine Medium
 description: A medium pine with a conical crown.
 group: Pine
+tags: [tree, conifer, pine, evergreen]
 tree:
   default_seed: 13977
   type: evergreen

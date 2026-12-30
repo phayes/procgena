@@ -1,6 +1,7 @@
 name: Striated Grey Granite
 description: Fine, warm grey granite with shallow relief.
 group: Rock
+tags: [stone, granite, grey]
 texture:
   pattern: striated
   default_seed: 457400

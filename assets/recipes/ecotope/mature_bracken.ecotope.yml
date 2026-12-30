@@ -4,6 +4,7 @@ description: |-
 
   Broad fronds provide a tall layer of forest ground cover.
 group: Understory
+tags: [fern, woodland, moss, tall]
 ecotope:
   default_seed: 0
   layers:

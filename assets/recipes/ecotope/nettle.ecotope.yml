@@ -4,6 +4,7 @@ description: |-
 
   Strong clustering leaves gaps between groups of upright stems.
 group: Understory
+tags: [weed, woodland, broadleaf, moss]
 ecotope:
   default_seed: 0
   layers:

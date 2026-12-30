@@ -1,6 +1,7 @@
 name: Olive Lichen Bark
 description: Shallow brown furrows with broad patches of olive lichen.
 group: Bark
+tags: [furrowed, lichen, brown]
 texture:
   default_seed: 200706
   color:

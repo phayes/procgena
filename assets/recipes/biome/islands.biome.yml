@@ -1,5 +1,6 @@
 name: Islands
 description: A sunken shelf with rounded islets and a broken volcanic backbone.
 group: Bare land
+tags: [bare, ocean, coastal, volcanic]
 biome:
   terrain: islands

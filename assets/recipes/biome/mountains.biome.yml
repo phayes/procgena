@@ -1,5 +1,6 @@
 name: Mountains
 description: Bare ridged mountain ranges, and no cover.
 group: Bare land
+tags: [bare, mountain, rocky]
 biome:
   terrain: mountains

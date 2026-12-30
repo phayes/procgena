@@ -1,6 +1,7 @@
 name: Spalled Sandstone
 description: Warm ochre stone with fine sediment and shallow pits.
 group: Rock
+tags: [stone, sandstone, sedimentary, pitted, yellow]
 texture:
   pattern: spalled
   default_seed: 11665

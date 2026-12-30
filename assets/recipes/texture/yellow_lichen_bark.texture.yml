@@ -1,6 +1,7 @@
 name: Yellow Lichen Bark
 description: Pale vertical furrows with yellow-green lichen.
 group: Bark
+tags: [furrowed, lichen, pale, yellow]
 texture:
   default_seed: 800211
   color:

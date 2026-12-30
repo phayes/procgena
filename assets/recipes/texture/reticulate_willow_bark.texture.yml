@@ -1,6 +1,7 @@
 name: Reticulate Willow Bark
 description: Dark willow bark with shallow, interlocking grooves.
 group: Bark
+tags: [broadleaf, willow, furrowed, dark]
 texture:
   pattern: reticulate
   default_seed: 897076

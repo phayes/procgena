@@ -1,6 +1,7 @@
 name: Lawn
 description: Uniform, short and dense. Gardens, towns, sports fields.
 group: General
+tags: [grass, garden, low, green]
 ecotope:
   default_seed: 0
   layers:

@@ -1,6 +1,7 @@
 name: Stick
 description: A single stick with a few twigs.
 group: Branches
+tags: [branch, small]
 deadwood:
   default_seed: 23
   piece: branch

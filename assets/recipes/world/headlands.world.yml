@@ -1,6 +1,7 @@
 name: Headlands
 description: Mountainous coasts, broad rolling uplands and offshore islands.
 group: Landscapes
+tags: [coastal, mountain, hills, islands]
 world:
   seed: 12
   biome_selection:

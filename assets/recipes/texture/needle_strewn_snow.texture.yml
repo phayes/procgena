@@ -1,6 +1,7 @@
 name: Needle-Strewn Snow
 description: Cool snow with exposed plant fragments and small depressions.
 group: Snow
+tags: [winter, cold, conifer, white]
 texture:
   pattern: snow
   default_seed: 110939

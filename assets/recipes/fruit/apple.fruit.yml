@@ -1,6 +1,7 @@
 name: Apple
 description: A ripe apple hanging straight from the branch, flushed red on its sunny side.
 group: Fruit
+tags: [edible, red]
 fruit:
   default_seed: 29258
   cluster:

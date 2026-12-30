@@ -4,6 +4,7 @@ description: |-
 
   Canes loop out from each crown and back into the ground, in tangled clumps.
 group: Understory
+tags: [shrub, woodland, thorny, thicket, moss]
 ecotope:
   default_seed: 0
   layers:

@@ -1,6 +1,7 @@
 name: Oak Large
 description: A broad, mature oak with a wide crown.
 group: Oak
+tags: [tree, broadleaf, oak, tall, spreading]
 tree:
   default_seed: 456
   bark:

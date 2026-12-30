@@ -1,6 +1,7 @@
 name: Notched stump
 description: "A stump with a chainsaw felling cut and buttresses: ridges where the roots join the trunk."
 group: Stumps
+tags: [stump, sawn]
 deadwood:
   default_seed: 32
   piece: stump

@@ -1,6 +1,7 @@
 name: Oak Medium
 description: A medium oak with spreading branches.
 group: Oak
+tags: [tree, broadleaf, oak, spreading]
 tree:
   default_seed: 35729
   bark:

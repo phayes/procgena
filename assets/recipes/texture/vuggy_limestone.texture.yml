@@ -1,6 +1,7 @@
 name: Vuggy Limestone
 description: Warm porous stone with dark mineral fragments.
 group: Rock
+tags: [stone, limestone, pitted, brown]
 texture:
   pattern: aggregate
   default_seed: 52095

@@ -1,6 +1,7 @@
 name: Amethyst Druse
 description: Angular purple crystals with bright edges and amber inclusions.
 group: Rock
+tags: [crystal, mineral, purple]
 texture:
   pattern: crystals
   default_seed: 326566

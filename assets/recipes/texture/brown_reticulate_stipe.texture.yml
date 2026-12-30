@@ -1,6 +1,7 @@
 name: Brown Reticulate Stipe
 description: Warm brown mushroom tissue with narrow, branching cords.
 group: Stem
+tags: [mushroom, netted, brown]
 texture:
   pattern: stem
   default_seed: 396034

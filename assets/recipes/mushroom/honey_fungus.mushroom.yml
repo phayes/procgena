@@ -1,5 +1,6 @@
 name: Honey fungus
 group: Studio
+tags: [capped, cluster, woodland, yellow]
 description: A tuft of amber caps with flecks of burnt umber.
 base: builtin:parasol
 mushroom:

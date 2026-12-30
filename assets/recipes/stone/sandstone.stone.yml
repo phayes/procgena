@@ -1,5 +1,6 @@
 name: Sandstone
 group: Studio
+tags: [slab, sandstone, desert, low]
 description: A low slab in warm desert tones.
 base: builtin:flat_slab
 stone:

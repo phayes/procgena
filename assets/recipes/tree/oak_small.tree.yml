@@ -1,6 +1,7 @@
 name: Oak Small
 description: A young oak with a rounded crown.
 group: Oak
+tags: [tree, broadleaf, oak, young]
 tree:
   default_seed: 30895
   bark:

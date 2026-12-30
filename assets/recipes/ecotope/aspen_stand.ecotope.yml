@@ -1,6 +1,7 @@
 name: Aspen Stand
 description: Aspens of three sizes, the young ones in dense clumps.
 group: Woodland
+tags: [tree, woodland, broadleaf, aspen]
 ecotope:
   default_seed: 2
   layers:

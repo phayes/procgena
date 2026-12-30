@@ -2,6 +2,7 @@ name: Reed marsh
 description: Reeds taller than a person in dense clumps, with cattails among them
   and open water between the clumps.
 group: Biomes
+tags: [reed, wetland, tall]
 ecotope:
   default_seed: 0
   layers:

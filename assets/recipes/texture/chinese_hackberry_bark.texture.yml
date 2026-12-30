@@ -1,6 +1,7 @@
 name: Chinese Hackberry Bark
 description: Dark, smooth bark with isolated grey marks.
 group: Bark
+tags: [broadleaf, smooth, dark]
 texture:
   pattern: smooth
   default_seed: 46320

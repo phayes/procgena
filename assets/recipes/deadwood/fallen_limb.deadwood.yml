@@ -1,6 +1,7 @@
 name: Fallen limb
 description: A large fallen branch with side branches and twigs.
 group: Branches
+tags: [branch, woodland, large]
 deadwood:
   default_seed: 21
   piece: branch

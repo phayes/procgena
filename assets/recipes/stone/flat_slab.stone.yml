@@ -1,6 +1,7 @@
 name: Flat Slab
 description: A broad, shallow slab with sharp edges.
 group: Large
+tags: [slab, flat, angular]
 stone:
   default_seed: 95
   scale: 2.0

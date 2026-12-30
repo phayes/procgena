@@ -1,5 +1,6 @@
 name: Deep ocean
 description: A deep basin with long trenches and gentle abyssal hills.
 group: Bare land
+tags: [bare, ocean, underwater]
 biome:
   terrain: deep_ocean

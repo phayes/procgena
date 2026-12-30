@@ -1,6 +1,7 @@
 name: Yellow Lichen Outcrop
 description: Grey rock split by dark cracks and mottled with yellow-green lichen.
 group: Rock
+tags: [stone, lichen, fractured, grey, yellow]
 texture:
   pattern: encrusted
   default_seed: 494673

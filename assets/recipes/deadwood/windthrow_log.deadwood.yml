@@ -1,6 +1,7 @@
 name: Windthrow log
 description: "Windthrow: a trunk brought down by wind. It has a sawn base, a jagged broken tip and branch stubs."
 group: Logs
+tags: [log, broken, woodland]
 deadwood:
   default_seed: 12
   decay: 1.5

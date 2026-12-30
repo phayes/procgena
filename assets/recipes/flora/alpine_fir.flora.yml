@@ -1,5 +1,6 @@
 name: Alpine fir
 group: Studio
+tags: [conifer, tree, subalpine, mountain, evergreen, needle-leaf]
 description: An exposed conifer with a sweeping leader and pale tips.
 base: builtin:tg_subalpine_fir
 flora:

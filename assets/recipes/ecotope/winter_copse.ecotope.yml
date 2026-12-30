@@ -1,6 +1,7 @@
 name: Winter Copse
 description: Leafless winter thickets with a few pussy willows.
 group: Seasonal
+tags: [shrub, winter, bare, thicket]
 ecotope:
   default_seed: 8
   layers:

@@ -1,5 +1,6 @@
 name: Driftwood
 group: Studio
+tags: [branch, coastal, bare, pale]
 description: Sun-bleached wood with curved side limbs and little bark left.
 base: builtin:fallen_limb
 deadwood:

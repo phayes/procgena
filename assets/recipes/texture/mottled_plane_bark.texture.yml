@@ -1,6 +1,7 @@
 name: Mottled Plane Bark
 description: Small, cool brown patches with worn edges.
 group: Bark
+tags: [broadleaf, mottled, brown]
 texture:
   pattern: patchy
   default_seed: 870480

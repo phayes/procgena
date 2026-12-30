@@ -1,6 +1,7 @@
 name: Boulder field
 description: Boulders, river stones and pebbles in loose clusters, the smaller stones in smaller patches.
 group: Woodland floor
+tags: [stone, woodland, rocky]
 ecotope:
   default_seed: 0
   layers:

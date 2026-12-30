@@ -1,6 +1,7 @@
 name: Ash Large
 description: A tall, mature ash with a broad crown.
 group: Ash
+tags: [tree, broadleaf, ash, tall]
 tree:
   default_seed: 29919
   bark:

@@ -1,6 +1,7 @@
 name: Silver Furrowed Bark
 description: Cool grey ridges divided by deep-looking vertical cracks.
 group: Bark
+tags: [furrowed, grey]
 texture:
   default_seed: 957749
   color:

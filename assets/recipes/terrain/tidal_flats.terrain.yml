@@ -1,6 +1,7 @@
 name: Tidal flats
 description: Low banks of silt and narrow channels near sea level.
 group: Coasts and oceans
+tags: [coastal, wetland, flat, low]
 terrain:
   base:
     elevation: 1.0

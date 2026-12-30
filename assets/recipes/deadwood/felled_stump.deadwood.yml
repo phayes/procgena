@@ -1,6 +1,7 @@
 name: Felled stump
 description: A low stump from a sawn tree.
 group: Stumps
+tags: [stump, sawn, low]
 deadwood:
   default_seed: 31
   piece: stump

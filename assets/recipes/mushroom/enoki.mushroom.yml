@@ -1,6 +1,7 @@
 name: Enoki
 description: A tight tuft of tiny white caps on long, thin stems that sweep outward.
 group: Mushrooms
+tags: [capped, cluster, small, white]
 mushroom:
   size: 0.012
   cap:

@@ -1,6 +1,7 @@
 name: Badlands
 description: A high, eroded plain cut by branching ravines.
 group: Drylands
+tags: [dryland, eroded, ravines]
 terrain:
   base:
     elevation: 86.0

@@ -1,6 +1,7 @@
 name: Summer tall
 description: Tall green summer grass.
 group: Seasons
+tags: [grass, grassland, summer, tall, green]
 ecotope:
   default_seed: 0
   layers:

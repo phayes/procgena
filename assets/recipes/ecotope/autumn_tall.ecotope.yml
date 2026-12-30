@@ -2,6 +2,7 @@ name: Autumn tall
 description: 'Tall brown autumn grass: the summer field gone dry, so stiffer and less
   translucent.'
 group: Seasons
+tags: [grass, grassland, autumn, tall, brown]
 ecotope:
   default_seed: 0
   layers:

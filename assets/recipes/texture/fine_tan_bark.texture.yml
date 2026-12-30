@@ -1,6 +1,7 @@
 name: Fine Tan Bark
 description: Fine tan grain with subtle colour changes and strong relief.
 group: Bark
+tags: [grainy, tan]
 texture:
   pattern: fine_grain
   default_seed: 226172

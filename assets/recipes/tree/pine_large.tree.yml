@@ -1,6 +1,7 @@
 name: Pine Large
 description: A tall pine with a conical crown.
 group: Pine
+tags: [tree, conifer, pine, evergreen, tall]
 tree:
   default_seed: 44166
   type: evergreen

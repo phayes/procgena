@@ -1,6 +1,7 @@
 name: Eucalyptus Bark
 description: Curling flakes of brown bark expose lighter patches beneath.
 group: Bark
+tags: [broadleaf, eucalyptus, peeling, brown]
 texture:
   pattern: flaky
   default_seed: 647020

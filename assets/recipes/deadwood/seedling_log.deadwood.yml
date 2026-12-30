@@ -1,6 +1,7 @@
 name: Seedling log
 description: A log a few years down, with maple seedlings growing from its upper side.
 group: Leafy
+tags: [log, rotten, leafy, maple, woodland]
 deadwood:
   default_seed: 36
   decay: 2.5

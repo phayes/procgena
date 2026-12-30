@@ -1,6 +1,7 @@
 name: Tawny Ridged Bark
 description: Pale brown bark with narrow grooves and pronounced relief.
 group: Bark
+tags: [ridged, pale, brown]
 texture:
   default_seed: 85005
   color:

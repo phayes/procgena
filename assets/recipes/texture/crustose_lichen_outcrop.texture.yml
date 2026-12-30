@@ -1,6 +1,7 @@
 name: Crustose Lichen Outcrop
 description: Pale islands of lichen on dark red-brown stone.
 group: Rock
+tags: [stone, lichen, dark, red]
 texture:
   pattern: encrusted
   default_seed: 384084

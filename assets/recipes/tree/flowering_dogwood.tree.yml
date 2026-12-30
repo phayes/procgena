@@ -3,6 +3,7 @@ description: >-
   A low-forking flowering dogwood in full bloom, covered in white, four-bracted
   flowers that face the sky.
 group: Fruit and Blossom
+tags: [tree, broadleaf, dogwood, flowering, spring, white]
 tree:
   default_seed: 2718
   bark:

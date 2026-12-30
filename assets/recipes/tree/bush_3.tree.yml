@@ -1,6 +1,7 @@
 name: Bush 3
 description: A loose, spreading bush.
 group: Bushes
+tags: [shrub, bush, spreading]
 tree:
   default_seed: 31343
   type: evergreen

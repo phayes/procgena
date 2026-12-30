@@ -2,6 +2,7 @@ name: Autumn wild
 description: 'Autumn grass gone wild: drier, more dead blades and beaten-down tufts,
   rusty patches, and seed heads and leaves gone brown.'
 group: Wild
+tags: [grass, grassland, autumn, wild, brown]
 ecotope:
   default_seed: 0
   layers:

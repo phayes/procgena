@@ -2,6 +2,7 @@ name: Crystal spires
 description: 'Clusters of glassy crystal shards that barely move in the wind: folded
   into sharp V-shaped facets, fully translucent and glossy.'
 group: Fantasy
+tags: [fantasy, crystal]
 ecotope:
   default_seed: 0
   layers:

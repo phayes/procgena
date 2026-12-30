@@ -1,6 +1,7 @@
 name: Wheat
 description: Golden, dense, stiff stems with a sheen. Farmland.
 group: General
+tags: [grass, crop, farmland, summer, yellow]
 ecotope:
   default_seed: 0
   layers:

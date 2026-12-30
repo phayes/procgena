@@ -1,6 +1,7 @@
 name: Parasol
 description: Large, flat, scaly cap with a knob, on a tall slim stem with an annulus.
 group: Mushrooms
+tags: [capped, meadow, scaly, tall, large]
 mushroom:
   size: 0.22
   cap:

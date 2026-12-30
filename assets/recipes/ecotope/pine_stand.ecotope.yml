@@ -1,6 +1,7 @@
 name: Pine Stand
 description: Pines of three sizes, the young ones in dense clumps.
 group: Conifer
+tags: [tree, woodland, conifer, evergreen, pine]
 ecotope:
   default_seed: 4
   layers:

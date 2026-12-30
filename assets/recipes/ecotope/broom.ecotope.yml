@@ -4,6 +4,7 @@ description: |-
 
   Clumps of tall green rods stand well above the grass.
 group: Shrubs
+tags: [shrub, heath, meadow, grass]
 ecotope:
   default_seed: 0
   layers:

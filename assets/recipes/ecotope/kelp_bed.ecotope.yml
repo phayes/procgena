@@ -3,6 +3,7 @@ description: 'A kelp bed: long, soft, translucent ribbons rising from holdfasts 
   the sand, some with a float, and seagrass between them. Give the level a slow wind
   with lively sway, and it moves like a current.'
 group: Fantasy
+tags: [underwater, ocean, tall]
 ecotope:
   default_seed: 0
   layers:

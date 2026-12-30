@@ -1,6 +1,7 @@
 name: Hollow log
 description: A rotted-out log, hollow from end to end.
 group: Logs
+tags: [log, hollow, rotten, woodland]
 deadwood:
   default_seed: 14
   decay: 3.5

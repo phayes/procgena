@@ -1,6 +1,7 @@
 name: Dead branch
 description: A bare, broken dead branch.
 group: Branches
+tags: [branch, bare, broken]
 deadwood:
   default_seed: 22
   piece: branch

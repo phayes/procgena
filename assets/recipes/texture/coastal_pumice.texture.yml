@@ -1,6 +1,7 @@
 name: Coastal Pumice
 description: Fine-grained charcoal stone with low colour contrast.
 group: Rock
+tags: [stone, volcanic, coastal, dark, grey]
 texture:
   pattern: pumice
   default_seed: 209224

@@ -1,6 +1,7 @@
 name: Spring Blossom
 description: Flowering dogwoods with clumps of pussy willow in catkin.
 group: Seasonal
+tags: [tree, shrub, flower, spring]
 ecotope:
   default_seed: 7
   layers:

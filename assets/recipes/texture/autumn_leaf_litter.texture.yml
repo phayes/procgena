@@ -1,6 +1,7 @@
 name: Autumn Leaf Litter
 description: Overlapping ochre, orange and tan leaves on brown duff.
 group: Litter
+tags: [leaves, woodland, autumn, orange]
 texture:
   pattern: litter
   default_seed: 503299

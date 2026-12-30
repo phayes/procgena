@@ -3,6 +3,7 @@ description: >-
   A tall, narrow cedar with a single straight trunk and layered branches carrying
   flat, horizontal sprays of green foliage.
 group: Conifer
+tags: [tree, conifer, cedar, evergreen, tall, narrow]
 tree:
   default_seed: 20585
   type: evergreen

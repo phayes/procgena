@@ -1,6 +1,7 @@
 name: Japanese Sycamore Bark
 description: Small flakes of grey bark revealing lighter skin.
 group: Bark
+tags: [broadleaf, peeling, grey]
 texture:
   pattern: patchy
   default_seed: 166644

@@ -1,5 +1,6 @@
 name: Damson
 group: Studio
+tags: [edible, plum, purple]
 description: A pair of oval plums with dusky violet skin.
 base: builtin:apple
 fruit:

@@ -1,6 +1,7 @@
 name: Amber Gritstone
 description: Brown rock with amber grains and small pits.
 group: Rock
+tags: [stone, pitted, grainy, brown]
 texture:
   pattern: aggregate
   default_seed: 972586

@@ -2,6 +2,7 @@ name: Lavender
 description: 'Lavender: grey-green bushes of stiff stems with long purple heads. A
   density mask with stripes plants it in rows.'
 group: Biomes
+tags: [flower, shrub, dryland, purple]
 ecotope:
   default_seed: 0
   layers:

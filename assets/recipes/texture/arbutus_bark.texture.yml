@@ -1,6 +1,7 @@
 name: Arbutus Bark
 description: Curling cinnamon bark over the smooth pale trunk of a Pacific arbutus.
 group: Bark
+tags: [broadleaf, peeling, smooth, red]
 texture:
   pattern: flaky
   default_seed: 829431

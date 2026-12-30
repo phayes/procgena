@@ -1,6 +1,7 @@
 name: Speckled Buff Granite
 description: Sandy granite with dark specks and sparse seams.
 group: Rock
+tags: [stone, granite, speckled, tan]
 texture:
   pattern: grained
   default_seed: 352922

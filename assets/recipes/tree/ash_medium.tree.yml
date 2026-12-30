@@ -1,6 +1,7 @@
 name: Ash Medium
 description: A medium ash with a rounded crown.
 group: Ash
+tags: [tree, broadleaf, ash, rounded]
 tree:
   default_seed: 36330
   bark:

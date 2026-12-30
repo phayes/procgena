@@ -1,6 +1,7 @@
 name: Shard
 description: A slim rock fragment with sharp edges.
 group: Medium
+tags: [shard, angular, narrow]
 stone:
   default_seed: 58
   scale: 1.5

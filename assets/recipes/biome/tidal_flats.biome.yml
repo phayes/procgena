@@ -1,5 +1,6 @@
 name: Tidal flats
 description: Low banks of silt and narrow channels near sea level.
 group: Bare land
+tags: [bare, coastal, wetland, flat]
 biome:
   terrain: tidal_flats

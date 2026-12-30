@@ -1,6 +1,7 @@
 name: Aspen Large
 description: A tall aspen with a narrow crown.
 group: Aspen
+tags: [tree, broadleaf, aspen, tall, narrow]
 tree:
   default_seed: 30631
   bark:

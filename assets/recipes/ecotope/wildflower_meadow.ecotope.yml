@@ -1,6 +1,7 @@
 name: Wildflower meadow
 description: A short meadow full of flowers and clover.
 group: Wild
+tags: [flower, grass, meadow, low]
 ecotope:
   default_seed: 0
   layers:

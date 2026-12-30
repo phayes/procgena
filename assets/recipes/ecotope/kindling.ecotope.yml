@@ -1,6 +1,7 @@
 name: Kindling
 description: Dry sticks scattered over the ground, lying along its slope.
 group: Woodland floor
+tags: [deadwood, woodland, branch]
 ecotope:
   default_seed: 1
   layers:

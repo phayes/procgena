@@ -1,6 +1,7 @@
 name: Pine Small
 description: A young pine sapling.
 group: Pine
+tags: [tree, conifer, pine, evergreen, young]
 tree:
   default_seed: 11744
   type: evergreen

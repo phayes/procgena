@@ -1,6 +1,7 @@
 name: Bush 1
 description: A low, rounded bush.
 group: Bushes
+tags: [shrub, bush, rounded, low]
 tree:
   default_seed: 45590
   bark:

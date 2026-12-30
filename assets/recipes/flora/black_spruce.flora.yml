@@ -1,5 +1,6 @@
 name: Black spruce
 group: Studio
+tags: [conifer, tree, boreal, evergreen, narrow, needle-leaf]
 description: A narrow crown of short horizontal branches and dark evergreen sprays.
 base: builtin:tg_black_spruce
 flora:

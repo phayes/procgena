@@ -1,6 +1,7 @@
 name: Coarse Brown Granite
 description: Rough granite with dense grains of warm brown and grey.
 group: Rock
+tags: [stone, granite, rough, grainy, brown]
 texture:
   pattern: grained
   default_seed: 832790

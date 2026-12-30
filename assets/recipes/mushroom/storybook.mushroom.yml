@@ -1,6 +1,7 @@
 name: Storybook
 description: A stylised red bell with round spots.
 group: Mushrooms
+tags: [capped, stylised, fantasy, red]
 mushroom:
   size: 0.1
   cap:
