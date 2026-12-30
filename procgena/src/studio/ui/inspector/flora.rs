@@ -51,7 +51,7 @@ const SECTIONS: &[Section] = &[
         Tab::Shape,
         "wood",
         "Crown & branches",
-        "branches forks shoots start spread lift twist irregularity tipRadius crook stemHeight leaderGirth branchGirth forkAngle forkLength crownDome",
+        "branches forks shoots start spread lift twist irregularity tipRadius crook crownDome",
     ),
     section(
         Tab::Shape,
@@ -99,7 +99,7 @@ const SECTIONS: &[Section] = &[
         Tab::Material,
         "wood",
         "Grain & ageing",
-        "grooveScale grooveDepth grainLean barkDrift peelLift peelAmount weathering lichen scars barkTransition twigSmooth",
+        "grooveScale grooveDepth grainLean peelLift peelAmount weathering lichen scars barkTransition twigSmooth",
     ),
     section(
         Tab::Material,
@@ -852,19 +852,9 @@ fn row(
         "branching" => "Continuation grows a crooked leader from each stem tip before it forks",
         "stems" => "Main stems sharing the same root system",
         "crook" => "How much branches turn at random as they grow. Stems turn the least.",
-        "stemHeight" => "Height of the stems as a share of the whole tree",
-        "leaderGirth" => {
-            "How thick stems, limbs and forks still are at their ends, where their last branch carries on. Set to zero to end them in a point."
-        }
-        "branchGirth" => "Thickness of each branch as a share of its parent’s where they meet",
-        "forkAngle" => {
-            "Angle between a branch and its parent. Branches then grow all round the parent instead of to its sides."
-        }
-        "forkLength" => "Length of forks as a share of their limb, and of shoots of their fork",
         "crownDome" => {
-            "How far the crown is rounded off. At zero branches end wherever they grow to."
+            "How far the crown is rounded off. At zero, branches end wherever they grow to."
         }
-        "barkDrift" => "How far the bark’s pattern bends on its way around the trunk",
         "stemAngle" => "Maximum angle of the stems from vertical",
         "stemSpacing" => {
             "Distance between neighbouring stems. Raise it to spread the shrub like ground cover."
@@ -954,17 +944,16 @@ fn row(
                 "leafSize" if authored => " m",
                 "leafOpacity" => "%",
                 "curveRes" | "ringRes" | "barkScale" | "grooveScale" => "×",
-                "stemAngle" | "windAngle" | "cutAngle" | "forkAngle" => "°",
+                "stemAngle" | "windAngle" | "cutAngle" => "°",
                 _ => "",
             };
-            let step =
-                if integer || percent || matches!(key, "stemAngle" | "windAngle" | "forkAngle") {
-                    1.
-                } else if matches!(key, "height" | "radius" | "leafSize" | "tipRadius") {
-                    0.001
-                } else {
-                    0.01
-                };
+            let step = if integer || percent || matches!(key, "stemAngle" | "windAngle") {
+                1.
+            } else if matches!(key, "height" | "radius" | "leafSize" | "tipRadius") {
+                0.001
+            } else {
+                0.01
+            };
             field.spacing_mut().interact_size = vec2(53., 22.);
             field.spacing_mut().slider_width = (field.available_width() - 58.).max(18.);
             let mut slider = Slider::new(&mut n, lo * multiplier..=hi * multiplier)

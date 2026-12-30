@@ -1,4 +1,4 @@
-import package::flora_boughs::{grow_shaped, shapes_branches};
+import package::flora_boughs::limb_crooked;
 import package::flora_continuation::maple_crown;
 // Woody growth: the trunk, its roots and the crown of main limbs.
 //
@@ -404,9 +404,9 @@ fn tree_main(
     }
     if round {main_delta=trim_to_shell(shell,main_origin+main_delta,1.0)-main_origin;}
     let main_arch=branch_arch(u,state);
-    let bough_limb=Limb(parent,main_t,main_origin,main_delta,radius,12u,select(16u,24u,p.close!=0u),1u,main_arch,0.0);
-    if shapes_branches() {grow_shaped(main_id,state,bough_limb,i,highest);}
-    else {limb(main_id,state,bough_limb);}
+    let main_limb=Limb(parent,main_t,main_origin,main_delta,radius,12u,select(16u,24u,p.close!=0u),1u,main_arch,0.0);
+    if w.crook>0.0 {limb_crooked(main_id,state,main_limb);}
+    else {limb(main_id,state,main_limb);}
     var next=main_id+1u;
     if w.bristle!=0u && (i%4u==0u || (i%3u==0u && u>0.64)) {
         let prong=radial(a-0.6)*h*0.089+UP*h*(0.12+0.08*signed(state));
@@ -493,7 +493,7 @@ fn tree_main(
             main_id, fork_t, fork_origin, fork_delta,
             fork_radius, 6u, 7u, 2u, fork_arch, 0.0,
         );
-        if shapes_branches() {grow_shaped(fork_id, state, fork_limb, f, f + 1u == forks);}
+        if w.crook > 0.0 {limb_crooked(fork_id, state, fork_limb);}
         else {limb(fork_id, state, fork_limb);}
 
         if w.babul+w.jujube!=0u {
@@ -578,7 +578,7 @@ fn tree_main(
                 shoot_radius, select(3u,8u,w.willow+w.silver>0u), 3u, 3u,
                 select(select(select(0.16,-0.055,native_fir),0.21,w.silver!=0u),0.024,w.willow!=0u), select(0.0, 0.49, conifer),
             );
-            if shapes_branches() {grow_shaped(next, state, shoot, m, m + 1u == p.shoots);}
+            if w.crook > 0.0 {limb_crooked(next, state, shoot);}
             else {limb(next, state, shoot);}
             // Only the last two shoots of a fork carry a parasol of large leaves.
             if w.parasol==0u || m+2u>=p.shoots {

@@ -1064,8 +1064,8 @@ shrubs, 573 field plants and 298 other plants. Flora supplies trees for
 Studio and Ecotopes. Independent `plant` cover remains available. The renderer
 uses GPU growth, mesh generation, distance reduction, atlas projection and
 material synthesis. The two Procgena bigleaf maples have authored sprays and
-grow with the [branch settings](flora/README.md#tree-architecture) of all
-ordinary trees. Their older algorithm, `branching: continuation`, stays until
+grow with the [settings](flora/README.md#tree-architecture) of all ordinary
+trees. Their older algorithm, `branching: continuation`, stays until
 the user approves the new pictures ([issue 22](https://github.com/phayes/procgena/issues/22)).
 Studio can import the base plant when the user chooses
 to omit an unsupported v1 shader graph.

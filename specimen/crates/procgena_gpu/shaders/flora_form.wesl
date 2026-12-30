@@ -49,9 +49,8 @@ struct Wood {
     // How a shrub's stems, twigs and leaves differ from those of a common thicket.
     lively:f32, trailing:f32, skirt:u32, joints:f32, twigs:f32, stout:f32,
     bell_shoots:u32, tualang:u32,
-    // How a tree's branches grow: the recipe's settings of the same names. `branch_girth` and
-    // `fork_length` are 0, and `fork_angle` is below 0, where the species decides.
-    crook:f32, leader_girth:f32, branch_girth:f32, fork_angle:f32, fork_length:f32, bark_drift:f32,
+    // How much a tree's stems and branches turn at random: the recipe's `crook`.
+    crook:f32,
     // The girth and the bark of the trunk. `bole_girth` widens the bark of bottle trunks.
     girth:f32, girth_reach:f32, bole_girth:f32, bark_tile:f32,
     mottled:u32, girdled:u32, tight:u32, sleek:u32, paper:u32,

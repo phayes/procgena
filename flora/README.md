@@ -96,30 +96,22 @@ Choose a botanical species or import a TreeGen plant. The
 tags. Project recipe keys are independent of scientific and display names.
 
 The original imported bigleaf maple is `tg_bigleaf_maple_treegen`. Choose
-`tg_bigleaf_maple` for a five-stem tree or `tg_bigleaf_maple_medium` for a
-single leader.
+`tg_bigleaf_maple` for a tree of several stems packed close together or
+`tg_bigleaf_maple_medium` for a single winding trunk.
 
-These settings change how the branches of a tree grow. Each works by itself,
-and the usual value keeps the species' own branches:
+`crook`, from 0 to 1, makes the stems and branches of a tree turn at random as
+they grow. Thin branches turn the most and stems the least. At 0, the usual
+value, they grow in smooth arcs. `bend` and `twist` instead curve a whole
+stem.
 
-| Setting | Usual | What it does |
-|---|---|---|
-| `crook` | 0 | How much branches turn at random as they grow. Thin ones turn most and stems least. |
-| `stemHeight` | `null` | Height of the stems, as a share of the whole height. |
-| `leaderGirth` | 0 | How thick stems, limbs and forks still are at their ends. The last branch of each then carries on from its end. At 0 they end in a point. |
-| `branchGirth` | `null` | Thickness of each branch, as a share of its parent's where they meet. |
-| `forkAngle` | `null` | Angle in degrees between a branch and its parent. Branches then grow all round the parent, not only to its sides. |
-| `forkLength` | `null` | Length of forks as a share of their limb, and of shoots as a share of their fork. |
-| `crownDome` | `null` | How far the crown is rounded off, from 0 to 1. |
-| `barkDrift` | 1 | How far the pattern of the bark bends on its way around the trunk. |
-
-The two maples use all of them. A tree with a `leaderGirth` has as many
-leaders as stems, counted among its branches. With one branch for each stem,
-the leaders make the whole crown.
+`crownDome`, from 0 to 1, sets how far the crown is rounded off. At 0,
+branches end wherever they grow to and the outline is ragged. `null`, the usual
+value, follows the species. The two maples use 0, with few, small leaves, so
+that their limbs show through the crown.
 
 Palms, trees that end in rosettes and trees with scaffold arms, such as gums,
-don't have these settings. Trees with a crown of their own, such as the monkey
-puzzle, only change their stems.
+have neither setting. On trees with a crown of their own, such as the monkey
+puzzle, `crook` turns only the stems.
 
 `branching: continuation` on Bigleaf Maple still grows it with an older
 algorithm, to compare the two.

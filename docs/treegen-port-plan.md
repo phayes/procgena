@@ -83,7 +83,7 @@ a recipe for every species in the import data. Source keys are stable
 across display-order changes. Give independent compositions their own
 keys so an authored variation cannot hide an upstream setting. For
 example, `tg_bigleaf_maple_treegen` retains the source tree. The large
-and medium Procgena compositions set how their branches grow, an
+and medium Procgena compositions have their own growth settings, an
 authored maple spray and a separate procedural bark recipe.
 
 ## Growth and materials

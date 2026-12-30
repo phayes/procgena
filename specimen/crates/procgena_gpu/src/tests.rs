@@ -893,7 +893,7 @@ fn maple_stems_and_authored_branch_cards() {
     let (d, q) = device();
     let generator = Generator::new(&d);
     for (recipe, trunks) in [
-        (crate::test_library::flora_with_cards("tg_bigleaf_maple"), 5),
+        (crate::test_library::flora_with_cards("tg_bigleaf_maple"), 3),
         (
             crate::test_library::flora_with_cards("tg_bigleaf_maple_medium"),
             1,
