@@ -7,8 +7,8 @@
 // the second time each piece writes its vertices from its own place on.
 import package::flora_common::{density, draw};
 
-// Field plants have no canopy to shade. `flora_plants_surfaces` keeps bounds in the first six
-// numbers of `density`, and these come after them. `STARTS` in `flora.rs` is the same.
+// Where these numbers are in `density`. `flora_plants_surfaces` keeps bounds in the first six.
+// `STARTS` in `flora.rs` must be the same.
 const IS_PLACED=6u;
 const STARTS=8u;
 
@@ -33,12 +33,13 @@ fn end_piece(id:u32) {
     if counting {atomicStore(&density[STARTS+id],next);}
 }
 
-// Turns the counts of the first `count` pieces into their places, and sets the size of the mesh.
-fn place_pieces(count:u32) {
+// Turns the counts of all pieces into their places, and sets the size of the mesh. Room for
+// pieces that the plant doesn't have counts as 0.
+fn place_pieces() {
     var total=0u;
-    for(var i=0u;i<count;i++) {
-        let vertices=atomicLoad(&density[STARTS+i]);
-        atomicStore(&density[STARTS+i],total);
+    for(var i=STARTS;i<arrayLength(&density);i++) {
+        let vertices=atomicLoad(&density[i]);
+        atomicStore(&density[i],total);
         total+=vertices;
     }
     atomicStore(&draw.count,total);

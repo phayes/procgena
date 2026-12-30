@@ -82,13 +82,14 @@ import package::flora_scrub::scrub;
 import package::flora_vines::vine;
 import package::flora_rock_daisy::rock_daisy;
 
-import package::flora_common::{p, draw, vertices};
+import package::flora_common::{draw, vertices};
 import package::flora_order::{begin_piece, end_piece, place_pieces};
 
 // Keeping these as separate entry points lets the driver compile one
 // species family on demand. A uniform switch still inlines all families.
 //
-// Each of them runs twice, with `order_axes` in between, see `flora_order`.
+// Those that call `start` run twice, with `order_pieces` in between, see
+// `flora_order`. `grow_cards` runs once.
 fn start(id:u32) -> bool {
     if id==0u { draw.instances=1u; }
     begin(id);
@@ -113,12 +114,12 @@ fn finish_plants(@builtin(global_invocation_id) id:vec3u){
     transform(id.x,live);
 }
 
-// Gives each stem or leaf of a plant without a plan its place in the mesh.
+// Gives each piece its place in the mesh, once all are counted.
 @compute @workgroup_size(1)
-fn order_axes() {place_pieces(p.axis_count);}
+fn order_pieces() {place_pieces();}
 
 // A planned plant takes five passes. The first puts its pieces where they grow. `draw_plan` then
-// runs twice, first to count the vertices of each piece and then to draw it, with `order_plan`
+// runs twice, first to count the vertices of each piece and then to draw it, with `order_pieces`
 // in between. The last removes a plant that doesn't fit its buffers.
 @compute @workgroup_size(1)
 fn place_plan() {
@@ -272,8 +273,6 @@ fn place_cacti() {draw.instances=1u; grow_cacti();}
 fn draw_plan(@builtin(global_invocation_id) id:vec3u) {
     draw_piece(id.x);
 }
-@compute @workgroup_size(1)
-fn order_plan() {place_pieces(min(stems.pieces,arrayLength(&pieces)));}
 
 // A measured plant takes these two passes before it is drawn. The first finds its bounds, and
 // the second works out the scale for it.

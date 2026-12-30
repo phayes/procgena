@@ -76,8 +76,9 @@ fn store_vertex(i:u32,v:Sample) {
     if i>=arrayLength(&vertices) {return;}
     vertices[i]=Vertex(v.pos,2u,v.normal,axis_id,v.colour,2u,v.uv,skin_tag);
     if nature() {
-        // Nature centres each specimen using its measured bounds. Density
-        // storage is unused by these generators and cleared per request.
+        // Nature centres each specimen using its measured bounds. These are the
+        // first six numbers of `density`, which are 0 for a new plant. The
+        // places of the pieces come after them, see `flora_order`.
         let lo=encode_ordered_vec3f(-v.pos);
         let hi=encode_ordered_vec3f(v.pos);
         for(var j=0u;j<3u;j++){

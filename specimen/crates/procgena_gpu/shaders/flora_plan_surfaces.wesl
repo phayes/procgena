@@ -8,7 +8,7 @@ import package::flora_plan_data as d;
 import package::flora_plan_data::{word, number, numbers, colour_at, plan_scale, state, rand, vary, around, plane,
     on_plane, stem_point, fit, fitted, fitted_normal, Fit, Plane, Piece, Sample, pieces, stems, STEP};
 import package::flora_leaf_halves::{half_corner, row_corners};
-import package::flora_plan_leaves::{begin_leaf, begin_half, crease};
+import package::flora_plan_leaves::{begin_leaf, begin_half, half_size, crease};
 import package::flora_plan_brush::{CONE, RIBBED, PEAR, LEMON, ALMOND};
 import package::flora_plan_own::{own_sample, FOLDED_LEAF};
 import package::flora_plan_cacti::cactus_place;
@@ -768,11 +768,13 @@ fn widen_bounds() {
 // A toothed or lobed leaf of our own. It has normals of its own.
 fn draw_leaf() {
     let halves=begin_leaf(piece);
+    let half=half_size();
+    let corners=row_corners(half);
+    let start=claim(halves*half.rows*corners);
+    if counting {return;}
     for(var h=0u;h<halves;h++) {
-        let half=begin_half(h);
-        let corners=row_corners(half);
-        let first=claim(half.rows*corners);
-        if counting {continue;}
+        begin_half(h);
+        let first=start+h*half.rows*corners;
         for(var i=0u;i<half.rows;i++) {
             for(var m=0u;m<corners;m++) {
                 let index=first+i*corners+m;
@@ -798,8 +800,9 @@ fn draw_leaf() {
 }
 fn measure_leaf() {
     let halves=begin_leaf(piece);
+    let half=half_size();
     for(var h=0u;h<halves;h++) {
-        let half=begin_half(h);
+        begin_half(h);
         for(var i=0u;i<half.rows;i++) {
             for(var m=0u;m<row_corners(half);m++) {
                 let at=half_corner(half,crease,i,m).pos;

@@ -4,7 +4,7 @@ use std::time::{Instant, SystemTime};
 
 /// Prints how long the graphics driver takes to compile each pass for field plants the first
 /// time. Someone waits this long for their first plant that needs the pass: one of the passes
-/// that start with `place_`, and the three after it, `draw_plan`, `order_plan` and
+/// that start with `place_`, and the three after it, `draw_plan`, `order_pieces` and
 /// `finish_plan`. Run it with `--nocapture` while nothing else uses the GPU.
 ///
 /// `PROCGENA_FLORA_PASSES` picks passes by their full names, separated by commas, such as
