@@ -6,6 +6,7 @@ mod capture;
 mod classification;
 mod field;
 mod gpu;
+mod lookup;
 mod mesh;
 mod readback;
 
@@ -19,7 +20,8 @@ pub use field::{
     SAMPLE_BLOCK, Source, SurveyDetail, SurveyMemory,
 };
 pub use gpu::SHADERS;
-pub use mesh::{BuildProgress, Chunk, Hit, Info, PROFILE, Refinement, Report, Vertex};
+pub use lookup::{GroundMesh, Hit};
+pub use mesh::{BuildProgress, Chunk, Info, PROFILE, Refinement, Report, Vertex};
 
 /// Reusable pipelines and single-tile scratch. [Generator::begin_build]
 /// allocates independent slots for a batch that spans submissions.

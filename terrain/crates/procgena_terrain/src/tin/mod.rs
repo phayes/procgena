@@ -21,6 +21,7 @@ mod numeric;
 #[cfg(feature = "reference")]
 mod probe;
 mod product;
+mod ray;
 #[cfg(feature = "reference")]
 mod refine;
 #[cfg(feature = "reference")]
@@ -49,6 +50,7 @@ pub use numeric::{CM_PER_M, Cm, CmHeight, MAX_CM, NumericProfile};
 #[cfg(feature = "reference")]
 pub use probe::{ProbeAddr, TinError, sample_heights};
 pub use product::TinCollider;
+pub use ray::{GroundTriangle, NotLoaded, RayHit};
 #[cfg(feature = "reference")]
 pub use refine::{build_chunk, build_chunk_with};
 pub use surface::{GroundSample, GroundSurface, ResidentTins, TinIndex};

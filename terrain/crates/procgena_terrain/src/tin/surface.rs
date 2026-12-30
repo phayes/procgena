@@ -19,7 +19,7 @@ use super::mesh::TinChunk;
 use super::numeric::{CM_PER_M, Cm};
 
 /// Bins along each side of a chunk's triangle index.
-const BINS: i64 = 8;
+pub(super) const BINS: i64 = 8;
 
 /// The ground under one point of a canonical mesh.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -52,7 +52,7 @@ pub trait GroundSurface {
 
 /// The point `p` (metres) rounded to whole centimetres. `None` if it is not
 /// finite or beyond the canonical range.
-fn to_cm(p: DVec2) -> Option<(i64, i64)> {
+pub(super) fn to_cm(p: DVec2) -> Option<(i64, i64)> {
     Some((Cm::from_m(p.x)?.0, Cm::from_m(p.y)?.0))
 }
 
@@ -75,18 +75,18 @@ fn orient(p: (i64, i64), q: (i64, i64), r: (i64, i64)) -> i64 {
 /// point.
 #[derive(Debug, Clone)]
 pub struct TinIndex {
-    chunk: Arc<TinChunk>,
+    pub(super) chunk: Arc<TinChunk>,
     /// The chunk's smallest corner, in centimetres.
-    origin: (i64, i64),
+    pub(super) origin: (i64, i64),
     /// The chunk's width, in centimetres.
-    width: i64,
+    pub(super) width: i64,
     /// Each vertex relative to `origin`, in centimetres.
-    local: Vec<(i64, i64)>,
+    pub(super) local: Vec<(i64, i64)>,
     /// Where each bin's triangles start in `items`, row by row along x,
     /// with one more entry at the end.
-    starts: Vec<u32>,
+    pub(super) starts: Vec<u32>,
     /// The triangles over each bin, in increasing order within a bin.
-    items: Vec<u32>,
+    pub(super) items: Vec<u32>,
 }
 
 impl TinIndex {
@@ -268,9 +268,14 @@ impl ResidentTins {
         Some(removed)
     }
 
+    /// The finest level any loaded chunk has.
+    pub(super) fn finest(&self) -> Option<u8> {
+        self.per_level.keys().next().copied()
+    }
+
     /// The loaded chunk owning the centimetre point `(x, z)` at the finest
     /// level that has one.
-    fn owning(&self, x: i64, z: i64) -> Option<&Arc<TinIndex>> {
+    pub(super) fn owning(&self, x: i64, z: i64) -> Option<&Arc<TinIndex>> {
         self.per_level
             .keys()
             .find_map(|&level| self.chunks.get(&owner(x, z, level)))

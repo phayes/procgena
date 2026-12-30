@@ -34,9 +34,26 @@ for ground authority and [CT6–CT9](../../../ROADMAP.md) for status.
    corners directly as [Studio does](../../../procgena/src/preview/terrain.rs).
    Positions use chunk-local XZ and world Y in metres. Each vertex includes
    its row-major sample ID, halo-derived smooth normal and world elevation.
-   `query` takes a storage buffer of local `[x, z]` pairs. It scans committed
-   faces in stable order and returns a GPU buffer of heights, geometric
-   normals, face indices and revisions. Revision zero means a miss.
+6. Call `query` with a storage buffer of local `[x, z]` pairs to look up
+   the committed ground under many points at once. It returns a GPU buffer
+   of heights, geometric normals, face indices and revisions. Revision zero
+   means a miss. See [Looking up the ground](#looking-up-the-ground).
+
+## Looking up the ground
+
+A chunk's first `query` after a build sorts its triangles into a grid of
+32 × 32 squares, on the GPU and in the same encoder. Each point is then
+tested only against the triangles touching its square. `Hit::tested` says
+how many that was. The grid takes 200 KB for each chunk you look up, and
+nothing for the others. It lists up to 49,152 entries. A mesh needing more
+is still answered correctly, by testing every triangle.
+
+`query` answers from the mesh this crate builds, which is what Studio
+draws. `capture` adds vertices along the chunk's border and rounds heights
+to centimetres, so a captured mesh can differ from it by up to the mesh
+tolerance near the border. To look up a captured mesh, such as one
+`procgena_terrain_bevy` draws, upload its `TinChunk` as a `GroundMesh` and
+call `query_mesh`.
 
 ## Classifying committed geometry
 
@@ -211,9 +228,10 @@ wgpu 31 fork. The runtime zero-initializes workgroup storage.
 cargo test --locked -p procgena_terrain_gpu --lib
 cargo test --locked -p procgena_terrain_gpu --lib --test gpu -- --include-ignored --test-threads=1
 cargo test --locked -p procgena_terrain_gpu --test blended -- --include-ignored --test-threads=1
+cargo test --locked -p procgena_terrain_gpu --test lookup -- --include-ignored --test-threads=1
 ```
 
-The second and third commands need a compute adapter and read test
+All but the first need a compute adapter and read test
 buffers back for independent comparison. The refinement shader adapts Pecania's
 heightfield example. Include [its license](PECANIA-LICENSE) with
 redistributions.

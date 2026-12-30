@@ -1,0 +1,140 @@
+//! Ground to collide with, kept around whatever needs it rather than
+//! around the camera.
+
+use std::collections::BTreeSet;
+
+use bevy::prelude::*;
+use glam::DVec2;
+use procgena_terrain::ChunkKey;
+use procgena_terrain::tin::ResidentTins;
+
+use crate::levels::chunks_near;
+
+/// Keeps ground to collide with around an entity, wherever the cameras are.
+///
+/// Put it on anything that must meet the ground: a player, a creature far
+/// from every camera, a rolling stone. Each
+/// [`TerrainStream`](crate::TerrainStream) then builds the finest chunks
+/// (level 0) within `radius` of the entity and holds them in its
+/// [`CollisionGround`]. They are built before any chunk that is only
+/// needed for drawing, and graphics quality doesn't change them.
+///
+/// Building takes a while. Until a chunk is there, queries report it as
+/// not loaded. Hold a new entity still until its ground has come, and make
+/// `radius` wide enough for how fast it moves.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[require(Transform)]
+pub struct CollisionAnchor {
+    /// How far around the entity ground is kept, in metres, measured across
+    /// the ground. At 0, that is the chunk under the entity. An anchor
+    /// whose radius or position isn't finite is ignored.
+    pub radius: f32,
+}
+
+/// The ground a [`TerrainStream`](crate::TerrainStream) holds for
+/// collision, on the stream's entity: the finest chunks (level 0) near each
+/// [`CollisionAnchor`], drawn or not.
+///
+/// - [`cast_ray`](ResidentTins::cast_ray) finds what a ray meets.
+/// - [`sample`](procgena_terrain::tin::GroundSurface::sample) gives the
+///   height and slope under a point.
+/// - [`triangles_within`](ResidentTins::triangles_within) gives the
+///   triangles near a shape of your own.
+///
+/// Positions are in the stream's own frame, which is the world's unless you
+/// move the stream. Ground that isn't loaded is reported as missing, never
+/// as empty space.
+///
+/// These are the triangles drawn wherever level 0 is drawn. Farther from
+/// the camera the drawn ground is coarser, so it can lie a little above or
+/// below them. For where things rest on the ground you see, use
+/// [`CanonicalGround`](crate::CanonicalGround).
+///
+/// # With a physics engine
+///
+/// Give the engine one fixed triangle mesh for each chunk, and follow
+/// [`CollisionGroundChanged`] to add and remove them:
+///
+/// ```no_run
+/// use bevy::prelude::*;
+/// use procgena_terrain_bevy::{CollisionGround, CollisionGroundChanged};
+///
+/// fn update_colliders(
+///     mut changes: MessageReader<CollisionGroundChanged>,
+///     streams: Query<&CollisionGround>,
+/// ) {
+///     for change in changes.read() {
+///         let Ok(ground) = streams.get(change.stream) else { continue };
+///         for key in &change.removed {
+///             // Remove your engine's collider for `key`.
+///         }
+///         for &key in &change.added {
+///             // A later change may have dropped it again.
+///             let Some(index) = ground.tins.get(key) else { continue };
+///             let mesh = index.chunk().collider();
+///             // Make a triangle mesh from `mesh.vertices` and
+///             // `mesh.indices`, at (`mesh.origin.x`, 0, `mesh.origin.y`).
+///         }
+///     }
+/// }
+/// ```
+#[derive(Component, Debug, Clone, Default)]
+pub struct CollisionGround {
+    /// The chunks loaded now.
+    pub tins: ResidentTins,
+}
+
+/// Sent when a stream's [`CollisionGround`] changes. The component already
+/// holds the new ground when this is sent.
+#[derive(Message, Debug, Clone, PartialEq)]
+pub struct CollisionGroundChanged {
+    /// The stream's entity.
+    pub stream: Entity,
+    /// Chunks that went, or whose ground was replaced. Handle these first:
+    /// a replaced chunk is in `added` too.
+    pub removed: Vec<ChunkKey>,
+    /// Chunks that came, or whose ground was replaced.
+    pub added: Vec<ChunkKey>,
+}
+
+/// The level-0 chunks needed by `anchors`, each a position (x and z) and a
+/// radius, keeping those in `previous` until they are a little past it.
+pub(crate) fn chunks_around(
+    anchors: &[(DVec2, f32)],
+    previous: &BTreeSet<ChunkKey>,
+) -> BTreeSet<ChunkKey> {
+    let mut chunks = BTreeSet::new();
+    for &(p, radius) in anchors {
+        // A radius of 0 still takes the chunk under the anchor.
+        let radius = f64::from(radius.max(f32::MIN_POSITIVE));
+        chunks_near(0, p, radius, previous, &mut chunks);
+    }
+    chunks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn anchors_take_the_chunks_within_their_radius() {
+        let none = BTreeSet::new();
+        let under = |x: f64, z: f64| ChunkKey::containing(DVec2::new(x, z), 0);
+
+        // Radius 0: the chunk underneath, and no other.
+        let one = chunks_around(&[(DVec2::new(5000.0, -10.0), 0.0)], &none);
+        assert_eq!(one, BTreeSet::from([under(5000.0, -10.0)]));
+
+        // Two anchors far apart get ground each, and none between.
+        let (a, b) = (DVec2::new(32.0, 32.0), DVec2::new(9632.0, 32.0));
+        let both = chunks_around(&[(a, 40.0), (b, 0.0)], &none);
+        assert_eq!(both.len(), 5 + 1);
+        assert!(both.contains(&under(0.0, 0.0)) && both.contains(&under(9632.0, 32.0)));
+
+        // Chunks stay until they are a little past the radius.
+        let moved = DVec2::new(35.0, 32.0);
+        let west = under(-1.0, 32.0);
+        assert!(!chunks_around(&[(moved, 34.0)], &none).contains(&west));
+        assert!(chunks_around(&[(moved, 34.0)], &both).contains(&west));
+    }
+}

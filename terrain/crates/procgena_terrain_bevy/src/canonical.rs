@@ -22,13 +22,17 @@ use crate::levels::Ground;
 /// The ground a [`TerrainStream`](crate::TerrainStream) draws now, on the
 /// stream's entity: the canonical mesh of every drawn chunk, at every level.
 ///
-/// Ask it where things rest on the ground you see: where collision meets
-/// the ground near the viewers, and what height Ecotope instances stand
-/// at, at any distance. Drawn chunks never overlap, so each point has one
+/// Ask it where things rest on the ground you see, such as what height
+/// Ecotope instances stand at, at any distance. For ground to collide with,
+/// which must not depend on the camera, use
+/// [`CollisionGround`](crate::CollisionGround). Drawn chunks never overlap, so each point has one
 /// answer, from the chunk drawn there. It answers only for the chunks
 /// drawn now, which follow the viewers, and never builds or reads ground to
 /// answer. When the drawn ground changes, the stream sends a
 /// [`TerrainChanged`](crate::TerrainChanged) naming where.
+///
+/// To look up many points at once on the GPU, upload a chunk with
+/// [`GroundMesh`](procgena_terrain_gpu::GroundMesh).
 #[derive(Component, Debug, Clone, Default)]
 pub struct CanonicalGround {
     /// The drawn chunks.

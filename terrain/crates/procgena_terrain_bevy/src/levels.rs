@@ -48,24 +48,35 @@ impl BuildRadii {
     ) -> BTreeSet<ChunkKey> {
         let mut chunks = BTreeSet::new();
         for (level, &radius) in self.radii.iter().enumerate() {
-            let level = level as u8;
             let enter = f64::from(radius * factor);
-            let stay = enter * (1.0 + RADIUS_HYSTERESIS);
             for &v in viewers {
-                let lo = ChunkKey::containing(v - stay, level);
-                let hi = ChunkKey::containing(v + stay, level);
-                for z in lo.z..=hi.z {
-                    for x in lo.x..=hi.x {
-                        let key = ChunkKey::new(x, z, level);
-                        let distance = key.distance_to(v);
-                        if distance < enter || distance < stay && previous.contains(&key) {
-                            chunks.insert(key);
-                        }
-                    }
-                }
+                chunks_near(level as u8, v, enter, previous, &mut chunks);
             }
         }
         chunks
+    }
+}
+
+/// Adds to `chunks` the chunks at `level` within `radius` metres of `p`
+/// (x and z), keeping those in `previous` until they are 10% past it.
+pub(crate) fn chunks_near(
+    level: u8,
+    p: DVec2,
+    radius: f64,
+    previous: &BTreeSet<ChunkKey>,
+    chunks: &mut BTreeSet<ChunkKey>,
+) {
+    let stay = radius * (1.0 + RADIUS_HYSTERESIS);
+    let lo = ChunkKey::containing(p - stay, level);
+    let hi = ChunkKey::containing(p + stay, level);
+    for z in lo.z..=hi.z {
+        for x in lo.x..=hi.x {
+            let key = ChunkKey::new(x, z, level);
+            let distance = key.distance_to(p);
+            if distance < radius || distance < stay && previous.contains(&key) {
+                chunks.insert(key);
+            }
+        }
     }
 }
 
@@ -87,10 +98,18 @@ pub(crate) struct Swap<R> {
     pub(crate) add: Vec<(ChunkKey, Built<R>)>,
 }
 
+/// What to change in the chunks held for collision.
+pub(crate) struct Held<R> {
+    /// Chunks no longer held, or held from another build.
+    pub(crate) removed: Vec<ChunkKey>,
+    /// Chunks to hold (replacing one in `removed` with the same key).
+    pub(crate) added: Vec<(ChunkKey, Arc<R>)>,
+}
+
 /// One terrain's chunks: which are wanted, built, being built and drawn.
 ///
-/// The chunks to draw (the draw selection) and the chunks within a build
-/// radius are both built; see [`wanted`](Self::wanted) for the order. The
+/// The chunks to draw (the draw selection), the chunks within a build
+/// radius and those pinned for collision are all built; see [`wanted`](Self::wanted) for the order. The
 /// drawn chunks never overlap. Until a chunk to draw is built, a coarser
 /// chunk holding it is drawn instead: a chunk is replaced by its four
 /// children only once all four can be drawn. After a reset, nothing changes
@@ -110,6 +129,17 @@ pub(crate) struct LevelStream<R> {
     roots: BTreeSet<ChunkKey>,
     /// The chunks within a build radius.
     radius: BTreeSet<ChunkKey>,
+    /// The chunks collision needs, whatever is drawn.
+    pinned: BTreeSet<ChunkKey>,
+    /// Where they are needed (x and z), to build the nearest first.
+    anchors: Vec<DVec2>,
+    /// The chunks held for collision now.
+    held: BTreeMap<ChunkKey, Arc<R>>,
+    /// The generation those were built in.
+    held_generation: u64,
+    /// Whether the pinned chunks or the builds changed since the held
+    /// chunks were last chosen.
+    held_stale: bool,
     /// Chunks built in this generation.
     built: HashMap<ChunkKey, Built<R>>,
     /// Chunks being built.
@@ -130,6 +160,11 @@ impl<R> Default for LevelStream<R> {
             above: HashSet::new(),
             roots: BTreeSet::new(),
             radius: BTreeSet::new(),
+            pinned: BTreeSet::new(),
+            anchors: Vec::new(),
+            held: BTreeMap::new(),
+            held_generation: 0,
+            held_stale: false,
             built: HashMap::new(),
             reading: HashSet::new(),
             drawn: BTreeMap::new(),
@@ -157,6 +192,59 @@ impl<R> LevelStream<R> {
         self.built.clear();
         self.reading.clear();
         self.stale = true;
+        self.held_stale = true;
+    }
+
+    /// Wants `pinned` built for collision from now on, for things at
+    /// `anchors` (x and z).
+    pub(crate) fn pin(&mut self, pinned: BTreeSet<ChunkKey>, anchors: Vec<DVec2>) {
+        self.anchors = anchors;
+        if pinned != self.pinned {
+            self.pinned = pinned;
+            self.held_stale = true;
+            self.stale = true;
+        }
+    }
+
+    /// The chunks pinned now.
+    pub(crate) fn pinned(&self) -> &BTreeSet<ChunkKey> {
+        &self.pinned
+    }
+
+    /// The changes that bring the chunks held for collision closer to the
+    /// pinned ones, or `None` when nothing changes. After a reset, nothing
+    /// changes until every pinned chunk is built again, so old and new
+    /// ground are never held side by side.
+    pub(crate) fn hold(&mut self) -> Option<Held<R>> {
+        let fresh = self.held_generation != self.generation;
+        if !self.held_stale || fresh && !self.pinned.iter().all(|k| self.built.contains_key(k)) {
+            return None;
+        }
+        self.held_stale = false;
+        self.held_generation = self.generation;
+        let next: BTreeMap<ChunkKey, Arc<R>> = self
+            .pinned
+            .iter()
+            .filter_map(|&key| Some((key, self.built.get(&key)?.clone()?)))
+            .collect();
+
+        // Chunks gone or built again go; chunks new or built again come.
+        let same = |other: &BTreeMap<ChunkKey, Arc<R>>, key: &ChunkKey, read: &Arc<R>| {
+            other.get(key).is_some_and(|o| Arc::ptr_eq(o, read))
+        };
+        let removed: Vec<ChunkKey> = self
+            .held
+            .iter()
+            .filter(|(key, read)| !same(&next, key, read))
+            .map(|(&key, _)| key)
+            .collect();
+        let added: Vec<(ChunkKey, Arc<R>)> = next
+            .iter()
+            .filter(|(key, read)| !same(&self.held, key, read))
+            .map(|(&key, read)| (key, Arc::clone(read)))
+            .collect();
+        self.held = next;
+        (!removed.is_empty() || !added.is_empty()).then_some(Held { removed, added })
     }
 
     /// Wants `drawn` drawn and `radius` built from now on.
@@ -185,14 +273,16 @@ impl<R> LevelStream<R> {
     /// The chunks to build that are neither built nor being built, in the
     /// order to build them:
     ///
-    /// 1. top-level chunks holding chunks to draw that aren't all built
+    /// 1. chunks pinned for collision, nearest to their anchors first;
+    /// 2. top-level chunks holding chunks to draw that aren't all built
     ///    yet, so a cold view is drawn soon, if coarsely;
-    /// 2. chunks to draw, with those holding them that are within a build
+    /// 3. chunks to draw, with those holding them that are within a build
     ///    radius, coarse and near first (by distance from the nearest of
     ///    `viewers` over chunk size);
-    /// 3. the other chunks within a build radius, in the same order.
+    /// 4. the other chunks within a build radius, in the same order.
     pub(crate) fn wanted(&self, viewers: &[DVec2]) -> Vec<ChunkKey> {
         let missing = |key: &ChunkKey| !self.built.contains_key(key) && !self.reading.contains(key);
+        let missing_unpinned = |key: &ChunkKey| missing(key) && !self.pinned.contains(key);
 
         // Top-level chunks are needed while a chunk to draw inside them
         // isn't built.
@@ -203,24 +293,28 @@ impl<R> LevelStream<R> {
             .map(|&key| self.root_of(key))
             .collect();
         let mut order: Vec<(u8, f64, ChunkKey)> = Vec::new();
-        let rank = |key: ChunkKey| {
-            let distance = viewers
-                .iter()
+        let nearest = |key: ChunkKey, to: &[DVec2]| {
+            to.iter()
                 .map(|&v| key.distance_to(v))
-                .fold(f64::INFINITY, f64::min);
-            distance / key.size()
+                .fold(f64::INFINITY, f64::min)
         };
+        let rank = |key: ChunkKey| nearest(key, viewers) / key.size();
+        for &key in self.pinned.iter().filter(|k| missing(k)) {
+            order.push((0, nearest(key, &self.anchors), key));
+        }
         for &key in self.roots.iter().filter(|k| unbuilt_roots.contains(k)) {
-            if missing(&key) {
-                order.push((0, rank(key), key));
+            if missing_unpinned(&key) {
+                order.push((1, rank(key), key));
             }
         }
         let drawing = |key: &ChunkKey| {
             self.target.contains(key) || self.above.contains(key) && self.radius.contains(key)
         };
         for &key in self.target.iter().chain(&self.radius) {
-            if missing(&key) && !(unbuilt_roots.contains(&key) && self.roots.contains(&key)) {
-                let class = if drawing(&key) { 1 } else { 2 };
+            if missing_unpinned(&key)
+                && !(unbuilt_roots.contains(&key) && self.roots.contains(&key))
+            {
+                let class = if drawing(&key) { 2 } else { 3 };
                 order.push((class, rank(key), key));
             }
         }
@@ -244,10 +338,15 @@ impl<R> LevelStream<R> {
         self.reading.len()
     }
 
-    /// How many of the chunks wanted (to draw, or within a build radius)
-    /// are built, and how many are wanted.
+    /// How many of the chunks wanted (to draw, within a build radius or
+    /// for collision) are built, and how many are wanted.
     pub(crate) fn builds(&self) -> (usize, usize) {
-        let wanted = self.target.union(&self.radius);
+        let drawing = self.target.union(&self.radius);
+        let wanted = drawing.chain(
+            self.pinned
+                .iter()
+                .filter(|key| !self.target.contains(key) && !self.radius.contains(key)),
+        );
         let (mut built, mut all) = (0, 0);
         for key in wanted {
             all += 1;
@@ -270,13 +369,14 @@ impl<R> LevelStream<R> {
     }
 
     /// Whether the drawn chunks are the chunks to draw, every chunk within
-    /// a build radius is built, and nothing is being built.
+    /// a build radius or pinned is built, and nothing is being built.
     pub(crate) fn is_settled(&self) -> bool {
         self.reading.is_empty()
             && self.drawn_generation == self.generation
             && self.drawn.len() == self.target.len()
             && self.target.iter().all(|key| self.drawn.contains_key(key))
             && self.radius.iter().all(|key| self.built.contains_key(key))
+            && self.pinned.iter().all(|key| self.built.contains_key(key))
     }
 
     /// Marks `key` as being built.
@@ -299,6 +399,7 @@ impl<R> LevelStream<R> {
         self.reading.remove(&key);
         self.built.insert(key, built);
         self.stale = true;
+        self.held_stale = true;
     }
 
     /// Where `key` stands against the chunks to draw.
@@ -400,9 +501,11 @@ impl<R> LevelStream<R> {
             .map(|&key| self.root_of(key))
             .collect();
         let (target, radius, drawn) = (&self.target, &self.radius, &self.drawn);
+        let pinned = &self.pinned;
         let keep = |key: &ChunkKey| {
             target.contains(key)
                 || radius.contains(key)
+                || pinned.contains(key)
                 || drawn.contains_key(key)
                 || needed_roots.contains(key)
         };
@@ -724,5 +827,65 @@ mod tests {
         let inside = far.min_corner() + DVec2::splat(1.0);
         assert_eq!(stream.ground_height(inside), Some(f32::from(far.level)));
         assert_eq!(stream.ground_height(DVec2::new(1.0e6, 0.0)), None);
+    }
+
+    #[test]
+    fn pinned_chunks_are_built_first_and_held_whatever_is_drawn() {
+        let mut stream = stream(&[]);
+        let far = ChunkKey::new(100, 0, 0);
+        let near = ChunkKey::new(0, 0, 0);
+        let anchors = vec![DVec2::new(6401.0, 1.0), DVec2::ONE];
+        let beside = far.offset(-1, 0);
+        stream.pin(BTreeSet::from([near, beside, far]), anchors);
+        let wanted = stream.wanted(&[DVec2::ZERO]);
+        assert_eq!(wanted[..3], [near, far, beside]);
+        assert_eq!(wanted.iter().filter(|&&k| k == near).count(), 1);
+
+        // Each is held as soon as it is built, and drawing goes on.
+        build(&mut stream, far);
+        let held = stream.hold().unwrap();
+        assert!(held.removed.is_empty());
+        assert_eq!(held.added.iter().map(|a| a.0).collect::<Vec<_>>(), [far]);
+        assert!(stream.hold().is_none());
+        build_all(&mut stream);
+        stream.swap();
+        assert!(stream.is_settled());
+        assert_eq!(stream.hold().unwrap().added.len(), 2);
+        assert!(stream.drawn_of(far).is_none() && stream.drawn_of(near).is_some());
+
+        // Once no longer pinned, a chunk goes, and its build with it.
+        stream.pin(BTreeSet::from([near]), vec![DVec2::ONE]);
+        assert_eq!(stream.hold().unwrap().removed, [beside, far]);
+        stream.swap();
+        assert!(!stream.built.contains_key(&far));
+        assert!(stream.is_settled());
+    }
+
+    #[test]
+    fn a_reset_holds_the_old_ground_until_all_the_new_is_built() {
+        let mut stream = LevelStream::<Flat>::default();
+        let keys = [ChunkKey::new(0, 0, 0), ChunkKey::new(1, 0, 0)];
+        stream.pin(BTreeSet::from(keys), vec![DVec2::ZERO]);
+        // Nothing is drawn, as on a server: collision needs no viewer.
+        build_all(&mut stream);
+        stream.swap();
+        assert_eq!(stream.hold().unwrap().added.len(), 2);
+        assert!(stream.is_settled());
+
+        stream.reset();
+        assert!(stream.hold().is_none());
+        build(&mut stream, keys[0]);
+        assert!(stream.hold().is_none(), "old and new ground never mix");
+        // A chunk that can't be built leaves missing ground, and doesn't
+        // hold up the rest.
+        stream.start(keys[1]);
+        let generation = stream.generation;
+        stream.finish(keys[1], generation, None);
+        let held = stream.hold().unwrap();
+        assert_eq!(held.removed, keys);
+        assert_eq!(
+            held.added.iter().map(|a| a.0).collect::<Vec<_>>(),
+            [keys[0]]
+        );
     }
 }

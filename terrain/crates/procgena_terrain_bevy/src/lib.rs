@@ -26,6 +26,10 @@
 //! [`CanonicalGround`] on the stream answers heights from the drawn
 //! chunks, and [`TerrainChanged`] says where they changed.
 //!
+//! Put a [`CollisionAnchor`] on anything that must meet the ground, near a
+//! camera or not. The stream then keeps the finest ground around it in its
+//! [`CollisionGround`], for ray casts or a physics engine.
+//!
 //! Water is not drawn: each finest chunk with rivers or ponds gets a child
 //! entity with [`TerrainWater`] and a mesh of the water surface, and no
 //! material. Add your own water material to those entities.
@@ -63,6 +67,7 @@
 //! ```
 
 mod canonical;
+mod collision;
 mod device;
 mod levels;
 mod material;
@@ -92,6 +97,7 @@ use procgena_terrain_gpu::Ground;
 
 pub use canonical::CanonicalGround;
 use canonical::{ReadError, TinRead};
+pub use collision::{CollisionAnchor, CollisionGround, CollisionGroundChanged};
 pub use levels::BuildRadii;
 use levels::LevelStream;
 pub use material::{GROUND_GREY, TerrainExtension, TerrainMaterial, TerrainSurface};
@@ -190,6 +196,7 @@ impl Plugin for TerrainPlugin {
             })
             .init_resource::<TerrainDebug>()
             .add_message::<TerrainChanged>()
+            .add_message::<CollisionGroundChanged>()
             .add_systems(
                 Update,
                 (
@@ -256,7 +263,7 @@ impl StreamGround {
 /// Every chunk, at every level, is built from the full ground, within a
 /// tolerance that grows with the chunk's level.
 #[derive(Component, Clone)]
-#[require(Transform, Visibility, TerrainProgress)]
+#[require(Transform, Visibility, TerrainProgress, CollisionGround)]
 pub struct TerrainStream {
     /// The ground to draw.
     pub ground: StreamGround,
@@ -292,8 +299,8 @@ pub struct TerrainProgress {
     pub refining: usize,
     /// Chunks wanted to draw around the viewers now.
     pub wanted: usize,
-    /// Chunks wanted to build around the viewers now, drawn or not: those
-    /// to draw, and those within a build radius.
+    /// Chunks wanted to build now, drawn or not: those to draw, those within
+    /// a build radius and those near a [`CollisionAnchor`].
     pub building: usize,
     /// Chunks being built or waiting to be built.
     pub reading: usize,
@@ -301,7 +308,8 @@ pub struct TerrainProgress {
     /// are left as holes.
     pub failed: usize,
     /// Whether the drawn chunks are the ones wanted, every chunk within a
-    /// build radius is built, and nothing is being built.
+    /// build radius or near a [`CollisionAnchor`] is built, and nothing is
+    /// being built.
     pub settled: bool,
 }
 
@@ -546,8 +554,9 @@ fn reset_streams(
     }
 }
 
-/// Chooses each stream's chunks around the viewers, builds them, and
-/// changes the drawn chunks as builds come in.
+/// Chooses each stream's chunks around the viewers and the collision
+/// anchors, builds them, and changes the drawn and collision ground as
+/// builds come in.
 #[expect(clippy::too_many_arguments, reason = "one Bevy system")]
 fn stream_chunks(
     render_device: Option<Res<RenderDevice>>,
@@ -560,20 +569,23 @@ fn stream_chunks(
     mut materials: ResMut<Assets<TerrainMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut changes: MessageWriter<TerrainChanged>,
+    mut collision_changes: MessageWriter<CollisionGroundChanged>,
     viewers: Query<&GlobalTransform, With<TerrainViewer>>,
+    anchors: Query<(&GlobalTransform, &CollisionAnchor)>,
     mut streams: Query<(
         Entity,
         &TerrainStream,
         &GlobalTransform,
         &mut StreamState,
         &mut TerrainProgress,
+        &mut CollisionGround,
     )>,
 ) {
     if streams.is_empty() {
         return;
     }
     let (Some(device), Some(queue)) = (render_device, render_queue) else {
-        for (_, _, _, mut state, mut progress) in &mut streams {
+        for (_, _, _, mut state, mut progress, _) in &mut streams {
             if !state.broken {
                 error!("Terrain streaming requires a GPU renderer with compute support");
                 state.broken = true;
@@ -588,7 +600,7 @@ fn stream_chunks(
     let terrain = producer.as_ref().unwrap();
     let factor = quality.0.distance_scale();
     let look = ChunkLook::new(&settings, &quality, *debug);
-    for (entity, source, transform, mut state, mut progress) in &mut streams {
+    for (entity, source, transform, mut state, mut progress, mut collision) in &mut streams {
         let state = &mut *state;
 
         // The viewers in the stream's own frame, with their height above
@@ -633,6 +645,20 @@ fn stream_chunks(
             }
         }
 
+        // The chunks to collide with, around each anchor, whatever the
+        // viewers and the quality are.
+        let anchored: Vec<(DVec2, f32)> = anchors
+            .iter()
+            .map(|(place, anchor)| {
+                let p = local.transform_point3(place.translation()).as_dvec3();
+                (DVec2::new(p.x, p.z), anchor.radius)
+            })
+            .filter(|(p, radius)| p.is_finite() && radius.is_finite())
+            .collect();
+        let pinned = collision::chunks_around(&anchored, state.stream.pinned());
+        let places = anchored.iter().map(|&(p, _)| p).collect();
+        state.stream.pin(pinned, places);
+
         // Collect finished builds.
         let generation = state.stream.generation;
         for ((key, started_in), result) in state.reads.finished() {
@@ -647,6 +673,22 @@ fn stream_chunks(
                 }
             };
             state.stream.finish(key, started_in, built);
+        }
+
+        // Hand over the collision ground that changed.
+        if let Some(held) = state.stream.hold() {
+            for &key in &held.removed {
+                collision.tins.remove(key);
+            }
+            let added: Vec<ChunkKey> = held.added.iter().map(|(key, _)| *key).collect();
+            for (_, read) in held.added {
+                collision.tins.insert(Arc::clone(&read.index));
+            }
+            collision_changes.write(CollisionGroundChanged {
+                stream: entity,
+                removed: held.removed,
+                added,
+            });
         }
 
         // Queue the chunks still wanted, in the order wanted now; the
@@ -961,6 +1003,7 @@ mod tests {
         .init_resource::<LodQuality>()
         .init_resource::<TerrainDebug>()
         .add_message::<TerrainChanged>()
+        .add_message::<CollisionGroundChanged>()
         .add_systems(
             Update,
             (reset_streams, stream_chunks, update_materials).chain(),
@@ -1482,5 +1525,302 @@ mod tests {
                 .radii
                 .around(factor, &flat, &state.radius);
         assert!(radius == state.radius);
+    }
+
+    /// What the GPU finds under one point.
+    struct Found {
+        height: f32,
+        revision: u32,
+        tested: u32,
+    }
+
+    /// Looks up `points` (metres from the chunk's corner) on `mesh`.
+    fn gpu_lookup(
+        (device, queue): &(RenderDevice, RenderQueue),
+        generator: &procgena_terrain_gpu::Generator,
+        mesh: &procgena_terrain_gpu::GroundMesh,
+        points: &[[f32; 2]],
+    ) -> Vec<Found> {
+        use wgpu::util::DeviceExt;
+        let device = device.wgpu_device();
+        let points = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: &points
+                .iter()
+                .flatten()
+                .flat_map(|v| v.to_le_bytes())
+                .collect::<Vec<u8>>(),
+            usage: wgpu::BufferUsages::STORAGE,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let hits = generator.query_mesh(&mut encoder, mesh, &points).unwrap();
+        let staging = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: hits.size(),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        encoder.copy_buffer_to_buffer(&hits, 0, &staging, 0, hits.size());
+        queue.submit([encoder.finish()]);
+        staging
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, |mapped| mapped.unwrap());
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let bytes = staging.get_mapped_range(..).unwrap();
+        let word = |hit: &[u8; 32], at: usize| [hit[at], hit[at + 1], hit[at + 2], hit[at + 3]];
+        bytes
+            .as_chunks::<32>()
+            .0
+            .iter()
+            .map(|hit| Found {
+                height: f32::from_le_bytes(word(hit, 12)),
+                revision: u32::from_le_bytes(word(hit, 20)),
+                tested: u32::from_le_bytes(word(hit, 24)),
+            })
+            .collect()
+    }
+
+    /// The height of `triangles` under `(x, z)`, by checking every one that
+    /// isn't upright, as a skirt's are.
+    fn height_of(triangles: &[[DVec3; 3]], x: f64, z: f64) -> f64 {
+        let p = DVec2::new(x, z);
+        for [a, b, c] in triangles {
+            let normal = (*b - *a).cross(*c - *a);
+            let inside = [(a, b), (b, c), (c, a)].into_iter().all(|(u, v)| {
+                let side = DVec2::new(v.x - u.x, v.z - u.z);
+                DVec2::new(p.x - u.x, p.y - u.z).perp_dot(side) >= -1e-9
+            });
+            if normal.y > 1e-6 && inside {
+                return a.y - ((x - a.x) * normal.x + (z - a.z) * normal.z) / normal.y;
+            }
+        }
+        panic!("no triangle over ({x}, {z})");
+    }
+
+    #[test]
+    #[ignore = "requires a compute adapter"]
+    fn lookups_collision_and_the_drawn_ground_agree() {
+        let _streaming = streaming();
+        let mut app = app();
+        app.world_mut().spawn(TerrainStream::world(mixed_world()));
+        // The regions' borders here put flat and steep ground in view.
+        let eye = Vec3::new(500.0, 40.0, 300.0);
+        app.world_mut().spawn((
+            TerrainViewer,
+            CollisionAnchor { radius: 100.0 },
+            Transform::from_translation(eye),
+        ));
+        let progress = settle(&mut app, 3000);
+        assert_eq!(progress.failed, 0);
+
+        let mut grounds = app
+            .world_mut()
+            .query::<(&CanonicalGround, &CollisionGround)>();
+        let (drawn, collision) = grounds.single(app.world()).unwrap();
+        let (drawn, collision) = (drawn.tins.clone(), collision.tins.clone());
+        let mut chunks = app
+            .world_mut()
+            .query::<(&TerrainChunk, &Mesh3d, &Transform)>();
+        let meshes = app.world().resource::<Assets<Mesh>>();
+        let device = gpu();
+        let generator = procgena_terrain_gpu::Generator::new(device.0.wgpu_device()).unwrap();
+
+        let (mut collided, mut coarse) = (0, 0);
+        let mut tested: Vec<u32> = Vec::new();
+        for (chunk, mesh, place) in chunks.iter(app.world()) {
+            let key = chunk.key;
+            let index = drawn.get(key).unwrap();
+
+            // The triangles Bevy draws, and a physics engine's.
+            let mesh = meshes.get(&mesh.0).unwrap();
+            let positions: Vec<DVec3> = mesh
+                .attribute(Mesh::ATTRIBUTE_POSITION)
+                .and_then(|a| a.as_float3())
+                .unwrap()
+                .iter()
+                .map(|&p| (Vec3::from(p) + Vec3::Y * place.translation.y).as_dvec3())
+                .collect();
+            let corners: Vec<usize> = mesh.indices().unwrap().iter().collect();
+            let visible: Vec<[DVec3; 3]> = corners
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|t| t.map(|i| positions[i]))
+                .collect();
+            let collider = index.chunk().collider();
+            let solid: Vec<[DVec3; 3]> = collider
+                .indices
+                .iter()
+                .map(|t| t.map(|i| collider.vertices[i as usize].as_dvec3()))
+                .collect();
+
+            // Whole centimetres: a grid over the chunk with its sides and
+            // corners, and points along every side.
+            let width = (key.size() * 100.0) as i64;
+            let mut points: Vec<(i64, i64)> = (0..=23)
+                .flat_map(|j| (0..=23).map(move |i| (i * width / 23, j * width / 23)))
+                .collect();
+            for i in 0..=150 {
+                let along = i * width / 150;
+                points.extend([(along, 0), (along, width), (0, along), (width, along)]);
+            }
+            let metres: Vec<[f32; 2]> = points
+                .iter()
+                .map(|&(x, z)| [(x as f64 / 100.0) as f32, (z as f64 / 100.0) as f32])
+                .collect();
+            let uploaded =
+                procgena_terrain_gpu::GroundMesh::new(device.0.wgpu_device(), index.chunk());
+            let hits = gpu_lookup(&device, &generator, &uploaded, &metres);
+
+            let held = collision.get(key);
+            coarse += usize::from(key.level > 0);
+            collided += usize::from(held.is_some());
+            for (&(x, z), hit) in points.iter().zip(&hits) {
+                let (x, z) = (x as f64 / 100.0, z as f64 / 100.0);
+                let seen = height_of(&visible, x, z);
+                let world = key.min_corner() + DVec2::new(x, z);
+                let agree = |height: f64, what: &str| {
+                    let gap = (height - seen).abs();
+                    assert!(gap < 0.002, "{what} is {gap} m off at {world} in {key}");
+                };
+                agree(index.sample(world).unwrap().height, "the CPU lookup");
+                assert_eq!(hit.revision, 1);
+                agree(hit.height.into(), "the GPU lookup");
+                agree(height_of(&solid, x, z), "the collider");
+                tested.push(hit.tested);
+
+                // Collision answers where it is loaded: a neighbour owns
+                // the chunk's far sides.
+                if held.is_some()
+                    && let Some(sample) = collision.sample(world)
+                {
+                    agree(sample.height, "the collision ground");
+                    let above = DVec3::new(world.x, seen + 50.0, world.y);
+                    let ray = collision.cast_ray(above, DVec3::NEG_Y, 100.0);
+                    agree(ray.unwrap().unwrap().point.y, "the ray");
+                }
+            }
+        }
+        let mean = f64::from(tested.iter().sum::<u32>()) / tested.len() as f64;
+        let most = tested.iter().max().unwrap();
+        eprintln!("{collided} chunks collided with, {coarse} coarser ones");
+        eprintln!(
+            "{} points tested {mean:.1} triangles each, at most {most}",
+            tested.len()
+        );
+        assert!(collided > 5 && coarse > 5);
+    }
+
+    #[test]
+    #[ignore = "requires a compute adapter"]
+    fn things_land_on_the_ground_far_from_any_camera() {
+        let _streaming = streaming();
+        let mut app = app();
+        app.world_mut().resource_mut::<LodQuality>().0 = procgena_core::Quality::Low;
+        let world = mixed_world();
+        let stream = app
+            .world_mut()
+            .spawn(TerrainStream::world(world.clone()))
+            .id();
+        let at = DVec2::new(5010.0, -3020.0);
+        let anchor = app
+            .world_mut()
+            .spawn((
+                CollisionAnchor { radius: 20.0 },
+                Transform::from_xyz(at.x as f32, 0.0, at.y as f32),
+            ))
+            .id();
+        let ground = |app: &App| {
+            let entity = app.world().entity(stream);
+            entity.get::<CollisionGround>().unwrap().tins.clone()
+        };
+        let sky = DVec3::new(at.x, 2000.0, at.y);
+        let under = ChunkKey::containing(at, 0);
+
+        // No camera at all, as on a server. Until the ground comes it is
+        // missing, not empty.
+        let missing = ground(&app).cast_ray(sky, DVec3::NEG_Y, 4000.0);
+        assert_eq!(missing.unwrap_err().chunk, under);
+        let mut came: BTreeSet<ChunkKey> = BTreeSet::new();
+        for _ in 0..3000 {
+            app.update();
+            std::thread::sleep(Duration::from_millis(5));
+            let changes = app.world().resource::<Messages<CollisionGroundChanged>>();
+            for change in changes.iter_current_update_messages() {
+                assert_eq!(change.stream, stream);
+                assert!(change.removed.is_empty());
+                came.extend(&change.added);
+            }
+            let progress = app.world().get::<TerrainProgress>(stream).unwrap();
+            if progress.settled && progress.building > 0 {
+                assert_eq!((progress.drawn, progress.failed), (0, 0));
+                break;
+            }
+        }
+        assert!(came.contains(&under));
+        assert_eq!(came, ground(&app).iter().map(|i| i.chunk().key).collect());
+
+        // Drop something: each step, move it unless the ground is in the way.
+        let (device, queue) = gpu();
+        let alone = TerrainDevice::new(device, queue);
+        let truth = alone.read(Ground::World(&*world), under).unwrap().index;
+        let land = |tins: &ResidentTins| {
+            let (mut place, mut speed) = (sky, DVec3::new(0.3, 0.0, 0.2));
+            for _ in 0..10_000 {
+                speed.y -= 9.81 / 60.0;
+                let step = speed / 60.0;
+                match tins.cast_ray(place, step, step.length()).unwrap() {
+                    Some(hit) => return hit.point,
+                    None => place += step,
+                }
+            }
+            panic!("it fell for ever");
+        };
+        let landed = land(&ground(&app));
+        let height = truth.sample(DVec2::new(landed.x, landed.z)).unwrap().height;
+        assert!(
+            (landed.y - height).abs() < 0.02,
+            "{landed} is not at {height}"
+        );
+
+        // A camera far away draws its own ground and changes nothing here.
+        let camera = app
+            .world_mut()
+            .spawn((TerrainViewer, Transform::from_xyz(0.0, 40.0, 0.0)))
+            .id();
+        app.update();
+        settle(&mut app, 3000);
+        let drawn = |app: &App| {
+            let entity = app.world().entity(stream);
+            entity.get::<CanonicalGround>().unwrap().tins.clone()
+        };
+        assert!(drawn(&app).sample(at).is_none(), "it is out of view");
+        assert_eq!(land(&ground(&app)), landed);
+
+        // Bring the camera there: it draws the very ground collided with.
+        app.world_mut()
+            .entity_mut(camera)
+            .insert(Transform::from_xyz(
+                at.x as f32,
+                40.0 + height as f32,
+                at.y as f32,
+            ));
+        app.update();
+        settle(&mut app, 3000);
+        let (seen, solid) = (drawn(&app), ground(&app));
+        assert!(Arc::ptr_eq(
+            seen.get(under).unwrap(),
+            solid.get(under).unwrap()
+        ));
+        assert_eq!(solid.get(under).unwrap().chunk(), truth.chunk());
+
+        // Without its anchor, the collision ground goes.
+        app.world_mut().entity_mut(anchor).despawn();
+        app.update();
+        assert!(ground(&app).is_empty());
+        let changes = app.world().resource::<Messages<CollisionGroundChanged>>();
+        let last = changes.iter_current_update_messages().last().unwrap();
+        assert_eq!(last.removed.iter().copied().collect::<BTreeSet<_>>(), came);
+        assert!(last.added.is_empty());
     }
 }

@@ -132,6 +132,7 @@ kernels!(
     advance,
     audit,
     publish,
+    index_ground,
     query,
     project_landform,
     classify_cells,
