@@ -1055,6 +1055,23 @@ mod tests {
         let pole = shown(&mut editor, "tg_toothed_lancewood", &[]);
         assert!(!pole.contains_key("Stems"));
         assert_eq!(listed(&pole), [false; 3]);
+
+        // Seven trees say what decides on their stems instead, whatever the recipe asks for.
+        for (key, note) in [
+            ("tg_serviceberry", "Set by Branches"),
+            ("tg_staghorn_sumac", "Set by Branches"),
+            ("tg_snow_gum", "Set by species and seed"),
+            ("tg_red_mallee", "Set by species and seed"),
+            ("tg_dwarf_apple", "Set by species and seed"),
+            ("tg_narrow_leaved_paperbark", "Set by the species"),
+            ("tg_coastal_tea_tree", "Set by the species"),
+        ] {
+            for stems in [1, 4] {
+                let tree = shown(&mut editor, key, &[("stems", stems.into())]);
+                assert!(tree.contains_key("Stems") && tree.contains_key(note), "{key}");
+                assert_eq!(listed(&tree), [false; 3], "{key}");
+            }
+        }
     }
 
     #[test]

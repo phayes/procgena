@@ -583,6 +583,18 @@ fn recipe(s: &Specimen) -> Option<Recipe> {
 /// What decides how many stems a tree has, in short and in full, if the Stems setting doesn't.
 fn stems_note(recipe: &Recipe) -> Option<(&'static str, &'static str)> {
     match stem_count(&recipe.species) {
+        StemCount::Branches => Some((
+            "Set by Branches",
+            "Each branch of this tree is a stem of its own. Change Branches to grow more or fewer.",
+        )),
+        StemCount::Species { varies: true } => Some((
+            "Set by species and seed",
+            "This species decides how many stems it has, and the number also changes with the seed.",
+        )),
+        StemCount::Species { varies: false } => Some((
+            "Set by the species",
+            "This species decides how many stems it has.",
+        )),
         StemCount::Recipe
             if recipe.habit == "pollarded"
                 && recipe.stem_form == "slender"
@@ -593,7 +605,7 @@ fn stems_note(recipe: &Recipe) -> Option<(&'static str, &'static str)> {
                 "Pollarding leaves one slender stem. Full trunks can still be more than one.",
             ))
         }
-        _ => None,
+        StemCount::Recipe => None,
     }
 }
 
