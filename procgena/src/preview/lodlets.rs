@@ -8,4 +8,4 @@ pub mod tests;
 pub mod timer;
 mod viewer;
 pub use bakes::{Model, Models};
-pub use viewer::{COLOUR, Placed, Shot, Viewer};
+pub use viewer::{Placed, Shot, Viewer};

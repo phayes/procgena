@@ -3,6 +3,7 @@
 
 import package::figure::{figure_corner, figure_coverage, figure_ink};
 import package::grid::grid_lines;
+import package::shading::{Lit, Substance, neutral, outdoors, unlit};
 import package::terrain::borders::draw_borders;
 import package::terrain::geometry::{QUAD, Vertex, coarse_edge, field_vertex_at, fine_edge, indices, join_sample, samples, vertices};
 
@@ -121,7 +122,8 @@ fn place(world: vec3f, low: f32, high: f32) -> Placed {
     // The pick pass translates the clicked point to the origin and
     // expands one viewport pixel to fill its 1×1 render target.
     if camera.extent.w > 0. { xy *= dim; }
-    return Placed(vec4f(xy,.5-dot(p,eye)/r*.25,1.),framing,p,r);
+    // Depth is reversed: 1 is nearest.
+    return Placed(vec4f(xy,.5+dot(p,eye)/r*.25,1.),framing,p,r);
 }
 
 fn project_point(v: Vertex, corner: u32, low: f32, high: f32) -> Fragment {
@@ -156,10 +158,12 @@ fn figure_vertex(@builtin(vertex_index) i: u32) -> FigureCard {
 }
 
 @fragment
-fn figure_pixel(v: FigureCard) -> @location(0) vec4f {
+fn figure_pixel(v: FigureCard) -> Lit {
     let coverage = figure_coverage(v.card);
     if coverage <= 0. { discard; }
-    return vec4f(figure_ink(0.),coverage);
+    var own = unlit(figure_ink(0.));
+    own.direct.a = coverage;
+    return own;
 }
 
 @vertex
@@ -308,7 +312,7 @@ fn water_point(v: Vertex, corner: u32, range: vec2f) -> Water {
     surface.position.y = 0.;
     let p = project_point(surface,corner,range.x,range.y);
     // A deep seabed can put zero above the near plane of a small patch.
-    return Water(vec4f(p.clip.xy,max(0.,p.clip.z),1.),p.world.xz,-v.position.y,0u);
+    return Water(vec4f(p.clip.xy,min(1.,p.clip.z),1.),p.world.xz,-v.position.y,0u);
 }
 
 // The cut faces follow the actual perimeter down to the seabed. Both
@@ -333,7 +337,7 @@ fn water_side(corner: u32, side: u32, a: vec2u, b: vec2u, h: vec2f, range: vec2f
     let y = min(0.,h[off.x]) * f32(off.y);
     let v = Vertex(vec3f(xz.x,y,xz.y),0u,vec3f(0.,1.,0.),0.);
     let p = project_point(v,corner,range.x,range.y);
-    return Water(vec4f(p.clip.xy,max(0.,p.clip.z),1.),p.world.xz,-y,side);
+    return Water(vec4f(p.clip.xy,min(1.,p.clip.z),1.),p.world.xz,-y,side);
 }
 
 @vertex
@@ -361,7 +365,7 @@ fn field_water_vertex(@builtin(vertex_index) corner: u32, @builtin(instance_inde
 }
 
 @fragment
-fn water(v: Water) -> @location(0) vec4f {
+fn water(v: Water) -> Lit {
     // Static, world-space highlights. Fade out wavelengths smaller than
     // a few screen pixels to keep the surface steady as the camera moves.
     let p = v.xz;
@@ -374,7 +378,7 @@ fn water(v: Water) -> @location(0) vec4f {
     if v.side != 0u {
         let light = select(.78,1.,v.side == 1u || v.side == 4u);
         let glass = mix(vec3f(.012,.19,.31),vec3f(.003,.034,.096),1.-exp(-v.depth/55.));
-        return vec4f(glass*light,.76);
+        return Lit(vec4f(glass*light,.76),vec4f(0.,0.,0.,.76));
     }
     let grazing = pow(1.-sin(camera.view.y),4.);
     let glint = max(dot(ripple,vec3f(.42,.36,.22)),0.);
@@ -383,7 +387,8 @@ fn water(v: Water) -> @location(0) vec4f {
     let sky = vec3f(.28,.6,.82);
     let colour = mix(sea,sky,.025+.39*grazing+(.055+.32*grazing)*glint*glint);
     let opacity = .92-.51*(1.-grazing)*exp(-v.depth/51.);
-    return vec4f(colour,opacity);
+    // The water also covers the light that the seabed gets from the sky.
+    return Lit(vec4f(colour,opacity),vec4f(0.,0.,0.,opacity));
 }
 
 fn sunlight(p:vec3f, plane:vec3f) -> f32 {
@@ -436,18 +441,24 @@ fn inspect_ground(v: Fragment) -> @location(0) vec4u {
 }
 
 @fragment
-fn shade(v: Fragment) -> @location(0) vec4f {
+fn shade(v: Fragment) -> Lit {
     let plane = normalize(cross(dpdy(v.world),dpdx(v.world)));
     let up = select(-plane,plane,plane.y >= 0.);
     let n = normalize(mix(v.normal,up,.32));
     let light = normalize(LIGHT);
-    let diffuse = max(dot(n,light),0.)*sunlight(v.shadow,up);
-    let base = ground_colour(max(v.altitude.y,0.),n);
-    let sky = vec3f(.24,.34,.48) * (.58+.42*n.y);
-    var col = base*(sky + vec3f(1.31,1.16,.89)*diffuse);
+    let sunny = sunlight(v.shadow,up);
+    let diffuse = max(dot(n,light),0.)*sunny;
+    let soil = Substance(ground_colour(max(v.altitude.y,0.),n),.95,0.,0.);
+    let eye = vec3f(sin(camera.view.x)*cos(camera.view.y),sin(camera.view.y),
+                    cos(camera.view.x)*cos(camera.view.y));
+    var own = neutral(soil,n,eye,light,sunny);
+    if camera.tile.w == 0. { own = outdoors(soil,n,eye,light,sunny); }
+    // Everything below is drawn over both kinds of light alike.
+    let share = own.ambient.rgb/max(own.direct.rgb+own.ambient.rgb,vec3f(1e-5));
+    var col = own.direct.rgb+own.ambient.rgb;
     let contour = v.world.y / max(2.,camera.detail.z/32.);
     let fine = abs(fract(contour+.5)-.5)/max(fwidth(contour),1e-5);
-    if camera.tile.w == 1. {
+    if camera.tile.w == 2. {
         let hypsometry = mix(vec3f(.045,.15,.18),vec3f(.74,.81,.54),v.altitude.x);
         col = hypsometry * (.68+.42*diffuse);
     }
@@ -455,7 +466,7 @@ fn shade(v: Fragment) -> @location(0) vec4f {
         let layer = classification_colour(v);
         col = mix(col,layer.rgb*(.69+.45*diffuse),layer.a*camera.overlay.w);
     }
-    if camera.tile.w == 1. {
+    if camera.tile.w == 2. {
         col = mix(col,vec3f(.92,.94,.77),.7*(1.-smoothstep(.35,1.35,fine)));
     }
     // Keep the zero contour on the actual ground at the waterline.
@@ -469,7 +480,7 @@ fn shade(v: Fragment) -> @location(0) vec4f {
     }
     let distances = v.bary/max(fwidth(v.bary),vec3f(1e-6));
     let edge = min(distances.x,min(distances.y,distances.z));
-    if camera.tile.w == 2. {
+    if camera.tile.w == 3. {
         col = mix(vec3f(.72,.89,.69),col*.29 + vec3f(.014,.027,.035),smoothstep(.25,1.15,edge));
     }
     if camera.detail.w > .5 {
@@ -486,7 +497,7 @@ fn shade(v: Fragment) -> @location(0) vec4f {
     if camera.screen.w > .5 {
         col = draw_borders(col,v.world.xz-camera.pan.zw,camera.screen.z,dx,dy);
     }
-    return vec4f(col,1.);
+    return Lit(vec4f(col*(1.-share),1.),vec4f(col*share,own.ambient.a));
 }
 
 // Expand the committed index prefixes into procgena_gpu::Vertex only

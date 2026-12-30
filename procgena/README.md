@@ -415,14 +415,13 @@ Shift-drag to pan and scroll to zoom at the pointer. **Map** looks
 straight down and keeps the pivot. Double-click, press **F** or choose
 **Fit** to clear the pivot and frame the extent. Every extent can
 zoom to a roughly 4 m span in Map. The finest terrain still uses 1 m
-samples. **Relief**, **Contours** and
+samples. **Default**, **Reference**, **Contours** and
 **Wire** draw the same resident triangles. Hover over the triangle
 count for the export dimensions, sample spacing, relief and maximum
 vertical error at lattice samples. It gives no bound between samples.
 
 Toggle **Tags** in the toolbar or **Terrain tags** under **Overlays**.
-The overlay works over **Relief**, **Contours** and **Wire**, in orbit
-or **Map**. Adjust **Opacity** to see the ground through it.
+The overlay works over all four, in orbit or **Map**. Adjust **Opacity** to see the ground through it.
 **All tags** shows one colour per tagged face. Open its colour key and
 choose a single tag to highlight every matching face, including overlaps.
 Unmatched faces retain their normal shading. A basin indicates bowl
@@ -557,8 +556,10 @@ trees are in the separate **Fruit** library.
 | Save, save as | Cmd/Ctrl S, Cmd/Ctrl Shift S |
 | Undo, redo | Cmd/Ctrl Z, Cmd/Ctrl Shift Z |
 
-**Parts**, **Clay** and **Wire** help inspect the generated surfaces.
-Ecotopes only have **Clay**.
+**Default** shows an asset or a scene as lifelike as possible, outdoors under a
+clear sky. **Reference** lights it with even white light on a plain background,
+to judge its colours and shape by. **Parts** and **Wire** help inspect the
+generated surfaces; Ecotopes and Biomes don't have them.
 The light menu adjusts the sun and backdrop. The status bar reports
 the triangle count and full dimensions of the current mesh.
 

@@ -1,5 +1,8 @@
 use super::*;
 
+#[cfg(test)]
+mod tests;
+
 impl Editor {
     pub(super) fn viewport(&mut self, ui: &mut Ui, preview: &Preview) -> Vec2 {
         let terrain = self.is_terrain();
@@ -107,26 +110,37 @@ impl Editor {
             let kind = self.library.current().current.kind;
             let biome = kind == crate::recipes::BIOME;
             let modelled = self.is_modelled();
-            let modes = ["Shaded", "Clay", "Parts", "Wire"];
-            let modes = if modelled { &modes[..2] } else { &modes[..] };
-            if self.view.mode >= modes.len() {
-                self.view.mode = 0;
+            if modelled && !self.view.mode.is_lit() {
+                self.view.mode = Mode::default();
             }
-            // Nor does a plant drawn with LODlets, which looks shaded instead. Its
+            // Nor does a plant drawn with LODlets, which looks lifelike instead. Its
             // own mode returns with the usual view.
             let lodlet = self.shows_lodlet(preview);
             let shown = match self.view.mode {
-                2.. if lodlet => 0,
+                mode if lodlet && !mode.is_lit() => Mode::default(),
                 mode => mode,
             };
-            for (i, &label) in modes.iter().enumerate() {
-                let button = Button::selectable(shown == i, label);
-                let button = ui.add_enabled(!lodlet || i < 2, button);
+            for (mode, label, about) in [
+                (Mode::Beautiful, "Default", "As lifelike as possible"),
+                (
+                    Mode::Reference,
+                    "Reference",
+                    "Even white light on a plain background, to judge an asset by",
+                ),
+                (Mode::Parts, "Parts", "A colour for each kind of part"),
+                (Mode::Wire, "Wire", "The edges of all triangles"),
+            ] {
+                if modelled && !mode.is_lit() {
+                    continue;
+                }
+                let button = Button::selectable(shown == mode, label);
+                let button = ui.add_enabled(!lodlet || mode.is_lit(), button);
                 if button
+                    .on_hover_text(about)
                     .on_disabled_hover_text("Close the LODlets menu to use this")
                     .clicked()
                 {
-                    self.view.mode = i;
+                    self.view.mode = mode;
                 }
             }
             ui.separator();
@@ -169,7 +183,10 @@ impl Editor {
                 );
                 ui.label("Intensity");
                 ui.add(Slider::new(&mut self.view.power, 0.0..=2.0));
-                ui.checkbox(&mut self.view.paper, "Light backdrop");
+                let plain = shown != Mode::Beautiful;
+                let backdrop = Checkbox::new(&mut self.view.paper, "Light backdrop");
+                ui.add_enabled(plain, backdrop)
+                    .on_disabled_hover_text("The Default view shows the sky instead");
                 ui.checkbox(&mut self.view.grid, "Ground grid");
             });
             ui.toggle_value(&mut self.view.figure, "Person")
@@ -189,14 +206,14 @@ impl Editor {
             if self.library.current().current.kind == "texture"
                 && ui
                     .button("Front view")
-                    .on_hover_text("Face the texture directly and restore shaded colours")
+                    .on_hover_text("Face the texture directly in even light")
                     .clicked()
             {
                 self.rotating = false;
                 self.view.fit();
                 self.view.yaw = 0.;
                 self.view.pitch = 0.;
-                self.view.mode = 0;
+                self.view.mode = Mode::Reference;
             }
             if self.view.focus != 0 {
                 ui.separator();

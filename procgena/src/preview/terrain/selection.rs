@@ -1,6 +1,6 @@
 //! Choose what to draw separately from what to build. Only small, audited
 //! tile reports travel back from the GPU. All cut decisions use those reports.
-use super::{ChunkKey, Grid, TerrainView};
+use super::{ChunkKey, Grid, Scene, TerrainView};
 use bevy::math::FloatOrd;
 use glam::{BVec3, I64Vec2, Mat4, Vec2, Vec3, Vec4, Vec4Swizzles};
 use procgena_terrain_gpu::{Refinement, Report};
@@ -314,6 +314,19 @@ impl Parallel {
             pixels: self.pixels,
         }
     }
+}
+
+/// The matrix from the clip space of the Terrain view, without its panning, to
+/// metres to the right, up and towards the camera.
+pub(super) fn from_clip(view: TerrainView, size: [u32; 2], scene: &Scene) -> Mat4 {
+    let range = scene.height_range();
+    let lens = Parallel::new(view, size, scene.region.grid, range);
+
+    // Match the depth in `place` in shaders/terrain.wesl.
+    let radius = scene.half.max_element() * 1.46 + (range[1] - range[0]) * 0.42;
+    let into = Mat4::from_translation(Vec3::new(0., 0., 0.5))
+        * Mat4::from_scale(lens.scale.extend(0.25 / radius));
+    into.inverse()
 }
 
 // Tiles this far from the middle of the view still count as visible, where 1 is

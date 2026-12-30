@@ -8,6 +8,7 @@ use bevy::{
     core_pipeline::tonemapping::Tonemapping,
     prelude::{App, AssetPlugin, Assets, Camera2d, Entity, Image as Picture, PluginGroup, With},
     render::{
+        gpu_readback::{Readback, ReadbackComplete},
         pipelined_rendering::PipelinedRenderingPlugin,
         view::screenshot::{Screenshot, ScreenshotCaptured},
     },
@@ -319,7 +320,7 @@ fn wires_and_parts_need_the_usual_view() {
     let mut bench = Bench::new("tg_english_oak_full");
     bench.grown(false, None);
     bench.click("Wire");
-    assert_eq!(bench.editor.view.mode, 3);
+    assert_eq!(bench.editor.view.mode, Mode::Wire);
 
     // They still work while the model is on its way. Once it is drawn, the
     // chosen one waits for the menu to close.
@@ -327,10 +328,10 @@ fn wires_and_parts_need_the_usual_view() {
     let button = bench.find("LODlets");
     bench.grown(false, Some(PlantStatus::Building));
     bench.click("Parts");
-    assert_eq!(bench.editor.view.mode, 2);
+    assert_eq!(bench.editor.view.mode, Mode::Parts);
     bench.grown(false, Some(PlantStatus::Drawn));
     bench.click("Wire");
-    assert_eq!(bench.editor.view.mode, 2);
+    assert_eq!(bench.editor.view.mode, Mode::Parts);
     assert_eq!(bench.find("LODlets"), button, "the bar moved");
     bench.editor.view.focus = 1;
     bench.press(Key::I);
@@ -342,7 +343,35 @@ fn wires_and_parts_need_the_usual_view() {
 
     bench.press(Key::Escape);
     bench.click("Wire");
-    assert_eq!(bench.editor.view.mode, 3);
+    assert_eq!(bench.editor.view.mode, Mode::Wire);
+}
+
+#[test]
+fn every_asset_opens_lifelike_and_can_switch_to_even_light() {
+    let mut bench = Bench::new("tg_english_oak_full");
+    for (kind, key) in [
+        ("flora", "tg_english_oak_full"),
+        ("stone", "boulder"),
+        ("ecotope", "oak_maple_forest"),
+        ("biome", "plains"),
+    ] {
+        bench.open(kind, key);
+        bench.frame(vec![]);
+        assert_eq!(bench.editor.view.mode, Mode::Beautiful, "{kind}");
+        bench.click("Reference");
+        assert_eq!(bench.editor.view.mode, Mode::Reference, "{kind}");
+        bench.click("Default");
+        assert_eq!(bench.editor.view.mode, Mode::Beautiful, "{kind}");
+        assert!(!bench.shows("Clay"), "{kind}");
+    }
+
+    // Scenes have no colours or wires for parts, but keep the light.
+    bench.open("flora", "tg_english_oak_full");
+    bench.click("Reference");
+    bench.open("ecotope", "oak_maple_forest");
+    bench.frame(vec![]);
+    assert_eq!(bench.editor.view.mode, Mode::Reference);
+    assert!(!bench.shows("Parts") && !bench.shows("Wire"));
 }
 
 #[test]
@@ -456,13 +485,18 @@ fn the_viewing_distance_starts_at_that_of_the_view() {
 }
 
 /// Studio itself, drawn into a picture instead of a window.
-struct Hidden {
-    app: App,
+pub(in crate::studio::ui) struct Hidden {
+    pub app: App,
     output: bevy::prelude::Handle<Picture>,
 }
 
 impl Hidden {
     fn new() -> Self {
+        Self::sized([1440, 900])
+    }
+
+    /// The same with an interface this many pixels wide and high.
+    pub fn sized([width, height]: [u32; 2]) -> Self {
         let mut app = App::new();
         let plugins = bevy::prelude::DefaultPlugins
             .set(WindowPlugin {
@@ -485,7 +519,7 @@ impl Hidden {
         // Point the interface's camera at a picture once it exists.
         app.update();
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        let output = Picture::new_target_texture(1440, 900, format, None);
+        let output = Picture::new_target_texture(width, height, format, None);
         let output = app
             .world_mut()
             .resource_mut::<Assets<Picture>>()
@@ -500,16 +534,16 @@ impl Hidden {
         Self { app, output }
     }
 
-    fn editor(&mut self) -> bevy::prelude::Mut<'_, Editor> {
+    pub fn editor(&mut self) -> bevy::prelude::Mut<'_, Editor> {
         self.app.world_mut().resource_mut()
     }
 
-    fn preview(&self) -> &Preview {
+    pub fn preview(&self) -> &Preview {
         self.app.world().resource()
     }
 
     /// Runs frames until `done`, for at most two minutes.
-    fn wait(&mut self, what: &str, done: impl Fn(&Preview) -> bool) {
+    pub fn wait(&mut self, what: &str, done: impl Fn(&Preview) -> bool) {
         let start = Instant::now();
         // What the preview reports lags a few frames behind the interface.
         for _ in 0..5 {
@@ -554,6 +588,31 @@ impl Hidden {
             if let Ok(picture) = rx.try_recv() {
                 return picture;
             }
+        }
+        panic!("no picture arrives");
+    }
+
+    /// The preview alone, without the interface around it.
+    pub fn capture_preview(&mut self) -> RgbaImage {
+        let handle = self.preview().main.handle.clone();
+        let pictures = self.app.world().resource::<Assets<Picture>>();
+        let size = pictures.get(&handle).unwrap().size();
+        let (tx, rx) = channel();
+        let send = move |read: On<ReadbackComplete>| {
+            // The receiver only takes the first.
+            let _ = tx.send(read.data.clone());
+        };
+        let mut reader = self.app.world_mut().spawn(Readback::texture(handle));
+        let reader = reader.observe(send).id();
+        for _ in 0..1000 {
+            self.app.update();
+            let Ok(data) = rx.try_recv() else { continue };
+            self.app.world_mut().despawn(reader);
+
+            // Rows can end in padding.
+            let rows = data.chunks_exact(data.len() / size.y as usize);
+            let pixels = rows.flat_map(|row| &row[..4 * size.x as usize]);
+            return RgbaImage::from_raw(size.x, size.y, pixels.copied().collect()).unwrap();
         }
         panic!("no picture arrives");
     }

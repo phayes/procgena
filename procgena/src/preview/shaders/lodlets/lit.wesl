@@ -1,8 +1,9 @@
 // Lights the placed objects that the other shaders in this folder stored, in
 // the same way as everything else on the stage.
 import package::camera::camera;
-import package::light::{Substance, surface_light};
+import package::light::surface_light;
 import package::lodlets::gbuffer::unfold;
+import package::shading::{Lit, Substance};
 
 @group(1) @binding(0) var albedos: texture_2d<f32>;
 @group(1) @binding(1) var finishes: texture_2d<f32>;
@@ -14,7 +15,7 @@ fn whole_view(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
 }
 
 @fragment
-fn light(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+fn light(@builtin(position) pixel: vec4f) -> Lit {
     let at = vec2i(pixel.xy);
     let depth = textureLoad(depths, at, 0);
     if depth == 0.0 { discard; }
@@ -25,8 +26,6 @@ fn light(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
 
     let albedo = textureLoad(albedos, at, 0);
     let finish = textureLoad(finishes, at, 0);
-    let clay = camera.settings.z == 1.0;
-    let colour = select(albedo.rgb, vec3f(0.64, 0.57, 0.48), clay);
-    let own = Substance(colour, finish.z, albedo.w, finish.w);
-    return vec4f(surface_light(place.xyz / place.w, unfold(finish.xy), own), 1);
+    let own = Substance(albedo.rgb, finish.z, albedo.w, finish.w);
+    return surface_light(place.xyz / place.w, unfold(finish.xy), own);
 }

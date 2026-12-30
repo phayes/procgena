@@ -390,6 +390,8 @@ fn clipped_conifers_are_as_green_as_whole_ones() {
         // Aim at the upper crown, which hides the trunk.
         let extent = (high - low).max_element();
         let mut view = View {
+            // Plants change the colour of the ground around them in the other.
+            mode: Mode::Reference,
             grid: false,
             zoom: 1.44 * extent / WIDTH,
             ..Default::default()
