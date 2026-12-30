@@ -369,6 +369,7 @@ fn recipe_burial_lowers_visible_and_pickable_surfaces() {
             yaw: 0.,
             pitch: 0.,
             zoom: 12.,
+            mode: Mode::Reference,
             ..Default::default()
         };
         view.centre_on(Vec3::Y * y);
@@ -410,7 +411,7 @@ fn recipe_burial_lowers_visible_and_pickable_surfaces() {
         draw: Draw::Mesh,
         pick_id: 0,
     };
-    // At zero pitch the centre backdrop colour is independent of pan.
+    // At zero pitch the centre of an even backdrop is independent of pan.
     probe(&batch, Frame::Specimen, 0.7, 0);
     // The single specimen is framed by its full height. Its visible
     // interval shrinks from [-0.5, 0.5] to [-0.5, 0.25].
@@ -1972,10 +1973,11 @@ fn lone_impostor_does_not_shadow_itself() {
             };
             let covered = differs(&bare, &unshadowed);
             let drawn = differs(&bare, &impostor);
+            // The soft edge is up to two pixels wide.
             let inside = |i: usize| {
                 let (x, y) = (i % side, i / side);
-                (x.saturating_sub(1)..(x + 2).min(side)).all(|x| {
-                    (y.saturating_sub(1)..(y + 2).min(side)).all(|y| covered[y * side + x])
+                (x.saturating_sub(2)..(x + 3).min(side)).all(|x| {
+                    (y.saturating_sub(2)..(y + 3).min(side)).all(|y| covered[y * side + x])
                 })
             };
             let (mut own, mut darkest, mut cast) = (0, 0, 0);

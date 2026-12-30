@@ -157,6 +157,12 @@ impl LodletsMenu {
         self.open
     }
 
+    /// Opens or closes the menu without a click.
+    #[cfg(test)]
+    pub fn set_open(&mut self, open: bool) {
+        self.open = open;
+    }
+
     pub fn close(&mut self) {
         self.open = false;
     }
@@ -392,4 +398,4 @@ impl Editor {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

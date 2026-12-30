@@ -302,7 +302,11 @@ fn compare_sprigs_with_cards(key: &str) {
     };
     let mut close = View { zoom: 7., ..whole };
     close.centre_on(Vec3::new(0.12, 0.1, 0.3));
-    let views = [whole, close, View { mode: 3, ..close }];
+    let wires = View {
+        mode: Mode::Wire,
+        ..close
+    };
+    let views = [whole, close, wires];
     let mut sheet = image::RgbaImage::new(2 * N, views.len() as u32 * N);
 
     // Hide the third tree to capture the background for the overlap comparison.

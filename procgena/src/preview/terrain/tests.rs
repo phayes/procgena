@@ -202,6 +202,8 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
     preview.main.specimen = Specimen::of(&trench);
     preview.terrain.extent = 4;
     preview.terrain.borders = false;
+    // Only this view draws the line in its own colour.
+    preview.terrain.mode = TerrainMode::Reference;
     assert!(tick(&mut stage, &preview, 250_000));
     let size = [768; 2];
     let rgba = terrain_pixels(&device, &queue, &stage, preview.terrain, size);
@@ -223,6 +225,8 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
 // These small patches lie wholly on opposite sides of sea level. A
 // threshold relative to the visible height range would affect both.
 fn check_sea_level(d: &Device, q: &Queue, stage: &Stage, mut view: TerrainView, below: bool) {
+    // The sky of the Beautiful view is as blue as the sea.
+    view.mode = TerrainMode::Reference;
     view.set_map(true);
     let water = terrain_pixels(d, q, stage, view, [128; 2]);
     view.sea_level = false;
@@ -804,7 +808,7 @@ fn terrain_pixels(
         mip_level_count: 1,
         sample_count: 1,
         dimension: TextureDimension::D2,
-        format: FORMAT,
+        format: crate::preview::render::FORMAT,
         usage: TextureUsages::COPY_SRC | TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
         texture_binding_view_dimension: None,
@@ -959,7 +963,12 @@ fn check_tag_overlay(
     let mut p = preview.clone();
     p.terrain.tag_scope = 0;
     let pixels = |v| terrain_pixels(d, q, stage, v, [256; 2]);
-    for mode in 0..3 {
+    for mode in [
+        TerrainMode::Beautiful,
+        TerrainMode::Reference,
+        TerrainMode::Contours,
+        TerrainMode::Wire,
+    ] {
         let view = TerrainView {
             mode,
             tag_filter: 1,
@@ -973,7 +982,7 @@ fn check_tag_overlay(
             tag_opacity: 0,
             ..view
         });
-        assert!(*plain == *invisible, "opacity zero in mode {mode}");
+        assert!(*plain == *invisible, "opacity zero in {mode:?}");
         let highlight = pixels(view);
         let opaque = pixels(TerrainView {
             tag_opacity: 100,
@@ -988,9 +997,9 @@ fn check_tag_overlay(
             .count();
         assert!(
             (100..65000).contains(&tinted),
-            "valley coverage {tinted} in mode {mode}"
+            "valley coverage {tinted} in {mode:?}"
         );
-        assert!(*highlight != *opaque, "opacity did not affect mode {mode}");
+        assert!(*highlight != *opaque, "opacity did not affect {mode:?}");
     }
     if let Some(path) = std::env::var_os("PROCGENA_TERRAIN_TAG_IMAGE") {
         let rgba = terrain_pixels(d, q, stage, p.terrain, size);

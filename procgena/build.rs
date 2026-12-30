@@ -25,7 +25,8 @@ fn main() {
 
     // Each module becomes its own wgpu shader module, with one feature on or
     // none. A Biome's ground binds the terrain buffers in group 1, the Terrain
-    // view in group 0. Voxels draw faster on GPUs with early depth tests.
+    // view in group 0. Voxels draw faster on GPUs with early depth tests. Pictures
+    // are developed from one sample per pixel or from four.
     for (module, feature) in [
         ("stage", None),
         ("impostors", None),
@@ -34,6 +35,10 @@ fn main() {
         ("downsample", None),
         ("terrain", None),
         ("average", None),
+        ("occlusion", None),
+        ("occlusion", Some("multisampled")),
+        ("develop", None),
+        ("develop", Some("multisampled")),
         ("lodlets::lit", None),
         ("lodlets::meshlets", None),
         ("lodlets::voxels", None),
@@ -61,15 +66,15 @@ fn main() {
         );
         router.mount_fallback_resolver(local);
         let mut compiler = Compiler::default().with_resolver(router);
-        for name in ["biome", "early_depth"] {
+        for name in ["biome", "early_depth", "multisampled"] {
             compiler.options.features.set(name, feature == Some(name));
         }
         let wgsl = compiler
             .compile_module(&format!("package::{module}").parse().unwrap())
             .unwrap_or_else(|e| panic!("linking {module}\n{e}"));
         let mut file = module.replace("::", "_");
-        if feature == Some("early_depth") {
-            file += "_early_depth";
+        if let Some(name @ ("early_depth" | "multisampled")) = feature {
+            file += &format!("_{name}");
         }
         fs::write(out.join(file + ".wgsl"), wgsl.to_string()).unwrap();
     }

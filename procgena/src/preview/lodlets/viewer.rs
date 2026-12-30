@@ -1,8 +1,9 @@
 //! Draws the models of a scene, and averages its frames into a smooth picture.
 use super::bakes::{Model, Models};
 use crate::preview::{
+    develop::{Developer, Exposure, LIGHT, bind, onto, whole_view},
     eye::Eye,
-    render::{DEPTH, FORMAT, SHADOW_SIZE, Sample, View},
+    render::{DEPTH, FORMAT, Mode, SHADOW_SIZE, Sample, View},
 };
 use ::lodlets::ViewQuality;
 use glam::{DMat4, Mat4, UVec2, Vec2};
@@ -18,8 +19,8 @@ use std::{
 };
 use wgpu::{util::DeviceExt, *};
 
-/// What a scene is lit in, before it is averaged.
-pub const COLOUR: TextureFormat = TextureFormat::Rgba16Float;
+/// The colours of a frame, before it is averaged.
+const COLOUR: TextureFormat = TextureFormat::Rgba16Float;
 /// The two targets of `Stored` in `lodlets/gbuffer.wesl`.
 const STORED: [TextureFormat; 2] = [TextureFormat::Rgba8UnormSrgb, TextureFormat::Rgba16Float];
 /// Bytes from one [`ViewUniform`] to the next.
@@ -100,6 +101,7 @@ pub struct Viewer {
     /// Adds the shadows of the models to the shadow map.
     shadowing: RenderPipeline,
     lighting: RenderPipeline,
+    developer: Developer,
     averaging: RenderPipeline,
     smooth: Sampler,
     /// Counts the frames, to show another part of each pixel every time.
@@ -243,7 +245,8 @@ impl Viewer {
             }),
             cast_for: None,
             shadowing: whole_view(device, SHADOWS_WGSL, "add", &[], Some(nearest)),
-            lighting: whole_view(device, LIT_WGSL, "light", &[COLOUR], None),
+            lighting: whole_view(device, LIT_WGSL, "light", &LIGHT, None),
+            developer: Developer::new(device, COLOUR),
             averaging: whole_view(device, AVERAGE_WGSL, "average", &[COLOUR, FORMAT], None),
             smooth: device.create_sampler(&SamplerDescriptor {
                 min_filter: FilterMode::Linear,
@@ -592,11 +595,10 @@ impl Viewer {
         let layout = self.lighting.get_bind_group_layout(1);
         let stored = bind(device, &layout, views);
 
-        let colour = images.colour.create_view(&Default::default());
         let clear = LoadOp::Clear(Color::TRANSPARENT);
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("Light models"),
-            color_attachments: &[Some(onto(&colour, clear))],
+            color_attachments: &images.exposure.targets([clear; 2]),
             ..Default::default()
         });
         pass.set_pipeline(&self.lighting);
@@ -607,16 +609,28 @@ impl Viewer {
 
         encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("Scene around the models"),
-            color_attachments: &[Some(onto(&colour, LoadOp::Load))],
-            depth_stencil_attachment: Some(depth(
-                &images.depth.create_view(&Default::default()),
-                LoadOp::Load,
-            )),
+            color_attachments: &images.exposure.targets([LoadOp::Load; 2]),
+            depth_stencil_attachment: Some(depth(&images.exposure.depth, LoadOp::Load)),
             ..Default::default()
         })
     }
 
-    /// Averages the frame with earlier ones, and writes the result to `output`.
+    /// Turns the light of the frame into colours. `camera` holds the stage's
+    /// camera, and `mode` is that of the view.
+    pub fn develop(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        camera: BufferBinding<'_>,
+        mode: Mode,
+    ) {
+        let colour = self.images.colour.create_view(&Default::default());
+        let exposure = &self.images.exposure;
+        self.developer
+            .record(device, encoder, camera, mode, exposure, &colour);
+    }
+
+    /// Averages the [developed](Self::develop) frame with earlier ones, and writes the result to `output`.
     pub fn finish(
         &mut self,
         device: &Device,
@@ -682,6 +696,9 @@ struct Images {
     depth: Texture,
     /// Shaders read this copy while they draw to the original.
     depth_copy: Texture,
+    /// The light of the frame, around `depth`.
+    exposure: Exposure,
+    /// The colours of the frame.
     colour: Texture,
     /// The average before this frame, then a place for the one after it.
     averages: [Texture; 2],
@@ -712,10 +729,13 @@ impl Images {
                 texture_binding_view_dimension: None,
             })
         };
+        let depth = texture(DEPTH);
+        let near = depth.create_view(&Default::default());
         Self {
             size,
             stored: STORED.map(texture),
-            depth: texture(DEPTH),
+            exposure: Exposure::with_depth(device, size, 1, near),
+            depth,
             depth_copy: texture(DEPTH),
             colour: texture(COLOUR),
             averages: [COLOUR; 2].map(texture),
@@ -816,18 +836,6 @@ fn cast_onto<'e>(
     })
 }
 
-fn onto(view: &TextureView, load: LoadOp<Color>) -> RenderPassColorAttachment<'_> {
-    RenderPassColorAttachment {
-        view,
-        depth_slice: None,
-        resolve_target: None,
-        ops: Operations {
-            load,
-            store: StoreOp::Store,
-        },
-    }
-}
-
 fn depth(view: &TextureView, load: LoadOp<f32>) -> RenderPassDepthStencilAttachment<'_> {
     RenderPassDepthStencilAttachment {
         view,
@@ -837,57 +845,6 @@ fn depth(view: &TextureView, load: LoadOp<f32>) -> RenderPassDepthStencilAttachm
         }),
         stencil_ops: None,
     }
-}
-
-/// Binds the resources to 0, 1 and so on.
-fn bind<'a>(
-    device: &Device,
-    layout: &BindGroupLayout,
-    resources: impl Iterator<Item = BindingResource<'a>>,
-) -> BindGroup {
-    let entries = (0..).zip(resources);
-    let entries = entries.map(|(binding, resource)| BindGroupEntry { binding, resource });
-    device.create_bind_group(&BindGroupDescriptor {
-        label: Some("Studio scene"),
-        layout,
-        entries: &entries.collect::<Vec<_>>(),
-    })
-}
-
-/// A pipeline that runs a pixel shader once for every pixel.
-fn whole_view(
-    device: &Device,
-    source: &'static str,
-    fragment: &str,
-    formats: &[TextureFormat],
-    depth_stencil: Option<DepthStencilState>,
-) -> RenderPipeline {
-    let module = &device.create_shader_module(ShaderModuleDescriptor {
-        label: Some(fragment),
-        source: ShaderSource::Wgsl(source.into()),
-    });
-    let targets = formats.iter().map(|&format| Some(format.into()));
-    device.create_render_pipeline(&RenderPipelineDescriptor {
-        label: Some(fragment),
-        layout: None,
-        vertex: VertexState {
-            module,
-            entry_point: Some("whole_view"),
-            buffers: &[],
-            compilation_options: Default::default(),
-        },
-        fragment: Some(FragmentState {
-            module,
-            entry_point: Some(fragment),
-            targets: &targets.collect::<Vec<_>>(),
-            compilation_options: Default::default(),
-        }),
-        primitive: Default::default(),
-        depth_stencil,
-        multisample: Default::default(),
-        multiview_mask: None,
-        cache: None,
-    })
 }
 
 /// Number `index` of a sequence that fills the range from 0 to 1 evenly.

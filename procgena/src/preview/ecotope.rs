@@ -1,4 +1,6 @@
 //! Ecotope and regional scenes share specimen identities and GPU meshes.
+#[cfg(test)]
+mod bench;
 #[cfg_attr(
     not(test),
     expect(
@@ -9,8 +11,6 @@
 mod chunks;
 mod lod;
 pub(super) mod solids;
-#[cfg(test)]
-mod bench;
 #[cfg(test)]
 mod tests;
 
@@ -562,7 +562,7 @@ impl Scene {
                 // Follow cover borders, which can differ from terrain borders.
                 borders: view.is_mapped() && !view.biomes,
                 pick_id: self.groups.len() as u32 + 1,
-                canopy: if view.is_mapped() || view.mode != 0 {
+                canopy: if view.is_mapped() || !view.mode.is_lit() {
                     None
                 } else {
                     self.canopy.as_ref()

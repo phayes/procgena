@@ -8,7 +8,8 @@ import package::camera::{
 import package::canopy::canopy_share;
 import package::impostor::layout::{view_basis, view_cell, view_direction};
 import package::instance::{InstanceTransform, dither, placed, transition};
-import package::light::illumination;
+import package::light::lit;
+import package::shading::Substance;
 import package::maps::{flip, leaf, repeat_sampler, secondary};
 import package::material::{Varyings, finish, pigment};
 import package::shadow::visibility;
@@ -188,7 +189,8 @@ fn pick_card(v: Card) -> CardPick {
 }
 
 struct CardPixel {
-    @location(0) colour: vec4f,
+    @location(0) direct: vec4f,
+    @location(1) ambient: vec4f,
     @builtin(frag_depth) depth: f32,
 }
 
@@ -212,11 +214,11 @@ fn sunlit(v: Card, s: Sampled) -> f32 {
 fn lit_card(v: Card) -> CardPixel {
     transition(v.fade, v.clip.xy);
     let s = read_specimen(v);
-    let tint = select(s.colour, vec3f(0.64, 0.57, 0.48), camera.settings.z == 1.0);
     // Alpha-to-coverage retains partial leaf coverage on the stage MSAA target.
     let alpha = saturate(s.coverage * (1.0 + 0.28 * v.size_lod.y));
-    let light = illumination(s.normal, sunlit(v, s));
-    return CardPixel(vec4f(tint * light, alpha * (1.0 - canopy_share(v.world))), card_depth(v, s.offset));
+    let own = lit(Substance(s.colour, 0.9, 0.0, 0.0), s.normal, v.eye, sunlit(v, s));
+    let shown = alpha * (1.0 - canopy_share(v.world));
+    return CardPixel(vec4f(own.direct.rgb, shown), own.ambient, card_depth(v, s.offset));
 }
 
 @fragment
@@ -229,8 +231,8 @@ fn shade_card(v: Card) -> CardPixel {
 @fragment
 fn shade_card_dithered(v: Card) -> CardPixel {
     let own = lit_card(v);
-    if own.colour.a <= dither(v.clip.yx + vec2f(13, 47)) { discard; }
-    return CardPixel(vec4f(own.colour.rgb, 1), own.depth);
+    if own.direct.a <= dither(v.clip.yx + vec2f(13, 47)) { discard; }
+    return CardPixel(vec4f(own.direct.rgb, 1), own.ambient, own.depth);
 }
 
 // Top-down coverage shares one depth buffer, including overhangs at

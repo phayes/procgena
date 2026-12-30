@@ -1,6 +1,6 @@
 use super::super::Neighbour;
 use super::*;
-use crate::preview::TerrainView;
+use crate::preview::{TerrainMode, TerrainView};
 
 // Keep the initially strongest layer open. A change in height during a
 // drag must never move the control under the pointer.
@@ -200,7 +200,12 @@ impl Editor {
         ui.horizontal_wrapped(|ui| {
             let view = &mut self.terrain;
             ui.spacing_mut().item_spacing.x = 5.;
-            for (mode, label) in ["Relief", "Contours", "Wire"].into_iter().enumerate() {
+            for (mode, label) in [
+                (TerrainMode::Beautiful, "Default"),
+                (TerrainMode::Reference, "Reference"),
+                (TerrainMode::Contours, "Contours"),
+                (TerrainMode::Wire, "Wire"),
+            ] {
                 ui.selectable_value(&mut view.mode, mode, label);
             }
             ui.separator();
@@ -759,7 +764,7 @@ mod tests {
             assert!(editor.terrain.show_tags);
             click(&mut editor, "Wire");
             assert!(editor.terrain.show_tags);
-            assert_eq!(editor.terrain.mode, 2);
+            assert_eq!(editor.terrain.mode, TerrainMode::Wire);
             click(&mut editor, "Inherited");
             click(&mut editor, "All tags");
             frame(&mut editor, vec![]);
@@ -771,7 +776,7 @@ mod tests {
             frame(&mut editor, vec![]);
             click(&mut editor, "Tags");
             assert!(!editor.terrain.show_tags);
-            assert_eq!(editor.terrain.mode, 2);
+            assert_eq!(editor.terrain.mode, TerrainMode::Wire);
         }
     }
 }
