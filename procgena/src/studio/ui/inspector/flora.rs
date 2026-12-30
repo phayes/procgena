@@ -1,7 +1,6 @@
 //! TreeGen inspector. Visibility, ranges, donors and variant choices all come
 //! from the same species profile used when reading a native document.
 use super::*;
-use crate::preview::View;
 use procgena_flora::{choices, donor_keys, has_sprigs, is_integer, profile};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -9,7 +8,6 @@ pub(super) enum Tab {
     #[default]
     Shape,
     Material,
-    Scene,
     Lods,
     Raw,
 }
@@ -339,58 +337,9 @@ pub(super) fn identity(ui: &mut Ui, item: &Draft, inspector: &mut Inspector) {
     }
 }
 
-fn scene(ui: &mut Ui, view: &mut View) {
-    use std::f32::consts::PI;
-    ui.spacing_mut().slider_width = (ui.available_width() - 135.).max(48.);
-    caption(ui, "Lighting");
-    ui.add(
-        Slider::new(&mut view.sun, -PI..=PI)
-            .text("Sun angle")
-            .custom_formatter(|v, _| format!("{:.0}°", v.to_degrees()))
-            .custom_parser(|s| {
-                s.trim_end_matches('°')
-                    .parse::<f64>()
-                    .ok()
-                    .map(f64::to_radians)
-            }),
-    );
-    ui.add(Slider::new(&mut view.power, 0.0..=2.0).text("Intensity"));
-    ui.checkbox(&mut view.paper, "Light backdrop");
-    ui.checkbox(&mut view.grid, "Ground grid");
-    ui.separator();
-    caption(ui, "Camera");
-    ui.add(
-        Slider::new(&mut view.yaw, -PI..=PI)
-            .text("Orbit")
-            .show_value(false),
-    );
-    ui.add(
-        Slider::new(&mut view.pitch, -1.55..=1.55)
-            .text("Elevation")
-            .show_value(false),
-    );
-    ui.add(
-        Slider::new(&mut view.zoom, 0.25..=12.)
-            .clamping(SliderClamping::Edits)
-            .logarithmic(true)
-            .text("Zoom"),
-    );
-    if ui.button("Reset scene").clicked() {
-        let defaults = View::default();
-        view.fit();
-        view.pitch = defaults.pitch;
-        view.yaw = defaults.yaw;
-        view.sun = defaults.sun;
-        view.power = defaults.power;
-        view.paper = defaults.paper;
-        view.grid = defaults.grid;
-    }
-}
-
 pub(super) fn show(
     ui: &mut Ui,
     inspector: &mut Inspector,
-    view: &mut View,
     pickers: &mut Pickers,
     key: &str,
     next: &mut Specimen,
@@ -405,7 +354,6 @@ pub(super) fn show(
         for (tab, label) in [
             (Tab::Shape, "Shape"),
             (Tab::Material, "Material"),
-            (Tab::Scene, "Scene"),
             (Tab::Lods, "LODs"),
         ] {
             if ui
@@ -436,10 +384,6 @@ pub(super) fn show(
         .max_height((ui.available_height() - 46.).max(80.))
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            if inspector.tab == Tab::Scene && !filtered {
-                scene(ui, view);
-                return;
-            }
             let mut found = false;
             let woody = is_woody(next);
             let sections = if woody { SECTIONS } else { PATCH_SECTIONS };
