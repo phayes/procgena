@@ -36,7 +36,9 @@ impl Inspector {
         let tag = id >> 24;
         self.inherited = false;
         self.scope = part(kind, tag);
-        self.listed = self.scope.or(self.listed);
+        if kind == "flora" && self.scope.is_some() {
+            self.listed = self.scope;
+        }
         self.tab = flora::Tab::Shape;
         self.instance = self.scope.map(|_| id & 0xffffff);
         self.picked_class = (kind == "flora" && self.scope.is_some()).then_some(tag);
@@ -44,11 +46,14 @@ impl Inspector {
         self.changed = false;
     }
 
-    /// Clears the highlighted part, the search and the other filters. A woody
-    /// plant keeps listing the settings of the same part.
+    /// Clears the highlight and what was picked in the preview, and turns off
+    /// the search, **Changed** and **Overrides**. Everything else stays: the
+    /// open tab, a woody plant's listed part and JSON text not yet applied.
     pub fn clear(&mut self) {
         *self = Self {
             listed: self.listed,
+            tab: self.tab,
+            raw: self.raw.take(),
             ..Self::default()
         };
     }
@@ -107,7 +112,9 @@ impl Inspector {
                                 .fill(if active { ACTIVE } else { INK });
                         if ui.place(rect, button).on_hover_text(description).clicked() {
                             next = key;
-                            self.listed = key;
+                            if listed.is_some() {
+                                self.listed = key;
+                            }
                             self.changed = false;
                             self.search.clear();
                             self.instance = None;
@@ -878,9 +885,20 @@ mod tests {
         assert!(inspector.scope.is_none());
     }
 
+    /// Each text in the panel, with its middle and its colour.
+    type Texts = std::collections::HashMap<String, (Pos2, Color32)>;
+
+    /// Which of the part buttons are drawn as selected.
+    fn selected(texts: &Texts) -> Vec<&'static str> {
+        ["All", "Wood", "Foliage"]
+            .into_iter()
+            .filter(|&name| texts.get(name).is_some_and(|(_, colour)| *colour == LIME))
+            .collect()
+    }
+
     /// Returns a function that shows the panel after some events, and gives
-    /// each text in it with the middle of that text.
-    fn panel() -> impl FnMut(&mut Editor, Vec<Event>) -> std::collections::HashMap<String, Pos2> {
+    /// the texts in it.
+    fn panel() -> impl FnMut(&mut Editor, Vec<Event>) -> Texts {
         let preview = Preview::new(&mut Default::default(), &mut Default::default());
         let ctx = Context::default();
         theme(&ctx);
@@ -899,10 +917,11 @@ mod tests {
             );
             output.textures_delta.clear();
             let texts = output.shapes.into_iter().filter_map(|s| match &s.shape {
-                Shape::Text(t) => Some((
-                    t.galley.text().to_owned(),
-                    t.visual_bounding_rect().center(),
-                )),
+                Shape::Text(t) => {
+                    let colour = t.galley.job.sections.first()?.format.color;
+                    let middle = t.visual_bounding_rect().center();
+                    Some((t.galley.text().to_owned(), (middle, colour)))
+                }
                 _ => None,
             });
             texts.collect()
@@ -929,6 +948,7 @@ mod tests {
             assert!(wood.contains_key(text), "{text} is missing: {wood:?}");
         }
         assert!(!wood.contains_key("All") && !wood.contains_key("Leaf density"));
+        assert_eq!(selected(&wood), ["Wood"]);
         assert_eq!(editor.view.focus, 0);
 
         // Clicking a leaf lists the foliage, which stays listed once the
@@ -943,6 +963,7 @@ mod tests {
                 assert!(foliage.contains_key(text), "{text} is missing: {foliage:?}");
             }
             assert!(!foliage.contains_key("Growth & conditions"));
+            assert_eq!(selected(&foliage), ["Foliage"]);
             assert_eq!(editor.view.focus == 0, clear);
         }
 
@@ -951,9 +972,24 @@ mod tests {
             editor.inspector.search = query.into();
             let found = texts(&mut editor);
             assert!(found.contains_key(label), "{label} is missing: {found:?}");
+            assert_eq!(selected(&found), ["Foliage"]);
         }
         editor.inspector.search.clear();
         assert!(texts(&mut editor).contains_key("Leaf density"));
+
+        // Changed lists the edits to both parts.
+        let mut edited = editor.library.current().current.clone();
+        flora::apply(&mut edited, "radius", 0.5.into());
+        flora::apply(&mut edited, "density", 0.7.into());
+        editor.library.selected().edit(edited, false);
+        editor.inspector.changed = true;
+        let changes = texts(&mut editor);
+        for text in ["Base radius", "Leaf density"] {
+            assert!(changes.contains_key(text), "{text} is missing: {changes:?}");
+        }
+        assert!(!changes.contains_key("Droop"), "{changes:?}");
+        assert_eq!(selected(&changes), ["Foliage"]);
+        editor.inspector.clear();
 
         // Mesh detail belongs to the whole plant.
         editor.inspector.tab = flora::Tab::Lods;
@@ -967,12 +1003,38 @@ mod tests {
         // after a click on its stem.
         open(&mut editor, "tg_common_poppy");
         for id in [0, 0x0100_0001] {
+            // No section of the Shape tab is called Foliage, so any such text
+            // would be a button.
             editor.inspector.select("flora", id);
+            let shape = texts(&mut editor);
+            for button in ["All", "Wood", "Foliage"] {
+                assert!(!shape.contains_key(button), "{button} shows: {shape:?}");
+            }
+            assert!(shape.contains_key("Growth & form"), "{shape:?}");
             editor.inspector.tab = flora::Tab::Material;
-            let poppy = texts(&mut editor);
-            assert!(!poppy.contains_key("All") && !poppy.contains_key("Wood"));
-            assert!(poppy.contains_key("Veins"), "{poppy:?}");
+            let material = texts(&mut editor);
+            assert!(material.contains_key("Veins"), "{material:?}");
         }
+    }
+
+    #[test]
+    fn clearing_the_highlight_keeps_the_open_tab() {
+        let mut inspector = Inspector::default();
+        inspector.select("flora", 0x0d00_0055);
+        inspector.tab = flora::Tab::Material;
+        inspector.search = "tint".into();
+        inspector.inherited = true;
+        inspector.clear();
+        assert_eq!(inspector.tab, flora::Tab::Material);
+        assert_eq!(inspector.listed, Some("foliage"));
+        assert!(inspector.scope.is_none() && inspector.instance.is_none());
+        assert!(inspector.search.is_empty() && !inspector.inherited);
+
+        // Only a plant has a listed part.
+        let mut inspector = Inspector::default();
+        inspector.select("stone", 0x0100_0001);
+        assert_eq!(inspector.scope, Some("rock"));
+        assert!(inspector.listed.is_none());
     }
 
     #[test]
@@ -983,7 +1045,7 @@ mod tests {
         for (button, part) in [("Foliage", "foliage"), ("Wood", "wood")] {
             // The search is cleared, so the chosen part's settings show.
             editor.inspector.search = "bark".into();
-            let pos = frame(&mut editor, vec![])[button];
+            let (pos, _) = frame(&mut editor, vec![])[button];
             for pressed in [true, false] {
                 let click = Event::PointerButton {
                     pos,

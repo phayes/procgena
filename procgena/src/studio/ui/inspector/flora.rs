@@ -447,8 +447,9 @@ pub(super) fn show(
                 if !filtered && section.tab != inspector.tab {
                     continue;
                 }
-                // A search covers both parts. Sections without a part, such as
-                // the time of year, belong to the whole plant.
+                // A search, Changed and Overrides cover both parts. Sections
+                // without a part, such as the time of year, belong to the
+                // whole plant.
                 if !filtered
                     && !section.part.is_empty()
                     && listed.is_some_and(|part| part != section.part)
