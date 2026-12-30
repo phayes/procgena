@@ -169,6 +169,39 @@ fn stem_settings_suit_the_kind_of_shrub() {
 }
 
 #[test]
+fn branch_settings_suit_trees_with_ordinary_limbs() {
+    let read = |species: &str, key: &str, value: Value| {
+        import_treegen(&json!({"species": species, key: value}).to_string())
+    };
+    let settings = [
+        ("crook", json!(0.6)),
+        ("stemHeight", json!(0.3)),
+        ("leaderGirth", json!(0.4)),
+        ("branchGirth", json!(0.6)),
+        ("forkAngle", json!(55)),
+        ("forkLength", json!(0.7)),
+        ("crownDome", json!(0)),
+        ("barkDrift", json!(0.2)),
+    ];
+    for (key, value) in settings {
+        // Each changes the identity of a tree, and its default leaves it as it was.
+        let oak = import_treegen(r#"{"species":"English Oak"}"#)
+            .unwrap()
+            .options;
+        let changed = read("English Oak", key, value.clone()).unwrap().options;
+        assert_ne!(changed.pool_id(), oak.pool_id(), "{key}");
+        let usual = procgena_flora::profile("English Oak").unwrap()["settings"][key].clone();
+        let same = read("English Oak", key, usual).unwrap().options;
+        assert_eq!(same.pool_id(), oak.pool_id(), "{key}");
+
+        for species in ["Coconut Palm", "Salal", "Tasmanian Blue Gum"] {
+            let error = read(species, key, value.clone()).unwrap_err();
+            assert!(error.contains(key), "{species} {key}: {error}");
+        }
+    }
+}
+
+#[test]
 fn recipe_and_slot_seed_domains_are_separate() {
     let mut options = import_treegen(r#"{"species":"English Oak","seed":0}"#)
         .unwrap()

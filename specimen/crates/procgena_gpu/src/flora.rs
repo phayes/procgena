@@ -557,6 +557,9 @@ impl Request {
                         6
                     } else if woody::hanging(p) || p.species == "Silver Birch" {
                         8
+                    } else if p.crook > 0. {
+                        // `shoot_joints` in `flora_boughs.wesl`.
+                        6
                     } else {
                         3
                     };

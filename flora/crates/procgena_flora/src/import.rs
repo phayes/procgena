@@ -86,6 +86,16 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
         .as_array_mut()
         .unwrap()
         .extend(["day", "cutback", "siteDay"].map(Value::from));
+    data["nullable"].as_array_mut().unwrap().extend(
+        [
+            "stemHeight",
+            "branchGirth",
+            "forkAngle",
+            "forkLength",
+            "crownDome",
+        ]
+        .map(Value::from),
+    );
     let mut ranges = data["bounds"].take();
     for family in ranges.as_object_mut().unwrap().values_mut() {
         for key in ["day", "cutback", "siteDay"] {
@@ -95,16 +105,34 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
     ranges["tree"]["stems"] = json!([1, 16]);
     ranges["tree"]["stemAngle"] = json!([0, 90]);
     ranges["tree"]["shoots"] = json!([0, 12]);
+    ranges["tree"]["crook"] = json!([0, 1]);
+    ranges["tree"]["stemHeight"] = json!([0.05, 0.97]);
+    ranges["tree"]["leaderGirth"] = json!([0, 0.9]);
+    ranges["tree"]["branchGirth"] = json!([0.1, 1]);
+    ranges["tree"]["forkAngle"] = json!([0, 120]);
+    ranges["tree"]["forkLength"] = json!([0.1, 1.2]);
+    ranges["tree"]["crownDome"] = json!([0, 1]);
+    ranges["tree"]["barkDrift"] = json!([0, 1]);
     ranges["shrub"]["stemSpacing"] = json!([0, 0.6]);
     ranges["shrub"]["newGrowth"] = json!([0, 1]);
     data["options"]["stemForm"] = json!(["native", "wand"]);
     let native = json!({"stems": 1, "stemAngle": 20, "shoots": 0, "leafCard": "native"});
+    let boughs = json!({
+        "crook": 0, "stemHeight": null, "leaderGirth": 0, "branchGirth": null,
+        "forkAngle": null, "forkLength": null, "crownDome": null, "barkDrift": 1,
+    });
     for (species, profile) in data["profiles"].as_object_mut().unwrap() {
         if profile["plantKind"] == "tree" {
             profile["settings"]
                 .as_object_mut()
                 .unwrap()
                 .extend(native.as_object().unwrap().clone());
+        }
+        if grows_boughs(profile) {
+            profile["settings"]
+                .as_object_mut()
+                .unwrap()
+                .extend(boughs.as_object().unwrap().clone());
         }
         // Shrubs whose stems grow from one swollen base can't spread them.
         if profile["plantKind"] == "shrub" && !profile["shrub"]["caudex"].is_number() {
@@ -167,6 +195,21 @@ pub fn grows_canes(species: &str) -> bool {
             | "Black Chokeberry"
             | "Winterberry"
     )
+}
+
+// Whether a plant is a tree with ordinary limbs, forks and shoots along its stems. Palms, trees
+// that end in rosettes and those whose stems split into arms first, such as gums, are not.
+fn grows_boughs(profile: &Value) -> bool {
+    let crown = &profile["crown"];
+    let palm = profile["frond"].is_object()
+        || matches!(
+            profile["settings"]["shape"].as_str(),
+            Some("frond" | "pleated" | "paddle")
+        );
+    let own = ["draw", "tuft", "rosette"]
+        .iter()
+        .any(|key| !crown[key].is_null());
+    profile["plantKind"] == "tree" && !palm && !own && !profile["scaffold"].is_object()
 }
 
 /// All canonical botanical names in this release, excluding aliases and scenery.
@@ -268,6 +311,14 @@ pub(super) fn hash(recipe: &Recipe, h: &mut ContentHasher) {
                 | "stemForm"
                 | "newGrowth"
                 | "shoots"
+                | "crook"
+                | "stemHeight"
+                | "leaderGirth"
+                | "branchGirth"
+                | "forkAngle"
+                | "forkLength"
+                | "crownDome"
+                | "barkDrift"
                 | "leafCard"
                 | "branching"
                 | "day"

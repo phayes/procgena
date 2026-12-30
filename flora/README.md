@@ -97,11 +97,32 @@ tags. Project recipe keys are independent of scientific and display names.
 
 The original imported bigleaf maple is `tg_bigleaf_maple_treegen`. Choose
 `tg_bigleaf_maple` for a five-stem tree or `tg_bigleaf_maple_medium` for a
-single leader. The `continuation` branching option on Bigleaf Maple carries
-the end frame of a stem into the next branch order. Each order includes a
-continuation in its fork or shoot count. Height controls the total length
-of the path before bending. Start controls the fraction spent on the stem.
-The stem count determines how many leaders grow.
+single leader.
+
+These settings change how the branches of a tree grow. Each works by itself,
+and the usual value keeps the species' own branches:
+
+| Setting | Usual | What it does |
+|---|---|---|
+| `crook` | 0 | How much branches turn at random as they grow. Thin ones turn most and stems least. |
+| `stemHeight` | `null` | Height of the stems, as a share of the whole height. |
+| `leaderGirth` | 0 | How thick stems, limbs and forks still are at their ends. The last branch of each then carries on from its end. At 0 they end in a point. |
+| `branchGirth` | `null` | Thickness of each branch, as a share of its parent's where they meet. |
+| `forkAngle` | `null` | Angle in degrees between a branch and its parent. Branches then grow all round the parent, not only to its sides. |
+| `forkLength` | `null` | Length of forks as a share of their limb, and of shoots as a share of their fork. |
+| `crownDome` | `null` | How far the crown is rounded off, from 0 to 1. |
+| `barkDrift` | 1 | How far the pattern of the bark bends on its way around the trunk. |
+
+The two maples use all of them. A tree with a `leaderGirth` has as many
+leaders as stems, counted among its branches. With one branch for each stem,
+the leaders make the whole crown.
+
+Palms, trees that end in rosettes and trees with scaffold arms, such as gums,
+don't have these settings. Trees with a crown of their own, such as the monkey
+puzzle, only change their stems.
+
+`branching: continuation` on Bigleaf Maple still grows it with an older
+algorithm, to compare the two.
 
 ## Cut and pruned plants
 

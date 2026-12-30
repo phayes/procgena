@@ -577,6 +577,7 @@ fn full(key: &str) -> procgena_flora::FloraRecipe {
     recipe
 }
 
+mod boughs;
 mod compile;
 mod cuts;
 mod days;

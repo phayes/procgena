@@ -274,6 +274,96 @@ fn contact_sheets_of_sprigs() {
     }
 }
 
+/// Draws plants with two sets of settings side by side, for several seeds. `PROCGENA_FLORA_PAIRS`
+/// names a folder with a `pairs.json`: a list of sheets like
+/// `{"name": "maple", "key": "tg_bigleaf_maple", "seeds": [1, 2], "left": {"crook": 0},
+/// "right": {}, "zoom": 1, "at": [0, 0, 0]}`. `left` and `right` replace settings of the recipe,
+/// and the view looks at `at`, where the plant is about one unit high. Each sheet is saved in the
+/// folder under its name, with a row for each seed.
+#[test]
+#[ignore = "requires a GPU and only draws pictures"]
+fn pairs_of_settings() {
+    const N: u32 = 800;
+    let Some(folder) = std::env::var_os("PROCGENA_FLORA_PAIRS") else {
+        return;
+    };
+    let folder = std::path::Path::new(&folder);
+    let pairs = std::fs::read_to_string(folder.join("pairs.json")).unwrap();
+    let pairs: Vec<serde_json::Value> = serde_json::from_str(&pairs).unwrap();
+    let i = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let a = block_on(i.request_adapter(&Default::default())).unwrap();
+    let (device, q) = block_on(a.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&device);
+    let library = asset_library();
+    let target = Target::new(&device, [N, N]);
+    let output = readable_output(&device, [N, N]);
+    let mut stage = Stage::new(&device);
+
+    for pair in &pairs {
+        let seeds = pair["seeds"].as_array().unwrap();
+        let mut view = View {
+            grid: false,
+            zoom: pair["zoom"].as_f64().unwrap_or(1.) as f32,
+            ..Default::default()
+        };
+        if let Some(at) = pair["at"].as_array() {
+            let at = |i: usize| at[i].as_f64().unwrap() as f32;
+            view.centre_on(Vec3::new(at(0), at(1), at(2)));
+        }
+        let mut sheet = image::RgbaImage::new(2 * N, seeds.len() as u32 * N);
+        for (y, seed) in seeds.iter().enumerate() {
+            for (x, side) in ["left", "right"].into_iter().enumerate() {
+                let mut plant = super::flora(pair["key"].as_str().unwrap());
+                let value = std::sync::Arc::make_mut(&mut plant.value);
+                value["default_seed"] = seed.clone();
+                for (setting, change) in pair[side].as_object().unwrap() {
+                    value["recipe"][setting] = change.clone();
+                }
+
+                // Grow and draw this side.
+                let mut e = device.create_command_encoder(&Default::default());
+                let mesh =
+                    super::super::grow(&generator, &device, &mut e, &plant, &library).unwrap();
+                let picture = output.create_view(&Default::default());
+                stage.draw(&q, &device, &mut e, &mesh, &target, &picture, view, None);
+                let row = (N * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
+                let buffer = device.create_buffer(&BufferDescriptor {
+                    label: Some("Pair of settings"),
+                    size: u64::from(N * row),
+                    usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                e.copy_texture_to_buffer(
+                    output.as_image_copy(),
+                    TexelCopyBufferInfo {
+                        buffer: &buffer,
+                        layout: TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(row),
+                            rows_per_image: None,
+                        },
+                    },
+                    output.size(),
+                );
+                q.submit([e.finish()]);
+
+                // Put the picture in its place on the sheet.
+                buffer.map_async(MapMode::Read, .., |r| r.unwrap());
+                device.poll(PollType::wait_indefinitely()).unwrap();
+                let bytes = buffer.get_mapped_range(..).unwrap();
+                let picture = image::RgbaImage::from_fn(N, N, |x, y| {
+                    let at = (y * row + 4 * x) as usize;
+                    image::Rgba(bytes[at..at + 4].try_into().unwrap())
+                });
+                let [x, y] = [x, y].map(|at| at as i64 * i64::from(N));
+                image::imageops::replace(&mut sheet, &picture, x, y);
+            }
+        }
+        let name = pair["name"].as_str().unwrap();
+        sheet.save(folder.join(format!("{name}.png"))).unwrap();
+    }
+}
+
 /// Compares one plant with leaf cards on the left and sprigs on the right. Set
 /// `PROCGENA_SPRIG_GALLERY` to a folder to save a picture for each plant, named
 /// after its recipe, with the full view and close-ups.

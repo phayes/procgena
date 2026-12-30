@@ -1,3 +1,4 @@
+import package::flora_boughs::leads;
 import package::flora_continuation::taper;
 // Growth paths keep their original stations. Render detail samples these
 // stations, without moving the attachment used by a child or its leaf spray.
@@ -88,7 +89,7 @@ fn sample_ring(id:u32,r:Ring,f:f32)->Point {
     var displacement=0.0;
     if stem {
         let drift=noise(vec2f(f,t),5u,11u)-0.5;
-        let warp=select(1.0,0.18,p.s.continuation!=0u);
+        let warp=select(p.s.bark_drift,0.18,p.s.continuation!=0u);
         uv.x+=warp*(0.12*drift+0.14*sin(9.0*t+phase));
         // Smooth gum bark turns a little with height, so that its patches do not stack up.
         if p.s.mottled!=0u {uv.x+=0.27*r.distance/tile+0.11*sin(23.0*t+2.0*phase);}
@@ -219,7 +220,8 @@ fn transport(id:u32,row:u32,rows:u32,previous:Ring) -> Ring {
     if abs(dot(axis,dir))>0.98 {axis=UP;}
     axis=safe(axis-dir*dot(axis,dir),vec3f(1,0,0));
     let other=safe(cross(dir,axis),vec3f(0,0,1));
-    let swelling=select(1.0,1.0+0.28*exp(-15.0*t),level==1u || level==2u);
+    // A leader is as thick as the end of its parent and has no collar.
+    let swelling=select(1.0,1.0+0.28*exp(-15.0*t),(level==1u || level==2u) && !leads(id));
     var scale=mix(swelling*(tip+(1.0-tip)*pow(1.0-t,exponent)),1.0,axes[id].end);
     if stem {scale=stem_radius(t,axes[id].end);}
     if p.s.continuation!=0u && (id==0u || id>=10u) {

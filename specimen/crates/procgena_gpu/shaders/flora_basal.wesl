@@ -1,3 +1,4 @@
+import package::flora_boughs::bend_crooked;
 import package::flora_continuation::maple_stems;
 // Root fans, stem groups and primary leaders from grow.js and
 // plants/australian-trees.js. Each leader is an actual parent in the rig.
@@ -265,6 +266,13 @@ fn native_leaders(first:u32,state:ptr<function,u32>) {
     grow_arms(next,state);
 }
 
+// Readies stem `id`, the `i`th of the plant, for the limbs that grow along it: thick at its end
+// if one of them carries it on, and as crooked as the recipe asks.
+fn prepare_stem(id:u32,i:u32) {
+    if i<p.branches && p.s.leader_girth>0.0 {axes[id].end=max(axes[id].end,p.s.leader_girth);}
+    bend_crooked(id);
+}
+
 fn trunk() {
     let w=p.s;
     var state=p.seed;
@@ -290,6 +298,7 @@ fn trunk() {
         }
         let tip=select(select(0.0,0.42,w.caudex!=0u),0.62,w.habit==5u);
         limb(id,&state,Limb(0u,0.0,origin,d,p.radius,select(24u,36u,i==0u),select(16u,32u,i==0u),0u,0.0,tip));
+        prepare_stem(id,i);
     }
     var next=roots(10u,&state);
     if w.spired!=0u {
@@ -297,6 +306,9 @@ fn trunk() {
         next+=10u;
     }
     native_leaders(next,&state);
+    if w.stems<=1u {
+        for(var i=1u;i<leader_count();i++){prepare_stem(leader(i),i);}
+    }
     if w.fern.grows!=0u {stain_stems();}
     axes[0].bud_seed=state;
     if w.drawn==FEROX || (w.joshua+w.tuft!=0u && w.habit!=5u) {mark_spray(0u,axis_at(0u,1.0),0.0,1.0);}

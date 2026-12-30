@@ -7,7 +7,9 @@ use std::fmt::Write;
 /// and checksums of its mesh with its sprigs, of their places and of its painted leaves. Run it
 /// before and after a change, and compare the files.
 ///
-/// `PROCGENA_FLORA_SPECIES` picks plants: parts of names, separated by commas.
+/// `PROCGENA_FLORA_SPECIES` picks plants: parts of names, separated by commas. To share the work
+/// between processes, give each a file of its own and a part of the plants in
+/// `PROCGENA_FLORA_SHARD`, such as `0/4` to `3/4`.
 #[test]
 #[ignore = "requires a GPU, and writes a file to compare"]
 fn write_checksums_of_plants() {
@@ -25,8 +27,12 @@ fn write_checksums_of_plants() {
         hash.finish()
     };
 
+    let shard = std::env::var("PROCGENA_FLORA_SHARD").unwrap_or("0/1".into());
+    let (shard, shards) = shard.split_once('/').expect("a number and a count");
+    let [shard, shards] = [shard, shards].map(|n| n.parse::<usize>().unwrap());
+
     let mut lines = String::new();
-    for species in procgena_flora::species() {
+    for species in procgena_flora::species().skip(shard).step_by(shards) {
         if !words.iter().any(|word| species.contains(word)) {
             continue;
         }

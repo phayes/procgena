@@ -43,6 +43,34 @@ pub struct Recipe {
     /// like the others, to 1. Only the `wand` form shows it.
     pub new_growth: f64,
     pub shoots: u32,
+    /// How crookedly the stems and branches of a tree grow. Every so often they turn a little
+    /// at random, thin branches the most and stems the least. 0 gives smooth arcs. At 1 the thinnest
+    /// branches can turn by up to 80 degrees at a time.
+    pub crook: f64,
+    /// Height of a tree's stems, as a share of its whole height. `None` follows the species.
+    pub stem_height: Option<f64>,
+    /// How thick a tree's stems, limbs and forks still are at their ends, as a share of their
+    /// thickness at the foot. The last branch of each then carries straight on from its end,
+    /// so that the stem runs on into the crown. At 0 they end in a point, and all branches
+    /// grow from their sides.
+    pub leader_girth: f64,
+    /// Thickness of each branch of a tree where it leaves its parent, as a share of the
+    /// parent's thickness there. `None` follows the species.
+    pub branch_girth: Option<f64>,
+    /// Angle in degrees between a fork and its limb, and between a shoot and its fork. They
+    /// then grow all round their parent. `None` spreads them to its left and right, as is
+    /// usual for the species.
+    pub fork_angle: Option<f64>,
+    /// Length of each fork of a tree as a share of its limb's, and of each shoot as a share of
+    /// its fork's. `None` follows the species.
+    pub fork_length: Option<f64>,
+    /// How far a tree's crown is rounded off, from 0 for branches that end wherever they grow
+    /// to, to 1 for a full dome. `None` follows the species.
+    pub crown_dome: Option<f64>,
+    /// How far the pattern of the bark drifts and bends on its way around the trunk. 1 is
+    /// usual, and 0 keeps it straight.
+    #[serde(default = "whole")]
+    pub bark_drift: f64,
     pub leaf_card: String,
     pub branches: usize,
     pub start: f64,

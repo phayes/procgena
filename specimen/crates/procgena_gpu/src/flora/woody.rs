@@ -49,6 +49,7 @@ fn stem(p: &Settings) -> f64 {
         _ => number(&p.host["crown"]["stem"], 0.97),
     };
     height = number(&p.host["scaffold"]["height"], height);
+    height = p.stem_height.unwrap_or(height);
     if !p.palm && p.habit == "pollarded" {
         return 0.51;
     }
@@ -100,6 +101,9 @@ fn dome(p: &Settings) -> f64 {
         || arm_count(p) > 0
     {
         return 0.;
+    }
+    if let Some(dome) = p.crown_dome {
+        return dome;
     }
     match p.species.as_str() {
         "Ghaf Tree" => return 0.85,
@@ -1125,6 +1129,17 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         bits(stout),
         u32::from(s["bellScale"].is_number()),
         u32::from(name == "Tualang"),
+        bits(p.crook),
+        // The limbs of a pollard all sprout from the head of its stem.
+        bits(if p.habit == "pollarded" {
+            0.
+        } else {
+            p.leader_girth
+        }),
+        bits(p.branch_girth.unwrap_or(0.)),
+        bits(p.fork_angle.map_or(-1., f64::to_radians)),
+        bits(p.fork_length.unwrap_or(0.)),
+        bits(p.bark_drift),
     ]);
 
     // The girth and the bark of the trunk.
