@@ -53,7 +53,8 @@ differ a little from side to side.
 > - **Appearance:** terrain draws flat grey; Biome paint from TIN class
 >   weights is ROADMAP BP. No label-driven terrain material here.
 > - **Bevy:** positions reach the scene through the shared coordinate
->   bridge (proposed F4), not by narrowing world positions to `f32`.
+>   bridge ([phayes/procgena#33](https://github.com/phayes/procgena/issues/33)),
+>   not by narrowing world positions to `f32`.
 
 - **Read this first: "volumetric" with a heightmap interface.** The request
   asked for a "2d heightmap / mesh". The answer to the follow-up question

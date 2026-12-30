@@ -69,8 +69,8 @@ Each milestone becomes its own plan when it starts.
   for removal ([TR](#tr-retire-the-cpu-terrain-height)); chunk-local `f32` metres
   in place of integer centimetres (D6d); Biome paint independent of
   placement (BP). Completed CPU milestones and their measurements stand.
-  F4 (coordinates and an optional `big_space` bridge) and the proposed
-  GPU work order are suggestions the user has not accepted yet.
+  The proposed GPU work order is a suggestion the user has not accepted
+  yet.
 - **Open decisions** for the user, with their context, are listed under
   "For the user" at the end, most urgent first.
 
@@ -152,7 +152,6 @@ flowchart TD
     CTT["CT-T Every chunk level a canonical TIN"]
     TF["TF Terrain features as proper features"]
     IB["IB Implicit region blending"]
-    SF["SF SDF terrain features"]
     CT4["CT4 Roads in the ground"]
     CT5["CT5 TIN products and streaming"]
     G7["G7 Scale-aware terrain lengths"]
@@ -291,7 +290,6 @@ flowchart TD
     CT3 --> CTA
     CTA --> CTT
     TF --> CTT
-    IB --> SF
     CT5 --> CTT
     RB5 --> CT4
     CT4 --> CT5
@@ -435,29 +433,6 @@ goldens, which have no baseline on this machine).
   using keyed layers and entries. The library resolves built-in and project
   recipes. See [EL](#el-ecotope-layers).
 - **Needs:** F1, M0, D1 (YAML crate).
-
-#### F4: Coordinate contract and scene bridge (proposed, not accepted)
-
-Suggested with the new architecture on 2026-11-26
-([reconciliation](docs/coordination/architecture-reconciliation-2026-11-26.md)
-A05, A09); the user has not accepted it as a milestone yet.
-
-- **Would cover:**
-  - F4a: the versioned float-metre numeric and coordinate contract (D6d),
-    with the legacy centimetre reference, robust predicates and seam and
-    serialization tests.
-  - F4b: a shared coordinate bridge in `procgena_core_bevy` that
-    reconstructs World camera and query positions and maps chunk-local
-    geometry into the host scene; ordinary Bevy transforms first. Every
-    custom instance buffer, culling, shadow, picking and physics proxy
-    uses the same frame. Today `procgena_terrain_bevy` narrows chunk
-    origins to `f32` too early.
-  - F4c: an optional `big_space` adapter, once a release supports the
-    workspace's Bevy version. No dependency is added before then.
-- **Needs:** nothing for F4a and F4b; F4c a compatible `big_space`.
-- **Done when (proposed):** origin shifts change no canonical mesh hash,
-  placement id, `H*` output or cache key, and far-coordinate round trips
-  match an `f64` reference.
 
 ### Ground track
 
@@ -848,13 +823,12 @@ algorithm may replace it):
   W0 starts on today's 2 km default and chooses each region's Biome type
   freely, so neighbours may share a type. D3 adds: `region_seed` with
   `"terrain.region.local"` and `"biome.region.local"`, `terrain_seed`
-  removed, `Biome::terrain_options` passing the World seed, stable ids for
-  designer polygons, and gully cells and seam detail kept fixed.
+  removed, `Biome::terrain_options` passing the World seed, and gully
+  cells and seam detail kept fixed.
 - **Done when:** a World of empty Biomes builds the same land whatever order
   its regions are asked for, pinned regions keep their Biome, and the
   image example shows Biomes following E and the selector fields.
-- **Status (2026-11-24): done, at scale 1 on 2 km regions, except stable
-  ids for designer polygons (lattice worlds only so far).** New crate
+- **Status (2026-11-24): done, at scale 1 on 2 km regions.** New crate
   `procgena_world` (`world/crates/procgena_world`): `WorldOptions` (seed,
   scale pair, region graph, E, convergence, ruggedness and moisture
   fields, ordered Biome rules with a fallback, pins by a point or a
@@ -925,8 +899,8 @@ algorithm may replace it):
   spacing rounds. `CopyAddress` records region, Ecotope and layer salts,
   `CellId` and index. Footprints from higher layers exclude later copies.
   Tests compare adjacent tiles with one whole request.
-- **Remaining** work includes canopy shade masks, `DrawHandle`, quantised
-  slope, per-layer spacing rounds and GPU placement (GP).
+- **Remaining** work includes `DrawHandle`, quantised slope, per-layer
+  spacing rounds and GPU placement (GP).
 - **Needs:** C1, F2, D2 and D3. See [C2](docs/decisions/C2-plan.md).
 
 #### C3a: Early Ecotope
@@ -3665,34 +3639,6 @@ and carve levels wait on it.
   (`hills_into_plains(173, DEFAULT)`, terrain 1, near (-122.02, 15.20)).
   The ground tests now find such banks between their samples, so this is
   about the look and the meshes, not the tests.
-
-#### SF: SDF terrain features
-
-Proposed 2026-12-17, from a design session with the user. The design is
-in [docs/sdf-terrain-features.md](docs/sdf-terrain-features.md). Starts
-the feature track with local landforms instead of roads and rivers,
-which stay in [TF](#tf-terrain-features-as-proper-features).
-
-- **Covers:**
-  - Landforms as signed-distance shapes in the ground field: a 2-D
-    footprint with a height profile for heightfield features, full 3-D
-    only for arches and overhangs (later, in volume patches).
-  - Four stages per feature type: suitability, placement, shape, and how
-    the shape meets the ground.
-  - A fixed world placement grid, separate from chunks and regions, with
-    a 3 × 3 lookup.
-  - A preliminary classification on the base field, and feature tags
-    that override it with the shape's falloff.
-- **Needs:** [IB](#ib-implicit-region-blending), so features read one
-  blended field with no border cost.
-- **Done when:** the placement grid, one mesa and its tags (shown in
-  Studio) are built, order-independent and checked against the doc's
-  tests.
-- **Open:** outcrops and cliff faces as field SDFs or as the terrain's
-  own meshes (the terrain-features review chose meshes); the first
-  feature; placement grid sizes; whether the TIN classifier is still
-  needed; the overlap rule.
-- **Status (2026-12-17):** proposed, not started.
 
 #### Later in the track
 

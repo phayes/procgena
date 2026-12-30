@@ -1,7 +1,7 @@
 # Terrain features: architecture proposal
 
 > **Since 2026-12-17:** [SDF terrain features](../sdf-terrain-features.md)
-> ([SF](../../ROADMAP.md#sf-sdf-terrain-features), proposed) narrows this
+> ([phayes/procgena#34](https://github.com/phayes/procgena/issues/34)) narrows this
 > to local landforms as signed-distance shapes in the ground field. It
 > proposes replacing the direct parametric mesh path for outcrops and
 > cliff faces (§8; the review's Conflict 2) with field SDFs, which is open

@@ -15,7 +15,7 @@
 > Since 2026-11-26 (reconciliation A02, A07): placement reads the
 > canonical TIN at the layer's placement level, and the CPU query cache
 > regenerates placement only under a ground profile compatible with the
-> GPU's.
+> GPU's. Canopy shade was dropped by the user 2026-12-29.
 
 Worker plan for roadmap milestone C2 (wave 5). Written 2026-11-24 before any
 code. Follows ARCHITECTURE.md ("Masks and placement", rules 4 and 5), D2,
