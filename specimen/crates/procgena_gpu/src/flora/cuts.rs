@@ -120,10 +120,6 @@ pub(super) fn back_buds(p: &Settings, kind: Option<sprigs::Kind>, stride: u32, e
 /// The most leaves that one new shoot or twig can carry, where an ordinary spray has up to
 /// `spray` of them.
 pub(super) fn leaves_per_twig(p: &Settings, spray: u64) -> u64 {
-    // At most `shoot_count` in `flora_continuation.wesl`, at the highest density.
-    if p.branching == "continuation" {
-        return 10;
-    }
     let scattered = |leaves: f64| (leaves * p.density * p.spacing).ceil() as u64;
     let own = if woody::cane(p) {
         (2 + (p.density * 13.).round() as u64).max(16)

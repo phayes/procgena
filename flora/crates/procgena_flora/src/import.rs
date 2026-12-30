@@ -9,12 +9,10 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
     let mut data: Value = serde_json::from_str(include_str!("../data/profiles.json"))
         .expect("embedded TreeGen profiles");
     // Extend the native editor's tree controls without changing the upstream data.
-    data["options"]["branching"] = json!(["native", "continuation"]);
     data["options"]["detail"]
         .as_array_mut()
         .unwrap()
         .push(json!(crate::sprigs::DETAIL));
-    data["profiles"]["Bigleaf Maple"]["settings"]["branching"] = json!("native");
     // Golden wattles have long, sickle-shaped leaves that taper at both ends.
     let wattle = data["profiles"]["Golden Wattle"]["foliage"]
         .as_object_mut()
@@ -292,7 +290,6 @@ pub(super) fn hash(recipe: &Recipe, h: &mut ContentHasher) {
                 | "crook"
                 | "crownDome"
                 | "leafCard"
-                | "branching"
                 | "day"
                 | "cutback"
                 | "siteDay"

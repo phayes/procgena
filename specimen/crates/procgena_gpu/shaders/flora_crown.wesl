@@ -1,5 +1,4 @@
 import package::flora_boughs::limb_crooked;
-import package::flora_continuation::maple_crown;
 // Woody growth: the trunk, its roots and the crown of main limbs.
 //
 // `trunk` must finish before any `crown` invocation starts. Each `crown`
@@ -54,9 +53,7 @@ fn crown(i: u32) {
         // A damaged plant may lose the frond that these grow with.
         clear_axes(first_part(i),first_part(i+1u));
     }
-    if p.s.continuation!=0u {
-        next=maple_crown(i);
-    } else if p.s.cane!=0u {
+    if p.s.cane!=0u {
         next = cane_main(first,i,angle,&state);
     } else if p.bush != 0u {
         next = shrub_main(first, i, angle, &state);

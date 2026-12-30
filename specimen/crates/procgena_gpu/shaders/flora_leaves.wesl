@@ -1,7 +1,4 @@
-import package::flora_continuation::{slot_order,rotation,turn,BRANCH_SALT};
 import package::flora_paint_common::p as paint;
-import package::noise::derive;
-import package::streams::{axis_angle,qmul,reset,counter,rand,ranged};
 import package::flora_limb::{axis_at,wooded};
 import package::flora_form::WHOLE_HEADS;
 import package::flora_wood::shoot_anchor;
@@ -43,42 +40,12 @@ fn flatten_card(side:vec3f,tip:vec3f)->mat2x3f {
     return mat2x3f(roll_about(flat,axis,turn),roll_about(forward,axis,turn));
 }
 
-// Terminal card followed by the shoots around the last section. The
-// geometry and leaf passes use the same indexed RNG at every detail.
-fn continuation_leaves(id:u32){
-    reset(derive(p.seed,BRANCH_SALT));
-    counter=axes[id].bud_seed;
-    let n=axes[id].leaf_count;
-    if n==0u {return;}
-    let terminal=ranged(0.8,1.2);
-    let offset=rand();
-    let order=slot_order(n-1u);
-    var state=p.seed+id*3989u;
-    for(var i=0u;i<n;i++){
-        let index=axes[id].leaf_base+i;
-        var t=1.0;
-        var q=rotation(id,t);
-        var size=terminal;
-        if i!=0u {
-            t=0.05+(f32(i-1u)+rand())*0.95/f32(n-1u);
-            let a=2.0*PI*(offset+(f32(order[i-1u])+ranged(-0.5,0.5))/f32(n-1u));
-            q=qmul(rotation(id,t),qmul(axis_angle(UP,a),axis_angle(vec3f(1,0,0),40.0*PI/180.0)));
-            size=ranged(0.8,1.2);
-        }
-        if !keep_leaf(index){continue;}
-        let frame=flatten_card(turn(q,vec3f(1,0,0)),turn(q,UP));
-        var pos=axis_at(id,t);
-        if p.lod!=0u {pos=shoot_anchor(id,t);}
-        blade(&state,index,pos,frame[1],frame[0],p.s.blade_length*size,p.leaf_width,axes[id].cluster,0.94,0u,vec3f(0));
-    }
-}
 fn leaves(id: u32) {
     if id >= p.axis_count || axes[id].spray <= 0.0 || is_gone(id) { return; }
     grower=id;
     // Shoots without wood of their own have no joint, so a thicker limb carries the leaves.
     let bare=p.factor<0.03 || p.sprigs==SHOOT_SPRIGS;
     carrier=1u+select(id,wooded(id),bare);
-    if p.s.continuation!=0u {continuation_leaves(id);return;}
     let count = axes[id].leaf_count;
     let first = axes[id].leaf_base;
     var state = axes[id].leaf_seed;

@@ -27,8 +27,7 @@ pub struct Recipe {
     pub trunk_smooth: f64,
     pub flare: f64,
     pub surface_roots: f64,
-    /// Native controls for branched bases and authored foliage.
-    pub branching: String,
+    /// How many stems a tree has. They grow close together from one base.
     pub stems: u32,
     pub stem_angle: f64,
     /// Average distance in metres between neighbouring stems of a shrub, whose number is

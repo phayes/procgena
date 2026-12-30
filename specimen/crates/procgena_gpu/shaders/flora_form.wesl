@@ -39,7 +39,7 @@ struct Wood {
     ber:u32, gugal:u32, sumac:u32, elder:u32, choke:u32, bare:u32,
     service:u32, ninebark:u32,
     stems:u32, stem_angle:f32, authored_card:u32, cone:u32, roots:u32,
-    peel_kind:u32, peels:u32, peel_lift:f32, plank:f32,tingle:u32, hingot:u32, continuation:u32,
+    peel_kind:u32, peels:u32, peel_lift:f32, plank:f32,tingle:u32, hingot:u32,
     stem_spacing:f32, wand:u32, new_growth:f32,
     // The outline of a tree's crown. `flora_shell.wesl` uses these.
     dome:f32, flat:f32, spired:u32, taper_band:f32,

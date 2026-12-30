@@ -1,4 +1,3 @@
-import package::flora_continuation::shoot_count;
 import package::flora_drawn_crowns::headed;
 import package::flora_common::{p,axes,next_word,rng};
 import package::flora_form::{FLOWERS_ALONG,FLOWERS_INSIDE,WHOLE_HEADS};
@@ -147,13 +146,6 @@ fn prepare_leaves() {
         let multiplier=axes[id].spray;
         if multiplier<=0.0 {continue;}
         let level=axes[id].level;
-        if w.continuation!=0u {
-            axes[id].leaf_base=total;
-            let n=select(0u,shoot_count(),p.density>0.0);
-            axes[id].leaf_count=n;
-            total+=n;
-            continue;
-        }
         let bud=axes[id].bud_seed;
         var state=select(stream,bud+893u,bud!=0u && id!=0u);
         axes[id].leaf_base=total;

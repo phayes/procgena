@@ -1,4 +1,3 @@
-import package::flora_continuation::taper;
 // Growth paths keep their original stations. Render detail samples these
 // stations, without moving the attachment used by a child or its leaf spray.
 import package::flora_common::{skin_tag,tag,bone,ring_sides,curve_segments,p,axes,vertices,Point,UP,PI,RISING,FALLING,unit,emit,reserve,trunk_samples,rng,SHOOT_SPRIGS};
@@ -88,14 +87,13 @@ fn sample_ring(id:u32,r:Ring,f:f32)->Point {
     var displacement=0.0;
     if stem {
         let drift=noise(vec2f(f,t),5u,11u)-0.5;
-        let warp=select(1.0,0.18,p.s.continuation!=0u);
-        uv.x+=warp*(0.12*drift+0.14*sin(9.0*t+phase));
+        uv.x+=0.12*drift+0.14*sin(9.0*t+phase);
         // Smooth gum bark turns a little with height, so that its patches do not stack up.
         if p.s.mottled!=0u {uv.x+=0.27*r.distance/tile+0.11*sin(23.0*t+2.0*phase);}
         // On a slender stem the same drift is a large part of the girth, and would fold the
         // grain into chevrons.
         let wander=select(0.78*min(1.0,1.35*axes[id].radius/tile),0.055,p.s.girdled!=0u);
-        uv.y+=warp*wander*(0.16*drift+0.073*cos(3.0*a+4.0*t));
+        uv.y+=wander*(0.16*drift+0.073*cos(3.0*a+4.0*t));
         stain=noise(vec2f(f,t),8u,6u)-0.5;
         displacement=min(0.019*p.bark_scale,r.radius*0.065)*relief(uv);
     }
@@ -222,9 +220,6 @@ fn transport(id:u32,row:u32,rows:u32,previous:Ring) -> Ring {
     let swelling=select(1.0,1.0+0.28*exp(-15.0*t),level==1u || level==2u);
     var scale=mix(swelling*(tip+(1.0-tip)*pow(1.0-t,exponent)),1.0,axes[id].end);
     if stem {scale=stem_radius(t,axes[id].end);}
-    if p.s.continuation!=0u && (id==0u || id>=10u) {
-        scale=max(0.005,taper(level,t));
-    }
     // A root spreads into the soil where it lands.
     if axes[id].landing==RISING {scale*=1.0+0.3*exp(-15.0*t);}
     let radius=axes[id].radius*scale;

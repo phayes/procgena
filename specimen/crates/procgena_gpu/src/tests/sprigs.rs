@@ -350,7 +350,6 @@ fn sprigs_follow_settings_that_other_species_use() {
         ("Quaking Aspen", "leafForm", json!("strap")),
         ("White Ash", "pinnae", json!(4)),
         ("Bigleaf Maple", "leafLobes", json!(7)),
-        ("Bigleaf Maple", "branching", json!("continuation")),
     ] {
         let name = format!("{species} with {key} {value}");
         let input = json!({"species": species, "detail": "sprigs", key: value});

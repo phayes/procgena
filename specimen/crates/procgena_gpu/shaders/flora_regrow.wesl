@@ -2,12 +2,10 @@
 // below a cut, and buds behind the clipped ends of its twigs. ProcThreeTree 2.31.0 src/grow.js,
 // `regrow` and `spray`.
 import package::flora_common::{p, axes, radial, rng, unit, PI, UP};
-import package::flora_continuation::FRAMES;
 import package::flora_limb::{axis_at, limb, mark_spray, size_spray, Limb};
 import package::flora_saw::{column_end, grid_of, read_rings, sawn_point};
 import package::flora_sprigs::length_of;
 import package::flora_trim::{is_cut, is_pruned, near_cut, SAWN};
-import package::streams::frame;
 
 // The random stream of the leaves on new shoots, apart from that of all other leaves.
 const LEAF_SALT = 6899u;
@@ -45,13 +43,6 @@ fn dress(id: u32, cluster: vec3f, light: f32, amount: f32, seed: u32) {
     if p.bush != 0u {
         // Marks a leafy shoot, see `shrub_part` in `flora_buds.wesl`.
         axes[id].bells = 1u;
-    }
-    if p.s.continuation != 0u {
-        // Leaves of these plants turn with the frames along their twig.
-        for (var i = 0u; i <= axes[id].segments; i++) {
-            let k = min(i, axes[id].segments - 1u);
-            axes[id].points[FRAMES + i] = frame(unit(axes[id].points[k + 1u].xyz - axes[id].points[k].xyz));
-        }
     }
 }
 
@@ -160,11 +151,9 @@ fn sprout(id: u32, i: u32, count: u32, state: ptr<function, u32>) {
     let seed = p.seed + LEAF_SALT;
     let usual = select(0.0, length_of(1u), p.cut.pieces > 0u);
     if p.cut.pieces == 0u {
-        if p.s.continuation == 0u {
-            dress(shoot, base, 1.0, 0.85, seed + 719u * shoot);
-            size_spray(shoot, 1.0, 0.42);
-            axes[shoot].bells = 0u;
-        }
+        dress(shoot, base, 1.0, 0.85, seed + 719u * shoot);
+        size_spray(shoot, 1.0, 0.42);
+        axes[shoot].bells = 0u;
     } else {
         let pieces = clamp(u32(round(0.58 * tall / usual)), 1u, p.cut.pieces);
         for (var k = 0u; k < pieces; k++) {

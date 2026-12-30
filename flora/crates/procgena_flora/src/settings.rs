@@ -86,10 +86,6 @@ impl Settings {
 
     fn new(recipe: &Recipe) -> Self {
         let mut p = recipe.clone();
-        if p.branching == "continuation" {
-            // One lead per stem. The first fork and shoot continue its tip.
-            p.branches = p.stems as usize;
-        }
         let name = p.species.as_str();
         let host = profile(name).unwrap_or(&Value::Null);
         let bush = host["shrub"].is_object();

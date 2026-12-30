@@ -113,9 +113,6 @@ Palms, trees that end in rosettes and trees with scaffold arms, such as gums,
 have neither setting. On trees with a crown of their own, such as the monkey
 puzzle, `crook` turns only the stems.
 
-`branching: continuation` on Bigleaf Maple still grows it with an older
-algorithm, to compare the two.
-
 ## Cut and pruned plants
 
 `recipe.cutHeight` saws the stems of a tree or shrub off at a height in metres. A low cut

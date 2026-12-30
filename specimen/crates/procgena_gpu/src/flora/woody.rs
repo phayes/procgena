@@ -1099,7 +1099,6 @@ pub(super) fn pack(p: &Settings, data: &mut Vec<u32>) {
         bits(plank(p)),
         u32::from(matches!(name, "Red Tingle" | "Yellow Tingle")),
         u32::from(name == "Hingot"),
-        u32::from(p.branching == "continuation"),
         bits(p.stem_spacing),
         u32::from(wand(p)),
         bits(p.new_growth),

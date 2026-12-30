@@ -44,7 +44,7 @@ const SECTIONS: &[Section] = &[
         Tab::Shape,
         "wood",
         "Growth & conditions",
-        "habit variant height heightMode radius branching stems stemAngle stemForm stemSpacing bend lean",
+        "habit variant height heightMode radius stems stemAngle stemForm stemSpacing bend lean",
     ),
     SEASON,
     section(
@@ -550,12 +550,7 @@ fn heading(section: &Section, next: &Specimen, count: usize, woody: bool) -> Str
     let r = &next.value["recipe"];
     match section.title {
         "Crown & branches" => {
-            let branches = if r["branching"] == "continuation" {
-                &r["stems"]
-            } else {
-                &r["branches"]
-            };
-            format!("Branches  ·  {branches} × {} forks", r["forks"])
+            format!("Branches  ·  {} × {} forks", r["branches"], r["forks"])
         }
         "Foliage" if woody => format!(
             "Foliage  ·  {:.2} density",
@@ -580,9 +575,6 @@ fn section_hint(section: &Section, next: &Specimen) -> Option<&'static str> {
                 .is_some_and(|s| !s.is_empty()) =>
         {
             Some("Choose a bark source or surface to replace the texture recipe.")
-        }
-        "Crown & branches" if next.value["recipe"]["branching"] == "continuation" => {
-            Some("Each stem has one leader. Editing the branch count switches to native branching.")
         }
         _ => None,
     }
@@ -692,9 +684,6 @@ pub(super) fn apply(next: &mut Specimen, key: &str, value: Value) {
         data["game_level"] = "full".into();
     }
     let r = &mut data["recipe"];
-    if key == "branches" && r["branching"] == "continuation" {
-        r["branching"] = "native".into();
-    }
     if matches!(key, "leafSource" | "shape") && r.get("leafCard").is_some() {
         r["leafCard"] = "native".into();
         if r["leafSize"].as_f64().is_some_and(|n| n > 0.8) {
@@ -849,7 +838,6 @@ fn row(
             "Applies to paper, scroll, ribbon, fibrous, stringybark and shaggy bark"
         }
         "start" => "Fraction of the stem below the crown",
-        "branching" => "Continuation grows a crooked leader from each stem tip before it forks",
         "stems" => "Main stems sharing the same root system",
         "crook" => "How much branches turn at random as they grow. Stems turn the least.",
         "crownDome" => {
