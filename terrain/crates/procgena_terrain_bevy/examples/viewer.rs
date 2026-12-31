@@ -30,8 +30,10 @@
 //! - `--measure <frames>`: once every chunk is drawn, time this many frames
 //!   and print, per chunk level, the chunks and triangles drawn and how
 //!   wide one cell of the nearest and farthest chunk is on screen; then
-//!   exit (after the screenshot, with `--screenshot`). Frames are not
-//!   capped with `--headless`; in a window they are capped by vsync;
+//!   exit (after the screenshot, with `--screenshot`). A frame's time runs
+//!   from its start to the start of the next, including any wait for the
+//!   GPU to finish earlier frames. Frames are not capped with
+//!   `--headless`; in a window they are capped by vsync;
 //! - `--fly <m/s>` (with `--measure`; also `--fly-seconds <s>`, default
 //!   10): after measuring, fly straight ahead at the camera's height and
 //!   print how long coarse ground stayed under and near the camera; then
@@ -45,7 +47,9 @@
 //!   1280 × 720 image without opening a window;
 //! - `--timeout <s>`: with `--headless` or `--screenshot`, exit with an
 //!   error if the ground goes this many seconds without being fully drawn
-//!   (default 900). A `--fly` flight doesn't count.
+//!   (default 900). A `--fly` flight doesn't count. With `--headless`, a
+//!   GPU that stops responding at any time also ends the run with an error,
+//!   10 seconds after this limit.
 
 mod headless;
 
