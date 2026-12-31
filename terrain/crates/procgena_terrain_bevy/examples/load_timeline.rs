@@ -100,6 +100,7 @@ fn main() -> AppExit {
             .and_then(|i| args.get(i + 1).cloned())
     };
     let limit = TimeLimit::from_option(value("--timeout"));
+    limit.enforce();
     let vector = |flag: &str| -> Option<Vec3> {
         let i = args.iter().position(|a| a == flag)?;
         let n: Vec<f32> = args[i + 1..i + 4]
@@ -171,7 +172,6 @@ fn main() -> AppExit {
             defaults,
             HeadlessPlugin {
                 frame: Duration::ZERO,
-                limit: limit.clone(),
             },
         ))
         .add_plugins(plugin)

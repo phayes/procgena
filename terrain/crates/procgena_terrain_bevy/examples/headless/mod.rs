@@ -62,6 +62,39 @@ impl TimeLimit {
         Instant::now() > self.ends()
     }
 
+    /// Ends the process with an error if it is still running 10 seconds after
+    /// the limit, without saving anything more. This works even while the
+    /// rest of the example waits for a GPU that has stopped responding.
+    ///
+    /// Call it once, before adding `DefaultPlugins`, which wait for the GPU
+    /// to be set up. The example should still exit by itself once the limit
+    /// has [passed](Self::passed).
+    pub fn enforce(&self) {
+        let limit = self.clone();
+        std::thread::Builder::new()
+            .name("time-limit".to_owned())
+            .spawn(move || {
+                // The limit may have been restarted during each sleep.
+                loop {
+                    let left = (limit.ends() + GRACE).saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        break;
+                    }
+                    std::thread::sleep(left);
+                }
+
+                // Bevy's log may not be running yet.
+                eprintln!(
+                    "error: still running {} seconds after the time limit of {} seconds; \
+                     the GPU may have stopped responding",
+                    GRACE.as_secs(),
+                    limit.seconds()
+                );
+                std::process::exit(1);
+            })
+            .expect("the time limit's thread starts");
+    }
+
     /// When the time is up.
     fn ends(&self) -> Instant {
         *self.ends.lock().unwrap_or_else(PoisonError::into_inner)
@@ -76,22 +109,18 @@ impl TimeLimit {
 /// GPU draws them pile up, and all other work on the GPU, such as building
 /// terrain, waits behind them.
 ///
-/// The app should exit by itself once `limit` has passed. If it is still
-/// running 10 seconds later, as when the GPU has stopped responding, the
-/// process ends with an error, and nothing more is saved.
+/// A frame waits for as long as the GPU takes, so
+/// [enforce](TimeLimit::enforce) a time limit as well.
 ///
 /// Add it after `DefaultPlugins`, with `WinitPlugin` disabled.
 pub struct HeadlessPlugin {
     /// The shortest time from the start of one frame to the next.
     pub frame: Duration,
-    /// How long the app may take.
-    pub limit: TimeLimit,
 }
 
 impl Plugin for HeadlessPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(ScheduleRunnerPlugin::run_loop(self.frame));
-        end_after(self.limit.clone());
         app.sub_app_mut(RenderApp)
             .init_resource::<FramesInFlight>()
             .add_systems(
@@ -104,31 +133,6 @@ impl Plugin for HeadlessPlugin {
                 ),
             );
     }
-}
-
-/// Ends the process with an error if it is still running [`GRACE`] after
-/// `limit`. This works even while every other thread waits for the GPU.
-fn end_after(limit: TimeLimit) {
-    std::thread::Builder::new()
-        .name("time-limit".to_owned())
-        .spawn(move || {
-            // The limit may have been restarted during each sleep.
-            loop {
-                let left = (limit.ends() + GRACE).saturating_duration_since(Instant::now());
-                if left.is_zero() {
-                    break;
-                }
-                std::thread::sleep(left);
-            }
-            error!(
-                "still running {} seconds after the time limit of {} seconds; \
-                 the GPU may have stopped responding",
-                GRACE.as_secs(),
-                limit.seconds()
-            );
-            std::process::exit(1);
-        })
-        .expect("the time limit's thread starts");
 }
 
 /// The frames sent to the GPU and not known to be finished, oldest first.

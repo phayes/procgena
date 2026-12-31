@@ -31,9 +31,10 @@
 //!   and print, per chunk level, the chunks and triangles drawn and how
 //!   wide one cell of the nearest and farthest chunk is on screen; then
 //!   exit (after the screenshot, with `--screenshot`). A frame's time runs
-//!   from its start to the start of the next, including any wait for the
-//!   GPU to finish earlier frames. Frames are not capped with
-//!   `--headless`; in a window they are capped by vsync;
+//!   from when the CPU has finished rendering the frame before it to when
+//!   it has finished rendering this one, including any wait for the GPU to
+//!   finish earlier frames. Frames are not capped with `--headless`; in a
+//!   window they are capped by vsync;
 //! - `--fly <m/s>` (with `--measure`; also `--fly-seconds <s>`, default
 //!   10): after measuring, fly straight ahead at the camera's height and
 //!   print how long coarse ground stayed under and near the camera; then
@@ -239,8 +240,13 @@ fn main() -> AppExit {
         settled: 0,
         done: false,
     });
+    let picture = has("--screenshot").then(|| {
+        value("--screenshot")
+            .filter(|path| !path.starts_with("--"))
+            .expect("--screenshot needs a file name")
+    });
     assert!(
-        !headless || has("--screenshot") || measuring.is_some(),
+        !headless || picture.is_some() || measuring.is_some(),
         "--headless needs --screenshot <file.png> or --measure <frames>"
     );
     let frame = if measuring.is_some() {
@@ -266,6 +272,7 @@ fn main() -> AppExit {
     let limit = TimeLimit::from_option(value("--timeout"));
     let mut app = App::new();
     if headless {
+        limit.enforce();
         app.add_plugins((
             defaults
                 .set(WindowPlugin {
@@ -274,10 +281,7 @@ fn main() -> AppExit {
                     ..default()
                 })
                 .disable::<WinitPlugin>(),
-            HeadlessPlugin {
-                frame,
-                limit: limit.clone(),
-            },
+            HeadlessPlugin { frame },
         ));
     } else {
         app.add_plugins((defaults, FreeCameraPlugin));
@@ -288,7 +292,7 @@ fn main() -> AppExit {
     if let Some(flight) = flight {
         app.insert_resource(flight);
     }
-    if headless || has("--screenshot") {
+    if headless || picture.is_some() {
         app.insert_resource(limit).add_systems(Update, give_up);
     }
     app.add_plugins((plugin, WireframePlugin::default()))
@@ -302,7 +306,7 @@ fn main() -> AppExit {
             levels: has("--levels"),
             borders: has("--borders"),
         })
-        .insert_resource(ScreenshotPath(value("--screenshot")))
+        .insert_resource(ScreenshotPath(picture))
         .insert_resource(Scene {
             world: Arc::new(world),
             headless,
