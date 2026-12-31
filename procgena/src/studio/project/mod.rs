@@ -447,8 +447,7 @@ impl Project {
 /// Reads the project file in the folder `root`.
 fn read_manifest(root: &Path) -> Result<Manifest, ProjectError> {
     let path = root.join(MANIFEST);
-    let text =
-        std::fs::read_to_string(&path).map_err(|error| ProjectError::Io { path, error })?;
+    let text = std::fs::read_to_string(&path).map_err(|error| ProjectError::Io { path, error })?;
     let manifest: Manifest =
         serde_saphyr::from_str(&text).map_err(|error| ProjectError::Manifest {
             message: error.to_string(),

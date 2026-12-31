@@ -11,9 +11,9 @@ pub use mask::{FOOTPRINT_TEXEL_SHIFT, MaskLayer};
 
 use glam::{DVec2, Mat3, Quat, Vec2, Vec3};
 
-use crate::{DEFAULT_BASE_SEED, WorldSeeds};
 use crate::address::AddressPrefix;
 use crate::ground::{Ground, GroundSample};
+use crate::{DEFAULT_BASE_SEED, WorldSeeds};
 
 /// A rectangle of World ground to scatter over, around a centre.
 ///

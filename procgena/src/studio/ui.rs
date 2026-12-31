@@ -856,7 +856,11 @@ mod tests {
         let texts = frame(&mut editor, vec![]);
         let menu = texts.iter().find(|(text, _)| text == "Seeded").unwrap().1;
         let texts = click(&mut editor, menu);
-        let label = texts.iter().find(|(text, _)| text == "Base seed").unwrap().1;
+        let label = texts
+            .iter()
+            .find(|(text, _)| text == "Base seed")
+            .unwrap()
+            .1;
         let reroll = texts
             .iter()
             .find(|(text, at)| text == "Reroll" && (at.y - label.y).abs() < 5.)

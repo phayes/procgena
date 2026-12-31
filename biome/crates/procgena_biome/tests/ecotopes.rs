@@ -515,7 +515,11 @@ fn entries_that_share_a_recipe_draw_from_its_whole_pool() {
     // Placed again after an edit, layers above the edited one follow its
     // pool too.
     let before = shared_pools(2, 2).place_on_gpu(&patch(), None).unwrap();
-    assert!(shown(&before.read().unwrap()).values().all(|v| v.len() == 2));
+    assert!(
+        shown(&before.read().unwrap())
+            .values()
+            .all(|v| v.len() == 2)
+    );
     let after = shared_pools(2, 5).place_on_gpu(&patch(), Some(&before));
     assert_eq!(shown(&after.unwrap().read().unwrap()), variants);
 }

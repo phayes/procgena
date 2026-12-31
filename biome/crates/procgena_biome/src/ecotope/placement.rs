@@ -139,8 +139,8 @@ impl Ecotope {
         base_seed: u32,
     ) -> Result<EcotopePlacement, EcotopeError> {
         let ecotope = PoolSizes::of([self]).ecotope(self);
-        let input = PlacementInput::new(&procgena_core::FlatGround, area, seed)
-            .with_base_seed(base_seed);
+        let input =
+            PlacementInput::new(&procgena_core::FlatGround, area, seed).with_base_seed(base_seed);
         evaluate(
             &[Source::new(&ecotope, input)],
             |_| Some(input.ground),
