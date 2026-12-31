@@ -60,11 +60,11 @@ use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::render_resource::{TextureFormat, WgpuFeatures};
 use bevy::render::settings::WgpuSettings;
-use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use glam::DVec2;
-use headless::HeadlessPlugin;
+use headless::{HeadlessPlugin, TimeLimit};
 use procgena_terrain::tin::{GroundSurface, TinTolerance};
 use procgena_terrain::{
     ChunkDetail, ChunkKey, ChunkLevels, Elevation, RegionId, TerrainRecipe, WorldTerrain,
@@ -78,11 +78,6 @@ use procgena_terrain_bevy::{
 /// Frames to wait after every chunk is drawn before a screenshot, so
 /// shaders are ready.
 const SETTLE_FRAMES: u32 = 30;
-
-/// The longest the ground may go without being fully drawn, in seconds,
-/// before the viewer exits with an error. From `--timeout <s>`.
-#[derive(Resource)]
-struct LoadLimit(f32);
 
 /// Where to save a screenshot, from `--screenshot <file.png>`.
 #[derive(Resource)]
@@ -214,7 +209,9 @@ fn main() -> AppExit {
     let flight = value("--fly").map(|speed| Fly {
         speed: speed.parse().expect("--fly needs a speed in m/s"),
         seconds: value("--fly-seconds")
-            .map_or(10.0, |s| s.parse().expect("--fly-seconds needs a number")),
+            .map_or(Some(10.0), |s| s.parse().ok())
+            .filter(|s: &f32| s.is_finite() && *s > 0.0)
+            .expect("--fly-seconds needs a number of seconds above zero"),
         levels,
         flown: 0.0,
         coarse_underfoot: 0.0,
@@ -262,6 +259,7 @@ fn main() -> AppExit {
             .into(),
             ..default()
         });
+    let limit = TimeLimit::from_option(value("--timeout"));
     let mut app = App::new();
     if headless {
         app.add_plugins((
@@ -272,7 +270,10 @@ fn main() -> AppExit {
                     ..default()
                 })
                 .disable::<WinitPlugin>(),
-            HeadlessPlugin { frame },
+            HeadlessPlugin {
+                frame,
+                limit: limit.clone(),
+            },
         ));
     } else {
         app.add_plugins((defaults, FreeCameraPlugin));
@@ -284,11 +285,7 @@ fn main() -> AppExit {
         app.insert_resource(flight);
     }
     if headless || has("--screenshot") {
-        let limit = value("--timeout").map_or(900.0, |s| {
-            s.parse().expect("--timeout needs a number of seconds")
-        });
-        app.insert_resource(LoadLimit(limit))
-            .add_systems(Update, give_up);
+        app.insert_resource(limit).add_systems(Update, give_up);
     }
     app.add_plugins((plugin, WireframePlugin::default()))
         .insert_resource(WireframeConfig {
@@ -393,34 +390,33 @@ fn stand_on_ground(
     }
 }
 
-/// Exits with an error once the ground has gone longer than [`LoadLimit`]
-/// without being fully drawn. A flight draws new ground all the way and ends
-/// by itself, so it doesn't count.
-#[allow(clippy::too_many_arguments)]
+/// Exits with an error once the ground has gone longer than the
+/// [`TimeLimit`] without being fully drawn. A flight draws new ground all the
+/// way and ends by itself, so it doesn't count.
 fn give_up(
-    limit: Res<LoadLimit>,
+    limit: Res<TimeLimit>,
     start: Option<Res<Start>>,
     measure: Option<Res<Measure>>,
     fly: Option<Res<Fly>>,
     progress: Query<&TerrainProgress>,
-    time: Res<Time<Real>>,
-    mut last_ready: Local<f32>,
     mut exit: MessageWriter<AppExit>,
 ) {
     // Whether the ground is ready, or doesn't need to be.
-    let now = time.elapsed_secs();
     let drawn = !progress.is_empty() && progress.iter().all(|p| p.settled && p.drawn > 0);
     let flying = fly.is_some() && measure.is_some_and(|m| m.done);
     if flying || (drawn && start.is_none()) {
-        *last_ready = now;
+        limit.restart();
         return;
     }
-    if now - *last_ready <= limit.0 {
+    if !limit.passed() {
         return;
     }
 
     // How far it got.
-    error!("the ground wasn't fully drawn in {} seconds", limit.0);
+    error!(
+        "the ground wasn't fully drawn in {} seconds",
+        limit.seconds()
+    );
     for p in &progress {
         error!(
             "{} chunks drawn of {} wanted, {} still to build, {} failed",
@@ -746,14 +742,33 @@ fn screenshot(
         Some(offscreen) => Screenshot::image(offscreen.0.clone()),
         None => Screenshot::primary_window(),
     };
-    commands
-        .spawn(target)
-        .observe(save_to_disk(path.clone()))
-        .observe(
-            |_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
-                exit.write(AppExit::Success);
-            },
-        );
+    let path = path.clone();
+    commands.spawn(target).observe(
+        move |shot: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
+            exit.write(match save(&shot.image, &path) {
+                Ok(()) => {
+                    info!("screenshot saved to {path}");
+                    AppExit::Success
+                }
+                Err(error) => {
+                    error!("the screenshot couldn't be saved to {path}: {error}");
+                    AppExit::error()
+                }
+            });
+        },
+    );
+}
+
+/// Saves `image` to the file `path`, without its alpha, in the format its
+/// extension names.
+///
+/// # Errors
+///
+/// If the extension names no known image format, or the file can't be
+/// written.
+fn save(image: &Image, path: &str) -> Result<(), BevyError> {
+    image.clone().try_into_dynamic()?.to_rgb8().save(path)?;
+    Ok(())
 }
 
 /// A library of terrain with the built-in recipes of procgena's assets
