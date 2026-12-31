@@ -1,11 +1,17 @@
 //! Draws the models of a scene, and averages its frames into a smooth picture.
-use super::bakes::{Model, Models};
+use super::{
+    bakes::{Model, Models},
+    lighting::Lighting,
+};
 use crate::preview::{
     develop::{Developer, Exposure, LIGHT, bind, onto, whole_view},
     eye::Eye,
-    render::{DEPTH, FORMAT, Mode, SHADOW_SIZE, Sample, View},
+    render::{DEPTH, FORMAT, LodletsView, Mode, SHADOW_SIZE, Sample, View},
 };
-use ::lodlets::ViewQuality;
+use ::lodlets::{
+    ViewQuality,
+    budget::{Memory, Timing},
+};
 use glam::{DMat4, Mat4, UVec2, Vec2};
 use lodlets_wgpu::draw::{
     self, Bindings, Camera, Counts, Formats, FrameSettings, FrameView, HandoffMode, Loader, Look,
@@ -25,8 +31,10 @@ const COLOUR: TextureFormat = TextureFormat::Rgba16Float;
 const STORED: [TextureFormat; 2] = [TextureFormat::Rgba8UnormSrgb, TextureFormat::Rgba16Float];
 /// Bytes from one [`ViewUniform`] to the next.
 const VIEW: u32 = 512;
-/// The most GPU memory for the voxels of saved models.
-const VOXEL_BYTES: u64 = 1 << 30;
+/// Default streaming allowance when the shared memory target is off.
+const MODEL_BYTES: u64 = 1 << 30;
+/// Studio's cached Depth32Float shadow map is separate from the renderer's lists.
+const CAST_BYTES: u64 = (SHADOW_SIZE as u64).pow(2) * 4;
 /// How many frames of a still view to average.
 const SETTLED: u32 = 32;
 /// How many frames to average while the view moves.
@@ -63,7 +71,7 @@ pub struct Shot {
     pub camera: (DMat4, Mat4),
     /// The matrix from stage units to clip space, for the same camera.
     pub stage: Mat4,
-    pub quality: ViewQuality,
+    pub settings: LodletsView,
 }
 
 /// What the shadows of a scene depend on, apart from its objects. The camera and
@@ -72,7 +80,7 @@ pub struct Shot {
 #[derive(Clone, Copy, PartialEq)]
 struct Cast {
     sun: (DMat4, Mat4),
-    quality: ViewQuality,
+    detail: [f32; 3],
 }
 
 /// Draws one picture of a scene, frame after frame.
@@ -83,6 +91,13 @@ pub struct Viewer {
     pub mode: HandoffMode,
     loader: Arc<Loader>,
     renderer: Renderer,
+    budget: draw::FrameBudget,
+    timing: Timing,
+    /// Hold the view open while waiting for Sharpen or changing detail.
+    waiting: bool,
+    /// Frames since the last change to streamed detail or adaptive quality.
+    detail_age: u32,
+    light: Lighting,
     /// Everything to draw.
     scene: draw::Scene,
     /// The models in `scene`, which refers to them by their place here. A place
@@ -106,7 +121,7 @@ pub struct Viewer {
     smooth: Sampler,
     /// Counts the frames, to show another part of each pixel every time.
     frame: u32,
-    /// Counts the frames since the picture last changed.
+    /// Counts the frames since the camera or view settings last changed.
     still: u32,
     /// What the last frame showed. `None` before the first.
     last: Option<(View, Option<Eye>)>,
@@ -119,7 +134,7 @@ pub struct Viewer {
     /// How many more reports must arrive until one is about the current models
     /// and voxels.
     outdated: usize,
-    /// How many sizes of voxels have been loaded so far.
+    /// Levels and pages loaded at the last refresh.
     loaded: u64,
     /// How much a recent frame drew.
     drawn: Option<Totals>,
@@ -159,11 +174,6 @@ impl Viewer {
         let patterned = Program {
             solid: "patterned_solid",
             tested: "patterned_tested",
-            ..meshlets.clone()
-        };
-        let thin = Program {
-            solid: "thin_solid",
-            tested: "thin_tested",
             ..meshlets.clone()
         };
         let programs = Programs {
@@ -213,15 +223,15 @@ impl Viewer {
             })
         };
         Self {
-            models: Models::new(
-                (device, queue),
-                generator,
-                loader.clone(),
-                [patterned, thin],
-            ),
+            models: Models::new((device, queue), generator, loader.clone(), patterned),
             mode: HandoffMode::Auto,
             loader,
             renderer: Renderer::default(),
+            budget: draw::FrameBudget::default(),
+            timing: Timing::default(),
+            waiting: false,
+            detail_age: 0,
+            light: Lighting::default(),
             scene: draw::Scene::default(),
             shown: vec![],
             pick_ids: BTreeSet::new(),
@@ -282,6 +292,20 @@ impl Viewer {
         self.drawn
     }
 
+    /// Estimated working set, excluding the stage and its fixed render targets.
+    pub fn report(&self) -> (Timing, Memory) {
+        let memory = Memory {
+            models: self.loader.resident_bytes(),
+            lists: self.renderer.list_bytes(),
+            shadows: self.renderer.shadow_bytes() + CAST_BYTES,
+            extra: self.renderer.hidden_bytes()
+                + self.renderer.auxiliary_bytes()
+                + self.light.bytes(),
+            ..Default::default()
+        };
+        (self.timing, memory)
+    }
+
     /// How much work the last frame was, such as how many objects the CPU
     /// handled one by one.
     #[cfg_attr(
@@ -307,7 +331,7 @@ impl Viewer {
         let mut used = vec![false; self.shown.len()];
         self.pick_ids.clear();
         for object in objects {
-            let Some(ready) = object.model.ready() else {
+            let Some(_) = object.model.ready() else {
                 continue;
             };
 
@@ -337,9 +361,7 @@ impl Viewer {
                 voxel_scale: 1.,
                 reach: 0.,
                 strength: 0.,
-                // Read by `transmission` in shaders/lodlets/meshlets.wesl and
-                // `stored` in voxels.wesl.
-                custom: [ready.transmission, ready.roughness].map(f32::to_bits),
+                custom: [0; 2],
             });
         }
 
@@ -354,8 +376,15 @@ impl Viewer {
                 *own = None;
             }
         }
+        if self.scene.pending() {
+            self.light.invalidate();
+        }
         if self.scene.is_empty() {
             self.shown.clear();
+            // Don't carry motion or GPU feedback to another scene.
+            self.budget = draw::FrameBudget::default();
+            self.timing = Timing::default();
+            self.waiting = false;
         }
     }
 
@@ -371,10 +400,16 @@ impl Viewer {
         }
     }
 
-    /// Call this whenever a scene shows something new without the view having
-    /// changed, such as another model.
+    /// Start a different scene or comparison from scratch.
     pub fn refresh(&mut self) {
         self.last = None;
+        self.detail_arrived();
+    }
+
+    /// Allow another full settling period without discarding the average of
+    /// unchanged pixels. A page may arrive after advance(), during record().
+    pub fn detail_arrived(&mut self) {
+        self.detail_age = 0;
         // Reports come in the order of their frames, so the first to count is that
         // of the next frame.
         self.outdated = self.unreported + 1;
@@ -382,12 +417,15 @@ impl Viewer {
 
     /// Whether more frames of the same view would look the same.
     pub fn settled(&self) -> bool {
-        self.last.is_some() && self.still >= SETTLED && self.is_complete()
+        self.last.is_some()
+            && self.still >= SETTLED
+            && self.is_complete()
+            && self.detail_age >= SETTLED
+            && (self.scene.is_empty() || !self.waiting)
     }
 
-    /// Whether the last frame had all the voxels it needs. After
-    /// [`refresh`](Self::refresh) this takes a few frames, because the GPU reports
-    /// late which voxels a frame needs. Keep drawing until then.
+    /// Whether the last frame had all the detail that fits. After new detail
+    /// arrives, keep drawing until the GPU reports which pages it needs.
     pub fn is_complete(&self) -> bool {
         self.outdated == 0 && !self.loading
     }
@@ -395,8 +433,10 @@ impl Viewer {
     /// Starts a frame, and returns which part of each pixel it shows. Pass the
     /// view and its perspective camera, if it has one.
     pub fn advance(&mut self, view: (View, Option<Eye>)) -> Sample {
+        // Terrain and temporary meshes also accumulate while the first model bakes.
+        self.detail_age = self.detail_age.saturating_add(1);
         self.still = match self.last.replace(view) {
-            Some(last) if last == view => self.still + 1,
+            Some(last) if last == view => self.still.saturating_add(1),
             _ => 0,
         };
         self.frame = self.frame.wrapping_add(1);
@@ -411,7 +451,7 @@ impl Viewer {
 
     /// Draws the models without light, and their shadows on `shadow`, which
     /// keeps what is on it already. `sun` is what [`View::sunlight`] returns for
-    /// the shadow map. `paint` colours models by how they are drawn.
+    /// the shadow map.
     ///
     /// # Errors
     ///
@@ -421,27 +461,42 @@ impl Viewer {
         (device, queue): (&Device, &Queue),
         encoder: &mut CommandEncoder,
         (shot, sample): (Shot, Sample),
-        paint: bool,
         (sun, shadow): ((DMat4, Mat4), &TextureView),
     ) -> Result<(), String> {
+        let options = shot.settings;
+        let budget = options.budget;
+        let paint = options.paint;
         self.images.clear(encoder);
 
-        // Load the voxels that earlier frames wanted.
+        // Load the triangle pages, texture levels and voxels earlier frames wanted.
         let mut reports = self.renderer.collect(|_| true);
         self.unreported = self.unreported.saturating_sub(reports.len());
         self.outdated = self.outdated.saturating_sub(reports.len());
         self.drawn = reports.pop().or(self.drawn);
+        self.light
+            .prepare(device, &self.scene, &self.shown, options);
+        let available = budget.memory_bytes.map(|n| {
+            n.saturating_sub(self.loader.pinned_bytes())
+                .saturating_sub(CAST_BYTES)
+                .saturating_sub(self.light.bytes())
+        });
+        self.renderer.set_working_memory(available);
         let limits = Streaming {
-            memory_bytes: VOXEL_BYTES,
+            memory_bytes: budget
+                .memory_bytes
+                .map_or(MODEL_BYTES, |limit| self.report().1.for_models(limit)),
             ..Default::default()
         };
         let wants = &mut self.renderer.wants;
         let streamed = self.loader.update(device, wants, &limits);
         // Some may never load, because they don't fit.
         self.loading = streamed.jobs > 0;
-        if streamed.loaded != self.loaded {
+        // Refresh on new detail. Discarding pages no longer used by a cached
+        // shadow doesn't change the image. Recasting here would request the
+        // same pages again before the temporal average can finish.
+        if self.loaded != streamed.loaded {
             self.loaded = streamed.loaded;
-            self.refresh();
+            self.detail_arrived();
         }
 
         // Describe the camera and the shadow map, in metres.
@@ -452,34 +507,18 @@ impl Viewer {
             clip_from_world: lens * from_world.as_mat4(),
             ..Camera::new(from_world, shifted, size)
         };
-        let cast_for = Cast {
-            sun,
-            quality: shot.quality,
+        let view = FrameView {
+            pattern: Pattern::Frame(self.frame),
+            ..FrameView::new(ViewId([0, 0, 0]), camera)
         };
-        let sun = Camera::shadow(sun.0, sun.1, UVec2::splat(SHADOW_SIZE));
-        let last = self.seen.map_or(camera, |(camera, _)| camera);
-        let views = [ViewUniform::new(&camera), ViewUniform::new(&sun)];
-        queue.write_buffer(&self.views, 0, bytemuck::cast_slice(&views));
-        let previous = PreviousUniform::new(&last);
-        queue.write_buffer(&self.previous, 0, bytemuck::bytes_of(&previous));
-        let before = self.seen.replace((camera, shot.stage));
-        self.images.before = before.map(|(_, clip)| clip);
-
-        // Shadows barely change with the camera, so draw them again only once it
-        // stops, or if anything else changes. While voxels load, draw them in
-        // every frame of a camera at rest: they may need voxels of their own,
-        // which only load if each frame asks for them.
         if self.scene.pending() {
             self.cast_for = None;
         }
         self.scene.advance();
-        let rests = self.images.before == Some(shot.stage);
-        let casts =
-            self.cast_for != Some(cast_for) || rests && (self.still <= 1 || !self.is_complete());
-        #[cfg(test)]
-        let casts = casts || self.recast;
+        let before = self.seen.replace((camera, shot.stage));
+        self.images.before = before.map(|(_, clip)| clip);
         if self.scene.is_empty() {
-            // Nothing to draw needs no voxels, and gets no report.
+            // No report will arrive.
             self.outdated = 0;
             return Ok(());
         }
@@ -487,6 +526,58 @@ impl Viewer {
             return Ok(());
         };
 
+        // One camera owns the budget. Pixel jitter and shadow maps don't move it.
+        let work = size.as_vec2().element_product() * (1. + (self.scene.len() as f32).ln_1p());
+        let timing = self.budget.begin_frame_with_views(
+            device,
+            queue,
+            budget,
+            work,
+            [view],
+            Some(&self.scene),
+        );
+        // Entering Sharpen clears the last measurement even if detail hasn't
+        // changed yet. Keep rendering until feedback from the new target arrives.
+        if self.timing.pressure() != timing.pressure()
+            || self.timing.sharpen_step.is_some() != timing.sharpen_step.is_some()
+        {
+            self.detail_age = 0;
+        }
+        self.waiting = timing.step > 0
+            && budget.sharpen.enabled
+            && budget.sharpen.extra_percent > 0
+            && timing.measured_ms.is_some()
+            && timing.sharpen_step.is_none();
+        self.timing = timing;
+        let quality = timing.quality(options.quality, budget.minimum).checked();
+        let floor = budget.minimum.unwrap_or(ViewQuality::LOW).checked();
+        self.renderer.crowd_scale = (1. + timing.pressure())
+            .min(floor.voxel_size / quality.voxel_size.max(1e-6))
+            .max(1.);
+        let cast_for = Cast {
+            sun,
+            detail: [
+                quality.shadow_switch,
+                quality.shadow_voxel_size,
+                quality.shadow_triangle_error,
+            ],
+        };
+        let sun = Camera::shadow(sun.0, sun.1, UVec2::splat(SHADOW_SIZE));
+        let last = before.map_or(camera, |(camera, _)| camera);
+        let views = [ViewUniform::new(&camera), ViewUniform::new(&sun)];
+        queue.write_buffer(&self.views, 0, bytemuck::cast_slice(&views));
+        let previous = PreviousUniform::new(&last);
+        queue.write_buffer(&self.previous, 0, bytemuck::bytes_of(&previous));
+
+        // Shadows barely change with the camera, so draw them again only once it
+        // stops, or if anything else changes. While voxels load, draw them in
+        // every frame of a camera at rest: they may need voxels of their own,
+        // which only load if each frame asks for them.
+        let rests = self.images.before == Some(shot.stage);
+        let casts =
+            self.cast_for != Some(cast_for) || rests && (self.still <= 1 || !self.is_complete());
+        #[cfg(test)]
+        let casts = casts || self.recast;
         // List every model once, with the shaders of its meshes.
         let looks = self.shown.iter().map(|model| {
             let ready = model.as_ref()?.ready()?;
@@ -504,7 +595,7 @@ impl Viewer {
         let looks = looks.collect();
 
         let settings = FrameSettings {
-            quality: shot.quality.checked(),
+            quality,
             sharpness: 0.,
             skip_hidden: true,
             paint,
@@ -516,11 +607,7 @@ impl Viewer {
         };
         #[cfg(test)]
         let settings = self.tuning.unwrap_or(settings);
-        let camera = FrameView {
-            pattern: Pattern::Frame(self.frame),
-            ..FrameView::new(ViewId([0, 0, 0]), camera)
-        };
-        let views = [camera, FrameView::new(ViewId([1, 0, 0]), sun)];
+        let views = [view, FrameView::new(ViewId([1, 0, 0]), sun)];
         let depth = &self.images.depth_copy.create_view(&Default::default());
         let frame = self.renderer.prepare(
             (device, queue),
@@ -534,13 +621,18 @@ impl Viewer {
                 depth,
             },
         );
-        let mut frame = frame.map_err(|error| format!("{error:#}"))?;
+        let mut frame = frame.map_err(|error| {
+            self.budget.skip_frame();
+            format!("{error:#}")
+        })?;
         self.counts = frame.counts();
         #[cfg(test)]
         {
             self.stages = frame.stages().to_vec();
         }
 
+        let target = &self.images.exposure.depth;
+        self.budget.begin(device, encoder, target);
         let cast = &self.cast.create_view(&Default::default());
         if casts {
             drop(cast_onto(encoder, cast, LoadOp::Clear(0.), None));
@@ -570,6 +662,8 @@ impl Viewer {
         pass.set_pipeline(&self.shadowing);
         pass.set_bind_group(0, &stored, &[]);
         pass.draw(0..3, 0..1);
+        drop(pass);
+        self.budget.end(device, encoder, target);
         Ok(())
     }
 
@@ -582,7 +676,7 @@ impl Viewer {
     /// Lights the models, and returns a pass that draws behind and in front of
     /// them. `light` is a bind group for [`lighting`](Self::lighting).
     pub fn begin<'e>(
-        &self,
+        &mut self,
         device: &Device,
         encoder: &'e mut CommandEncoder,
         light: &BindGroup,
@@ -596,6 +690,8 @@ impl Viewer {
         let stored = bind(device, &layout, views);
 
         let clear = LoadOp::Clear(Color::TRANSPARENT);
+        self.budget
+            .begin_hdr(device, encoder, &images.exposure.direct);
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("Light models"),
             color_attachments: &images.exposure.targets([clear; 2]),
@@ -606,6 +702,8 @@ impl Viewer {
         pass.set_bind_group(1, &stored, &[]);
         pass.draw(0..3, 0..1);
         drop(pass);
+        self.budget
+            .end_hdr(device, encoder, &images.exposure.direct);
 
         encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("Scene around the models"),
@@ -618,7 +716,7 @@ impl Viewer {
     /// Turns the light of the frame into colours. `camera` holds the stage's
     /// camera, and `mode` is that of the view.
     pub fn develop(
-        &self,
+        &mut self,
         device: &Device,
         encoder: &mut CommandEncoder,
         camera: BufferBinding<'_>,
@@ -626,8 +724,24 @@ impl Viewer {
     ) {
         let colour = self.images.colour.create_view(&Default::default());
         let exposure = &self.images.exposure;
-        self.developer
-            .record(device, encoder, camera, mode, exposure, &colour);
+        self.developer.record_with(
+            (device, encoder),
+            camera,
+            mode,
+            exposure,
+            &colour,
+            |encoder| {
+                if self.light.active()
+                    && let (Some((eye, _)), Some(cast)) = (self.seen, self.cast_for)
+                {
+                    self.budget.begin_hdr(device, encoder, &exposure.share);
+                    let sun = cast.sun.0.row(2).truncate().as_vec3();
+                    self.light
+                        .apply(device, encoder, exposure, eye, sun, self.frame);
+                    self.budget.end_hdr(device, encoder, &exposure.share);
+                }
+            },
+        );
     }
 
     /// Averages the [developed](Self::develop) frame with earlier ones, and writes the result to `output`.
@@ -643,7 +757,10 @@ impl Viewer {
         let shifted = Mat4::from_translation(sample.shift.extend(0.)) * now;
         let limits = match (self.images.before, self.still) {
             (None, _) => [0., 0.],
+            // The same spot with different settings must show only this choice.
+            (Some(before), 0) if before == now => [0., 0.],
             (_, 0) => [MOVING, 1.],
+            _ if self.detail_age <= 1 => [MOVING, 1.],
             // Let the frames of a moving view fade out quickly once it stops,
             // and leave no trace of the shadows from before then.
             (_, 1) => [0.5 * MOVING, 1.],
@@ -857,4 +974,74 @@ fn halton(mut index: u32, prime: u32) -> f32 {
         index /= prime;
     }
     sum
+}
+
+/// A subpixel leaf covers one of two neighbouring pixels on alternating frames.
+/// A new page must not turn the smooth pair back into a single bright dot.
+#[test]
+#[ignore = "requires a GPU"]
+fn streamed_detail_preserves_the_average_but_a_lighting_toggle_clears_it() {
+    use super::tests::{device, read};
+    use crate::preview::tests::readable_output;
+
+    let (d, q) = device();
+    let mut viewer = Viewer::new(&d, &q, Arc::new(Generator::new(&d)));
+    let size = [2, 1];
+    viewer.resize(&d, size);
+    let output = readable_output(&d, size);
+    let target = output.create_view(&Default::default());
+    let shadow = viewer.cast.create_view(&Default::default());
+    let draw = |viewer: &mut Viewer, view: View, bright: usize| {
+        let sample = viewer.advance((view, None));
+        let shot = Shot {
+            camera: (DMat4::IDENTITY, Mat4::IDENTITY),
+            stage: Mat4::IDENTITY,
+            settings: view.scene,
+        };
+        let mut encoder = d.create_command_encoder(&Default::default());
+        viewer
+            .record(
+                (&d, &q),
+                &mut encoder,
+                (shot, sample),
+                (shot.camera, &shadow),
+            )
+            .unwrap();
+        let mut pixels = [[0u16; 4]; 2];
+        pixels[bright] = [0x3c00; 4]; // 1.0 in Rgba16Float
+        q.write_texture(
+            viewer.images.colour.as_image_copy(),
+            bytemuck::bytes_of(&pixels),
+            TexelCopyBufferLayout::default(),
+            viewer.images.colour.size(),
+        );
+        viewer.finish(&d, &mut encoder, sample, &target);
+        q.submit([encoder.finish()]);
+    };
+    let mut view = View::default();
+    for frame in 0..=SETTLED {
+        draw(&mut viewer, view, (frame % 2) as usize);
+    }
+    assert!(viewer.settled());
+    for _ in 0..5 {
+        viewer.detail_arrived();
+        assert!(!viewer.settled());
+        draw(&mut viewer, view, 0);
+        let image = read(&d, &q, &output);
+        let pair = [image[(0, 0)][0], image[(1, 0)][0]];
+        assert!(pair[0].abs_diff(pair[1]) < 32, "{pair:?}");
+        for i in 1..16 {
+            draw(&mut viewer, view, i % 2);
+        }
+        assert!(!viewer.settled());
+    }
+    for i in 16..SETTLED {
+        draw(&mut viewer, view, (i % 2) as usize);
+    }
+    assert!(viewer.settled());
+    viewer.detail_arrived();
+    view.scene.sky_occlusion = true;
+    draw(&mut viewer, view, 1);
+    let image = read(&d, &q, &output);
+    assert_eq!([image[(0, 0)][0], image[(1, 0)][0]], [0, 255]);
 }

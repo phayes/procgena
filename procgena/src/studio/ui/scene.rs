@@ -52,10 +52,12 @@ impl Editor {
             .button(LABEL)
             .on_hover_text("Lighting, backdrop and camera");
 
-        // Clicks inside the menu leave it open.
+        // Keep the view and its LODlets controls visible together when
+        // there is room over the inspector. Otherwise open below the bar.
         Popup::from_toggle_button_response(&button)
             .id(Id::new("scene menu"))
-            .align(RectAlign::BOTTOM_END)
+            .align(RectAlign::RIGHT_START)
+            .align_alternatives(&[RectAlign::BOTTOM_END])
             .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| self.scene_settings(ui, preview, shown));
     }
@@ -84,6 +86,7 @@ impl Editor {
         ui.add_enabled(shown != Mode::Beautiful, backdrop)
             .on_disabled_hover_text("The Default view shows the sky instead");
         ui.checkbox(&mut view.grid, "Ground grid");
+        self.lodlets.lighting(ui, *view);
         ui.separator();
 
         caption(ui, "Camera");
@@ -95,6 +98,7 @@ impl Editor {
             .on_hover_text("Restore the usual lighting, backdrop, grid and camera")
             .clicked()
         {
+            self.lodlets.reset_lighting();
             let defaults = View::default();
             self.view = View {
                 yaw: defaults.yaw,

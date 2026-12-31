@@ -5,13 +5,13 @@ struct Stored {
     // Linear colour, then how metallic the surface is.
     @location(0) albedo: vec4f,
     // The world space normal as `fold` packs it, then the roughness, then how
-    // much light passes through from behind, where 0 is none.
+    // much light passes through from behind, where 0 is none and 3 is the maximum.
     @location(1) finish: vec4f,
 }
 
-fn store(own: Surface, transmission: f32) -> Stored {
+fn store(own: Surface) -> Stored {
     return Stored(
-        vec4f(own.color, own.metallic), vec4f(fold(own.normal), own.roughness, transmission),
+        vec4f(own.color, own.metallic), vec4f(fold(own.normal), own.roughness, 3.0 * own.diffuse_transmission),
     );
 }
 

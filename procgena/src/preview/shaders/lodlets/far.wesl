@@ -8,4 +8,4 @@ fn vertex(@builtin(instance_index) instance: u32, @builtin(vertex_index) index: 
 }
 
 @fragment
-fn camera(in: FarCorner) -> Stored { return store(far_surface(in), 0.0); }
+fn camera(in: FarCorner) -> Stored { return store(far_surface(in)); }

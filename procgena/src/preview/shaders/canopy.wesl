@@ -50,7 +50,10 @@ fn canopy_light(p: vec3f, soil: Lit) -> Lit {
     let below = share * (1.0 - (1.0 - a.a * 0.45) * (1.0 - albedo.a));
     let above = share * albedo.a;
     return Lit(
-        vec4f(soil.direct.rgb * (1.0 - below) + crowns.direct.rgb * above, 1),
+        vec4f(
+            soil.direct.rgb * (1.0 - below) + crowns.direct.rgb * above,
+            mix(soil.direct.a, crowns.direct.a, above),
+        ),
         vec4f(
             soil.ambient.rgb * (1.0 - below) + crowns.ambient.rgb * above,
             mix(soil.ambient.a, crowns.ambient.a, above),

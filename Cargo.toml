@@ -56,13 +56,11 @@ serde_json = "1"
 serde-saphyr = "2.2"
 serde_path_to_error = "0.1.20"
 wgpu = { version = "31", default-features = false }
-# LODlets names this branch, and naming a revision here would build a second copy.
-# Cargo.lock holds it at the commit in LODlets' own Cargo.lock: later ones need
-# another wgpu.
-pecania = { git = "https://github.com/phayes/pecania", branch = "master" }
-lodlets = { git = "https://github.com/phayes/lodlets", rev = "8f1c115ea0c00009d238e4fb582cb7ba5a127f61" }
-lodlets_wesl = { git = "https://github.com/phayes/lodlets", rev = "8f1c115ea0c00009d238e4fb582cb7ba5a127f61" }
-lodlets_wgpu = { git = "https://github.com/phayes/lodlets", rev = "8f1c115ea0c00009d238e4fb582cb7ba5a127f61" }
+# Match the renderer's Pecania revision and pin all three LODlets crates together.
+pecania = { git = "https://github.com/phayes/pecania", rev = "ba415a34b1bfed0e78be34a6948998702c39fcb2" }
+lodlets = { git = "https://github.com/phayes/lodlets", rev = "cd596f260bc165c2ca9386e29e3f0f602471c7fc" }
+lodlets_wesl = { git = "https://github.com/phayes/lodlets", rev = "cd596f260bc165c2ca9386e29e3f0f602471c7fc" }
+lodlets_wgpu = { git = "https://github.com/phayes/lodlets", rev = "cd596f260bc165c2ca9386e29e3f0f602471c7fc" }
 
 # Every crate must share one copy of this wgpu fork. Cargo ignores this
 # section in dependencies, so a game that uses these crates needs the same

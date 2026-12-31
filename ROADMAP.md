@@ -1728,10 +1728,13 @@ over.
 #### FF: The far field, drawn to the horizon (later)
 
 **Studio Biome and Ecotope previews.** Both draw point placements with
-LODlets, at four quality settings. Biomes can still draw them as full
-meshes, a reduced mesh when available, then 25-view cards. Next, compare the
-two and delete the older one. Also open: shadows beyond the refined window,
-and frame times for dense regions. Dense cover has its own mesh allocation, 25-view cards and
+LODlets, at four quality settings. Studio streams fine detail, can adjust it
+to GPU time and memory budgets and offers Sharpen during slow movement.
+Optional sky occlusion and voxel shadows use the placed specimens in the
+scene. Biomes can still draw them as full meshes, a reduced mesh when
+available, then 25-view cards. Next, compare the two and delete the older
+one. Shadows beyond the refined window and frame times for dense regions
+remain open. Dense cover has its own mesh allocation, 25-view cards and
 top-down coverage tiles. Biomes use the Terrain viewer’s GPU
 field, refinement worker, resident meshes and joins. They refine toward
 1 m sampling even at region scale and keep the finest visible detail

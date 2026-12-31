@@ -25,6 +25,7 @@ pub(crate) use terrain::{TRIANGLE_CAP, TerrainMode, TerrainStats, TerrainView};
 mod tests;
 
 use crate::recipes::{BIOME, ECOTOPE, RecipeId, TERRAIN, VINE};
+use ::lodlets::budget::{Memory, Timing};
 use bevy::prelude::*;
 use bevy::render::{
     Extract, ExtractSchedule, Render, RenderApp, RenderStartup, RenderSystems,
@@ -150,6 +151,7 @@ struct Feedback {
     plant: Option<PlantStatus>,
     /// How many triangles and voxels LODlets draws of it, or of the scene.
     counts: Option<[u64; 2]>,
+    report: Option<(Timing, Memory)>,
     /// How many metres the scene's camera is from the middle of the view.
     distance: Option<f32>,
     /// The specimen that `cards` in its materials was last read of.
@@ -391,6 +393,12 @@ impl Preview {
         let drawn = matches!(feedback.plant, None | Some(PlantStatus::Drawn));
         feedback.counts.filter(|_| drawn)
     }
+
+    /// Latest measurements of the current LODlets preview.
+    pub fn lodlets_report(&self) -> Option<(Timing, Memory)> {
+        self.feedback.lock().unwrap().report
+    }
+
     /// How many metres the camera of the open Ecotope or Biome is from the middle
     /// of the view. `None` until LODlets draws one.
     pub fn scene_distance(&self) -> Option<f32> {
@@ -1226,7 +1234,11 @@ impl Renderer {
         }
         if changed || loaded {
             self.drawn = None;
-            self.viewer.refresh();
+            if changed {
+                self.viewer.refresh();
+            } else {
+                self.viewer.detail_arrived();
+            }
             self.thumbnails.retain(|_, s| s.kind == TERRAIN);
             // Refresh both representation types when cutouts or surfaces change.
             if let Some(scene) = &self.overview {
@@ -1308,7 +1320,7 @@ impl Renderer {
                 let mut feedback = preview.feedback.lock().unwrap();
                 let building = feedback.plant == Some(PlantStatus::Building);
                 (feedback.baking, feedback.smoothing) = (building.into(), false);
-                (feedback.counts, feedback.distance) = (None, None);
+                (feedback.counts, feedback.distance, feedback.report) = (None, None, None);
             }
             // Paint a changed plant's textures only once its settings rest.
             let unpainted = matches!(&self.mesh, Some((shown, _)) if *shown == subject)
@@ -1384,6 +1396,9 @@ impl Renderer {
                         )?);
                         self.listed = None;
                     }
+                    // Completing the population below also clears the list, but
+                    // the picture still belongs to the same scene.
+                    let first_listing = self.listed.is_none();
                     if let Some((job, result)) = populated
                         && job.subject == subject
                     {
@@ -1441,7 +1456,7 @@ impl Renderer {
                             return self.draw_thumbnails(preview, images, device, queue);
                         }
                         if changed {
-                            self.viewer.refresh();
+                            self.viewer.detail_arrived();
                         }
                         refining = terrain.active();
                         if overview.tiles.is_none() && self.population.is_none() {
@@ -1524,8 +1539,7 @@ impl Renderer {
                         feedback.smoothing = modelled;
                     }
                     if modelled {
-                        // Start the picture afresh when something new appears. Check
-                        // before listing what to draw, so nothing goes unnoticed.
+                        // Check before listing what to draw, so nothing goes unnoticed.
                         let view = preview.view;
                         let listed = Listed {
                             progress: overview.progress(),
@@ -1546,7 +1560,11 @@ impl Renderer {
                                 None => scene.objects(None),
                             };
                             self.viewer.show(&objects);
-                            self.viewer.refresh();
+                            if first_listing {
+                                self.viewer.refresh();
+                            } else {
+                                self.viewer.detail_arrived();
+                            }
                             self.listed = Some(listed);
                         }
                         let terrain = self.terrain.as_ref().and_then(terrain::Stage::scene);
@@ -1574,6 +1592,7 @@ impl Renderer {
                         feedback.baking = baking;
                         feedback.smoothing = !self.viewer.settled();
                         feedback.counts = self.viewer.drawn().map(counts);
+                        feedback.report = Some(self.viewer.report());
                         let eye = panorama.as_ref().map(|panorama| panorama.eye);
                         let eye = eye.unwrap_or_else(|| eye::Eye::free(view));
                         feedback.distance = Some(eye.distance());
@@ -1681,6 +1700,7 @@ impl Renderer {
                         let mut feedback = preview.feedback.lock().unwrap();
                         feedback.baking = usize::from(!sharp);
                         feedback.counts = self.viewer.drawn().map(counts);
+                        feedback.report = Some(self.viewer.report());
                         feedback.smoothing = !self.viewer.settled();
                     }
                     // This covers a plant that isn't ready to be seen.

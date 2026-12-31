@@ -211,28 +211,30 @@ fn sunlit(v: Card, s: Sampled) -> f32 {
     return visibility(frame(lifted), 0.0016);
 }
 
-fn lit_card(v: Card) -> CardPixel {
+fn lit_card(v: Card, dithered: bool) -> CardPixel {
     transition(v.fade, v.clip.xy);
     let s = read_specimen(v);
     // Alpha-to-coverage retains partial leaf coverage on the stage MSAA target.
     let alpha = saturate(s.coverage * (1.0 + 0.28 * v.size_lod.y));
     let own = lit(Substance(s.colour, 0.9, 0.0, 0.0), s.normal, v.eye, sunlit(v, s));
     let shown = alpha * (1.0 - canopy_share(v.world));
+    if dithered {
+        if shown <= dither(v.clip.yx + vec2f(13, 47)) { discard; }
+        return CardPixel(own.direct, own.ambient, card_depth(v, s.offset));
+    }
     return CardPixel(vec4f(own.direct.rgb, shown), own.ambient, card_depth(v, s.offset));
 }
 
 @fragment
 fn shade_card(v: Card) -> CardPixel {
-    return lit_card(v);
+    return lit_card(v, false);
 }
 
 // The same for a target with one sample per pixel. Partly covered pixels are
 // drawn whole or not at all, in a pattern.
 @fragment
 fn shade_card_dithered(v: Card) -> CardPixel {
-    let own = lit_card(v);
-    if own.direct.a <= dither(v.clip.yx + vec2f(13, 47)) { discard; }
-    return CardPixel(vec4f(own.direct.rgb, 1), own.ambient, own.depth);
+    return lit_card(v, true);
 }
 
 // Top-down coverage shares one depth buffer, including overhangs at

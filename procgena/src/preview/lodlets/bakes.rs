@@ -1,11 +1,13 @@
 //! Bakes the models of scenes on a background thread, and keeps them on disk.
-use super::model::{self, Textures};
+use super::model::{self, Baked, Textures};
 use crate::preview::{grow, maps::Maps, viewed};
-use ::lodlets::ModelFile;
-use lodlets_wgpu::{
-    ModelBaker,
-    draw::{DrawModel, Kind, Loader, Program, Resources, Shader, Source},
+use ::lodlets::{
+    ModelFile,
+    lighting::LightCopy,
+    ranges::{FileRanges, MemoryRanges, RangeSource},
 };
+use bevy::tasks::block_on;
+use lodlets_wgpu::draw::{DrawModel, Kind, Loader, Program, Resources, Shader, Source};
 use procgena_core::{
     derived::{DerivedKey, DerivedStore, KeyBuilder},
     library::Library,
@@ -24,10 +26,11 @@ use wgpu::{util::DeviceExt, *};
 
 /// Raise this whenever a change to the code that prepares specimens for baking
 /// changes the models.
-const REVISION: u32 = 4;
+const REVISION: u32 = 5;
 /// The most that saved models may take up. The least recently used go first.
 const MOST_BYTES: u64 = 30 << 30;
 const EXTENSION: &str = "lodlets";
+const LIGHT: &str = "light";
 
 /// A specimen's model, which may still be baking.
 pub struct Model(OnceLock<Result<Ready, String>>);
@@ -37,10 +40,8 @@ pub struct Ready {
     pub model: Arc<DrawModel>,
     /// The shader of each of the model's meshes. `None` for the plain one.
     pub shaders: Vec<Option<Arc<Shader>>>,
-    /// How much light passes through its leaves from behind. 0 without any.
-    pub transmission: f32,
-    /// The roughness of its leaves, or of its wood without any.
-    pub roughness: f32,
+    /// Whole-specimen densities, including the parts that stay triangles.
+    pub light: Option<Arc<LightCopy>>,
 }
 
 impl Model {
@@ -81,7 +82,7 @@ impl Models {
         gpu: (&Device, &Queue),
         generator: Arc<Generator>,
         loader: Arc<Loader>,
-        [patterned, thin]: [Program; 2],
+        patterned: Program,
     ) -> Self {
         let (jobs, waiting) = channel();
         let worker = Worker {
@@ -90,9 +91,7 @@ impl Models {
             generator,
             loader,
             patterned,
-            thin: Arc::new(Shader::new(gpu.0, thin)),
             maps: Maps::default(),
-            baker: None,
         };
         let thread = std::thread::Builder::new().name("Bake models".into());
         let thread = thread.spawn(move || worker.run(&waiting));
@@ -172,10 +171,7 @@ struct Worker {
     loader: Arc<Loader>,
     /// Draws materials with a pattern, once it has the textures they need.
     patterned: Program,
-    /// Draws leaves, and other materials that let light through.
-    thin: Arc<Shader>,
     maps: Maps,
-    baker: Option<ModelBaker>,
 }
 
 impl Worker {
@@ -186,11 +182,7 @@ impl Worker {
             };
             let start = std::time::Instant::now();
             let made = panic::catch_unwind(AssertUnwindSafe(|| self.make(&job)));
-            let made = made.unwrap_or_else(|_| {
-                // The baker may have stopped halfway, so start with another one.
-                self.baker = None;
-                Err("The baker stopped unexpectedly".into())
-            });
+            let made = made.unwrap_or_else(|_| Err("The baker stopped unexpectedly".into()));
             let kind = job.item.kind;
             bevy::log::debug!("Model of a {kind} ready after {:?}", start.elapsed());
             let _ = model.0.set(made);
@@ -201,51 +193,47 @@ impl Worker {
         self.maps.set_library(&job.library);
         let folder = format!("models/{}", job.item.kind);
         let name = job.key.to_string();
+        let key = u128::from(job.key.0).to_le_bytes();
 
         // Use the saved model if there is one.
         let store = job.library.derived();
         let saved = store.as_ref().and_then(|store| {
-            let bytes = store.read(&folder, &name, job.key, EXTENSION)?;
-            touch(store, &folder, &name, job.key);
-            let file = ModelFile::from_bytes(&bytes).ok()?;
-            let loaded = self.load(file);
+            let path = store.file(&folder, &name, job.key, EXTENSION).ok()?;
+            let ranges = FileRanges::open(path).ok()?;
+            let file = block_on(ModelFile::open(Arc::new(ranges))).ok()?;
+            if file.fingerprint() != key {
+                return None;
+            }
+            let bytes = store.read(&folder, &name, job.key, LIGHT)?;
+            let light = LightCopy::decode(&bytes, key).ok()?;
+            for ext in [EXTENSION, LIGHT] {
+                touch(store, &folder, &name, job.key, ext);
+            }
+            let baked = Baked {
+                file,
+                light: Some(light),
+            };
+            let loaded = self.load(baked, &job.materials);
             loaded
                 .inspect_err(|error| bevy::log::warn!("Can't load a saved model: {error}"))
                 .ok()
         });
 
         // Otherwise bake it, and save it for the next launch.
-        let (model, kinds) = match saved {
-            Some(loaded) => loaded,
-            None => {
-                let file = self.bake(job)?;
-                if let Some(store) = &store {
-                    let bytes = file.to_bytes().map_err(describe)?;
-                    match store.write(&folder, &name, job.key, EXTENSION, &bytes) {
-                        Ok(_) => trim(store),
-                        Err(error) => bevy::log::warn!("Can't save a model: {error}"),
-                    }
-                }
-                self.load(file)?
-            }
-        };
-
-        // Find its shaders.
-        let shaders = self.shaders(&kinds, &job.materials)?;
-        let thin = kinds.iter().any(|&kind| is_thin(kind, &job.materials));
-        Ok(Ready {
-            model,
-            shaders,
-            transmission: if thin { job.materials.translucency } else { 0. },
-            roughness: model::roughness(&job.materials, kinds.contains(&model::LEAF)),
-        })
+        if let Some(ready) = saved {
+            return Ok(ready);
+        }
+        let mut baked = self.bake(job, key)?;
+        match stream(store.as_ref(), &folder, &name, job.key, &baked) {
+            Ok(file) => baked.file = file,
+            Err(error) => bevy::log::warn!("Can't stream this model, keeping it resident: {error}"),
+        }
+        self.load(baked, &job.materials)
     }
 
-    /// Prepares a model for drawing. Also returns the kind of material of each
-    /// of its meshes.
-    fn load(&self, file: ModelFile) -> Result<(Arc<DrawModel>, Vec<u32>), String> {
-        // Only the coarsest voxels load now. The rest follow when a view needs them.
-        let source = Source::File(file);
+    /// Prepare the coarse fallback and shaders. The rest streams on demand.
+    fn load(&mut self, baked: Baked, materials: &Materials) -> Result<Ready, String> {
+        let source = Source::File(baked.file);
         let gpu = (&self.device, &self.queue);
         let mut loading = self.loader.start(&source, gpu).map_err(describe)?;
         let model = loop {
@@ -256,11 +244,16 @@ impl Worker {
             polled.map_err(|error| error.to_string())?;
         };
         let kinds = model::kinds(source.layout(), &model.materials);
-        Ok((model, kinds))
+        let shaders = self.shaders(&kinds, materials)?;
+        Ok(Ready {
+            model,
+            shaders,
+            light: baked.light.map(Arc::new),
+        })
     }
 
     /// Grows and bakes a specimen.
-    fn bake(&mut self, job: &Job) -> Result<ModelFile, String> {
+    fn bake(&mut self, job: &Job, key: [u8; 16]) -> Result<Baked, String> {
         let Self { device, queue, .. } = self;
         let mut encoder = device.create_command_encoder(&Default::default());
         let mesh = grow(
@@ -288,15 +281,8 @@ impl Worker {
             }
         };
 
-        let baker = match &mut self.baker {
-            Some(baker) => baker,
-            empty => empty.insert(ModelBaker::new(device, queue).map_err(describe)?),
-        };
-        let gpu = (&*device, &*queue);
-        // This is the longest step, and can't be stopped.
         job.check_wanted()?;
-        let model = model::bake(baker, gpu, (job.item.kind, &mesh), &textures)?;
-        baker.read(&model, [0; 16]).map_err(describe)
+        model::bake((device, queue), (job.item.kind, &mesh), &textures, key)
     }
 
     /// Finds the shader for each of these `kinds` of material, and compiles all
@@ -313,8 +299,6 @@ impl Worker {
             }
             if kind >= FIRST_PATTERN {
                 made.insert(kind, Arc::new(self.pattern(kind, materials)?));
-            } else if is_thin(kind, materials) {
-                made.insert(kind, self.thin.clone());
             }
         }
         let pipelines = &self
@@ -411,21 +395,49 @@ impl Worker {
 /// `shaders/pattern.wesl` counts them.
 const FIRST_PATTERN: u32 = 4;
 
-/// Whether light passes through this kind of material. On trees and shrubs, it
-/// only passes through leaves.
-fn is_thin(kind: u32, own: &Materials) -> bool {
-    let tree = own.projection[0] < 0.;
-    own.translucency > 0. && (!tree || kind == model::LEAF)
-}
-
 /// Writes an error with everything that led to it.
 fn describe(error: impl std::fmt::Display) -> String {
     format!("{error:#}")
 }
 
+/// Open newly baked models the same way as saved ones. Loading the full
+/// model would pin even fine triangles in GPU memory. A read-only library
+/// can still stream from the encoded bytes kept in system memory.
+fn stream(
+    store: Option<&DerivedStore>,
+    folder: &str,
+    name: &str,
+    key: DerivedKey,
+    baked: &Baked,
+) -> Result<ModelFile, String> {
+    let bytes = baked.file.to_bytes().map_err(describe)?;
+    let save = |store: &DerivedStore, light: &LightCopy| -> Result<FileRanges, String> {
+        let cells = light.encode(baked.file.fingerprint()).map_err(describe)?;
+        store
+            .write(folder, name, key, LIGHT, &cells)
+            .map_err(describe)?;
+        let path = store
+            .write(folder, name, key, EXTENSION, &bytes)
+            .map_err(describe)?;
+        let file = FileRanges::open(path).map_err(describe)?;
+        trim(store, MOST_BYTES);
+        Ok(file)
+    };
+    let disk = store.zip(baked.light.as_ref()).and_then(|(store, light)| {
+        save(store, light)
+            .inspect_err(|error| bevy::log::warn!("Can't save a model: {error}"))
+            .ok()
+    });
+    let source: Arc<dyn RangeSource> = match disk {
+        Some(file) => Arc::new(file),
+        None => Arc::new(MemoryRanges(bytes.into())),
+    };
+    block_on(ModelFile::open(source)).map_err(describe)
+}
+
 /// Marks a saved model as used now.
-fn touch(store: &DerivedStore, folder: &str, name: &str, key: DerivedKey) {
-    let Ok(path) = store.file(folder, name, key, EXTENSION) else {
+fn touch(store: &DerivedStore, folder: &str, name: &str, key: DerivedKey, ext: &str) {
+    let Ok(path) = store.file(folder, name, key, ext) else {
         return;
     };
     // Failing only means that the file is deleted sooner.
@@ -449,24 +461,62 @@ fn a_tree_has_a_model_for_each_base_seed() {
     assert_eq!(name(&stone, 0), name(&stone, 7));
 }
 
-/// Deletes the least recently used models beyond [`MOST_BYTES`].
-fn trim(store: &DerivedStore) {
-    let files = store
-        .list()
-        .into_iter()
-        .filter(|file| file.ext == EXTENSION);
-    let used = |file: &procgena_core::derived::DerivedFile| {
-        let data = std::fs::metadata(&file.path);
-        data.and_then(|data| data.modified())
-            .unwrap_or(SystemTime::UNIX_EPOCH)
-    };
-    let mut files: Vec<_> = files.map(|file| (used(&file), file)).collect();
-    files.sort_by_key(|(used, _)| std::cmp::Reverse(*used));
+/// Evict a model and its densities together. An incomplete pair costs a
+/// fresh bake on the next load, no matter which file survived.
+fn trim(store: &DerivedStore, limit: u64) {
+    let mut models = BTreeMap::new();
+    for file in store.list() {
+        if !file.folder.starts_with("models/")
+            || file.key.is_none()
+            || !matches!(file.ext.as_str(), EXTENSION | LIGHT)
+        {
+            continue;
+        }
+        let modified = std::fs::metadata(&file.path)
+            .and_then(|data| data.modified())
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        let (used, bytes, paths) = models
+            .entry(file.path.with_extension(""))
+            .or_insert_with(|| (modified, 0, Vec::new()));
+        *used = modified.max(*used);
+        *bytes += file.bytes;
+        paths.push(file.path);
+    }
+    let mut models: Vec<_> = models.into_values().collect();
+    models.sort_by_key(|(used, ..)| std::cmp::Reverse(*used));
     let mut total = 0;
-    for (_, file) in files {
-        total += file.bytes;
-        if total > MOST_BYTES {
-            let _ = std::fs::remove_file(&file.path);
+    for (_, bytes, paths) in models {
+        total += bytes;
+        if total > limit {
+            for path in paths {
+                let _ = std::fs::remove_file(path);
+            }
         }
     }
+}
+
+#[test]
+fn the_cache_keeps_models_and_densities_together() {
+    let root = std::env::temp_dir().join(format!("procgena-models-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let store = DerivedStore::new(&root);
+    let write = |folder, key: DerivedKey, ext| {
+        store
+            .write(folder, &key.to_string(), key, ext, &[0; 4])
+            .unwrap()
+    };
+    let pair = |key| [EXTENSION, LIGHT].map(|ext| write("models/flora", key, ext));
+    let old = pair(DerivedKey(1));
+    for path in &old {
+        let file = std::fs::File::options().append(true).open(path).unwrap();
+        file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    }
+    let recent = pair(DerivedKey(2));
+    let other = write("textures", DerivedKey(3), LIGHT);
+    // Room for one pair and half the other one.
+    trim(&store, 12);
+    assert!(recent.iter().all(|path| path.exists()));
+    assert!(old.iter().all(|path| !path.exists()));
+    assert!(other.exists());
+    std::fs::remove_dir_all(root).unwrap();
 }

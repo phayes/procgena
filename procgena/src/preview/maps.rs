@@ -353,7 +353,7 @@ fn texture(
         sample_count: 1,
         dimension: TextureDimension::D2,
         format,
-        usage: TextureUsages::TEXTURE_BINDING,
+        usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_SRC,
         view_formats: &[],
         texture_binding_view_dimension: None,
     };
