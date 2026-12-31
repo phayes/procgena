@@ -97,6 +97,18 @@ fn fern(id: u32) {
     }
 }
 
+// Whether a frond that is open by this much still has a curled tip.
+fn is_curled(open: f32) -> bool {
+    return open < 0.99;
+}
+
+// Number of vertices of a frond that is open by this much.
+fn frond_vertices(open: f32) -> u32 {
+    return grid_vertices(STEM_GRID)
+        + select(0u, grid_vertices(CROZIER_GRID), is_curled(open))
+        + 2u * pinna_pairs(open) * grid_vertices(PINNA_GRID);
+}
+
 fn grow_frond(id: u32) {
     let count = frond_count();
     if id >= count {
@@ -104,12 +116,16 @@ fn grow_frond(id: u32) {
     }
 
     // The first draw turns the whole crown. Each frond then takes four draws,
-    // and one more for each of its pinnae.
+    // and one more for each of its pinnae. Its vertices also come after those of
+    // the fronds before it, so that the mesh has the same order every time.
     var crown_state = p.seed;
     let start = rng(&crown_state) * 2.0 * PI;
     var pinnae_before = 0u;
+    var next = 0u;
     for (var i = 0u; i < id; i++) {
-        pinnae_before += 2u * pinna_pairs(frond_opening(i, count));
+        let opening = frond_opening(i, count);
+        pinnae_before += 2u * pinna_pairs(opening);
+        next += frond_vertices(opening);
     }
     var state = p.seed + (1u + 4u * id + pinnae_before) * RNG_STEP;
 
@@ -144,13 +160,9 @@ fn grow_frond(id: u32) {
         * (1.06 - 0.21 * age + 0.32 * jitter(&state))
         * vec3f(0.89 + 0.24 * hue, 1.0, 1.13 - 0.27 * hue);
 
-    let curled = open < 0.99;
+    let curled = is_curled(open);
     let pairs = pinna_pairs(open);
-    var next = reserve(
-        grid_vertices(STEM_GRID)
-            + select(0u, grid_vertices(CROZIER_GRID), curled)
-            + 2u * pairs * grid_vertices(PINNA_GRID)
-    );
+    reserve(frond_vertices(open));
 
     let a=scale_to_recipe(frond_point(frond,0.0));
     var last=a;
@@ -515,5 +527,7 @@ fn grow_card(id: u32) {
         );
     }
     tag(14u,id,0u,1.0);
-    emit_quad(reserve(6u), id, corners[0], corners[1], corners[3], corners[2]);
+    // Cards are in the mesh in the order of their numbers.
+    reserve(6u);
+    emit_quad(6u * id, id, corners[0], corners[1], corners[3], corners[2]);
 }
