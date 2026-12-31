@@ -42,12 +42,16 @@
 //!   default `general`), and `--tin-error <m>` how far open land may stray
 //!   from it at level 0;
 //! - `--headless`: with `--screenshot` or `--measure`, render a
-//!   1280 × 720 image without opening a window.
+//!   1280 × 720 image without opening a window;
+//! - `--timeout <s>`: with `--headless` or `--screenshot`, exit with an
+//!   error if the ground goes this many seconds without being fully drawn
+//!   (default 900). A `--fly` flight doesn't count.
+
+mod headless;
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use bevy::app::ScheduleRunnerPlugin;
 use bevy::camera::RenderTarget;
 use bevy::camera::primitives::Aabb;
 use bevy::camera_controller::free_camera::{FreeCamera, FreeCameraPlugin};
@@ -60,6 +64,7 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_dis
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use glam::DVec2;
+use headless::HeadlessPlugin;
 use procgena_terrain::tin::{GroundSurface, TinTolerance};
 use procgena_terrain::{
     ChunkDetail, ChunkKey, ChunkLevels, Elevation, RegionId, TerrainRecipe, WorldTerrain,
@@ -74,8 +79,10 @@ use procgena_terrain_bevy::{
 /// shaders are ready.
 const SETTLE_FRAMES: u32 = 30;
 
-/// Seconds to wait for the terrain before a screenshot gives up.
-const SCREENSHOT_TIMEOUT: f32 = 900.0;
+/// The longest the ground may go without being fully drawn, in seconds,
+/// before the viewer exits with an error. From `--timeout <s>`.
+#[derive(Resource)]
+struct LoadLimit(f32);
 
 /// Where to save a screenshot, from `--screenshot <file.png>`.
 #[derive(Resource)]
@@ -140,7 +147,7 @@ struct Start {
     target: Vec3,
 }
 
-fn main() {
+fn main() -> AppExit {
     let args: Vec<String> = std::env::args().collect();
     let value = |flag: &str| {
         args.iter()
@@ -265,7 +272,7 @@ fn main() {
                     ..default()
                 })
                 .disable::<WinitPlugin>(),
-            ScheduleRunnerPlugin::run_loop(frame),
+            HeadlessPlugin { frame },
         ));
     } else {
         app.add_plugins((defaults, FreeCameraPlugin));
@@ -275,6 +282,13 @@ fn main() {
     }
     if let Some(flight) = flight {
         app.insert_resource(flight);
+    }
+    if headless || has("--screenshot") {
+        let limit = value("--timeout").map_or(900.0, |s| {
+            s.parse().expect("--timeout needs a number of seconds")
+        });
+        app.insert_resource(LoadLimit(limit))
+            .add_systems(Update, give_up);
     }
     app.add_plugins((plugin, WireframePlugin::default()))
         .insert_resource(WireframeConfig {
@@ -304,7 +318,7 @@ fn main() {
             )
                 .chain(),
         )
-        .run();
+        .run()
 }
 
 /// The canonical meshes' tolerance from the options:
@@ -332,7 +346,6 @@ fn tin_tolerance(level: Option<String>, error: Option<String>) -> TinTolerance {
 
 /// Holds the camera at its start above the ground drawn so far, and lets go
 /// once every chunk around it is drawn.
-#[allow(clippy::too_many_arguments)]
 fn stand_on_ground(
     mut commands: Commands,
     start: Res<Start>,
@@ -340,8 +353,6 @@ fn stand_on_ground(
     stream: Query<(&TerrainProgress, Option<&CanonicalGround>)>,
     mut camera: Query<(Entity, &mut Transform), With<TerrainViewer>>,
     mut still: Local<u32>,
-    time: Res<Time<Real>>,
-    mut exit: MessageWriter<AppExit>,
 ) {
     let (Ok((progress, ground)), Ok((camera, mut transform))) =
         (stream.single(), camera.single_mut())
@@ -379,10 +390,44 @@ fn stand_on_ground(
             run_speed: 400.0,
             ..default()
         });
-    } else if scene.headless && time.elapsed_secs() > SCREENSHOT_TIMEOUT {
-        error!("the terrain wasn't drawn in {SCREENSHOT_TIMEOUT} seconds");
-        exit.write(AppExit::error());
     }
+}
+
+/// Exits with an error once the ground has gone longer than [`LoadLimit`]
+/// without being fully drawn. A flight draws new ground all the way and ends
+/// by itself, so it doesn't count.
+#[allow(clippy::too_many_arguments)]
+fn give_up(
+    limit: Res<LoadLimit>,
+    start: Option<Res<Start>>,
+    measure: Option<Res<Measure>>,
+    fly: Option<Res<Fly>>,
+    progress: Query<&TerrainProgress>,
+    time: Res<Time<Real>>,
+    mut last_ready: Local<f32>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    // Whether the ground is ready, or doesn't need to be.
+    let now = time.elapsed_secs();
+    let drawn = !progress.is_empty() && progress.iter().all(|p| p.settled && p.drawn > 0);
+    let flying = fly.is_some() && measure.is_some_and(|m| m.done);
+    if flying || (drawn && start.is_none()) {
+        *last_ready = now;
+        return;
+    }
+    if now - *last_ready <= limit.0 {
+        return;
+    }
+
+    // How far it got.
+    error!("the ground wasn't fully drawn in {} seconds", limit.0);
+    for p in &progress {
+        error!(
+            "{} chunks drawn of {} wanted, {} still to build, {} failed",
+            p.drawn, p.wanted, p.reading, p.failed
+        );
+    }
+    exit.write(AppExit::error());
 }
 
 /// Spawns the terrain, the camera and the light.
@@ -668,19 +713,15 @@ fn fly(
 
 /// With `--screenshot`, saves one image once every chunk is drawn (and
 /// after `--measure` is done), or at the end of a `--fly` flight, still
-/// moving; then exits. Exits with an error if the terrain isn't drawn
-/// within [`SCREENSHOT_TIMEOUT`].
-#[allow(clippy::too_many_arguments)]
+/// moving; then exits.
 fn screenshot(
     mut commands: Commands,
     path: Res<ScreenshotPath>,
     offscreen: Option<Res<Offscreen>>,
     measure: Option<Res<Measure>>,
     fly: Option<Res<Fly>>,
-    time: Res<Time>,
     progress: Query<&TerrainProgress>,
     mut settled: Local<u32>,
-    mut exit: MessageWriter<AppExit>,
 ) {
     let Some(path) = &path.0 else { return };
     if measure.is_some_and(|m| !m.done) {
@@ -694,10 +735,6 @@ fn screenshot(
         *settled = SETTLE_FRAMES;
     } else if !progress.iter().all(|p| p.settled && p.drawn > 0) || progress.is_empty() {
         *settled = 0;
-        if time.elapsed_secs() > SCREENSHOT_TIMEOUT {
-            error!("screenshot failed: the terrain wasn't drawn in {SCREENSHOT_TIMEOUT} seconds");
-            exit.write(AppExit::error());
-        }
         return;
     } else {
         *settled += 1;

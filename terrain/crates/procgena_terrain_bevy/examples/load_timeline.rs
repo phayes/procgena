@@ -22,7 +22,12 @@
 //!   Defaults are `0 120 0` and `900 0 -300`, respectively.
 //! - `--view <metres>` sets the view distance (default: 4000).
 //! - `--timeout <s>` stops recording after this many seconds (default: 900),
-//!   checked each frame. This is not a hard deadline for the process.
+//!   checked each frame. This is not a hard deadline for the process. The
+//!   summary and `frames.csv` are still written, and the process exits with
+//!   an error.
+//!
+//! Frames run as fast as the CPU and GPU can draw them, never more than two
+//! ahead of the GPU, as in a window.
 //!
 //! The output directory is created if needed. Each run overwrites
 //! `frames.csv`: one row per recorded frame, with elapsed seconds, frame
@@ -36,16 +41,18 @@
 //! Recording ends when loading settles with at least one drawn chunk, or when
 //! the timeout is observed.
 
+mod headless;
+
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use bevy::app::ScheduleRunnerPlugin;
 use bevy::camera::RenderTarget;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use glam::DVec2;
+use headless::HeadlessPlugin;
 use procgena_terrain::{
     ChunkDetail, Elevation, RegionId, TerrainRecipe, WorldTerrain, WorldTerrainOptions,
 };
@@ -85,7 +92,7 @@ struct Scene {
     target: Vec3,
 }
 
-fn main() {
+fn main() -> AppExit {
     START.get_or_init(Instant::now);
     let args: Vec<String> = std::env::args().collect();
     let value = |flag: &str| {
@@ -160,7 +167,12 @@ fn main() {
         .disable::<WinitPlugin>();
 
     App::new()
-        .add_plugins((defaults, ScheduleRunnerPlugin::run_loop(Duration::ZERO)))
+        .add_plugins((
+            defaults,
+            HeadlessPlugin {
+                frame: Duration::ZERO,
+            },
+        ))
         .add_plugins(plugin)
         .insert_resource(Scene {
             stream: Some(TerrainStream::world(Arc::new(world))),
@@ -180,7 +192,7 @@ fn main() {
         })
         .add_systems(Startup, setup)
         .add_systems(Update, record)
-        .run();
+        .run()
 }
 
 /// Starts terrain streaming and sets up a lit camera rendering to a 1280×720
@@ -206,7 +218,8 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut scene: R
 }
 
 /// Records frame progress and first-reached milestones. Saves the measurements
-/// and exits when loading settles with drawn chunks or the timeout is observed.
+/// and exits when loading settles with drawn chunks, or with an error when the
+/// timeout is observed.
 fn record(
     mut timeline: ResMut<Timeline>,
     time: Res<Time<Real>>,
@@ -301,7 +314,12 @@ fn record(
     );
     std::fs::write(format!("{}/frames.csv", timeline.dir), &timeline.frames)
         .expect("a writable output folder");
-    exit.write(AppExit::Success);
+    if timed_out {
+        error!("the ground didn't finish loading in {} s", timeline.timeout);
+        exit.write(AppExit::error());
+    } else {
+        exit.write(AppExit::Success);
+    }
 }
 
 /// A library of terrain with the built-in recipes of procgena's assets
