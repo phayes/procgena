@@ -13,6 +13,9 @@ use serde_json::Value;
 /// `cutHeight` is set. So does `stemForm` on a pollarded tree with one slender stem, which can
 /// have more as full trunks.
 ///
+/// The same goes for a setting that only shapes broken limbs, as `spread` can on a tree that was
+/// struck by lightning, since the seed decides whether any limb breaks.
+///
 /// Use this to leave out controls that would do nothing.
 pub fn has_effect(recipe: &Recipe, setting: &str) -> bool {
     let Some(info) = profile(&recipe.species) else {
@@ -29,20 +32,41 @@ pub fn has_effect(recipe: &Recipe, setting: &str) -> bool {
         "stems" | "stemForm" | "stemSpacing" | "stemAngle" if tree => {
             stem_effect(recipe, info, setting)
         }
-        // Only a trunk is sawn at a slant. Those of trees that grow canes are too low.
-        "cutAngle" if tree => !grows_canes(&recipe.species),
+        // Only a trunk is sawn at a slant. Those of trees that grow canes are too low, unless
+        // they are pollarded.
+        "cutAngle" if tree => !grows_canes(&recipe.species) || recipe.habit == "pollarded",
+        // The bared roots of a fallen tree have tips, even if it has no branches.
+        "tipRadius" if tree && recipe.habit == "uprooted" => true,
         // The leaves of these have an angle of their own, except for a golden bell's leaf cards.
         "droop" if recipe.species == "Kerda" => false,
         "droop" if recipe.species == "Golden Bell" => !recipe.uses_sprigs(),
         "start" | "lift" | "irregularity" if recipe.stem_form == "wand" => {
             wand_effect(recipe, info, setting)
         }
-        // The first branch of each stem is its head, and only the others are arms.
-        "spread" | "lift" if !info["crown"]["tuft"].is_null() => {
-            recipe.branches as u32 > grown_stems(recipe)
+        _ => {
+            let crown = Crown::of(&recipe.species, info);
+            // Broken limbs have a place and a length of their own.
+            let broken = matches!(
+                recipe.habit.as_str(),
+                "dead" | "charred" | "lightning" | "storm"
+            );
+            if tree && broken && crown.breaks() && matches!(setting, "start" | "spread") {
+                return true;
+            }
+            if crown == Crown::Tuft && matches!(setting, "spread" | "lift") {
+                return has_arms(recipe);
+            }
+            crown.goes_by(setting)
         }
-        _ => Crown::of(&recipe.species, info).goes_by(setting),
     }
+}
+
+/// Whether a tree that ends in a few large heads has arms below them. The first branch of each
+/// stem is its head, and only the others are arms.
+fn has_arms(recipe: &Recipe) -> bool {
+    // Some growth forms have more or fewer branches than the recipe.
+    let grown = Settings::new(recipe);
+    recipe.habit != "pollarded" && grown.branches as u32 > grown.stems
 }
 
 /// Whether the wands of a shrub go by its `start`, `lift` or `irregularity`.
@@ -173,7 +197,13 @@ impl Crown {
         }
     }
 
-    /// Whether plants with this crown go by a growth setting.
+    /// Whether limbs of a tree with this crown break off when it is dead or damaged.
+    fn breaks(self) -> bool {
+        use Crown::*;
+        !matches!(self, Canes | Pole | Candelabrum | Plumes)
+    }
+
+    /// Whether plants with this crown go by a growth setting while they are whole.
     fn goes_by(self, setting: &str) -> bool {
         use Crown::*;
         let ignored = match setting {

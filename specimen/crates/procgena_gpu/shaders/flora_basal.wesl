@@ -148,19 +148,27 @@ fn has_blade(i:u32)->bool {
     return w.fan==0u || fract(f32(i)*0.754877666)<p.density/1.8;
 }
 
-// Whether frond `i` is sure to stay with its leaves on a pollarded, pruned or sparse palm.
-// `leafy_branches` in the flora crate counts these.
-fn keeps_frond(i:u32)->bool {
+// The share of a fan palm's fronds that hang dry below the others, unless it is pruned. The same
+// numbers are in `palm` in `flora_special.wesl` and `flora_fronds.wesl`.
+fn dry_share()->f32 {
     let w=p.s;
-    let cut=(w.habit==5u && i%3u!=0u) || (w.habit==6u && f32(i)+0.18<0.28*f32(p.branches));
-    return !cut && has_blade(i);
+    return select(select(select(0.0,0.217,w.doum!=0u),0.129,w.windmill!=0u),0.302,w.washingtonia!=0u);
 }
 
-// The stem that holds frond `i` of a palm or a tree fern. Fronds take turns, and those that
-// are missing are passed over if only some of the stems would have any.
+// Whether frond `i` is sure to stay and to be alive on a palm or a tree fern, of which some are
+// pollarded, pruned or sparse. `leafy_branches` in the flora crate counts these.
+fn keeps_frond(i:u32)->bool {
+    let w=p.s;
+    let low=select(dry_share(),0.28,w.habit==6u);
+    let cut=w.habit==5u && i%3u!=0u;
+    return !cut && f32(i)+0.18>=low*f32(p.branches) && has_blade(i);
+}
+
+// The stem that holds frond `i` of a palm or a tree fern. Fronds take turns. If that would leave
+// a stem without living ones, the living fronds take turns among themselves.
 fn frond_leader(i:u32)->u32 {
     let stems=leader_count();
-    if stems<2u {return leader(i);}
+    if stems<2u || !keeps_frond(i) {return leader(i);}
     var held=0u;
     var turn=0u;
     for(var k=0u;k<p.branches;k++){
@@ -168,7 +176,7 @@ fn frond_leader(i:u32)->u32 {
         held|=1u<<(k%stems);
         turn+=u32(k<i);
     }
-    return leader(select(turn,i,held==0u || countOneBits(held)==stems));
+    return leader(select(turn,i,countOneBits(held)==stems));
 }
 
 // Foot of a slender stem that leans along `step`, `share` times as far from the middle as the

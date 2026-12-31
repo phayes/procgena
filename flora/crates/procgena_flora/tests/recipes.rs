@@ -310,6 +310,10 @@ fn a_palm_has_no_more_stems_than_leafy_fronds() {
     assert_eq!((bare, full), (16, 16));
     assert!((2..9).contains(&sparse), "{sparse}");
 
+    // Of the nine fronds that pollarding leaves on this one, the lowest three are dry.
+    let palm = json!({"species": "California Fan Palm", "habit": "pollarded"});
+    assert_eq!(most_stems(&tree(palm)), 6);
+
     // Pruning takes the lowest fronds.
     let palm = json!({"species": "Coconut Palm", "habit": "pruned", "branches": 12});
     assert_eq!(most_stems(&tree(palm)), 8);

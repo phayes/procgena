@@ -260,6 +260,108 @@ fn droop_shows_on_a_golden_bell_with_leaf_cards_and_never_on_kerda() {
 
 #[test]
 #[ignore = "requires a GPU"]
+fn arm_settings_show_on_a_mountain_cabbage_tree_that_has_arms() {
+    let (d, q) = device();
+    let g = Generator::new(&d);
+    let grower = Grower { d, q, g };
+    let tree = crate::test_library::flora("tg_mountain_cabbage_tree");
+    let mut wrong = vec![];
+    // Some growth forms have more branches than the recipe asks for, and others break them.
+    for habit in procgena_flora::choices("habit").unwrap() {
+        for (branches, stems) in [(1, 1), (3, 1), (3, 3), (5, 5)] {
+            let settings = json!({"habit": habit, "branches": branches, "stems": stems});
+            let recipe = changed(&tree, &settings).unwrap();
+            let plain = grower.grow(&recipe).unwrap();
+            for key in ["spread", "lift"] {
+                let shown = has_effect(&recipe.flora.recipe, key);
+                let works = works(&grower, &recipe, &plain, key);
+                // The seed decides which limbs these two break, if any.
+                let maybe = key == "spread" && (habit == "lightning" || habit == "storm");
+                if shown != works && !(maybe && shown) {
+                    wrong.push(format!("{settings}: {key}, shown: {shown}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Checks one of `parts` equal shares of trees with every kind of crown.
+fn check_hidden(part: usize, parts: usize) {
+    let trees = [
+        "tg_american_beech",
+        "tg_river_red_gum",
+        "tg_serviceberry",
+        "tg_coconut_palm",
+        "tg_moriche_palm",
+        "tg_mamaku",
+        "tg_silver_tree_fern",
+        "tg_travellers_tree",
+        "tg_joshua_tree",
+        "tg_mountain_cabbage_tree",
+        "tg_dragons_blood_tree",
+        "tg_forest_cabbage_tree",
+        "tg_quiver_tree",
+        "tg_norfolk_island_pine",
+        "tg_monterey_cypress",
+        "tg_toothed_lancewood",
+        "tg_mountain_neinei",
+        "tg_kanuka",
+    ];
+    let (d, q) = device();
+    let g = Generator::new(&d);
+    let grower = Grower { d, q, g };
+    let mut wrong = vec![];
+    for key in trees.into_iter().skip(part).step_by(parts) {
+        let tree = crate::test_library::flora(key);
+        for habit in procgena_flora::choices("habit").unwrap() {
+            // These can't be pollarded yet: the first may hang the graphics card. See
+            // https://github.com/phayes/procgena/issues/63.
+            let drawn = ["tg_kanuka", "tg_mountain_neinei", "tg_toothed_lancewood"];
+            if habit == "pollarded" && drawn.contains(&key) {
+                continue;
+            }
+            let mut plants = std::collections::HashMap::new();
+            for (setting, mut needs) in growth_settings(tree.flora.recipe.height) {
+                let info = profile(&tree.flora.recipe.species).unwrap();
+                let has = |other: &str| info["settings"].get(other).is_some();
+                let settings = needs.as_object_mut().unwrap();
+                settings.retain(|other, _| has(other));
+                settings.insert("habit".into(), habit.clone());
+                let Some(mut before) = has(setting).then(|| changed(&tree, &needs)).flatten()
+                else {
+                    continue;
+                };
+                before.flora.game_level = GameLevel::Mobile;
+                if has_effect(&before.flora.recipe, setting) {
+                    continue;
+                }
+                let plain = plants
+                    .entry(needs.to_string())
+                    .or_insert_with(|| grower.grow(&before).unwrap());
+                if works(&grower, &before, plain, setting) {
+                    wrong.push(format!("{key}\t{setting}\t{needs}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn hidden_growth_settings_do_nothing_in_any_growth_form_1() {
+    check_hidden(0, 2);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn hidden_growth_settings_do_nothing_in_any_growth_form_2() {
+    check_hidden(1, 2);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
 fn growth_settings_that_show_do_something_1() {
     check(0, 4);
 }

@@ -76,9 +76,9 @@ pub fn arm_slots(recipe: &Recipe, host: &Value) -> u32 {
     }
 }
 
-/// How many branches keep their leaves. Pollarded, pruned and sparse palms lose some of their
-/// fronds. A palm whose density leaves it bare counts as if it had all its blades. Takes the
-/// same arguments as [`stem_limit`].
+/// How many branches keep living leaves. Pollarded, pruned and sparse palms lose some of their
+/// fronds, and the lowest ones of some fan palms are dry. A palm whose density leaves it bare
+/// counts as if it had all its blades. Takes the same arguments as [`stem_limit`].
 fn leafy_branches(recipe: &Recipe, host: &Value, palm: bool) -> u32 {
     let branches = recipe.branches as u32;
     if !palm {
@@ -89,13 +89,17 @@ fn leafy_branches(recipe: &Recipe, host: &Value, palm: bool) -> u32 {
     let density = recipe.density as f32;
 
     // The same rules as `keeps_frond` in `flora_basal.wesl`, in single precision like there.
+    let low = match recipe.species.as_str() {
+        _ if recipe.habit == "pruned" => 0.28,
+        "Doum Palm" => 0.217,
+        "Windmill Palm" => 0.129,
+        "California Fan Palm" => 0.302,
+        _ => 0.,
+    };
     let keeps = |i: &u32| {
         let (place, count) = (*i as f32, branches as f32);
-        let stays = match recipe.habit.as_str() {
-            "pollarded" => i.is_multiple_of(3),
-            "pruned" => place + 0.18 >= 0.28 * count,
-            _ => true,
-        };
+        let cut = recipe.habit == "pollarded" && !i.is_multiple_of(3);
+        let stays = !cut && place + 0.18 >= low * count;
         let blade = if density <= 0. {
             true
         } else if traveller {
