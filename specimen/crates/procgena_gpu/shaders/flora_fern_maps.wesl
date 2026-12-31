@@ -9,7 +9,8 @@
 // Host state for the projection, with one draw per view:
 // - viewport: the whole atlas
 // - scissor: the view's cell, inset by one pixel on every side
-// - depth: cleared to 0, compare `Greater`, with writes on
+// - depth: cleared to 0, compare `GreaterEqual`, with writes on, so the last of
+//   two equally near surfaces shows
 // - culling: none
 // - colour targets: not sRGB formats, as albedo is already encoded
 import package::flora_cover::cover_panel;

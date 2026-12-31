@@ -2,7 +2,8 @@
 // One invocation draws one independently seeded axis. Mesh panels use the
 // fourth quadrant of a projected cover atlas or the full 2x2 nature map.
 import package::flora_plants_forms as f;
-import package::flora_common::{p, tag, bone, draw, bounds, density, vertices, Vertex, skin_tag, reserve, rng, radial, unit, UP, PI};
+import package::flora_common::{p, tag, bone, draw, bounds, density, vertices, Vertex, skin_tag, rng, radial, unit, UP, PI};
+import package::flora_order::{claim, counting};
 import nibe_gpu::bits::float::ordered::{encode_ordered_vec3f, decode_ordered_vec3f};
 
 const TURN = 2.39996322972865;
@@ -75,8 +76,9 @@ fn store_vertex(i:u32,v:Sample) {
     if i>=arrayLength(&vertices) {return;}
     vertices[i]=Vertex(v.pos,2u,v.normal,axis_id,v.colour,2u,v.uv,skin_tag);
     if nature() {
-        // Nature centres each specimen using its measured bounds. Density
-        // storage is unused by these generators and cleared per request.
+        // Nature centres each specimen using its measured bounds. These are the
+        // first six numbers of `density`, which are 0 for a new plant. The
+        // places of the pieces come after them, see `flora_order`.
         let lo=encode_ordered_vec3f(-v.pos);
         let hi=encode_ordered_vec3f(v.pos);
         for(var j=0u;j<3u;j++){
@@ -146,7 +148,7 @@ fn transform(i:u32,live:u32) {
 // Stems have an open seam with a continuous normal and a separate UV.
 fn tube(a:vec3f,b:vec3f,r:f32,s:f32,c:vec3f,sides:u32) {
     let axis=unit(b-a);
-    let start=reserve(6u*sides);
+    let start=claim(6u*sides);
     // Flowers use the plain foot of the leaf's picture, and keep one tone: a stem of many short
     // tubes would look like bamboo otherwise.
     let plain=family()==2u;
@@ -155,6 +157,7 @@ fn tube(a:vec3f,b:vec3f,r:f32,s:f32,c:vec3f,sides:u32) {
     let high=select(1.0,0.03,plain);
     let panel=select(0u,2u,family()==4u);
     part(3u);
+    if counting {return;}
     var edge=ring(axis,0.0);
     var v=sample_at(a+edge*r,edge,c*bottom,panel,0.0,0.0);
     var w=sample_at(b+edge*s,edge,c*top,panel,0.0,high);
@@ -180,8 +183,9 @@ fn bead_point(at:vec3f,axis:vec3f,w:f32,h:f32,depth:f32,tint:vec3f,panel:u32,u:f
     return sample_at(pos,normal,tint*select(0.74+0.4*t,0.79+0.31*t,nature()),panel,u,t);
 }
 fn bead(at:vec3f,axis:vec3f,w:f32,h:f32,depth:f32,tint:vec3f,panel:u32,cols:u32,rows:u32) {
-    var first=reserve(rows*cols*6u);
+    var first=claim(rows*cols*6u);
     part(9u);
+    if counting {return;}
     for(var j=0u;j<rows;j++) {
         let a=f32(j)/f32(rows);
         let b=f32(j+1u)/f32(rows);
@@ -241,8 +245,9 @@ fn blade_point(b:Blade,u:f32,t:f32) -> Sample {
     return sample_at(pos,normal,tint,b.tile,u,t);
 }
 fn ribbon(b:Blade,rows:u32,cols:u32) {
-    var first=reserve(rows*cols*6u);
+    var first=claim(rows*cols*6u);
     part(select(7u,9u,b.tile==2u || (!nature() && b.tile==1u)));
+    if counting {return;}
     for(var j=0u;j<rows;j++) {
         let lo=f32(j)/f32(rows);
         let hi=f32(j+1u)/f32(rows);
