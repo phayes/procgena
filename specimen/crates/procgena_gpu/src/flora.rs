@@ -682,7 +682,7 @@ pub fn flora_limits(o: &FloraOptions, lower: bool) -> ([u32; 2], [f32; 3], f32) 
     )
 }
 
-const ENTRIES: [&str; 16] = [
+const ENTRIES: [&str; 17] = [
     "start_tree",
     "grow_crown",
     "count_sprays",
@@ -699,10 +699,18 @@ const ENTRIES: [&str; 16] = [
     "finish_plan",
     "measure_plan",
     "scale_plan",
+    "order_pieces",
 ];
-// Index of `place_plan` in `ENTRIES`. A plant with a plan runs it, then `draw_plan` and
-// `finish_plan`. A measured plant also runs `measure_plan` and `scale_plan` after `place_plan`.
+// Index of `place_plan` in `ENTRIES`. A plant with a plan runs it, then `draw_plan` twice with
+// `order_pieces` in between, and then `finish_plan`. A measured plant also runs `measure_plan`
+// and `scale_plan` after `place_plan`.
 const PLACE_PLAN: usize = 11;
+// Index of `order_pieces` in `ENTRIES`, which runs between the two passes that draw the mesh of a
+// field plant.
+const ORDER_PIECES: usize = 16;
+// How many numbers come before the places of a field plant's pieces: `STARTS` in
+// `flora_order.wesl`.
+const STARTS: u64 = 8;
 // Pieces that one workgroup of `draw_plan` draws.
 const PIECES_PER_GROUP: u64 = 64;
 // Index of `finish_plants` in `ENTRIES`, the last pass for a field plant without a plan. This
@@ -861,7 +869,14 @@ impl Flora {
         let growth = r.words();
         let params = settings("Growth recipe", &growth);
         let axes = buffer(axis_bytes, U::STORAGE | U::COPY_SRC);
-        let density = buffer(48 * 48 * 48 * 4, U::STORAGE);
+        // Field plants keep the place of each piece in the mesh here instead.
+        let density = if r.plant {
+            let pieces = r.plan.as_ref().map_or(0, |plan| plan.space.pieces);
+            STARTS + pieces.max(r.axes.into())
+        } else {
+            48 * 48 * 48
+        };
+        let density = buffer(density * 4, U::STORAGE);
         let vertices = buffer(bytes, U::STORAGE | U::VERTEX | U::COPY_SRC);
         let bounds = Bounds::default().buffer(d);
         // The draw command and the specimen's rig share a storage binding.
@@ -958,10 +973,20 @@ impl Flora {
                     run(&mut pass, PLACE_PLAN + 3, pieces as u32);
                     run(&mut pass, PLACE_PLAN + 4, 1);
                 }
+
+                // Count the vertices of each piece, give it a place in the mesh, and draw it.
+                run(&mut pass, PLACE_PLAN + 1, pieces as u32);
+                run(&mut pass, ORDER_PIECES, 1);
                 run(&mut pass, PLACE_PLAN + 1, pieces as u32);
                 run(&mut pass, PLACE_PLAN + 2, 1);
             } else if r.plant {
-                grow(&mut pass, format!("grow_{}", plants::entry(&r.p)), r.axes);
+                let entry = format!("grow_{}", plants::entry(&r.p));
+                // Cards all have the same size, so their places are known.
+                if !plants::on_cards(&r.p) {
+                    grow(&mut pass, entry.clone(), r.axes);
+                    run(&mut pass, ORDER_PIECES, 1);
+                }
+                grow(&mut pass, entry, r.axes);
             } else if r.fern {
                 run(&mut pass, 6, r.axes);
             } else {

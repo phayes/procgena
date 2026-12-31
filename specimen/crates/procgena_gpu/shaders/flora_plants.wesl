@@ -83,12 +83,17 @@ import package::flora_vines::vine;
 import package::flora_rock_daisy::rock_daisy;
 
 import package::flora_common::{draw, vertices};
+import package::flora_order::{begin_piece, end_piece, place_pieces};
 
 // Keeping these as separate entry points lets the driver compile one
 // species family on demand. A uniform switch still inlines all families.
+//
+// Those that call `start` run twice, with `order_pieces` in between, see
+// `flora_order`. `grow_cards` runs once.
 fn start(id:u32) -> bool {
     if id==0u { draw.instances=1u; }
     begin(id);
+    begin_piece(id);
     return !nature() || id<count();
 }
 
@@ -109,8 +114,13 @@ fn finish_plants(@builtin(global_invocation_id) id:vec3u){
     transform(id.x,live);
 }
 
-// A planned plant takes three passes: the first places its pieces, the second draws each of
-// them, and the last removes a plant that doesn't fit its buffers.
+// Gives each piece its place in the mesh, once all are counted.
+@compute @workgroup_size(1)
+fn order_pieces() {place_pieces();}
+
+// A planned plant takes five passes. The first puts its pieces where they grow. `draw_plan` then
+// runs twice, first to count the vertices of each piece and then to draw it, with `order_pieces`
+// in between. The last removes a plant that doesn't fit its buffers.
 @compute @workgroup_size(1)
 fn place_plan() {
     draw.instances=1u;
@@ -281,45 +291,45 @@ fn finish_plan() {
 
 @compute @workgroup_size(1)
 fn grow_flowers(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { flowers(group.x); }
+    if start(group.x) { flowers(group.x); end_piece(group.x); }
 }
 
 @compute @workgroup_size(1)
 fn grow_ferns(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { ferns(group.x); }
+    if start(group.x) { ferns(group.x); end_piece(group.x); }
 }
 
 @compute @workgroup_size(1)
 fn grow_succulent(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { succulent(group.x); }
+    if start(group.x) { succulent(group.x); end_piece(group.x); }
 }
 
 @compute @workgroup_size(1)
 fn grow_moss(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { moss(group.x); }
+    if start(group.x) { moss(group.x); end_piece(group.x); }
 }
 
 @compute @workgroup_size(1)
 fn grow_ground(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { ground(group.x); }
+    if start(group.x) { ground(group.x); end_piece(group.x); }
 }
 
 @compute @workgroup_size(1)
 fn grow_water(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { water(group.x); }
+    if start(group.x) { water(group.x); end_piece(group.x); }
 }
 
 @compute @workgroup_size(1)
 fn grow_scrub(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { scrub(group.x); }
+    if start(group.x) { scrub(group.x); end_piece(group.x); }
 }
 
 @compute @workgroup_size(1)
 fn grow_vine(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { vine(group.x); }
+    if start(group.x) { vine(group.x); end_piece(group.x); }
 }
 
 @compute @workgroup_size(1)
 fn grow_rock_daisy(@builtin(workgroup_id) group:vec3u) {
-    if start(group.x) { rock_daisy(group.x); }
+    if start(group.x) { rock_daisy(group.x); end_piece(group.x); }
 }

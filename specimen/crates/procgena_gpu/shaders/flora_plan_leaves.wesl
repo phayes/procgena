@@ -1,6 +1,6 @@
 // Shapes the toothed and lobed leaves of planned plants, with `flora_leaf_halves`. Such a leaf is
-// one piece. `begin_leaf` reads it, `begin_half` shapes one half of it, and `half_corner` then
-// gives the corners of its triangles.
+// one piece. `begin_leaf` reads it, `half_size` says how large each half is, `begin_half` shapes
+// one half, and `half_corner` then gives the corners of its triangles.
 import package::flora_common::p;
 import package::flora_plan_data::{number, state, rand, Piece};
 import package::flora_leaf_halves::{lay_sheet, lobed_half, lobed_halves, lobed_size, sheet, toothed_half, toothed_size,
@@ -50,11 +50,15 @@ fn begin_leaf(q:Piece) -> u32 {
     return select(2u,lobed_halves(lobes),has_lobes);
 }
 
-fn begin_half(h:u32) -> Half {
+// The size of each half, which is known before any is shaped.
+fn half_size() -> Half {
+    if has_lobes {return lobed_size(lobes,lobe_rows);}
+    return toothed_size(serrate,has_teeth());
+}
+fn begin_half(h:u32) {
     if has_lobes {
         lobed_half(h,lobes,lobe_rows,pleat,outline_seed);
-        return lobed_size(lobes,lobe_rows);
+    } else {
+        toothed_half(h,wide,outer,serrate,has_teeth());
     }
-    toothed_half(h,wide,outer,serrate,has_teeth());
-    return toothed_size(serrate,has_teeth());
 }
