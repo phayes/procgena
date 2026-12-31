@@ -3680,8 +3680,11 @@ and carve levels wait on it.
     queries read the same triangles. Asynchronous tile reports drive
     Studio's draw selection. Lookups test only the triangles near each
     point, through a grid made at a mesh's first lookup (issue 48; the
-    work was counted, not timed). Stream these products, and derive rest,
-    collision and TG classification from them. TG2 can use the audit without waiting for the query index.
+    work was counted, not timed). Bevy draws the committed mesh unchanged,
+    so lookups, collision and the drawn ground are one mesh; skirts cover
+    the steps between levels. Stream these products, and derive rest,
+    collision and TG classification from them. TG2 can use the audit
+    without waiting for the query index.
   - **CT8, Pecania refinement.** Each preview chunk starts with its
     ordered perimeter and nine interior anchors. Up to 32 chunks refine
     in parallel in a Pecania arena. Dense chunks batch edge splits and

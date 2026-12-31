@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use glam::DVec2;
 use procgena_terrain::ChunkKey;
 use procgena_terrain::tin::ResidentTins;
+use procgena_terrain_gpu::ResidentChunks;
 
 use crate::levels::chunks_near;
 
@@ -40,6 +41,10 @@ pub struct CollisionAnchor {
 ///   height and slope under a point.
 /// - [`triangles_within`](ResidentTins::triangles_within) gives the
 ///   triangles near a shape of your own.
+/// - For thousands of points at once, a
+///   [`GroundLookup`](procgena_terrain_gpu::GroundLookup) made from the
+///   app's `RenderDevice` looks them up in [`chunks`](Self::chunks) on the
+///   GPU.
 ///
 /// Positions are in the stream's own frame, which is the world's unless you
 /// move the stream. Ground that isn't loaded is reported as missing, never
@@ -82,6 +87,8 @@ pub struct CollisionAnchor {
 pub struct CollisionGround {
     /// The chunks loaded now.
     pub tins: ResidentTins,
+    /// The same chunks on the GPU.
+    pub chunks: ResidentChunks,
 }
 
 /// Sent when a stream's [`CollisionGround`] changes. The component already

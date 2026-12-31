@@ -54,9 +54,7 @@ fn contracts(@builtin(global_invocation_id) id: vec3u) {
     let e = edges[edge];
     let start = (id.x % 4u) * 16u;
     let first = e.first + start * e.stride;
-    // Planned chunks are joined at a denser spacing during capture.
-    // Keep an anchor every four probes to limit the span of each fan.
-    var flags = select(1u, 0x1111u, e.band >= 0.);
+    var flags = 1u;
     for (var a = 0u; a < 16u; ) {
         var b = a + 1u;
         while b < 16u && (flags & (1u << b)) == 0u { b++; }

@@ -91,6 +91,26 @@ impl Chunk {
             grid: OnceLock::new(),
         }
     }
+    /// A committed chunk of the given triangles, at revision 1.
+    #[cfg(test)]
+    pub(crate) fn committed(
+        device: &Device,
+        key: ChunkKey,
+        vertices: &[Vertex],
+        faces: &[[u32; 3]],
+    ) -> Self {
+        let mut info = Info::zeroed();
+        info.committed.vertices = vertices.len() as u32;
+        info.committed.faces = faces.len() as u32;
+        info.committed.revision = 1;
+        Self {
+            vertices: upload(device, "test vertices", vertices),
+            indices: upload(device, "test triangles", faces),
+            info: upload(device, "test info", &[info]),
+            ..Self::new(device, key)
+        }
+    }
+
     pub fn key(&self) -> ChunkKey {
         self.key
     }

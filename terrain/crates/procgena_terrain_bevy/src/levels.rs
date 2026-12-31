@@ -888,4 +888,50 @@ mod tests {
             [keys[0]]
         );
     }
+
+    #[test]
+    fn pinned_chunks_survive_the_camera_moving_and_new_ground() {
+        let mut stream = stream(&[100.0]);
+        let far = ChunkKey::new(-300, 200, 0);
+        let at = far.min_corner();
+        stream.pin(BTreeSet::from([far]), vec![at]);
+        build_all(&mut stream);
+        stream.swap();
+        let first = stream.hold().unwrap().added.remove(0).1;
+
+        // The camera moves away, twice, and then there is none at all.
+        for x in [600.0, -900.0] {
+            stream.retarget(&select(x), BTreeSet::new());
+            build_all(&mut stream);
+            stream.swap();
+        }
+        stream.retarget(&ChunkSelection::default(), BTreeSet::new());
+        stream.swap();
+        assert_eq!(stream.built.len(), 1, "only the pinned build is left");
+        assert!(stream.hold().is_none());
+        assert!(Arc::ptr_eq(&stream.held[&far], &first));
+
+        // New ground: the old is held until the new is built, even while
+        // the camera's chunks swap.
+        stream.reset();
+        stream.retarget(&select(0.0), BTreeSet::new());
+        for key in stream.wanted(&[DVec2::ZERO]).into_iter().skip(1) {
+            build(&mut stream, key);
+            stream.swap();
+            assert!(stream.hold().is_none());
+            assert!(Arc::ptr_eq(&stream.held[&far], &first));
+        }
+        build(&mut stream, far);
+        let held = stream.hold().unwrap();
+        assert_eq!((held.removed, held.added.len()), (vec![far], 1));
+        assert!(!Arc::ptr_eq(&stream.held[&far], &first));
+
+        // The anchor moves: its chunks follow it, not the camera.
+        let next = far.offset(1, 0);
+        stream.pin(BTreeSet::from([next]), vec![next.min_corner()]);
+        assert_eq!(stream.wanted(&[DVec2::ZERO])[0], next);
+        build(&mut stream, next);
+        let held = stream.hold().unwrap();
+        assert_eq!((held.removed, held.added[0].0), (vec![far], next));
+    }
 }

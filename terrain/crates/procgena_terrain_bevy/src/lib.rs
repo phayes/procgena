@@ -11,10 +11,9 @@
 //!
 //! Every chunk, at every level, is drawn from its canonical mesh: the same
 //! triangles whatever the distance or order it was built in. Chunks of the
-//! same level and neighbouring levels 0–4 share a one-metre edge profile.
-//! Beyond level 4 the spacing doubles each level. Two-sided skirts hang
-//! from chunk sides to cover steps where different profiles meet. Besides the chunks it draws, a stream
-//! builds every chunk within its level's [`BuildRadii`] around the
+//! same level meet exactly. Where levels meet, the ground can step up or
+//! down by a few pixels, and skirts hanging from the chunks' sides cover the
+//! gap. Besides the chunks it draws, a stream builds every chunk within its level's [`BuildRadii`] around the
 //! viewers, the ground placement reads. The terrain worker submits GPU
 //! sampling, carving and triangulation, then reads back the committed
 //! mesh for drawing and queries. Until it is ready, a coarser chunk holding it
@@ -408,7 +407,7 @@ fn skirt_beside(stream: &LevelStream<TinRead>, key: ChunkKey, read: &TinRead) ->
     let step = stream
         .touching(key)
         .into_iter()
-        .filter(|other| other.level != key.level && other.level.max(key.level) > 4)
+        .filter(|other| other.level != key.level)
         .filter_map(|other| {
             let other_read = stream.drawn_of(other)?;
             Some(canonical::edge_gap(
@@ -679,10 +678,14 @@ fn stream_chunks(
         if let Some(held) = state.stream.hold() {
             for &key in &held.removed {
                 collision.tins.remove(key);
+                collision.chunks.remove(key);
             }
             let added: Vec<ChunkKey> = held.added.iter().map(|(key, _)| *key).collect();
             for (_, read) in held.added {
                 collision.tins.insert(Arc::clone(&read.index));
+                if let Some(chunk) = &read.chunk {
+                    collision.chunks.insert(Arc::clone(chunk));
+                }
             }
             collision_changes.write(CollisionGroundChanged {
                 stream: entity,
@@ -1534,26 +1537,13 @@ mod tests {
         tested: u32,
     }
 
-    /// Looks up `points` (metres from the chunk's corner) on `mesh`.
-    fn gpu_lookup(
-        (device, queue): &(RenderDevice, RenderQueue),
-        generator: &procgena_terrain_gpu::Generator,
-        mesh: &procgena_terrain_gpu::GroundMesh,
-        points: &[[f32; 2]],
-    ) -> Vec<Found> {
-        use wgpu::util::DeviceExt;
-        let device = device.wgpu_device();
-        let points = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: &points
-                .iter()
-                .flatten()
-                .flat_map(|v| v.to_le_bytes())
-                .collect::<Vec<u8>>(),
-            usage: wgpu::BufferUsages::STORAGE,
-        });
+    /// Looks up world positions in `ground`'s chunks on the app's device.
+    fn gpu_lookup(app: &App, ground: &CollisionGround, points: &[DVec2]) -> Vec<Found> {
+        let device = app.world().resource::<RenderDevice>().wgpu_device();
+        let queue = app.world().resource::<RenderQueue>();
+        let lookup = procgena_terrain_gpu::GroundLookup::new(device);
         let mut encoder = device.create_command_encoder(&Default::default());
-        let hits = generator.query_mesh(&mut encoder, mesh, &points).unwrap();
+        let hits = lookup.world(&mut encoder, &ground.chunks, points).unwrap();
         let staging = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: hits.size(),
@@ -1629,16 +1619,17 @@ mod tests {
             .world_mut()
             .query::<(&CanonicalGround, &CollisionGround)>();
         let (drawn, collision) = grounds.single(app.world()).unwrap();
-        let (drawn, collision) = (drawn.tins.clone(), collision.tins.clone());
+        let (drawn, collision) = (drawn.tins.clone(), collision.clone());
+        assert_eq!(collision.chunks.len(), collision.tins.len());
         let mut chunks = app
             .world_mut()
             .query::<(&TerrainChunk, &Mesh3d, &Transform)>();
         let meshes = app.world().resource::<Assets<Mesh>>();
-        let device = gpu();
-        let generator = procgena_terrain_gpu::Generator::new(device.0.wgpu_device()).unwrap();
 
         let (mut collided, mut coarse) = (0, 0);
         let mut tested: Vec<u32> = Vec::new();
+        // The largest difference from the drawn triangles, by who answers.
+        let mut worst: BTreeMap<&str, f64> = BTreeMap::new();
         for (chunk, mesh, place) in chunks.iter(app.world()) {
             let key = chunk.key;
             let index = drawn.get(key).unwrap();
@@ -1676,43 +1667,39 @@ mod tests {
                 let along = i * width / 150;
                 points.extend([(along, 0), (along, width), (0, along), (width, along)]);
             }
-            let metres: Vec<[f32; 2]> = points
+            let world: Vec<DVec2> = points
                 .iter()
-                .map(|&(x, z)| [(x as f64 / 100.0) as f32, (z as f64 / 100.0) as f32])
+                .map(|&(x, z)| key.min_corner() + DVec2::new(x as f64, z as f64) / 100.0)
                 .collect();
-            let uploaded =
-                procgena_terrain_gpu::GroundMesh::new(device.0.wgpu_device(), index.chunk());
-            let hits = gpu_lookup(&device, &generator, &uploaded, &metres);
-
-            let held = collision.get(key);
+            let held = collision.tins.get(key).is_some();
+            let hits = held.then(|| gpu_lookup(&app, &collision, &world));
             coarse += usize::from(key.level > 0);
-            collided += usize::from(held.is_some());
-            for (&(x, z), hit) in points.iter().zip(&hits) {
-                let (x, z) = (x as f64 / 100.0, z as f64 / 100.0);
+            collided += usize::from(held);
+            for (i, &p) in world.iter().enumerate() {
+                let (x, z) = (points[i].0 as f64 / 100.0, points[i].1 as f64 / 100.0);
                 let seen = height_of(&visible, x, z);
-                let world = key.min_corner() + DVec2::new(x, z);
-                let agree = |height: f64, what: &str| {
-                    let gap = (height - seen).abs();
-                    assert!(gap < 0.002, "{what} is {gap} m off at {world} in {key}");
+                let mut compare = |who, height: f64| {
+                    let gap = worst.entry(who).or_default();
+                    *gap = gap.max((height - seen).abs());
                 };
-                agree(index.sample(world).unwrap().height, "the CPU lookup");
-                assert_eq!(hit.revision, 1);
-                agree(hit.height.into(), "the GPU lookup");
-                agree(height_of(&solid, x, z), "the collider");
-                tested.push(hit.tested);
+                compare("the CPU lookup", index.sample(p).unwrap().height);
+                compare("the collider", height_of(&solid, x, z));
 
                 // Collision answers where it is loaded: a neighbour owns
                 // the chunk's far sides.
-                if held.is_some()
-                    && let Some(sample) = collision.sample(world)
-                {
-                    agree(sample.height, "the collision ground");
-                    let above = DVec3::new(world.x, seen + 50.0, world.y);
-                    let ray = collision.cast_ray(above, DVec3::NEG_Y, 100.0);
-                    agree(ray.unwrap().unwrap().point.y, "the ray");
-                }
+                let Some(hits) = &hits else { continue };
+                let sample = collision.tins.sample(p);
+                assert_eq!(hits[i].revision != 0, sample.is_some(), "{p}");
+                let Some(sample) = sample else { continue };
+                compare("the GPU lookup", hits[i].height.into());
+                tested.push(hits[i].tested);
+                compare("the collision ground", sample.height);
+                let above = DVec3::new(p.x, seen + 50.0, p.y);
+                let ray = collision.tins.cast_ray(above, DVec3::NEG_Y, 100.0);
+                compare("a ray", ray.unwrap().unwrap().point.y);
             }
         }
+        eprintln!("largest differences in metres: {worst:?}");
         let mean = f64::from(tested.iter().sum::<u32>()) / tested.len() as f64;
         let most = tested.iter().max().unwrap();
         eprintln!("{collided} chunks collided with, {coarse} coarser ones");
@@ -1721,6 +1708,17 @@ mod tests {
             tested.len()
         );
         assert!(collided > 5 && coarse > 5);
+
+        // The GPU reads the very triangles drawn. The CPU rounds their
+        // heights to whole centimetres.
+        for (who, gap) in worst {
+            let allowed = if who == "the GPU lookup" {
+                0.001
+            } else {
+                0.0055
+            };
+            assert!(gap < allowed, "{who} is up to {gap} m off");
+        }
     }
 
     #[test]
@@ -1794,6 +1792,29 @@ mod tests {
             (landed.y - height).abs() < 0.02,
             "{landed} is not at {height}"
         );
+
+        // Thousands of points at once on the GPU find the same level-0
+        // ground, and say where none is loaded.
+        let held = app.world().get::<CollisionGround>(stream).unwrap().clone();
+        let points: Vec<DVec2> = (0..4000)
+            .map(|i| at + DVec2::new(f64::from(i % 80) - 40.0, f64::from(i / 80) - 25.0) * 3.0)
+            .collect();
+        let (mut loaded, mut empty) = (0, 0);
+        for (&p, found) in points.iter().zip(gpu_lookup(&app, &held, &points)) {
+            match held.tins.sample(p) {
+                Some(sample) => {
+                    assert_eq!(sample.chunk.level, 0);
+                    assert!(found.revision != 0, "{p}");
+                    assert!((f64::from(found.height) - sample.height).abs() < 0.0055);
+                    loaded += 1;
+                }
+                None => {
+                    assert_eq!(found.revision, 0, "{p}");
+                    empty += 1;
+                }
+            }
+        }
+        assert!(loaded > 1000 && empty > 1000, "{loaded} and {empty}");
 
         // A camera far away draws its own ground and changes nothing here.
         let camera = app

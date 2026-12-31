@@ -20,7 +20,7 @@ pub use field::{
     SAMPLE_BLOCK, Source, SurveyDetail, SurveyMemory,
 };
 pub use gpu::SHADERS;
-pub use lookup::{GroundMesh, Hit};
+pub use lookup::{GroundLookup, Hit, ResidentChunks};
 pub use mesh::{BuildProgress, Chunk, Info, PROFILE, Refinement, Report, Vertex};
 
 /// Reusable pipelines and single-tile scratch. [Generator::begin_build]
@@ -29,6 +29,7 @@ pub struct Generator {
     device: wgpu::Device,
     k: gpu::Kernels,
     scratch: mesh::Scratch,
+    lookup: GroundLookup,
 }
 
 impl Generator {
@@ -47,9 +48,11 @@ impl Generator {
                     .into(),
             );
         }
+        let k = gpu::Kernels::new(device);
         Ok(Self {
             device: device.clone(),
-            k: gpu::Kernels::new(device),
+            lookup: GroundLookup::from_kernels(device, &k),
+            k,
             scratch: mesh::Scratch::new(device, 1),
         })
     }

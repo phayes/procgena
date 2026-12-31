@@ -1,7 +1,7 @@
 //! Stream jobs submit on Bevy's device on the existing terrain worker.
 //! Only accepted geometry is copied out for canonical queries and Bevy
 //! Mesh assets. A renderer without compute cannot produce a stream.
-use std::sync::{OnceLock, mpsc};
+use std::sync::{Arc, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 use bevy::render::renderer::{RenderDevice, RenderQueue};
@@ -75,7 +75,7 @@ impl TerrainDevice {
             }
         }
         let depth = skirt_depth(key);
-        let capture = generator.capture(&mut encoder, &field, ground, &chunk, revision, depth)?;
+        let capture = generator.capture(&mut encoder, &field, &chunk, revision, depth)?;
         let (done, result) = mpsc::sync_channel(1);
         encoder.map_buffer_on_submit(capture.staging(), wgpu::MapMode::Read, .., move |status| {
             let _ = done.send(status);
@@ -85,11 +85,14 @@ impl TerrainDevice {
             .recv()
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;
-        TinRead::from_gpu(
+        let mut read = TinRead::from_gpu(
             key,
             ground.mesh_tolerance().content_hash(),
             depth,
             capture.read()?,
-        )
+        )?;
+        // Things collide with level 0, so only it is looked up on the GPU.
+        read.chunk = (key.level == 0).then(|| Arc::new(chunk));
+        Ok(read)
     }
 }

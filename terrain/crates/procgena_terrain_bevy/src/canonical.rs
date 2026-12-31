@@ -15,7 +15,7 @@ use procgena_terrain::tin::{ContractCache, TinError, TinTolerance, build_chunk_w
 #[cfg(test)]
 use procgena_terrain::{ChunkError, ChunkFeature, ChunkSamples, ChunkSource, FeatureKind};
 use procgena_terrain::{ChunkKey, ChunkMesh, FeatureLevel, Transitions, WaterMesh};
-use procgena_terrain_gpu::Captured;
+use procgena_terrain_gpu::{Captured, Chunk};
 
 use crate::levels::Ground;
 
@@ -30,9 +30,6 @@ use crate::levels::Ground;
 /// drawn now, which follow the viewers, and never builds or reads ground to
 /// answer. When the drawn ground changes, the stream sends a
 /// [`TerrainChanged`](crate::TerrainChanged) naming where.
-///
-/// To look up many points at once on the GPU, upload a chunk with
-/// [`GroundMesh`](procgena_terrain_gpu::GroundMesh).
 #[derive(Component, Debug, Clone, Default)]
 pub struct CanonicalGround {
     /// The drawn chunks.
@@ -44,6 +41,8 @@ pub(crate) struct TinRead {
     pub(crate) index: Arc<TinIndex>,
     draw: Draw,
     water: Option<WaterMesh>,
+    /// The same mesh on the GPU, kept at level 0 for lookups there.
+    pub(crate) chunk: Option<Arc<Chunk>>,
 }
 
 enum Draw {
@@ -89,7 +88,6 @@ impl TinRead {
         for (i, v) in vertices.iter().enumerate() {
             let [x, y, z] = v.position;
             let h = CmHeight::from_m(f64::from(y)).ok_or("Invalid GPU terrain height")?;
-            let position = Vec3::new(x, h.to_m() as f32, z);
             records.push((
                 i,
                 TinVertex {
@@ -98,7 +96,7 @@ impl TinRead {
                     h,
                 },
             ));
-            mesh.positions.push(position);
+            mesh.positions.push(Vec3::new(x, y, z));
             mesh.normals.push(Vec3::from_array(v.normal));
         }
         records.sort_unstable_by_key(|(_, v)| (v.z, v.x));
@@ -157,6 +155,7 @@ impl TinRead {
                 depth,
             },
             water,
+            chunk: None,
         })
     }
 
@@ -194,6 +193,7 @@ impl TinRead {
             index: Arc::new(TinIndex::new(Arc::new(chunk))),
             draw: Draw::Reference(normals),
             water,
+            chunk: None,
         })
     }
 
@@ -235,7 +235,7 @@ impl Ground for TinRead {
 
 /// The largest height difference between `a` (drawn for chunk `a_key`) and
 /// `b` (for `b_key`) along the stretch of side they share, sampled at the
-/// finer chunk's edge spacing; 0 if they share no stretch of side.
+/// finer chunk's spacing; 0 if they share no stretch of side.
 pub(crate) fn edge_gap(
     (a_key, a): (ChunkKey, &impl Ground),
     (b_key, b): (ChunkKey, &impl Ground),
@@ -250,8 +250,8 @@ pub(crate) fn edge_gap(
     if !(along.x == 0.0 && along.y > 0.0 || along.y == 0.0 && along.x > 0.0) {
         return 0.0;
     }
-    let level = a_key.level.min(b_key.level);
-    let step = f64::from(1u32 << level.saturating_sub(4));
+    // Both edges bend only at the finer chunk's sample spacing.
+    let step = a_key.step().min(b_key.step());
     let samples = (along.length() / step).round() as usize;
     // A point on the shared side, nudged 1 cm into each chunk, since a
     // chunk owns only some of its sides.

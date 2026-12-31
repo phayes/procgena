@@ -45,15 +45,20 @@ A chunk's first `query` after a build sorts its triangles into a grid of
 32 × 32 squares, on the GPU and in the same encoder. Each point is then
 tested only against the triangles touching its square. `Hit::tested` says
 how many that was. The grid takes 200 KB for each chunk you look up, and
-nothing for the others. It lists up to 49,152 entries. A mesh needing more
-is still answered correctly, by testing every triangle.
+nothing for the others. A mesh whose triangles crowd the grid gets fewer,
+larger squares.
 
-`query` answers from the mesh this crate builds, which is what Studio
-draws. `capture` adds vertices along the chunk's border and rounds heights
-to centimetres, so a captured mesh can differ from it by up to the mesh
-tolerance near the border. To look up a captured mesh, such as one
-`procgena_terrain_bevy` draws, upload its `TinChunk` as a `GroundMesh` and
-call `query_mesh`.
+To look up points across many chunks at once, put the chunks in a
+`ResidentChunks` and call `GroundLookup::world` with world positions. Each
+point is answered by the chunk that owns it. Revision zero means that chunk
+isn't there. `procgena_terrain_bevy` keeps such a set around everything
+that collides with the ground, in `CollisionGround::chunks`.
+
+There is one ground: lookups read the same triangles that are drawn, and
+`capture` copies those triangles to the CPU unchanged. A point on an edge
+shared by several triangles goes to the same one on the CPU and the GPU.
+The CPU's lookups (`TinIndex`) round heights to whole centimetres, so they
+can differ from the GPU's by up to 5 mm.
 
 ## Classifying committed geometry
 
@@ -120,14 +125,13 @@ geometry (see the [design](../../../docs/implicit-region-blending.md)).
 `sample_blended_area` gives the same ground at a rectangle of points of
 any spacing, as a buffer of height and elevation pairs, and
 `read_blended_heights` reads those heights back to the CPU, waiting for
-them, for tools and pictures. `sample_ground`
-and `capture` take a `Ground`, which is a whole World or one `Terrain`
-with its rivers and roads. A World's blended ground has neither.
+them, for tools and pictures. `sample_ground` takes a `Ground`, which is a
+whole World or one `Terrain` with its rivers and roads. A World's blended
+ground has neither.
 
 - Meshes follow the ground to within the World's `mesh_tolerance`. Chunks
-  of one level built on their own, in any order, meet exactly, as do
-  chunks of different levels through level 4. Beyond that, a chunk's
-  skirts cover the step to a neighbour of another level.
+  of one level built on their own, in any order, meet exactly. Chunks of
+  different levels can meet at a step, which a chunk's skirts cover.
 - Supply a `procgena_terrain::lookup::BlendSource`: the World's region
   graph, seed and elevation, and the validated, world-scaled settings of
   the terrain in each region. Every terrain's noise comes from the
