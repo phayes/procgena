@@ -1048,6 +1048,11 @@ mod tests {
         let karo = shown(&mut editor, "tg_karo", &[("habit", "pollarded".into())]);
         assert_eq!(listed(&karo), [true, false, false]);
         assert!(karo.contains_key("One, as it is pollarded"));
+        // The same goes for one that has only one stem to begin with.
+        let edits = [("stems", 1.into()), ("habit", "pollarded".into())];
+        let karo = shown(&mut editor, "tg_karo", &edits);
+        assert_eq!(listed(&karo), [true, false, false]);
+        assert!(karo.contains_key("One, as it is pollarded"));
 
         // A gum has only full trunks, and a young toothed lancewood is a single pole.
         let gum = shown(&mut editor, "tg_river_red_gum", &[("stems", 2.into())]);
@@ -1075,6 +1080,32 @@ mod tests {
                 assert_eq!(listed(&tree), [false; 3], "{key}");
             }
         }
+    }
+
+    #[test]
+    fn changed_settings_that_do_nothing_stay_among_the_changes() {
+        let mut editor = Editor::new(Library::open(None));
+        let mut frame = panel();
+        let id = editor.library.find("flora", "tg_american_beech", true);
+        editor.select(id.unwrap());
+
+        // The angle of full trunks does nothing to a tree with only one.
+        let mut beech = editor.library.current().saved.clone();
+        flora::apply(&mut beech, "stemAngle", 40.into());
+        flora::apply(&mut beech, "radius", 0.5.into());
+        editor.library.selected().edit(beech, false);
+        let mut shows = |editor: &mut Editor, label: &str| {
+            frame(editor, vec![]);
+            frame(editor, vec![]).contains_key(label)
+        };
+        assert!(!shows(&mut editor, "Stem angle"));
+
+        // The angle is still listed as a change, but not the settings that are as they were.
+        editor.inspector.changed = true;
+        assert!(shows(&mut editor, "Stem angle"));
+        assert!(!shows(&mut editor, "Stem spacing"));
+        editor.inspector.changed = false;
+        assert!(!shows(&mut editor, "Stem angle"));
     }
 
     #[test]

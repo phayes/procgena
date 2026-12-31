@@ -97,9 +97,10 @@ The original imported bigleaf maple is `tg_bigleaf_maple_treegen`. Choose
 `tg_bigleaf_maple_medium` for a single winding trunk.
 
 `stems` is how many stems a tree has, from 1 to 16. Each species starts with the
-number that it has in nature. Every stem carries at least one branch, so a tree
-never has more stems than `branches`. With two or more, these settings shape
-them:
+number that it has in nature. Every stem carries at least one branch with leaves,
+so a tree never has more stems than `branches`. A pollarded or pruned palm keeps
+only some of its fronds, and a fan palm with a low `density` has fewer blades, so
+these can have fewer stems. With two or more, these settings shape them:
 
 - `stemForm: slender` grows one trunk with thinner stems around it that lean
   outwards, each with a part of the crown. `stemForm: trunks` grows full trunks

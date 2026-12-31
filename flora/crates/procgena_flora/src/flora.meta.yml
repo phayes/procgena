@@ -25,7 +25,7 @@ settings:
   recipe.spread: {label: Spread, description: Width of the crown., range: [0.05, 2.5], step: 0.01}
   recipe.stems: {label: Stems, description: "How many stems the tree has, up to its number of branches.", range: [1, 16], step: 1}
   recipe.stemAngle: {label: Stem angle, description: Greatest angle in degrees between full trunks and the vertical., range: [0, 90], step: 1}
-  recipe.stemSpacing: {label: Stem spacing, description: Distance in metres between neighbouring stems. At zero they share one base., range: [0, 3], step: 0.001}
+  recipe.stemSpacing: {label: Stem spacing, description: "Distance in metres between neighbouring stems, at most 0.6 for a shrub. At zero they share one base.", range: [0, 3], step: 0.001}
   recipe.stemForm: {label: Stem form, description: "What the stems are like. Slender stems of a tree lean out with a part of the crown each, and full trunks share one crown. Wands of a shrub are long and hardly fork, with short leafy branches.", choices: [{label: Slender, value: slender}, {label: Full trunks, value: trunks}, {label: Native, value: native}, {label: Wand, value: wand}]}
   recipe.newGrowth: {label: New growth, description: How bright and yellow young leaves are at the ends of wands., range: [0, 1], step: 0.01}
   recipe.shoots: {label: Shoots, description: Shoots per fork. Zero uses the species value., range: [0, 12], step: 1}

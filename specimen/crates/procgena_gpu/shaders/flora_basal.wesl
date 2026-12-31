@@ -134,6 +134,43 @@ fn leader_count()->u32 {
     return max(w.canes,w.crown_stems);
 }
 
+// Whether limb `i` is the first on one of several stems.
+fn leads_stem(i:u32)->bool {
+    let stems=leader_count();
+    return stems>1u && i<stems;
+}
+
+// Whether frond `i` of a fan palm or a traveller's tree has a blade. A sparse plant has fewer
+// blades.
+fn has_blade(i:u32)->bool {
+    let w=p.s;
+    if w.traveller!=0u {return i<u32(floor(f32(p.branches)*min(1.0,p.density/1.45)+0.5));}
+    return w.fan==0u || fract(f32(i)*0.754877666)<p.density/1.8;
+}
+
+// Whether frond `i` is sure to stay with its leaves on a pollarded, pruned or sparse palm.
+// `leafy_branches` in the flora crate counts these.
+fn keeps_frond(i:u32)->bool {
+    let w=p.s;
+    let cut=(w.habit==5u && i%3u!=0u) || (w.habit==6u && f32(i)+0.18<0.28*f32(p.branches));
+    return !cut && has_blade(i);
+}
+
+// The stem that holds frond `i` of a palm or a tree fern. Fronds take turns, and those that
+// are missing are passed over if only some of the stems would have any.
+fn frond_leader(i:u32)->u32 {
+    let stems=leader_count();
+    if stems<2u {return leader(i);}
+    var held=0u;
+    var turn=0u;
+    for(var k=0u;k<p.branches;k++){
+        if !keeps_frond(k) {continue;}
+        held|=1u<<(k%stems);
+        turn+=u32(k<i);
+    }
+    return leader(select(turn,i,held==0u || countOneBits(held)==stems));
+}
+
 // Foot of a slender stem that leans along `step`, `share` times as far from the middle as the
 // stems of its tree are on average.
 fn spaced_foot(step:vec3f,share:f32)->vec3f {
@@ -318,5 +355,11 @@ fn trunk() {
     }
     if w.fern.grows!=0u {stain_stems();}
     axes[0].bud_seed=state;
-    if w.drawn==FEROX || (w.joshua+w.tuft!=0u && w.habit!=5u) {mark_spray(0u,axis_at(0u,1.0),0.0,1.0);}
+    // Every trunk of these ends in a head of leaves.
+    if w.drawn==FEROX || (w.joshua+w.tuft!=0u && w.habit!=5u) {
+        for(var i=0u;i<leader_count();i++){
+            let id=leader(i);
+            mark_spray(id,axis_at(id,1.0),0.0,1.0);
+        }
+    }
 }

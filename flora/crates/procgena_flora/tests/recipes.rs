@@ -221,6 +221,100 @@ fn trees_start_with_the_stems_of_their_species() {
     assert!(import_treegen(&gum.to_string()).is_err());
 }
 
+/// The species that have several stems in nature, with their number.
+const NATURAL_STEMS: [(&str, u32); 50] = [
+    // Shrubby trees that branch from the ground.
+    ("Swamp Paperbark", 6),
+    ("Kermes Oak", 7),
+    ("Water Birch", 6),
+    ("Grey Willow", 7),
+    ("Almond Willow", 7),
+    ("Basket Willow", 9),
+    ("Lemon Thorn", 7),
+    ("Lemon Pistil-bush", 7),
+    ("African Linden", 6),
+    ("Sandpaper Fig", 8),
+    ("Natal Plum", 9),
+    ("Dune Poison Bush", 8),
+    ("Candle Thorn", 7),
+    ("Karoo Kuni-bush", 8),
+    ("White Raisin", 6),
+    ("Donkey Berry", 9),
+    ("Small Lavender Croton", 5),
+    ("Flame Thorn", 6),
+    ("Common Sourberry", 8),
+    ("Puzzle Bush", 8),
+    ("Whau", 3),
+    ("Māhoe", 3),
+    ("Five Finger", 2),
+    ("Patē", 3),
+    ("Kānuka", 3),
+    ("Ngaio", 2),
+    ("Karo", 3),
+    ("Māpou", 4),
+    ("Houpara", 4),
+    ("Large-leaved Kōwhai", 2),
+    ("Akiraho", 3),
+    // Palms and a tree fern that grow in clumps.
+    ("Golden Cane Palm", 5),
+    ("Madagascar Cane Palm", 2),
+    ("Baron’s Palm", 4),
+    ("Bactris major", 6),
+    ("Cape Date Palm", 4),
+    ("Whekī", 3),
+    // Trees whose other stems leave the foot of the first.
+    ("Grey Mangrove", 3),
+    ("Black Mangrove", 3),
+    ("Paper Birch", 3),
+    ("Himalayan Birch", 3),
+    ("River Birch", 3),
+    ("Black Alder", 3),
+    ("Açaí Palm", 3),
+    ("Mountain Birch", 3),
+    ("Andean Polylepis", 3),
+    ("Polylepis", 3),
+    ("Polylepis reticulata", 3),
+    ("Polylepis incana", 3),
+    ("Polylepis pauta", 3),
+];
+
+#[test]
+fn species_keep_their_natural_number_of_stems() {
+    let several: std::collections::BTreeMap<_, _> = NATURAL_STEMS.into();
+    for species in several.keys() {
+        assert!(procgena_flora::profile(species).is_some(), "{species}");
+    }
+    for species in procgena_flora::species() {
+        let kind = &procgena_flora::profile(species).unwrap()["plantKind"];
+        if kind == "tree" {
+            let stems = tree(json!({"species": species})).stems;
+            let expected = several.get(species).copied().unwrap_or(1);
+            assert_eq!(stems, expected, "{species}");
+        }
+    }
+}
+
+#[test]
+fn a_palm_has_no_more_stems_than_leafy_fronds() {
+    let most = |species: &str, habit: &str, density: f64| {
+        let settings =
+            json!({"species": species, "habit": habit, "branches": 24, "density": density});
+        most_stems(&tree(settings))
+    };
+    // Pollarding halves the 24 fronds to 12, and leaves every third of those.
+    assert_eq!(most("Coconut Palm", "natural", 1.), 16);
+    assert_eq!(most("Coconut Palm", "pollarded", 1.), 4);
+
+    // A sparse fan palm has fewer blades. One without any is bare however many stems it has.
+    let [bare, sparse, full] = [0., 0.4, 1.8].map(|n| most("Moriche Palm", "natural", n));
+    assert_eq!((bare, full), (16, 16));
+    assert!((2..9).contains(&sparse), "{sparse}");
+
+    // Pruning takes the lowest fronds.
+    let palm = json!({"species": "Coconut Palm", "habit": "pruned", "branches": 12});
+    assert_eq!(most_stems(&tree(palm)), 8);
+}
+
 #[test]
 fn every_species_can_grow_the_stems_that_it_starts_with() {
     for species in procgena_flora::species() {

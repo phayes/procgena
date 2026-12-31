@@ -10,7 +10,8 @@ use serde_json::Value;
 /// is true for a setting that has nothing to do with growth.
 ///
 /// A setting that waits for another one counts as doing something, as `cutAngle` does before
-/// `cutHeight` is set.
+/// `cutHeight` is set. So does `stemForm` on a pollarded tree with one slender stem, which can
+/// have more as full trunks.
 ///
 /// Use this to leave out controls that would do nothing.
 pub fn has_effect(recipe: &Recipe, setting: &str) -> bool {
@@ -35,6 +36,10 @@ pub fn has_effect(recipe: &Recipe, setting: &str) -> bool {
         "droop" if recipe.species == "Golden Bell" => !recipe.uses_sprigs(),
         "start" | "lift" | "irregularity" if recipe.stem_form == "wand" => {
             wand_effect(recipe, info, setting)
+        }
+        // The first branch of each stem is its head, and only the others are arms.
+        "spread" | "lift" if !info["crown"]["tuft"].is_null() => {
+            recipe.branches as u32 > grown_stems(recipe)
         }
         _ => Crown::of(&recipe.species, info).goes_by(setting),
     }
@@ -77,7 +82,11 @@ fn stem_effect(recipe: &Recipe, info: &Value, setting: &str) -> bool {
     };
     match setting {
         "stems" => counted && most_stems(recipe) > 1,
-        "stemForm" => info["choices"]["stemForm"].is_array() && several(&as_trunks()),
+        "stemForm" => {
+            // A tree that is held to one slender stem can still have several full trunks.
+            let held = counted && most_stems(recipe) == 1 && most_stems(&as_trunks()) > 1;
+            info["choices"]["stemForm"].is_array() && (held || several(&as_trunks()))
+        }
         "stemSpacing" => several(recipe),
         _ => recipe.stem_form != "slender" && several(recipe),
     }
@@ -110,6 +119,7 @@ enum Crown {
     Dragon,
     /// Upright forks with a few large leaves each.
     Rosettes,
+    /// Forks of a quiver tree, which split in two again and again up to a rosette each.
     Quiver,
     /// Whorls of the monkey puzzle and its kin.
     Araucaria,
@@ -171,11 +181,8 @@ impl Crown {
             "forks" => matches!(self, Fan | TreeFern | Traveller | Pole | Candelabrum),
             "shoots" => !matches!(self, Boughs | Gum),
             "start" => matches!(self, Canes | TreeFern | SilverFern | Traveller | Tuft),
-            "spread" => matches!(self, Tuft | Pole),
-            "lift" => matches!(
-                self,
-                Canes | Traveller | Tuft | Rosettes | Pole | Candelabrum
-            ),
+            "spread" => matches!(self, Pole),
+            "lift" => matches!(self, Canes | Traveller | Rosettes | Pole | Candelabrum),
             "irregularity" => !matches!(self, Boughs | Dragon | Rosettes | Araucaria | Monterey),
             "crownDome" => !matches!(self, Boughs),
             "droop" => matches!(self, Canes | Pole | Candelabrum),

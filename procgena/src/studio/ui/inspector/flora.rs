@@ -413,9 +413,12 @@ pub(super) fn show(
                         {
                             return false;
                         }
-                        // Leave out settings that would do nothing. A tree that decides on
-                        // its stems itself says so in place of the slider.
+                        // Leave out settings that would do nothing, unless one shows up among
+                        // the changes, where it can be restored. A tree that decides on its
+                        // stems itself says so in place of the slider.
+                        let edited = changed && get(next, k) != get(saved, k);
                         if let Some(recipe) = &recipe
+                            && !edited
                             && !has_effect(recipe, k)
                             && (k != "stems" || stems_note(recipe).is_none())
                         {

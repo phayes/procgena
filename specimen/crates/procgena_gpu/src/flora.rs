@@ -645,7 +645,8 @@ impl Request {
                 || woody::tuft(p) > 0)
                 && p.habit != "pollarded"
             {
-                rosette
+                // One head at the top of each stem.
+                u64::from(p.stems.max(1)) * rosette
             } else {
                 0
             };

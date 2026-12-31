@@ -5,6 +5,7 @@ use flora_rig::{Joint, read_joints};
 use procgena_flora::{FloraRecipe, GameLevel, Recipe, has_effect, is_integer, profile};
 use serde_json::{Value, json};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 
 /// The growth settings, each with the other settings that it needs to do anything to a plant of
 /// this height.
@@ -154,22 +155,28 @@ fn works(grower: &Grower, before: &FloraRecipe, plain: &Grown, key: &str) -> boo
     })
 }
 
-/// Checks one of `parts` equal shares of the species.
-fn check(part: usize, parts: usize) {
-    let (d, q) = device();
-    let g = Generator::new(&d);
-    let grower = Grower { d, q, g };
+/// The first built-in recipe of every species of these kinds, such as `tree`.
+pub(super) fn species_of(kinds: &[&str]) -> Vec<Arc<FloraRecipe>> {
     let library = crate::test_library::library();
     let mut seen = std::collections::HashSet::new();
     let mut species = vec![];
     for entry in library.entries("flora") {
         let recipe = crate::test_library::flora(&entry.key);
         let info = profile(&recipe.flora.recipe.species).unwrap();
-        let woody = info["plantKind"] == "tree" || info["plantKind"] == "shrub";
-        if woody && seen.insert(recipe.flora.recipe.species.clone()) {
+        let wanted = kinds.iter().any(|&kind| info["plantKind"] == kind);
+        if wanted && seen.insert(recipe.flora.recipe.species.clone()) {
             species.push(recipe);
         }
     }
+    species
+}
+
+/// Checks one of `parts` equal shares of the species.
+fn check(part: usize, parts: usize) {
+    let (d, q) = device();
+    let g = Generator::new(&d);
+    let grower = Grower { d, q, g };
+    let species = species_of(&["tree", "shrub"]);
 
     let mut wrong = vec![];
     for recipe in species.iter().skip(part).step_by(parts) {
@@ -181,37 +188,51 @@ fn check(part: usize, parts: usize) {
             if info["settings"].get(key).is_none() {
                 continue;
             }
-            // Leave out what the species has no setting for.
-            let mut needs = needs;
-            let has = |other: &String| info["settings"].get(other).is_some();
-            needs.as_object_mut().unwrap().retain(|other, _| has(other));
-            let Some(before) = changed(recipe, &needs) else {
-                continue;
-            };
-            let shown = has_effect(&before.flora.recipe, key);
-            // The simpler plants of a low level are quick to grow, and nearly always tell.
-            // Only droop needs the plant's own level, since the leaves of each level differ.
-            let own = [recipe.flora.game_level];
-            let levels = if key == "droop" {
-                &own[..]
-            } else {
-                &[GameLevel::Mobile, GameLevel::Full]
-            };
-            let works = levels.iter().any(|&level| {
-                let mut before = before.clone();
-                before.flora.game_level = level;
-                let plain = plants
-                    .entry(format!("{level:?} {needs}"))
-                    .or_insert_with(|| grower.grow(&before).unwrap());
-                works(&grower, &before, plain, key)
-            });
-            if shown != works {
-                let is = if shown {
-                    "shown, but does nothing"
-                } else {
-                    "hidden, but works"
+            // A setting that is hidden must also do nothing with more branches or stems, or show
+            // with those.
+            let branches = recipe.flora.recipe.branches;
+            let more = [
+                json!({}),
+                json!({"branches": branches + 3}),
+                json!({"stems": 3}),
+            ];
+            for (case, more) in more.iter().enumerate() {
+                // Leave out what the species has no setting for.
+                let mut needs = needs.clone();
+                let settings = needs.as_object_mut().unwrap();
+                settings.extend(more.as_object().unwrap().clone());
+                settings.retain(|other, _| other != key && info["settings"].get(other).is_some());
+                let Some(before) = changed(recipe, &needs) else {
+                    continue;
                 };
-                wrong.push(format!("{name}\t{key}\t{is}"));
+                let shown = has_effect(&before.flora.recipe, key);
+                // The simpler plants of a low level are quick to grow, and nearly always tell.
+                // Only droop needs the plant's own level, since the leaves of each level differ.
+                let own = [recipe.flora.game_level];
+                let levels = match key {
+                    "droop" => &own[..],
+                    _ if case > 0 && !shown => &[GameLevel::Mobile],
+                    _ => &[GameLevel::Mobile, GameLevel::Full],
+                };
+                let works = levels.iter().any(|&level| {
+                    let mut before = before.clone();
+                    before.flora.game_level = level;
+                    let plain = plants
+                        .entry(format!("{level:?} {needs}"))
+                        .or_insert_with(|| grower.grow(&before).unwrap());
+                    works(&grower, &before, plain, key)
+                });
+                if shown != works {
+                    let is = if shown {
+                        "shown, but does nothing"
+                    } else {
+                        "hidden, but works"
+                    };
+                    wrong.push(format!("{name}\t{key}\t{is}\t{needs}"));
+                }
+                if case == 0 && shown {
+                    break;
+                }
             }
         }
     }

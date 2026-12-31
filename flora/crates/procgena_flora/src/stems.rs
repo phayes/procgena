@@ -30,9 +30,12 @@ pub fn stem_count(species: &str) -> StemCount {
 }
 
 /// The number of stems that a tree grows. It is less than the recipe's `stems` if the tree has
-/// too few branches for that, since every stem and scaffold arm needs one, and 1 for a pollarded
-/// tree with slender stems. It is also 1 for a species whose [`stem_count`] is not
-/// [`StemCount::Recipe`], however many stems its crown has.
+/// too few branches for that, since every stem and scaffold arm needs one that keeps its leaves.
+///
+/// It is 1 for a pollarded tree with slender stems, except for a species that
+/// [grows them in its own way](grows_own_stems), such as a birch or a palm that grows in clumps.
+/// It is also 1 for a species whose [`stem_count`] is not [`StemCount::Recipe`], however many
+/// stems its crown has.
 pub fn grown_stems(recipe: &Recipe) -> u32 {
     Settings::new(recipe).stems
 }
@@ -73,9 +76,42 @@ pub fn arm_slots(recipe: &Recipe, host: &Value) -> u32 {
     }
 }
 
-/// The most stems that `stems` can give a tree: as many as it has branches for, or 1 if its
-/// species doesn't go by the setting. Takes the same arguments as [`arm_count`].
-pub(crate) fn stem_limit(recipe: &Recipe, host: &Value) -> u32 {
+/// How many branches keep their leaves. Pollarded, pruned and sparse palms lose some of their
+/// fronds. A palm whose density leaves it bare counts as if it had all its blades. Takes the
+/// same arguments as [`stem_limit`].
+fn leafy_branches(recipe: &Recipe, host: &Value, palm: bool) -> u32 {
+    let branches = recipe.branches as u32;
+    if !palm {
+        return branches;
+    }
+    let traveller = recipe.species == "Traveller’s Tree";
+    let fan = host["settings"]["shape"] == "pleated";
+    let density = recipe.density as f32;
+
+    // The same rules as `keeps_frond` in `flora_basal.wesl`, in single precision like there.
+    let keeps = |i: &u32| {
+        let (place, count) = (*i as f32, branches as f32);
+        let stays = match recipe.habit.as_str() {
+            "pollarded" => i.is_multiple_of(3),
+            "pruned" => place + 0.18 >= 0.28 * count,
+            _ => true,
+        };
+        let blade = if density <= 0. {
+            true
+        } else if traveller {
+            place < (count * (density / 1.45).min(1.) + 0.5).floor()
+        } else {
+            !fan || (place * 0.754_877_7).fract() < density / 1.8
+        };
+        stays && blade
+    };
+    (0..branches).filter(keeps).count() as u32
+}
+
+/// The most stems that `stems` can give a tree: as many as it has leafy branches for, or 1 if
+/// its species doesn't go by the setting. Pass `recipe` as it is after the growth habit has
+/// changed it, the profile of its species as `host`, and whether it is a palm or a tree fern.
+pub(crate) fn stem_limit(recipe: &Recipe, host: &Value, palm: bool) -> u32 {
     // A young toothed lancewood has no branches: it is a bare pole.
     let pole = host["crown"]["draw"] == "ferox";
     if pole || stem_count(&recipe.species) != StemCount::Recipe {
@@ -85,7 +121,7 @@ pub(crate) fn stem_limit(recipe: &Recipe, host: &Value) -> u32 {
     // one before its weakest gets any.
     let arms = arm_slots(recipe, host);
     let second = u32::from(arms > 0 && host["scaffold"]["adultLength"].is_number());
-    let branches = recipe.branches as u32;
+    let branches = leafy_branches(recipe, host, palm);
     branches.saturating_sub(arms + second).max(1)
 }
 

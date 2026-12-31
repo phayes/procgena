@@ -1,6 +1,6 @@
 // Crown grammars that do not follow the usual fork and shoot pattern.
 import package::flora_common::{p,axes,signed,rng,radial,unit,UP,PI};
-import package::flora_basal::{leader,leader_count};
+import package::flora_basal::{leader,leader_count,leads_stem,frond_leader,has_blade};
 import package::flora_tree_ferns::{fern_frond,fern_parts};
 import package::flora_limb::{limb,Limb,axis_at,mark_spray};
 
@@ -47,10 +47,9 @@ fn broken(first:u32,id:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
 fn palm(first:u32,i:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
     let w=p.s;
     let h=p.height;
-    let id=leader(i);
+    let id=frond_leader(i);
     var angle=a;
     var dry=false;
-    var keep=true;
     if w.fern.grows!=0u {
         fern_frond(first,i,a,state);
         if i<leader_count() {fern_parts(i,a,state);}
@@ -68,7 +67,6 @@ fn palm(first:u32,i:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
         // Traveller's Tree uses the wood stream for blade tilt and roll.
         let tilt=signed(state)*0.21;
         axes[first].cluster=vec3f(tilt,0.85*signed(state),0.0);
-        keep=i<u32(floor(f32(p.branches)*min(1.0,p.density/1.45)+0.5));
     } else if w.fan!=0u {
         let doum=w.doum!=0u;
         let skirt=select(select(select(0.0,0.217,doum),0.129,w.windmill!=0u),0.302,w.washingtonia!=0u);
@@ -81,7 +79,6 @@ fn palm(first:u32,i:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
         let dir=radial(a)*cos(tilt)+UP*sin(tilt);
         let stalk=dir*h*p.spread*(0.326+0.132*rng(state))*select(1.0,0.46,doum);
         limb(first,state,Limb(id,t,axis_at(id,t),stalk,p.radius*select(0.126,0.094,doum),9u,6u,1u,select(0.086,-0.028,dry),0.44));
-        keep=fract(f32(i)*0.754877666)<p.density/1.8;
     } else if w.wax!=0u || w.feather!=0u {
         let wax=w.wax!=0u;
         let t=select(0.96+0.039*u,0.976+0.024*u,wax);
@@ -99,7 +96,7 @@ fn palm(first:u32,i:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
         let d=radial(a)*span+UP*h*p.lateral*((u-0.54)*0.44+p.lift*0.22-p.droop*0.16);
         limb(first,state,Limb(id,t,axis_at(id,t),d,p.radius*0.24,18u,7u,1u,0.18+0.18*p.droop,0.0));
     }
-    if keep {
+    if has_blade(i) {
         mark_spray(first,select(axes[first].points[0].xyz,axes[first].cluster,w.traveller!=0u),u,1.0);
         axes[first].flower_angle=angle;
         axes[first].bells=u32(dry);
@@ -107,7 +104,9 @@ fn palm(first:u32,i:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
     return first+1u;
 }
 
-fn monterey(first:u32,id:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
+// A limb of a monterey cypress, shaped by the wind. `sheltered` keeps some leaves on it
+// wherever it points.
+fn monterey(first:u32,id:u32,u:f32,a:f32,sheltered:bool,state:ptr<function,u32>)->u32 {
     let h=p.height;
     let e=p.s.exposure;
     let wind=radial(p.s.wind);
@@ -130,7 +129,7 @@ fn monterey(first:u32,id:u32,u:f32,a:f32,state:ptr<function,u32>)->u32 {
         let origin=axis_at(first,at);
         let phi=a+select(-1.0,1.0,f%2u==1u)*(1.28-0.74*q+0.4*signed(state));
         let burn=damage+e*max(0.0,-dot(wind,radial(phi)))*0.23;
-        let vigour=clamp(1.3-1.58*burn+0.22*signed(state),0.0,1.0);
+        let vigour=clamp(1.3-1.58*burn+0.22*signed(state),select(0.0,0.3,sheltered),1.0);
         let len=h*p.spread*(0.21+0.13*signed(state))*(0.52+0.48*vigour);
         var d=radial(phi)*len+wind*e*len*0.74;
         d.y=(crown-origin.y+0.05*h*signed(state))*(0.38+0.57*vigour);
@@ -315,12 +314,12 @@ fn special(first:u32,i:u32,u:f32,a:f32,offset:f32,state:ptr<function,u32>)->u32 
     if w.habit==5u && w.palm==0u {return pollard(first,id,u,a,state);}
     if pruned(i,u) {return first;}
     if fracture(i,u,a) {return broken(first,id,u,a,state);}
-    if w.coast!=0u {return monterey(first,id,u,a,state);}
+    if w.coast!=0u {return monterey(first,id,u,a,leads_stem(i),state);}
     if w.palm!=0u {return palm(first,i,u,a,state);}
     if w.tuft!=0u {
-        // Old stems carry one or two offsets below the head.
-        if i==0u {return first;}
-        return tufted_arm(first,0u,0.62+0.2*u,a,0.7*u,state);
+        // The first limb of each stem is its head. Old stems carry one or two offsets below it.
+        if i<leader_count() {return first;}
+        return tufted_arm(first,id,0.62+0.2*u,a,0.7*u,state);
     }
     if w.quiver+w.dragon+w.joshua>0u {return rosettes(first,id,u,a,state);}
     if w.norfolk+w.parana+w.monkey>0u {return araucaria(first,i,u,offset,state);}
