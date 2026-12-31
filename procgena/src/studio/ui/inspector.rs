@@ -1010,6 +1010,130 @@ mod tests {
     }
 
     #[test]
+    fn trees_show_the_stem_settings_that_they_use() {
+        let mut editor = Editor::new(Library::open(None));
+        let mut frame = panel();
+        let mut shown = |editor: &mut Editor, key: &str, edits: &[(&str, Value)]| {
+            let id = editor.library.find("flora", key, true).unwrap();
+            editor.select(id);
+            let mut tree = editor.library.current().saved.clone();
+            for (setting, value) in edits {
+                flora::apply(&mut tree, setting, value.clone());
+            }
+            editor.library.selected().edit(tree, false);
+            frame(editor, vec![]);
+            frame(editor, vec![])
+        };
+        // Which of the settings for several stems the panel lists.
+        let listed = |texts: &std::collections::HashMap<String, (Pos2, Color32)>| {
+            ["Stem form", "Stem spacing", "Stem angle"].map(|label| texts.contains_key(label))
+        };
+
+        // A tree with one stem needs only the number.
+        let beech = shown(&mut editor, "tg_american_beech", &[]);
+        assert!(beech.contains_key("Stems"));
+        assert_eq!(listed(&beech), [false; 3]);
+        let beech = shown(&mut editor, "tg_american_beech", &[("stems", 3.into())]);
+        assert_eq!(listed(&beech), [true; 3]);
+        assert!(beech.contains_key("Full trunks"));
+
+        // Slender stems have no angle of their own.
+        let karo = shown(&mut editor, "tg_karo", &[]);
+        assert_eq!(listed(&karo), [true, true, false]);
+        assert!(karo.contains_key("Slender"));
+        let karo = shown(&mut editor, "tg_karo", &[("stemForm", "trunks".into())]);
+        assert_eq!(listed(&karo), [true; 3]);
+
+        // Pollarding leaves one of them, but full trunks can still be chosen.
+        let karo = shown(&mut editor, "tg_karo", &[("habit", "pollarded".into())]);
+        assert_eq!(listed(&karo), [true, false, false]);
+        assert!(karo.contains_key("One, as it is pollarded"));
+        // The same goes for one that has only one stem to begin with.
+        let edits = [("stems", 1.into()), ("habit", "pollarded".into())];
+        let karo = shown(&mut editor, "tg_karo", &edits);
+        assert_eq!(listed(&karo), [true, false, false]);
+        assert!(karo.contains_key("One, as it is pollarded"));
+
+        // A gum has only full trunks, and a young toothed lancewood is a single pole.
+        let gum = shown(&mut editor, "tg_river_red_gum", &[("stems", 2.into())]);
+        assert_eq!(listed(&gum), [false, true, true]);
+        let pole = shown(&mut editor, "tg_toothed_lancewood", &[]);
+        assert!(!pole.contains_key("Stems"));
+        assert_eq!(listed(&pole), [false; 3]);
+
+        // Seven trees say what decides on their stems instead, whatever the recipe asks for.
+        for (key, note) in [
+            ("tg_serviceberry", "Set by Branches"),
+            ("tg_staghorn_sumac", "Set by Branches"),
+            ("tg_snow_gum", "Set by species and seed"),
+            ("tg_red_mallee", "Set by species and seed"),
+            ("tg_dwarf_apple", "Set by species and seed"),
+            ("tg_narrow_leaved_paperbark", "Set by the species"),
+            ("tg_coastal_tea_tree", "Set by the species"),
+        ] {
+            for stems in [1, 4] {
+                let tree = shown(&mut editor, key, &[("stems", stems.into())]);
+                assert!(
+                    tree.contains_key("Stems") && tree.contains_key(note),
+                    "{key}"
+                );
+                assert_eq!(listed(&tree), [false; 3], "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn changed_settings_that_do_nothing_stay_among_the_changes() {
+        let mut editor = Editor::new(Library::open(None));
+        let mut frame = panel();
+        let id = editor.library.find("flora", "tg_american_beech", true);
+        editor.select(id.unwrap());
+
+        // The angle of full trunks does nothing to a tree with only one.
+        let mut beech = editor.library.current().saved.clone();
+        flora::apply(&mut beech, "stemAngle", 40.into());
+        flora::apply(&mut beech, "radius", 0.5.into());
+        editor.library.selected().edit(beech, false);
+        let mut shows = |editor: &mut Editor, label: &str| {
+            frame(editor, vec![]);
+            frame(editor, vec![]).contains_key(label)
+        };
+        assert!(!shows(&mut editor, "Stem angle"));
+
+        // The angle is still listed as a change, but not the settings that are as they were.
+        editor.inspector.changed = true;
+        assert!(shows(&mut editor, "Stem angle"));
+        assert!(!shows(&mut editor, "Stem spacing"));
+        editor.inspector.changed = false;
+        assert!(!shows(&mut editor, "Stem angle"));
+    }
+
+    #[test]
+    fn plants_leave_out_the_growth_settings_that_they_ignore() {
+        let mut editor = Editor::new(Library::open(None));
+        let mut frame = panel();
+        // A search opens every section, so the settings of closed ones are found too.
+        let mut found = |key: &str, setting: &str, label: &str| {
+            let id = editor.library.find("flora", key, true).unwrap();
+            editor.select(id);
+            editor.inspector.search = setting.into();
+            frame(&mut editor, vec![]);
+            frame(&mut editor, vec![]).contains_key(label)
+        };
+        for (setting, label, uses, ignores) in [
+            ("shoots", "Shoots", "tg_american_beech", "tg_windmill_palm"),
+            ("forks", "Forks per limb", "tg_american_beech", "tg_wheki"),
+            ("start", "Crown start", "tg_american_beech", "tg_mamaku"),
+            ("irregularity", "Irregularity", "tg_karo", "tg_black_box"),
+            ("lift", "Upward growth", "tg_karo", "tg_salal"),
+            ("surfaceRoots", "Surface roots", "tg_karo", "tg_joshua_tree"),
+        ] {
+            assert!(found(uses, setting, label), "{uses} needs {setting}");
+            assert!(!found(ignores, setting, label), "{ignores} shows {setting}");
+        }
+    }
+
+    #[test]
     fn clearing_the_highlight_keeps_the_open_tab() {
         let mut inspector = Inspector::default();
         inspector.select("flora", 0x0d00_0055);

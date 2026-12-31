@@ -1,7 +1,10 @@
 //! TreeGen inspector. Visibility, ranges, donors and variant choices all come
 //! from the same species profile used when reading a native document.
 use super::*;
-use procgena_flora::{choices, donor_keys, has_sprigs, is_integer, profile};
+use procgena_flora::{
+    Recipe, StemCount, choices, donor_keys, has_effect, has_sprigs, is_integer, most_stems,
+    profile, stem_count,
+};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Tab {
@@ -41,7 +44,7 @@ const SECTIONS: &[Section] = &[
         Tab::Shape,
         "wood",
         "Growth & conditions",
-        "habit variant height heightMode radius stems stemAngle stemForm stemSpacing bend lean",
+        "habit variant height heightMode radius stems stemForm stemSpacing stemAngle bend lean",
     ),
     SEASON,
     section(
@@ -384,6 +387,7 @@ pub(super) fn show(
             let mut found = false;
             let woody = is_woody(next);
             let sections = if woody { SECTIONS } else { PATCH_SECTIONS };
+            let recipe = recipe(next);
             for section in sections {
                 if !filtered && section.tab != inspector.tab {
                     continue;
@@ -406,11 +410,14 @@ pub(super) fn show(
                         {
                             return false;
                         }
-                        if k == "surfaceRoots"
-                            && !procgena_flora::Settings::supports_surface_roots(
-                                next.value["recipe"]["species"].as_str().unwrap_or_default(),
-                                next.value["recipe"]["habit"].as_str().unwrap_or_default(),
-                            )
+                        // Leave out settings that would do nothing, unless one shows up among
+                        // the changes, where it can be restored. A tree that decides on its
+                        // stems itself says so in place of the slider.
+                        let edited = changed && get(next, k) != get(saved, k);
+                        if let Some(recipe) = &recipe
+                            && !edited
+                            && !has_effect(recipe, k)
+                            && (k != "stems" || stems_note(recipe).is_none())
                         {
                             return false;
                         }
@@ -504,7 +511,14 @@ fn heading(section: &Section, next: &Specimen, count: usize, woody: bool) -> Str
     let r = &next.value["recipe"];
     match section.title {
         "Crown & branches" => {
-            format!("Branches  ·  {} × {} forks", r["branches"], r["forks"])
+            let used = |key| recipe(next).is_none_or(|recipe| has_effect(&recipe, key));
+            if !used("branches") {
+                section.title.to_string()
+            } else if used("forks") {
+                format!("Branches  ·  {} × {} forks", r["branches"], r["forks"])
+            } else {
+                format!("Branches  ·  {}", r["branches"])
+            }
         }
         "Foliage" if woody => format!(
             "Foliage  ·  {:.2} density",
@@ -558,6 +572,40 @@ fn available(info: &Value, k: &str) -> bool {
         return info["bounds"].get(k).is_some();
     }
     true
+}
+
+/// The settings of the plant, or `None` if they don't make a recipe.
+fn recipe(s: &Specimen) -> Option<Recipe> {
+    serde_json::from_value(s.value["recipe"].clone()).ok()
+}
+
+/// What decides how many stems a tree has, in short and in full, if the Stems setting doesn't.
+fn stems_note(recipe: &Recipe) -> Option<(&'static str, &'static str)> {
+    match stem_count(&recipe.species) {
+        StemCount::Branches => Some((
+            "Set by Branches",
+            "Each branch of this tree is a stem of its own. Change Branches to grow more or fewer.",
+        )),
+        StemCount::Species { varies: true } => Some((
+            "Set by species and seed",
+            "This species decides how many stems it has, and the number also changes with the seed.",
+        )),
+        StemCount::Species { varies: false } => Some((
+            "Set by the species",
+            "This species decides how many stems it has.",
+        )),
+        StemCount::Recipe
+            if recipe.habit == "pollarded"
+                && recipe.stem_form == "slender"
+                && !has_effect(recipe, "stems") =>
+        {
+            Some((
+                "One, as it is pollarded",
+                "Pollarding leaves one slender stem. Full trunks can still be more than one.",
+            ))
+        }
+        StemCount::Recipe => None,
+    }
 }
 
 fn label(key: &str) -> String {
@@ -806,14 +854,20 @@ fn row(
             "Applies to paper, scroll, ribbon, fibrous, stringybark and shaggy bark"
         }
         "start" => "Fraction of the stem below the crown",
-        "stems" => "Main stems sharing the same root system",
+        "stems" => "How many stems the tree has, up to its number of branches",
         "crook" => "How much branches turn at random as they grow. Stems turn the least.",
         "crownDome" => {
             "How far the crown is rounded off. At zero, branches end wherever they grow to."
         }
         "stemAngle" => "Maximum angle of the stems from vertical",
+        "stemSpacing" if info["plantKind"] == "tree" => {
+            "Distance between neighbouring stems. At zero they share one base."
+        }
         "stemSpacing" => {
             "Distance between neighbouring stems. Raise it to spread the shrub like ground cover."
+        }
+        "stemForm" if info["plantKind"] == "tree" => {
+            "Slender stems lean out with a part of the crown each. Full trunks are as thick as a single one and share the crown."
         }
         "stemForm" => {
             "Wands are long stems that hardly fork. Forks per limb sets how many short leafy branches each has."
@@ -848,8 +902,13 @@ fn row(
         .add(Label::new(RichText::new(&title).color(if altered { LIME } else { TEXT })).truncate())
         .on_hover_text(format!("{hint}\n{key}"));
     let mut field = cell(split + 4., reset - 4.);
+    let recipe = (key == "stems").then(|| self::recipe(next)).flatten();
     if key == "bark_texture" {
         bark_picker(&mut field, pickers, &mut value);
+    } else if let Some((short, full)) = recipe.as_ref().and_then(stems_note) {
+        field
+            .add(Label::new(RichText::new(short).weak()).truncate())
+            .on_hover_text(full);
     } else if let Some(bounds) = info["bounds"][key].as_array() {
         let lo = bounds[0].as_f64().unwrap();
         let hi = if key == "leafSize"
@@ -858,6 +917,8 @@ fn row(
                 .is_some_and(procgena_flora::authored_card)
         {
             0.9
+        } else if let Some(recipe) = &recipe {
+            most_stems(recipe).into()
         } else {
             bounds[1].as_f64().unwrap()
         };
@@ -891,6 +952,10 @@ fn row(
             let percent = key == "leafOpacity";
             let multiplier = if percent { 100. } else { 1. };
             n *= multiplier;
+            if key == "stems" {
+                // The recipe may ask for more than the tree can grow.
+                n = n.min(hi);
+            }
             let integer = is_integer(key);
             let suffix = match key {
                 "height" | "radius" | "stemSpacing" => " m",
@@ -903,7 +968,10 @@ fn row(
             };
             let step = if integer || percent || matches!(key, "stemAngle" | "windAngle") {
                 1.
-            } else if matches!(key, "height" | "radius" | "leafSize" | "tipRadius") {
+            } else if matches!(
+                key,
+                "height" | "radius" | "leafSize" | "tipRadius" | "stemSpacing"
+            ) {
                 0.001
             } else {
                 0.01
@@ -948,7 +1016,10 @@ fn row(
         let values = match key {
             "variant" | "habit" => info["catalogue"]["variants"].as_array().map(Vec::as_slice),
             "game_level" => Some(levels.as_slice()),
-            _ => choices(key),
+            _ => info["choices"][key]
+                .as_array()
+                .map(Vec::as_slice)
+                .or_else(|| choices(key)),
         };
         // Show `sprigs` in the detail menu only for species that support it.
         let sprigs = next.value["recipe"]["species"]
@@ -980,6 +1051,7 @@ fn row(
 fn choice_label(v: &Value) -> String {
     match v.as_str() {
         Some("native") => "Native".into(),
+        Some("trunks") => "Full trunks".into(),
         Some("legacy") => "Uniform scaling".into(),
         Some("natural") => "Natural".into(),
         Some("closeup") => "Close-up".into(),

@@ -1,7 +1,7 @@
 // Tree ferns whose fronds bend in a planned arc, and what surrounds their stems: dead fronds,
 // the bare midribs of older ones, broken stalks and curled young fronds. `TreeFern` in
 // `flora_form.wesl` describes each species.
-import package::flora_basal::{leader, leader_count};
+import package::flora_basal::{leader, leader_count, frond_leader};
 import package::flora_common::{axes, p, radial, rng, signed, unit, PI, UP};
 import package::flora_limb::{axis_at, mark_spray, store_limb, Limb, DRAW};
 import package::flora_spray::{blade, picture};
@@ -124,7 +124,7 @@ fn stain_stems() {
 fn fern_frond(id: u32, i: u32, heading: f32, state: ptr<function, u32>) {
     let f = p.s.fern;
     let scale = p.height / f.size;
-    let stem = leader(i);
+    let stem = frond_leader(i);
     let stems = leader_count();
     let u = saturate((f32(i / stems) + 0.5) * f32(stems) / f32(p.branches));
 

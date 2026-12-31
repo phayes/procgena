@@ -10,7 +10,7 @@ import package::flora_boughs::limb_crooked;
 import package::flora_common::{p, axes, rng, signed, UP, PI, RISING, radial, unit};
 import package::flora_limb::{DRAW,Limb,limb,axis_at,mark_spray,size_spray,clear_spray};
 import package::flora_shell::{crown_shell,shell_point,trim_to_shell,point_scale};
-import package::flora_basal::{trunk,leader,leader_count};
+import package::flora_basal::{trunk,leader,leader_count,leads_stem};
 import package::flora_scaffold::{Bough,scaffold,gum_radius};
 import package::flora_architecture::{branch_reach,branch_rise,branch_arch,fork_lift,shoot_step};
 import package::flora_special::{special,pruned,fracture};
@@ -170,14 +170,14 @@ fn branch_state(i:u32,start:u32,offset:f32)->u32 {
             state+=DRAW*71u;
             continue;
         }
-        if w.tuft!=0u && k==0u {continue;}
+        if w.tuft!=0u && k<leader_count() {continue;}
         state+=DRAW*(draws.x-2u+tip_draws(k));
         if w.joshua+w.tuft!=0u {
             let count=1u+u32(rng(&state)*f32(p.forks)*0.72);
             state+=DRAW*21u*count;
             continue;
         }
-        if w.bristle!=0u && (k%4u==0u || (k%3u==0u && u>0.64)) {
+        if is_dead_limb(k,u) {
             state+=DRAW*23u;
             continue;
         }
@@ -191,6 +191,12 @@ fn branch_state(i:u32,start:u32,offset:f32)->u32 {
         state+=DRAW*draws.y*forks;
     }
     return state;
+}
+
+// Whether limb `i` of a bristlecone pine is dead, `u` of the way up the crown. The first limb of
+// each stem stays alive if there are several.
+fn is_dead_limb(i:u32,u:f32)->bool {
+    return p.s.bristle!=0u && !leads_stem(i) && (i%4u==0u || (i%3u==0u && u>0.64));
 }
 
 // Draws that limb `i` takes for its heading along an outer stem, for the leafy twigs around
@@ -405,7 +411,7 @@ fn tree_main(
     if w.crook>0.0 {limb_crooked(main_id,state,main_limb);}
     else {limb(main_id,state,main_limb);}
     var next=main_id+1u;
-    if w.bristle!=0u && (i%4u==0u || (i%3u==0u && u>0.64)) {
+    if is_dead_limb(i,u) {
         let prong=radial(a-0.6)*h*0.089+UP*h*(0.12+0.08*signed(state));
         limb(next,state,Limb(main_id,0.68,axis_at(main_id,0.68),prong,min(radius*0.38,cap(radius,0.68,p.tip_radius)),7u,6u,2u,-0.07,0.0));
         return next+1u;

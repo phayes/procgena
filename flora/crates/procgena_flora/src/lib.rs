@@ -2,6 +2,7 @@
 //! See flora/LICENSE-TreeGen for the upstream notice.
 mod cards;
 pub use cards::{LEAF_KINDS, authored_card, leaf_has_normal_map};
+mod effects;
 mod import;
 pub mod plan;
 mod recipe;
@@ -9,6 +10,7 @@ mod recipes;
 mod season;
 mod settings;
 mod sprigs;
+mod stems;
 pub mod vine;
 
 use procgena_core::{
@@ -16,6 +18,7 @@ use procgena_core::{
 };
 use serde::{Deserialize, Serialize};
 
+pub use effects::has_effect;
 pub use import::{
     Import, choices, donor_keys, grows_canes, import_treegen, import_treegen_base, is_integer,
     profile, species,
@@ -28,6 +31,9 @@ pub use season::{
 };
 pub use settings::{Settings, growth_settings, leaf_donor};
 pub use sprigs::has_sprigs;
+pub use stems::{
+    StemCount, arm_count, arm_slots, grown_stems, grows_own_stems, most_stems, stem_count,
+};
 
 pub const FLORA_META: &str = include_str!("flora.meta.yml");
 /// Source credits for bundled recipes and exported flora.
