@@ -287,29 +287,29 @@ fn hard_filters_use_the_actual_ground_at_each_instance() {
             assert!(allowed.contains(landform), "{landform:?} at {point}");
         }
 
-        // The terrain's own code on the CPU agrees wherever the slope is
-        // clear of the steepest that a plain can be. The two have been seen
-        // to differ by up to 0.00055 there.
+        // The terrain's own code on the CPU agrees at every copy, except
+        // that the two slopes can differ by up to 0.00055. A copy that close
+        // to the steepest that a plain can be may be on a slope there.
         let on_the_cpu = |point: Vec2| {
             let sample = terrain.query(point.as_dvec2(), SampleDetail::Labels);
-            let slope = sample.measures.unwrap().slope;
-            let clear = (slope - STEEP_SLOPE).abs() > 0.002;
-            (sample.labels.unwrap().landform, clear)
+            let over = sample.measures.unwrap().slope - STEEP_SLOPE;
+            (sample.labels.unwrap().landform, over)
         };
-        let mut checked = 0;
+        let mut rounded = 0;
         for &point in &points {
-            let (landform, clear) = on_the_cpu(point);
-            if clear {
-                assert!(allowed.contains(&landform), "{landform:?} at {point}");
-                checked += 1;
+            let (landform, over) = on_the_cpu(point);
+            if !allowed.contains(&landform) {
+                let rounding = landform == Landform::Slope && over < 0.0006;
+                assert!(rounding, "{landform:?} at {point}, {over} too steep");
+                rounded += 1;
             }
         }
-        assert!(checked * 10 > points.len() * 9);
+        assert!(rounded <= 3, "{rounded} of {}", points.len());
 
         // There is ground here that nothing may grow on.
         let squares = (0..24 * 24).map(|i| Vec2::new((i % 24) as f32, (i / 24) as f32));
         let mut ground = squares.map(|corner| on_the_cpu(centre.as_vec2() + corner - 11.5));
-        assert!(ground.any(|(landform, clear)| clear && !allowed.contains(&landform)));
+        assert!(ground.any(|(landform, over)| landform == Landform::Slope && over > 0.01));
     }
 
     biome.ecotope_rules[0].required = Flags::ROAD_BANK;

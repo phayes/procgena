@@ -83,6 +83,7 @@ Procgena's `game_level` selects the first mesh in the distance chain.
 Standalone seeds cover 0 through 999,999. Placement derives a full
 32-bit seed from the base seed and the specimen's slot. Keep the specimen id
 for the cache and use the high 32 bits of `seed * 1_000_000` for generation.
+Different 32-bit seeds can therefore give one generation seed.
 The pool hash includes the profile and effective recipe. The standalone
 seed, base seed, file name and mesh level are separate from that hash.
 

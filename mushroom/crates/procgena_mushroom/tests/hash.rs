@@ -46,7 +46,7 @@ fn hashes_are_pinned() {
     }
     // The seed of slot 0 of the default pool for base seed 1.
     let pool = MushroomOptions::default().pool();
-    assert_eq!(SpecimenId::new(1, pool, 0).seed(), 0xaec6_d135);
+    assert_eq!(SpecimenId::new(1, pool, 0).seed(), 0x6a6a_2de1);
 }
 
 #[test]

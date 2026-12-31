@@ -456,7 +456,7 @@ base seed B
                             (and the entry, once one is chosen), and the cell
 ```
 
-`pcg` never maps two numbers to one, so different base seeds always have different roots, World seeds, specimen seeds and sprig seeds.
+`pcg` never maps two numbers to one, so two base seeds never give the same World seed for one own seed, the same specimen seed for one slot, or the same seed for one sprig. A generator may still use less than the whole seed: Flora shortens a specimen seed to six digits, so two base seeds can sometimes give one slot the same trunk and branches.
 
 A project keeps its base seed in `procgena.yml`. Where nobody has set one, it is `DEFAULT_BASE_SEED`, 0, which is a seed like any other. Library callers pass it in; nothing reads it from a global. It is never part of a recipe file or an options hash.
 

@@ -143,10 +143,7 @@ fn grow(gpu: &Compute, options: &ProduceOptions) -> Result<Piece, OptionsError> 
     });
 
     // Both levels, then their vertices.
-    let spec = Specimen {
-        kind: ProduceRecipe::KIND,
-        value: Arc::new(to_value(options)),
-    };
+    let spec = Specimen::new(ProduceRecipe::KIND, to_value(options));
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     let game = shaders
         .generator
