@@ -15,7 +15,8 @@ struct Substance {
 
 // What a pixel stores for `develop.wesl`.
 struct Lit {
-    // Light from the sun, and everything that surroundings can't darken.
+    // Light from the sun with its mapped visibility in alpha. Unlit
+    // pixels store zero visibility. Multisampled cards use alpha for coverage.
     @location(0) direct: vec4f,
     // Light from the sky and the ground, which surroundings can block. Then how
     // much of its light the surface passes on, by reflecting it or letting it
@@ -25,7 +26,7 @@ struct Lit {
 
 // Returns a colour that is stored as it is.
 fn unlit(colour: vec3f) -> Lit {
-    return Lit(vec4f(colour, 1), vec4f(0, 0, 0, 1));
+    return Lit(vec4f(colour, 0), vec4f(0, 0, 0, 1));
 }
 
 // How much of the light from all around a surface mirrors, as a scale and an

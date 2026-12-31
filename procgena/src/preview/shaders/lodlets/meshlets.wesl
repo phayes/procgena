@@ -3,7 +3,7 @@ import package::lodlets::gbuffer::{Stored, store};
 import package::pattern::{Pattern, patterned};
 import lodlets::draw::meshlets::{
     Corner, ShadowCorner, casts_no_shadow, clamped_shadow_corner, corner, given_away, is_hole,
-    object_words, shadow_corner, surface,
+    shadow_corner, surface,
 };
 import lodlets::surface::Surface;
 
@@ -15,7 +15,7 @@ fn vertex(@builtin(instance_index) instance: u32, @builtin(vertex_index) index: 
 // For triangles that cover all of their pixels.
 @fragment
 fn solid(in: Corner, @builtin(front_facing) front: bool) -> Stored {
-    return store(surface(in, front), 0.0);
+    return store(surface(in, front));
 }
 
 // For triangles with holes, and for those that are turning into voxels.
@@ -23,23 +23,7 @@ fn solid(in: Corner, @builtin(front_facing) front: bool) -> Stored {
 fn tested(in: Corner, @builtin(front_facing) front: bool) -> Stored {
     let own = surface(in, front);
     if is_hole(own.alpha) || given_away(in) { discard; }
-    return store(own, 0.0);
-}
-
-// How much light passes through the thin parts of the object.
-fn transmission(in: Corner) -> f32 { return bitcast<f32>(object_words(in).x); }
-
-// The same two for leaves, and other materials that let light through.
-@fragment
-fn thin_solid(in: Corner, @builtin(front_facing) front: bool) -> Stored {
-    return store(surface(in, front), transmission(in));
-}
-
-@fragment
-fn thin_tested(in: Corner, @builtin(front_facing) front: bool) -> Stored {
-    let own = surface(in, front);
-    if is_hole(own.alpha) || given_away(in) { discard; }
-    return store(own, transmission(in));
+    return store(own);
 }
 
 // The material of mushrooms and stones that have a pattern.
@@ -66,14 +50,14 @@ fn decorated(in: Corner, front: bool) -> Surface {
 
 @fragment
 fn patterned_solid(in: Corner, @builtin(front_facing) front: bool) -> Stored {
-    return store(decorated(in, front), transmission(in));
+    return store(decorated(in, front));
 }
 
 @fragment
 fn patterned_tested(in: Corner, @builtin(front_facing) front: bool) -> Stored {
     let own = decorated(in, front);
     if is_hole(own.alpha) || given_away(in) { discard; }
-    return store(own, transmission(in));
+    return store(own);
 }
 
 @vertex

@@ -9,6 +9,8 @@ use wgpu::*;
 pub const LIGHT: [TextureFormat; 2] = [TextureFormat::Rgba16Float; 2];
 /// The share of the sky that each pixel sees.
 const SHARE: TextureFormat = TextureFormat::R8Unorm;
+/// The LODlets pass adds sky and sun occlusion to the green and blue channels.
+pub(super) const VISIBILITY: TextureFormat = TextureFormat::Rgba8Unorm;
 
 const OCCLUSION_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/occlusion.wgsl"));
 const DEVELOP_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/develop.wgsl"));
@@ -24,7 +26,7 @@ pub struct Exposure {
     pub ambient: TextureView,
     /// Depth is reversed: 1 is nearest, and 0 is where nothing is.
     pub depth: TextureView,
-    share: TextureView,
+    pub(super) share: TextureView,
 }
 
 impl Exposure {
@@ -39,7 +41,12 @@ impl Exposure {
             direct: attachment(device, size, LIGHT[0], samples),
             ambient: attachment(device, size, LIGHT[1], samples),
             depth,
-            share: attachment(device, size, SHARE, 1),
+            share: attachment(
+                device,
+                size,
+                if samples == 1 { VISIBILITY } else { SHARE },
+                1,
+            ),
         }
     }
 
@@ -63,18 +70,23 @@ impl Developer {
     /// For four samples per pixel, and pictures in [`FORMAT`].
     pub fn multisampled(device: &Device) -> Self {
         let [occlusion, develop] = TARGET_WGSL;
-        Self::with(device, [occlusion, develop], FORMAT)
+        Self::with(device, [occlusion, develop], FORMAT, SHARE)
     }
 
     /// For one sample per pixel, and pictures in `format`.
     pub fn new(device: &Device, format: TextureFormat) -> Self {
-        Self::with(device, [OCCLUSION_WGSL, DEVELOP_WGSL], format)
+        Self::with(device, [OCCLUSION_WGSL, DEVELOP_WGSL], format, VISIBILITY)
     }
 
-    fn with(device: &Device, wgsl: [&'static str; 2], format: TextureFormat) -> Self {
+    fn with(
+        device: &Device,
+        wgsl: [&'static str; 2],
+        format: TextureFormat,
+        share: TextureFormat,
+    ) -> Self {
         let [occlusion, develop] = wgsl;
         Self {
-            occlusion: whole_view(device, occlusion, "occlusion", &[SHARE], None),
+            occlusion: whole_view(device, occlusion, "occlusion", &[share], None),
             develop: whole_view(device, develop, "develop", &[format], None),
         }
     }
@@ -90,11 +102,29 @@ impl Developer {
         exposure: &Exposure,
         output: &TextureView,
     ) {
+        self.record_with((device, encoder), camera, mode, exposure, output, |_| {});
+    }
+
+    /// Add world-space occlusion beside the screen-space estimate before
+    /// developing the picture. Both estimates use the same depth buffer.
+    pub fn record_with(
+        &self,
+        (device, encoder): (&Device, &mut CommandEncoder),
+        camera: BufferBinding<'_>,
+        mode: Mode,
+        exposure: &Exposure,
+        output: &TextureView,
+        visibility: impl FnOnce(&mut CommandEncoder),
+    ) {
         debug_assert_eq!(
             camera.size.map(BufferSize::get),
             Some(size_of::<CameraUniform>() as u64)
         );
-        let mut run = |label, pipeline: &RenderPipeline, inputs: &[&TextureView], output| {
+        let run = |encoder: &mut CommandEncoder,
+                   label,
+                   pipeline: &RenderPipeline,
+                   inputs: &[&TextureView],
+                   output| {
             let camera = [BindingResource::Buffer(camera.clone())].into_iter();
             let camera = bind(device, &pipeline.get_bind_group_layout(0), camera);
             let inputs = inputs.iter().map(|view| BindingResource::TextureView(view));
@@ -119,10 +149,11 @@ impl Developer {
             share,
         } = exposure;
         if mode == Mode::Beautiful {
-            run("Find open sky", &self.occlusion, &[depth], share);
+            run(encoder, "Find open sky", &self.occlusion, &[depth], share);
+            visibility(encoder);
         }
         let light = [direct, ambient, share];
-        run("Develop picture", &self.develop, &light, output);
+        run(encoder, "Develop picture", &self.develop, &light, output);
     }
 }
 

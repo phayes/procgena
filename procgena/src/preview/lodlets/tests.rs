@@ -25,8 +25,7 @@ use std::{
 };
 use wgpu::*;
 
-/// A device with everything the adapter offers, such as ray tracing for faster
-/// bakes, as Bevy gives Studio.
+/// A device with everything the adapter offers, as Bevy gives Studio.
 pub fn device() -> (Device, Queue) {
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
@@ -231,6 +230,127 @@ fn colours(pictures: [&RgbaImage; 2], empty: &RgbaImage) -> [Vec3; 2] {
     sums.map(|sum| sum / count)
 }
 
+/// Give the real developer one pixel with known light. A second, weaker
+/// estimate of the same shade must leave the picture alone.
+#[test]
+#[ignore = "requires a GPU"]
+fn overlapping_shadows_count_once() {
+    use crate::preview::{
+        develop::{Developer, Exposure, onto},
+        render::{CameraUniform, FORMAT, Mode},
+        tests::readable_output,
+    };
+    use wgpu::util::DeviceExt;
+
+    let (d, q) = device();
+    let mode = Mode::Beautiful;
+    let camera = CameraUniform::parallel([1, 1], mode, Mat4::IDENTITY);
+    let buffer = d.create_buffer_init(&util::BufferInitDescriptor {
+        label: None,
+        contents: bytemuck::bytes_of(&camera),
+        usage: BufferUsages::UNIFORM,
+    });
+    let camera = BufferBinding {
+        buffer: &buffer,
+        offset: 0,
+        size: BufferSize::new(buffer.size()),
+    };
+    let developer = Developer::new(&d, FORMAT);
+    let exposure = Exposure::new(&d, [1, 1], 1);
+    let output = readable_output(&d, [1, 1]);
+    let pixel = |mapped, sky, sun| {
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let clear = |encoder: &mut CommandEncoder, view: &TextureView, colour| {
+            encoder.begin_render_pass(&RenderPassDescriptor {
+                color_attachments: &[Some(onto(view, LoadOp::Clear(colour)))],
+                ..Default::default()
+            });
+        };
+        clear(
+            &mut encoder,
+            &exposure.direct,
+            Color {
+                r: 0.25,
+                a: mapped,
+                ..Color::TRANSPARENT
+            },
+        );
+        clear(
+            &mut encoder,
+            &exposure.ambient,
+            Color {
+                g: 0.25,
+                ..Color::TRANSPARENT
+            },
+        );
+        developer.record_with(
+            (&d, &mut encoder),
+            camera.clone(),
+            mode,
+            &exposure,
+            &output.create_view(&Default::default()),
+            |encoder| {
+                let shares = Color {
+                    r: 0.6,
+                    g: sky,
+                    b: sun,
+                    a: 0.,
+                };
+                clear(encoder, &exposure.share, shares);
+            },
+        );
+        q.submit([encoder.finish()]);
+        read(&d, &q, &output)[(0, 0)]
+    };
+
+    // The screen sees about half the sky (0.6 ^ 1.35) and the shadow map
+    // sees half the sun. Either grid estimate can add shade beyond that.
+    let local = pixel(0.5, 0., 0.);
+    assert_eq!(local, pixel(0.5, 0.4, 0.4));
+    assert!(pixel(0.5, 0.8, 0.)[1] < local[1]);
+    assert!(pixel(0.5, 0., 0.8)[0] < local[0]);
+    // A zero in the direct alpha channel protects unlit colour.
+    assert_eq!(pixel(0., 0., 1.), pixel(0., 0., 0.));
+}
+
+/// A perspective scene lights many placements from one grid. Reference lighting
+/// ignores the effects and releases the grid without losing the choices.
+#[test]
+#[ignore = "requires a GPU"]
+fn lighting_follows_the_ecotope_view() {
+    let mut shoot = Shoot::new("tg_oak_woodland");
+    let folder = std::env::var_os("PROCGENA_SCENE_IMAGES").map(PathBuf::from);
+    let mut view = View {
+        zoom: 2.,
+        ..Default::default()
+    };
+    let mut draw = |view, name| {
+        let (picture, _) = shoot.draw([800, 600], view, None, Content::Models);
+        if let Some(folder) = &folder {
+            picture
+                .save(folder.join(format!("woodland_{name}.png")))
+                .unwrap();
+        }
+        (picture, shoot.viewer.report().1.extra)
+    };
+    let (plain, base) = draw(view, "plain");
+    view.scene.sky_occlusion = true;
+    view.scene.voxel_shadows = true;
+    let (lit, with_grid) = draw(view, "both");
+    assert!(with_grid > base);
+    let (_, reference) = draw(
+        View {
+            mode: crate::preview::Mode::Reference,
+            ..view
+        },
+        "reference",
+    );
+    assert_eq!(reference, base);
+    view.scene = LodletsView::default();
+    let (again, _) = draw(view, "restored");
+    assert!(covered(&lit, &plain).len() > covered(&again, &plain).len());
+}
+
 /// Trees must not visibly change colour where voxels take over from triangles.
 #[test]
 #[ignore = "requires a GPU"]
@@ -356,8 +476,6 @@ fn ecotopes_are_drawn_with_models() {
 fn specimens_bake_into_models() {
     let (d, q) = device();
     let (generator, mut maps) = (Generator::new(&d), Maps::default());
-    let baker = lodlets_wgpu::ModelBaker::new(&d, &q).unwrap();
-    eprintln!("ray tracing: {}", baker.uses_ray_tracing());
     let names = std::env::var("PROCGENA_BAKES")
         .unwrap_or("flora/tg_english_oak flora/tg_salal stone/boulder".into());
     for name in names.split_whitespace() {
@@ -373,29 +491,33 @@ fn specimens_bake_into_models() {
 
         let start = Instant::now();
         let mesh = (spec.kind, &mesh);
-        let model = bake(&baker, (&d, &q), mesh, &textures).unwrap();
-        let scene = &model.layout.scene;
+        let baked = bake((&d, &q), mesh, &textures, [7; 16]).unwrap();
+        let model = baked.file;
+        let light = baked.light.expect("densities for the whole specimen");
+        assert_eq!(light.fields().len(), 3);
+        assert!(!light.fields()[0].samples().is_empty());
+        let scene = &model.layout().scene;
         let all: Vec<usize> = (0..scene.materials.len()).collect();
-        let numbers = kinds(&model.layout, &all);
+        let numbers = kinds(model.layout(), &all);
         eprintln!("{name}: {:?}, materials {numbers:?}", start.elapsed());
-        for (part, voxels) in model.layout.parts.iter().zip(&model.voxels) {
+        for (part, voxels) in model.layout().parts.iter().zip(model.voxels()) {
             let copies = part.placements.iter().map(|&p| &scene.placements[p]);
             let triangles = copies.map(|p| u64::from(scene.surfaces[p.surface].triangles));
             let triangles: u64 = triangles.sum();
             eprintln!(
                 "  {:?}: {} placements, {triangles} triangles, voxels {}",
-                part.tag.as_ref().or(part.set.as_ref()).unwrap(),
+                part.part_name.as_ref().or(part.set.as_ref()).unwrap(),
                 part.placements.len(),
                 voxels.is_some(),
             );
             assert_eq!(voxels.is_some(), part.policy.lod.own.voxlets(), "{name}");
         }
         let start = Instant::now();
-        let file = baker.read(&model, [0; 16]).unwrap().to_bytes().unwrap();
+        let file = model.to_bytes().unwrap();
         eprintln!("  saved: {} MB in {:?}", file.len() >> 20, start.elapsed());
         let saved = ModelFile::from_bytes(&file).unwrap();
-        assert_eq!(saved.recipe(), &model.layout.recipe, "{name}");
-        assert!(saved.recipe().tags.contains_key("Solid"), "{name}");
+        assert_eq!(saved.recipe(), &model.layout().recipe, "{name}");
+        assert!(saved.recipe().parts.contains_key("Solid"), "{name}");
     }
 }
 
@@ -583,7 +705,7 @@ fn a_plant_is_drawn_alone_with_its_model() {
             plant: Some(LodletsView {
                 quality,
                 distance,
-                paint: false,
+                ..Default::default()
             }),
             ..Default::default()
         };
@@ -811,7 +933,7 @@ fn portraits() {
                 plant: Some(LodletsView {
                     quality: ViewQuality::HIGH,
                     distance: Some(times * 1.5 * whole[3]),
-                    paint: false,
+                    ..Default::default()
                 }),
                 ..aim(whole)
             };

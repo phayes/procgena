@@ -93,10 +93,19 @@ fn develop(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     // Corners of a lens get a little less light.
     let side = (pixel.xy / camera.settings.xy - 0.5) * 2.0;
     let vignette = 1.0 - 0.3 * smoothstep(0.35, 2.0, dot(side, side));
-    let share = pow(sky_share(at), 1.35);
+    // The screen and the grid can see the same foliage. Use the more
+    // occluded estimate for each light, then account for bounce just once.
+    @if(multisampled) let grid = vec2f(1.0);
+    @if(!multisampled) let grid = 1.0 - textureLoad(occlusions, at, 0).gb;
+    let share = min(pow(sky_share(at), 1.35), grid.x);
     for (var i = 0; i < SAMPLES; i++) {
         let own = blocked(textureLoad(ambient, at, i), share);
-        colour += film(EXPOSURE * vignette * (textureLoad(direct, at, i).rgb + own));
+        let beam = textureLoad(direct, at, i);
+        // Direct light already includes the shadow map (beam.a). Reduce it
+        // only by the additional shadow. Zero also protects unlit pixels.
+        var keep = 1.0;
+        if beam.a > grid.y { keep = grid.y / beam.a; }
+        colour += film(EXPOSURE * vignette * (beam.rgb * keep + own));
     }
     return vec4f(colour / f32(SAMPLES), 1);
 }

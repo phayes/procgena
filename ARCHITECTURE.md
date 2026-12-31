@@ -672,20 +672,38 @@ the view, and leaves its placement, burial, selection label, the recipe's
 `game_level`, the game renderer, collisions and export intact.
 
 Both viewports draw point instances with LODlets. Each specimen's
-full GPU mesh, sprigs included, is baked into one model on a background
-thread, and saved under a key made from its settings, seed, textures and
-baker. Leaves, flowers, fruit, sprigs and branches that are thin for the
-plant's height become voxels at a distance, while trunks and thick branches
-stay triangles. Large crowns are divided, so that their far side can change
-first. About eight times further away, one set of voxels replaces the whole
-plant, trunk included. All voxels are opaque, which draws faster but turns
-bare twigs into dots from afar. Stones, logs and mushrooms stay triangles.
-One thickness limit applies to all flora. Until a model is ready, the
-specimen's meshes and cards stand in.
+triangles, sprig placements and painted textures come from the GPU. On a
+background thread the CPU baker builds a model and samples a separate
+lighting volume from the same geometry. The two files share a key made
+from the specimen's settings, seed, textures and baker. Studio opens the
+coarse model and streams finer triangles, voxels and texture levels on
+demand, including on the first draw after baking.
+
+Leaves, flowers, fruit, sprigs and branches that are thin for the plant's
+height become voxels at a distance. Trunks and thick branches stay triangles.
+Large crowns are divided, so that their far side can change first.
+These finer voxels are opaque for speed. About eight times further away,
+one set of voxels replaces the whole plant, trunk included. It preserves
+partial coverage so the sky still shows between leaves and branches.
+Stones, logs and mushrooms stay triangles. One thickness limit applies
+to all flora. Until a model is ready, the specimen's meshes and cards
+stand in.
+
 The viewports use a perspective camera. They smooth edges by averaging
 slightly shifted frames: a few while the view moves, and 32 once it is still.
 The shadows of these models are kept while only the camera moves, and drawn
-again when it stops.
+again when it stops. The optional GPU time budget adjusts detail up to
+the selected quality. Sharpen uses motion in the unjittered view to allow
+extra time for refinement. A separate working memory limit governs list
+capacity and model streaming. Neither budget changes the stored specimen.
+
+Studio uses the wgpu renderer directly. Its optional sky occlusion and sun
+shadows share a camera-relative grid of specimen densities. Studio traces
+the grid after drawing the stage. For the sky it keeps the lower visibility
+from the grid and screen-space occlusion. For the sun it does the same
+with the grid and shadow map. This avoids counting the same shade twice.
+Studio adds the light, applies AgX once and then averages frames. The
+ground can receive these effects without being a LODlets model.
 
 The Flora viewport can draw its one plant from the same model, if none of the
 plant's generated leaves, flowers or fruit are cards. It keeps its parallel

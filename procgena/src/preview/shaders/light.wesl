@@ -23,6 +23,10 @@ fn surface_light(p: vec3f, n: vec3f, own: Substance) -> Lit {
 // sun's share, from 0 in full shadow to 1 in full sun.
 fn lit(own: Substance, n: vec3f, eye: vec3f, sunlight: f32) -> Lit {
     let strength = sunlight * camera.sun.w / USUAL_SUN;
-    if is_beautiful() { return outdoors(own, n, eye, camera.sun.xyz, strength); }
+    if is_beautiful() {
+        var light = outdoors(own, n, eye, camera.sun.xyz, strength);
+        light.direct.a = sunlight;
+        return light;
+    }
     return neutral(own, n, eye, camera.sun.xyz, strength);
 }

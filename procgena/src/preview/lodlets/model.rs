@@ -2,17 +2,15 @@
 //! and which parts become voxels at a distance.
 use crate::preview::maps::Maps;
 use ::lodlets::{
-    Lod, Material, ModelConfig, ModelLayout, ModelPlan, SharedVoxels, TagPolicy, Use, Vertex,
-    VoxletSettings,
+    Image, Lod, Material, Mesh, ModelConfig, ModelFile, ModelLayout, ModelPlan, PartPolicy,
+    Placement, SharedVoxels, SourceModel, Surface, Use, Vertex, VoxletSettings, cpu::CpuBaker,
+    lighting::LightCopy,
 };
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
-use lodlets_wgpu::{
-    GeneratedMesh, GeneratedModel, GeneratedPlacement, GpuModel, ModelBaker, TriangleCount,
-    TriangleMaterial,
-};
+use lodlets_wgpu::readback::{Readback, wait_for};
 use procgena_gpu::{GpuMesh, Materials, PlacedSprig, flora_rig};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use wgpu::{util::DeviceExt, *};
+use wgpu::*;
 
 /// The widest a branch may be at its base, as a share of the plant's height,
 /// for voxels to replace it at the same distance as leaves. Thicker ones stay
@@ -60,6 +58,65 @@ impl Textures {
             }
         }
         out
+    }
+
+    /// Fetch just the base levels of the painted maps, in one submission.
+    /// The CPU baker filters colours, cutouts and normals for the smaller levels.
+    fn read(&self, device: &Device, queue: &Queue) -> Result<Vec<Image>, String> {
+        if self.views.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let mut copies = vec![];
+        for view in &self.views {
+            let texture = view.texture();
+            let srgb = match texture.format() {
+                TextureFormat::Rgba8UnormSrgb => true,
+                TextureFormat::Rgba8Unorm => false,
+                other => return Err(format!("Unexpected material map format {other:?}")),
+            };
+            let (width, height) = (texture.width(), texture.height());
+            let stride = (width * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
+            let bytes = u64::from(stride) * u64::from(height);
+            let copy = Readback::record_with(device, &mut encoder, bytes, |encoder, buffer| {
+                encoder.copy_texture_to_buffer(
+                    texture.as_image_copy(),
+                    TexelCopyBufferInfo {
+                        buffer,
+                        layout: TexelCopyBufferLayout {
+                            bytes_per_row: Some(stride),
+                            ..Default::default()
+                        },
+                    },
+                    texture.size(),
+                );
+            });
+            copies.push((copy, width, height, stride, srgb));
+        }
+        let submission = queue
+            .submit([encoder.finish()])
+            .ok_or("Could not read material maps")?;
+        wait_for(device, &submission).map_err(|e| e.to_string())?;
+        copies
+            .into_iter()
+            .map(|(copy, width, height, stride, srgb)| {
+                let mut rgba = copy.wait::<u8>().map_err(|e| e.to_string())?;
+                let row = width as usize * 4;
+                if row != stride as usize {
+                    for y in 1..height as usize {
+                        let start = y * stride as usize;
+                        rgba.copy_within(start..start + row, y * row);
+                    }
+                    rgba.truncate(row * height as usize);
+                }
+                Ok(Image {
+                    width,
+                    height,
+                    rgba,
+                    srgb,
+                })
+            })
+            .collect()
     }
 }
 
@@ -280,10 +337,10 @@ fn extent(pieces: &[Piece]) -> Vec3 {
 /// [`extent`] returns.
 fn config(size: Vec3) -> ModelConfig {
     // Stones, dead wood and mushrooms stay triangles.
-    let solid = ("Solid".to_owned(), TagPolicy::default());
+    let solid = ("Solid".to_owned(), PartPolicy::default());
     if size == Vec3::ZERO {
         return ModelConfig {
-            tags: [solid].into(),
+            parts: [solid].into(),
             ..Default::default()
         };
     }
@@ -295,28 +352,28 @@ fn config(size: Vec3) -> ModelConfig {
     let volume = size.max(Vec3::splat(0.01 * longest)).element_product();
     let finest = (longest / 480.).max((volume / MOST_VOXELS).cbrt());
     let sizes = std::iter::successors(Some(finest), |edge| Some(2. * edge));
-    let edges = sizes.take_while(|edge| *edge < longest / 3.5).collect();
+    let levels = sizes.take_while(|edge| *edge < longest / 3.5).count();
 
     // Leaves and twigs become voxels first. Further away, one set of voxels
-    // replaces the whole plant. Opaque voxels draw much faster than see-through
-    // ones. In return, bare twigs look like separate dots from afar.
+    // replaces the whole plant. Keep partial coverage in the coarser shared
+    // set so sky still shows through gaps between leaves and thin branches.
     let plant = SharedVoxels {
-        solid: true,
+        opaque: false,
         // Bark looks pale and speckled as voxels until it's only a few pixels
         // wide, so wait until these are one pixel wide.
         ..SharedVoxels::new(4. * finest)
     };
-    let policy = |own, grow| TagPolicy {
+    let policy = |own, grow| PartPolicy {
         lod: Some(Lod {
             own,
             shared: Some(PLANT.to_owned()),
         }),
         // How many pixels wide the smallest voxels are when they take over.
         // Small triangles take far longer to draw than voxels two pixels wide.
-        switch: Some(2.),
-        solid: Some(true),
+        switch_scale: Some(2.),
+        opaque: Some(true),
         keep_area: Some(0.8),
-        grow,
+        grow_to: grow,
         // Let the far side of a large crown turn into voxels before the near
         // side. A divided crown also gets one set of voxels for all its parts,
         // so its voxels take about twice the space. Smaller parts save a few
@@ -326,13 +383,13 @@ fn config(size: Vec3) -> ModelConfig {
     };
     ModelConfig {
         voxlets: VoxletSettings {
-            edges,
-            // A quarter of the usual rays, for faster bakes.
+            finest: Some(finest),
+            levels: Some(levels),
             samples_per_axis: 4,
             ..Default::default()
         },
-        shared: [(PLANT.to_owned(), plant)].into(),
-        tags: [
+        shared_voxlets: [(PLANT.to_owned(), plant)].into(),
+        parts: [
             // Separate leaves and needles can only get fewer, not simpler, so
             // enlarge those that remain.
             ("Leaves", policy(Use::Both, Some(0.9))),
@@ -349,29 +406,30 @@ fn config(size: Vec3) -> ModelConfig {
 
 /// The roughness of a specimen's leaves, or of everything else, from 0 for a
 /// mirror to 1 for matte.
-pub fn roughness(own: &Materials, leaves: bool) -> f32 {
+fn roughness(own: &Materials, leaves: bool) -> f32 {
     let leaf = own.leaf_roughness.filter(|_| leaves);
     leaf.or(own.roughness).unwrap_or(0.7)
 }
 
-/// Bakes a specimen of the kind `family`.
-///
-/// Submit the commands that grow `mesh` first. This waits for the GPU many
-/// times, so call it on a background thread.
-///
-/// # Errors
-///
-/// Fails when the mesh is empty, or the GPU can't bake it.
+/// The complete model and the densities for Studio's optional lighting.
+pub struct Baked {
+    pub file: ModelFile,
+    pub light: Option<LightCopy>,
+}
+
+/// Submit the commands that grow the specimen first. Read its geometry and
+/// maps once on the background thread, then work directly with the triangles.
 pub fn bake(
-    baker: &ModelBaker,
     (device, queue): (&Device, &Queue),
     (family, mesh): (&str, &GpuMesh),
     textures: &Textures,
-) -> Result<GpuModel, String> {
+    key: [u8; 16],
+) -> Result<Baked, String> {
     let maps = &mesh.materials;
     let (main, sprigs) = mesh.read_parts(device, queue)?;
     let pieces = divide(family, main, sprigs);
-    let config = config(extent(&pieces));
+    let size = extent(&pieces);
+    let config = config(size);
 
     // Every class of triangles has a material of its own.
     let classes: BTreeSet<Class> = pieces.iter().map(|piece| piece.class).collect();
@@ -391,65 +449,78 @@ pub fn bake(
         };
         Material {
             name: Some(class.material.to_string()),
-            tag: Some(tag.into()),
+            part_name: Some(tag.into()),
             keep_uvs: class.material == GILLS,
             color_texture,
             normal_texture,
             roughness: roughness(maps, class.material == LEAF),
             metallic: maps.metallic,
+            // Woody plants only transmit light through their leaves.
+            diffuse_transmission: if maps.projection[0] < 0. && class.material != LEAF {
+                0.
+            } else {
+                // Flora uses a strength from 0 to 3. LODlets stores a fraction.
+                (maps.translucency / 3.).clamp(0., 1.)
+            },
             cutoff: (class.material == LEAF && maps.cutoff > 0.).then_some(maps.cutoff),
             double_sided: family != "stone",
             ..Default::default()
         }
     });
-    let materials = materials.collect();
-    let number = |class: &Class| classes.iter().position(|own| own == class).unwrap();
-
-    // Upload the meshes and place them.
-    let (mut meshes, mut placements) = (vec![], vec![]);
-    for piece in &pieces {
-        let own = vertices(&piece.triangles, maps.projection[0] >= 0.);
-        let corners = piece.triangles.as_flattened().iter();
-        let colours: Vec<[f32; 3]> = corners.map(|v| v.colour.map(|c| c.max(0.))).collect();
-        let upload = |contents: &[u8]| {
-            let buffer = device.create_buffer_init(&util::BufferInitDescriptor {
-                label: Some("Specimen to bake"),
-                contents,
-                usage: BufferUsages::STORAGE,
-            });
-            buffer.into()
-        };
-        let places = piece.places.iter();
-        placements.extend(places.map(|&(transform, tint)| GeneratedPlacement {
-            mesh: meshes.len(),
-            transform,
-            color: (tint != Vec3::ONE).then_some(tint.max(Vec3::ZERO)),
-            name: None,
-            tag: None,
-        }));
-        meshes.push(GeneratedMesh {
-            name: None,
-            vertices: upload(bytemuck::cast_slice(&own)),
-            colors: Some(upload(bytemuck::cast_slice(&colours))),
-            vertex_count: own.len() as u32,
-            indices: None,
-            triangles: TriangleCount::Known(piece.triangles.len() as u32),
-            material: TriangleMaterial::One(number(&piece.class)),
-        });
-    }
-
-    let bake = || {
-        let source = baker.importer().start(GeneratedModel {
-            materials,
-            textures: textures.views.clone(),
-            meshes,
-            placements,
-        })?;
-        let source = source.finish()?;
-        let plan = ModelPlan::new(&source.scene, &config)?;
-        baker.bake(&source, &plan, &config)
+    let mut source = SourceModel {
+        images: textures.read(device, queue)?,
+        ..Default::default()
     };
-    bake().map_err(|error| format!("{error:#}"))
+    source.scene.materials = materials.collect();
+
+    for piece in pieces {
+        let material = classes.iter().position(|&own| own == piece.class).unwrap();
+        let triangles = piece.triangles.len() as u32;
+        let mesh = Mesh {
+            material,
+            vertices: vertices(&piece.triangles, maps.projection[0] >= 0.),
+            colors: piece
+                .triangles
+                .as_flattened()
+                .iter()
+                .map(|v| Vec3::from(v.colour).max(Vec3::ZERO))
+                .collect(),
+            faces: (0..triangles)
+                .map(|i| [3 * i, 3 * i + 1, 3 * i + 2])
+                .collect(),
+        };
+        let surface = source.meshes.len();
+        source.scene.surfaces.push(Surface {
+            name: None,
+            part_name: None,
+            mesh_part: None,
+            material,
+            triangles,
+            bounds: ::lodlets::model::bounds(&mesh),
+            vertex_colors: true,
+        });
+        source.meshes.push(mesh);
+        for (transform, tint) in piece.places {
+            source.scene.placements.push(Placement {
+                surface,
+                transform,
+                color: (tint != Vec3::ONE).then_some(tint.max(Vec3::ZERO)),
+                node: source.scene.placements.len(),
+                node_name: None,
+                node_part: None,
+            });
+        }
+    }
+    let plan = ModelPlan::new(&source.scene, &config).map_err(|e| format!("{e:#}"))?;
+    let file = CpuBaker::default()
+        .bake(&source, &plan, &config, key)
+        .map_err(|e| format!("{e:#}"))?;
+    // Include opaque wood and stones as well as leaves, regardless of which
+    // parts switch to voxels for display. A lighting failure mustn't hide a model.
+    let light = LightCopy::bake(&source, &config, 0.25, 3)
+        .inspect_err(|error| bevy::log::warn!("Can't bake lighting for {family}: {error:#}"))
+        .ok();
+    Ok(Baked { file, light })
 }
 
 /// The number of the material in `shaders/material.wesl` that each mesh of a

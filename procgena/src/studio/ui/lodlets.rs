@@ -3,7 +3,10 @@
 //! draws the assets in them.
 use super::*;
 use crate::preview::{LodletsView, PRESETS, PlantStatus, distance};
-use ::lodlets::ViewQuality;
+use ::lodlets::{
+    ViewQuality,
+    budget::{Budget, Timing},
+};
 use std::ops::RangeInclusive;
 
 /// The width of the menu, without its margins.
@@ -134,6 +137,114 @@ fn preset(quality: ViewQuality) -> Option<&'static str> {
     preset.map(|(name, _)| *name)
 }
 
+/// Keep the most recent numbers even when a limit is off. Editing a number
+/// turns that limit back on.
+struct Limits {
+    ms: f32,
+    mib: u64,
+    dragging: bool,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            ms: 16.,
+            mib: 512,
+            dragging: false,
+        }
+    }
+}
+
+impl Limits {
+    fn show(&mut self, ui: &mut Ui, budget: &mut Budget, preview: &Preview) {
+        if let Some(ms) = budget.target_ms {
+            self.ms = ms;
+        }
+        if let Some(bytes) = budget.memory_bytes
+            && !self.dragging
+        {
+            self.mib = bytes >> 20;
+        }
+        let mut time = budget.target_ms.is_some();
+        let mut memory = budget.memory_bytes.is_some();
+        Grid::new("lodlets limits").num_columns(2).show(ui, |ui| {
+            ui.spacing_mut().slider_width = 100.;
+            ui.checkbox(&mut time, "GPU time")
+                .on_hover_text("Target for LODlets each frame. Detail recovers up to the selected quality whenever time allows, even while moving.");
+            let slider = Slider::new(&mut self.ms, 0.1..=100.).logarithmic(true)
+                .max_decimals(2).suffix(" ms");
+            time |= ui.add(slider).changed();
+            budget.target_ms = time.then_some(self.ms);
+            ui.end_row();
+
+            let toggle = ui.checkbox(&mut memory, "Memory")
+                .on_hover_text("Soft limit for models, lists, shadows and the lighting grid. Coarse models and fixed storage can exceed it. The rest of Studio uses additional memory.");
+            let slider = Slider::new(&mut self.mib, 1..=32768).logarithmic(true).suffix(" MiB");
+            let change = ui.add(slider);
+            self.dragging = change.dragged();
+            // Avoid evicting and reloading models on the way past a small value.
+            if change.drag_stopped() || (change.changed() && !change.dragged()) {
+                budget.memory_bytes = Some(self.mib << 20);
+            } else if toggle.changed() {
+                budget.memory_bytes = memory.then_some(self.mib << 20);
+            }
+            ui.end_row();
+        });
+        let sharpen = &mut budget.sharpen;
+        let check = Checkbox::new(&mut sharpen.enabled, "Sharpen");
+        ui.add_enabled(time, check)
+            .on_hover_text("Allow extra GPU time at low screen motion. Fast motion restores the ordinary target.")
+            .on_disabled_hover_text("Enable GPU time first.");
+        if time && sharpen.enabled {
+            Grid::new("lodlets sharpen").num_columns(2).show(ui, |ui| {
+                ui.spacing_mut().slider_width = 100.;
+                ui.label("Extra time");
+                ui.add(Slider::new(&mut sharpen.extra_percent, 0..=100).suffix("%"));
+                ui.end_row();
+                for (label, duration, help) in [
+                    ("Delay", &mut sharpen.delay, "How long screen motion must stay low."),
+                    ("Ramp", &mut sharpen.ramp, "Target time for extra detail. GPU load can slow or pause the ramp. Zero removes the rate limit."),
+                ] {
+                    ui.label(label).on_hover_text(help);
+                    let mut ms = duration.as_millis() as u64;
+                    let slider = Slider::new(&mut ms, 0..=60_000).logarithmic(true).suffix(" ms");
+                    if ui.add(slider).on_hover_text(help).changed() {
+                        *duration = std::time::Duration::from_millis(ms);
+                    }
+                    ui.end_row();
+                }
+            });
+        }
+        if let Some((timing, used)) = preview.lodlets_report() {
+            if time && timing.unsupported {
+                ui.weak("GPU timing unavailable").on_hover_text(
+                    "This device has no timestamp queries. The selected quality stays in effect.",
+                );
+            } else if time && let Some(target) = timing.target_ms {
+                let measured = timing
+                    .measured_ms
+                    .map_or_else(|| "…".to_owned(), |ms| format!("{ms:.2}"));
+                let step = timing.sharpen_step.unwrap_or(f32::from(timing.step));
+                let text = format!(
+                    "{measured} / {target:.2} ms  ·  Step {step:.1}/{}",
+                    Timing::STEPS
+                );
+                ui.label(text).on_hover_text("Measured GPU time and current target including Sharpen. Step 0 uses your quality. Step 32 uses the lowest allowed detail.");
+            }
+            let bytes = used.total();
+            let used = format!("LODlets  ·  {:.1} MiB", bytes as f64 / 1048576.);
+            if budget.memory_bytes.is_some_and(|limit| bytes > limit) {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    format!("{used}  ·  Over budget"),
+                );
+            } else {
+                ui.weak(used);
+            }
+        }
+    }
+}
+
 /// The menu's state. Its settings last until Studio closes, and aren't saved
 /// with the recipe.
 #[derive(Default)]
@@ -146,8 +257,10 @@ pub struct LodletsMenu {
     recipe: Option<RecipeId>,
     /// How to draw a single asset.
     asset: LodletsView,
+    asset_limits: Limits,
     /// How to draw Ecotopes and Biomes.
     scene: LodletsView,
+    scene_limits: Limits,
     /// The longest side of the single asset in metres, once measured.
     length: Option<f32>,
 }
@@ -210,10 +323,52 @@ impl LodletsMenu {
         self.open &= self.offered.is_some() && was_scene == modelled;
     }
 
+    /// Reset only the lighting choices for the current view.
+    pub(super) fn reset_lighting(&mut self) {
+        let settings = match self.offered {
+            Some(Drawn::Scene) => &mut self.scene,
+            Some(_) => &mut self.asset,
+            None => return,
+        };
+        settings.sky_occlusion = false;
+        settings.voxel_shadows = false;
+    }
+
+    /// Keep the Scene menu's lighting choices with the corresponding quality settings.
+    pub(super) fn lighting(&mut self, ui: &mut Ui, view: View) {
+        let Some(drawn) = self.offered else { return };
+        let scene = drawn == Drawn::Scene;
+        if scene && view.is_mapped() {
+            return;
+        }
+        ui.separator();
+        let settings = if scene {
+            &mut self.scene
+        } else {
+            ui.checkbox(&mut self.open, "Preview with LODlets")
+                .on_hover_text("Open the LODlets preview to compare lighting on this specimen.");
+            &mut self.asset
+        };
+        let active = scene || self.open;
+        ui.add_enabled_ui(active && view.mode != Mode::Reference, |ui| {
+            ui.checkbox(&mut settings.sky_occlusion, "Sky occlusion")
+                .on_hover_text("Reduce ambient light where nearby specimens block the sky.");
+            ui.checkbox(&mut settings.voxel_shadows, "Voxel shadows")
+                .on_hover_text("Trace sunlight through specimens to fill gaps in the shadow map.");
+        })
+        .response
+        .on_disabled_hover_text(if active {
+            "Switch to Default lighting to compare these effects."
+        } else {
+            "Enable Preview with LODlets first."
+        });
+    }
+
     /// The menu for `drawn`, which is what [`follow`](Self::follow) found.
     fn contents(&mut self, ui: &mut Ui, view: View, drawn: Drawn, preview: &Preview) {
         ui.set_width(WIDTH);
         ui.spacing_mut().slider_width = 56.;
+        ui.spacing_mut().item_spacing.y = 3.;
 
         // Say how far the models are. All states take up one line.
         let scene = drawn == Drawn::Scene;
@@ -245,10 +400,10 @@ impl LodletsMenu {
         ui.separator();
 
         // Choose a preset, or change what it sets.
-        let own = if scene {
-            &mut self.scene
+        let (own, limits) = if scene {
+            (&mut self.scene, &mut self.scene_limits)
         } else {
-            &mut self.asset
+            (&mut self.asset, &mut self.asset_limits)
         };
         ui.horizontal(|ui| {
             for (name, quality) in PRESETS {
@@ -273,6 +428,9 @@ impl LodletsMenu {
             } else {
                 "Colour it by how it is drawn: triangles in orange, cubes in blue."
             });
+        ui.separator();
+
+        limits.show(ui, &mut own.budget, preview);
         ui.separator();
 
         // Imitate another distance, starting from that of the view. The slider
@@ -395,7 +553,11 @@ impl Editor {
             .constrain(true)
             .show(ui.ctx(), |ui| {
                 Frame::popup(ui.style()).show(ui, |ui| {
-                    self.lodlets.contents(ui, self.view, drawn, preview);
+                    let height = (ui.ctx().content_rect().bottom() - corner.y - 26.).max(128.);
+                    ui.set_max_height(height);
+                    ScrollArea::vertical().max_height(height).show(ui, |ui| {
+                        self.lodlets.contents(ui, self.view, drawn, preview);
+                    });
                 });
             });
     }

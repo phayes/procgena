@@ -210,7 +210,7 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> Lit {
     var c = surface_light(v.p, n, substance);
     let focus = u32(abs(camera.selection.y));
     if focus != 0u && (focus & (1u << v.part)) == 0u {
-        c = Lit(vec4f(dimmed(c.direct.rgb), 1), vec4f(dimmed(c.ambient.rgb), c.ambient.a));
+        c = Lit(vec4f(dimmed(c.direct.rgb), c.direct.a), vec4f(dimmed(c.ambient.rgb), c.ambient.a));
     }
     if mode == 3.0 {
         let inside = smoothstep(0.25, 1.13, min(px.x, min(px.y, px.z)));
@@ -404,7 +404,7 @@ fn landscape(ndc: vec2f, floor: FloorPoint, line: f32) -> Lit {
     let far = 1.0 - exp(-0.3 * away);
     let haze = select(smoothstep(-0.34, -0.02, ray.y), far, camera.position.w > 0.0);
     return Lit(
-        vec4f(mix(own.direct.rgb, air, haze), 1),
+        vec4f(mix(own.direct.rgb, air, haze), sunlight * (1.0 - haze)),
         vec4f(own.ambient.rgb * (1.0 - haze), own.ambient.a),
     );
 }

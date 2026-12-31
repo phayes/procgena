@@ -21,9 +21,10 @@ every metre, so you can judge sizes at a glance. Fainter lines every
 10 cm appear around small specimens and as you zoom in. Turn the grid
 off with **Ground grid** in the **Scene** menu.
 
-**Scene**, at the right-hand end of the toolbar, sets the sun, the backdrop
-and the camera. **Reset scene** restores them all. The Terrain and World
-viewers don't have this menu.
+**Scene**, at the right-hand end of the toolbar, sets the lighting, backdrop
+and camera. **Reset scene** restores these settings, including sky occlusion
+and voxel shadows, and keeps the LODlets quality and budgets. The Terrain
+and World viewers don't have this menu.
 
 **Person** in the toolbar shows a 1.75 m person silhouette that always
 faces the camera. It starts beside a specimen or Ecotope, or at the
@@ -79,11 +80,37 @@ LODlet again. Press the button again or **Escape** to return to the usual view.
   says **Custom**. None of them build the LODlet again. The menu leaves out
   sliders that do nothing for the open asset.
 - **Show detail levels** colours triangles orange and cubes blue.
+- In the **Default** view, open **Scene → Lighting**. For a single
+  specimen, enable **Preview with LODlets**. Tick
+  **Sky occlusion** for shade under the canopy and **Voxel shadows** to
+  trace sunlight through foliage. Try them separately or together from the
+  same spot. Both start off. The usual shadow map and contact shading remain.
+- **GPU time** sets a target for drawing and lighting the LODlets in each
+  frame. Drag the slider or click the number to type milliseconds. The
+  selected quality is the ceiling. Detail returns whenever the GPU has time,
+  even while the camera moves. Step 0 is full selected quality. At step 32
+  the view uses Low or any coarser settings you chose. A device without GPU
+  timestamps keeps your selected quality.
+- With **GPU time** on, **Sharpen** can spend extra time when little moves on
+  screen. **Extra time** caps the increase as a percentage of the usual target.
+  **Delay** sets how long motion must stay low. **Ramp** is the target time
+  to regain detail. Load can slow or pause the ramp. Both times are in
+  milliseconds. Fast motion restores the regular target.
+- **Memory** sets a soft target in MiB for the models, draw lists, shadows
+  and lighting grid. A drag applies on release. Coarse fallback data and
+  fixed storage can exceed the target. The rest of the editor and render
+  targets use additional memory. With this control off, model streaming uses
+  its usual 1 GiB allowance.
 - **Override viewing distance** draws the asset with the detail it has from
   that many metres away, while the camera stays where it is. Use it to look
   at a distant plant up close.
 - The status bar counts the triangles and voxels (the small cubes) drawn in the
   current view, without shadows.
+
+Both budgets start off. Editing a limit enables it. Untick it to keep the
+number for next time. The menu remembers separate settings for single assets
+and scenes until Studio closes. These controls leave the recipe and camera
+alone and reuse the same baked model.
 
 **Parts**, **Wire** and **Isolate** need the usual view, so they are off while
 the LODlet is shown.
@@ -175,9 +202,9 @@ Stones and logs stay triangles.
   specimen in the background. This can take a few minutes for a mixed
   forest. The status bar counts the models left, and simpler stand-ins
   are shown until each is ready.
-- Finished models are saved in the assets folder's `derived/models/`, for
-  every project. They take up to 30 GB. You can delete the folder at any
-  time; Studio makes the models again when it needs them.
+- Studio saves the model and its lighting densities together in
+  `derived/models/` under the assets folder. It keeps up to 30 GB and
+  rebuilds missing or outdated pairs as needed.
 - Edges get smoother for about half a second after the camera stops.
 
 For hand-authored files see [Sunbreak meadow](../assets/recipes/ecotope/sunbreak_meadow.ecotope.yml).
@@ -707,6 +734,19 @@ windows of two Biomes, and the other the level of detail each one gets.
 
 ```sh
 cargo test --locked -p procgena solids::tests -- --ignored --nocapture
+```
+
+### Compare LODlets lighting and check budgets
+
+This GPU check opens Studio offscreen, keeps the same camera on an oak,
+captures the Scene and LODlets controls and each combination of the two
+lighting effects, and checks Sharpen, coarse fallback and ordinary recovery.
+The second check compares lighting on a woodland from a perspective camera.
+
+```sh
+PROCGENA_SCENE_IMAGES="$TMPDIR" \
+cargo test --locked -p procgena studio_compares_lighting_and_budgets_in_place -- --ignored --nocapture
+cargo test --locked -p procgena lighting_follows_the_ecotope_view -- --ignored --nocapture
 ```
 
 ### Look at Ecotopes at each quality

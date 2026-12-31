@@ -30,7 +30,12 @@ fn scatter(at: vec2i) -> f32 {
 }
 
 @fragment
-fn occlusion(@builtin(position) pixel: vec4f) -> @location(0) f32 {
+fn occlusion(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    // A one-sample view can fill green and blue with grid occlusion next.
+    return vec4f(screen_share(pixel), 0.0, 0.0, 0.0);
+}
+
+fn screen_share(pixel: vec4f) -> f32 {
     let at = vec2i(pixel.xy);
     let depth = textureLoad(depths, at, 0);
     if depth == 0.0 { return 1.0; }

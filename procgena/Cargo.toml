@@ -24,7 +24,7 @@ bevy = { workspace = true, features = [
 bevy_egui = { path = "../../bevy_egui", default-features = false, features = ["default_fonts", "render", "manage_clipboard"] }
 wgpu = { workspace = true, features = ["std", "wgsl"] }
 glam.workspace = true
-lodlets.workspace = true
+lodlets = { workspace = true, features = ["cpu-meshlets", "parallel"] }
 lodlets_wgpu.workspace = true
 bytemuck = "1"
 procgena_core = { path = "../core/crates/procgena_core" }

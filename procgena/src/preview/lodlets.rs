@@ -1,6 +1,7 @@
 //! Draws placed specimens and single plants with LODlets: as triangles near the camera, and as
 //! voxels further away.
 mod bakes;
+mod lighting;
 mod model;
 #[cfg(test)]
 pub mod tests;

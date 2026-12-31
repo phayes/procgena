@@ -264,7 +264,7 @@ fn the_menu_stays_open_until_its_button_or_escape_closes_it() {
     let max = LodletsView {
         quality: ViewQuality::MAX,
         distance: None,
-        paint: false,
+        ..Default::default()
     };
     assert_eq!(bench.editor.view.plant, Some(max));
     bench.grown(false, Some(PlantStatus::Building));
@@ -485,6 +485,105 @@ fn the_viewing_distance_starts_at_that_of_the_view() {
     bench.grown(false, Some(PlantStatus::Drawn));
     bench.frame(vec![]);
     assert_eq!(bench.editor.view.plant.unwrap().distance, None);
+}
+
+#[test]
+fn budgets_and_lighting_are_view_settings() {
+    let mut bench = Bench::new("tg_english_oak_full");
+    bench.grown(false, Some(PlantStatus::Drawn));
+    bench.click("Scene");
+    assert!(bench.shows("LIGHTING"));
+    bench.click("Preview with LODlets");
+    // At desktop width the Scene menu leaves even the rightmost preset clear.
+    assert!(bench.find("Sky occlusion").x > bench.find("Low").x);
+    let before = bench.editor.view;
+    bench.click("Sky occlusion");
+    assert!(bench.editor.view.plant.unwrap().sky_occlusion);
+    bench.click("Voxel shadows");
+    assert!(bench.shows("Reset scene"));
+    bench.press(Key::Escape);
+    for label in ["GPU time", "Memory", "Sharpen"] {
+        bench.click(label);
+    }
+    let changed = bench.editor.view;
+    let own = changed.plant.unwrap();
+    assert_eq!(changed.scene, before.scene);
+    assert!(
+        View {
+            plant: before.plant,
+            ..changed
+        } == before
+    );
+    assert!(own.sky_occlusion && own.voxel_shadows);
+    assert!(!bench.editor.library.current().dirty());
+    assert_eq!(own.budget.target_ms, Some(16.));
+    assert_eq!(own.budget.memory_bytes, Some(512 << 20));
+    assert!(own.budget.sharpen.enabled);
+    assert_eq!(own.quality, ViewQuality::MAX);
+    let mut change = |label: &str, suffix: &str| {
+        let row = bench.find(label).y;
+        let texts = bench.frame(vec![]);
+        let number = texts
+            .iter()
+            .find(|(text, at)| text.ends_with(suffix) && (at.y - row).abs() < 6.);
+        bench.click_at(pos2(number.unwrap().1.x - 110., row));
+    };
+    for (label, suffix) in [
+        ("GPU time", " ms"),
+        ("Memory", " MiB"),
+        ("Extra time", "%"),
+        ("Delay", " ms"),
+        ("Ramp", " ms"),
+    ] {
+        change(label, suffix);
+    }
+    let limits = bench.editor.view.plant.unwrap().budget;
+    assert_ne!(limits.target_ms, own.budget.target_ms);
+    assert_ne!(limits.memory_bytes, own.budget.memory_bytes);
+    assert_ne!(limits.sharpen.delay, own.budget.sharpen.delay);
+    assert_ne!(limits.sharpen.ramp, own.budget.sharpen.ramp);
+    assert_ne!(
+        limits.sharpen.extra_percent,
+        own.budget.sharpen.extra_percent
+    );
+    bench.click("GPU time");
+    bench.click("Memory");
+    assert!(!bench.shows("Delay"));
+    let disabled = bench.editor.view.plant.unwrap().budget;
+    assert_eq!((disabled.target_ms, disabled.memory_bytes), (None, None));
+    bench.click("GPU time");
+    bench.click("Memory");
+    assert_eq!(bench.editor.view.plant.unwrap().budget, limits);
+
+    // Reset scene leaves the budget intact.
+    bench.click("Scene");
+    bench.click("Voxel shadows");
+    assert!(!bench.editor.view.plant.unwrap().voxel_shadows);
+    bench.click("Reset scene");
+    let reset = bench.editor.view.plant.unwrap();
+    assert!(!reset.sky_occlusion && !reset.voxel_shadows);
+    assert_eq!(reset.budget, limits);
+    bench.press(Key::Escape);
+    bench.open("ecotope", "oak_maple_forest");
+    bench.preview.pretend_scene(40., 0);
+    assert_eq!(bench.editor.view.scene, LodletsView::default());
+    bench.click("Scene");
+    bench.click("Voxel shadows");
+    assert!(bench.shows("Reset scene"));
+    bench.press(Key::Escape);
+    bench.click("LODlets");
+    bench.click("GPU time");
+    bench.press(Key::Escape);
+    let scene = bench.editor.view.scene;
+    assert!(scene.voxel_shadows && !scene.sky_occlusion);
+    assert_eq!(scene.budget.target_ms, Some(16.));
+    assert_eq!(scene.budget.memory_bytes, None);
+    bench.click("Scene");
+    bench.click("Reset scene");
+    let reset = bench.editor.view.scene;
+    assert!(!reset.sky_occlusion && !reset.voxel_shadows);
+    assert_eq!(reset.budget, scene.budget);
+    assert_eq!(bench.editor.lodlets.asset.budget, limits);
 }
 
 /// Studio itself, drawn into a picture instead of a window.
@@ -788,4 +887,161 @@ fn studio_draws_other_things_with_the_menu_open() {
         assert!(far[0] < near[0], "{name}");
         assert!(kind != "stone" || near[1] == 0, "{name} has cubes");
     }
+}
+
+/// Exercise the controls on one retained specimen with the real render device.
+/// Capture the preview itself so a moving label can't look like a lighting change.
+#[test]
+#[ignore = "requires a GPU"]
+fn studio_compares_lighting_and_budgets_in_place() {
+    let folder = std::env::var_os("PROCGENA_SCENE_IMAGES").map(PathBuf::from);
+    let mut studio = Hidden::new();
+    let shown = {
+        let mut editor = studio.editor();
+        let id = editor
+            .library
+            .find("flora", "tg_english_oak_full", true)
+            .unwrap();
+        editor.select(id);
+        editor.displayed().clone()
+    };
+    studio.wait("the oak", |preview| {
+        preview.takes_lodlets(&shown) == Some(true)
+    });
+    studio.editor().lodlets.open = true;
+    let ready =
+        |preview: &Preview| preview.plant_status() == Some(PlantStatus::Drawn) && preview.settled();
+    studio.wait("the model", ready);
+    let original = studio.editor().view;
+    let mut picture = |sky, shadows, name: &str| {
+        {
+            let mut editor = studio.editor();
+            let settings = &mut editor.lodlets.asset;
+            settings.sky_occlusion = sky;
+            settings.voxel_shadows = shadows;
+        }
+        studio.wait(name, ready);
+        assert_eq!(studio.preview().baking(), 0);
+        let view = studio.editor().view;
+        assert!(
+            View {
+                plant: original.plant,
+                ..view
+            } == original
+        );
+        let image = studio.capture_preview();
+        if let Some(folder) = &folder {
+            image.save(folder.join(format!("oak_{name}.png"))).unwrap();
+        }
+        let brightness = image
+            .pixels()
+            .map(|pixel| pixel.0[..3].iter().map(|&v| u64::from(v)).sum::<u64>())
+            .sum::<u64>();
+        (
+            brightness,
+            studio.preview().lodlets_report().unwrap().1.extra,
+        )
+    };
+    let (plain, base) = picture(false, false, "plain");
+    let (sky, with_sky) = picture(true, false, "sky");
+    let (sun, with_sun) = picture(false, true, "sun");
+    let (both, shared) = picture(true, true, "both");
+    let (again, restored) = picture(false, false, "restored");
+    assert!(shared > base);
+    assert_eq!((with_sky, with_sun), (shared, shared));
+    assert_eq!(restored, base);
+    eprintln!("Brightness sums: {plain} {sky} {sun} {both} {again}");
+    let noise = plain.abs_diff(again);
+    assert!(sky + noise < plain && sun + noise < plain);
+    assert!(both < sky && both < sun);
+
+    let full = studio.preview().lodlets_report().unwrap().1.models;
+    // A tiny working set still renders the pinned fallback. Give Sharpen
+    // enough time to start after the ordinary 32 frames of anti-aliasing.
+    {
+        let mut editor = studio.editor();
+        let budget = &mut editor.lodlets.asset.budget;
+        budget.memory_bytes = Some(1 << 20);
+        budget.target_ms = Some(0.1);
+        budget.sharpen.enabled = true;
+        budget.sharpen.delay = Duration::from_millis(1000);
+        budget.sharpen.ramp = Duration::from_secs(2);
+    }
+    studio.wait("the limited view", ready);
+    let (timing, memory) = studio.preview().lodlets_report().unwrap();
+    eprintln!("Limited view {timing:?} {memory:?}");
+    assert!(memory.total() > 1 << 20);
+    assert!(
+        memory.models > 0 && memory.models < full,
+        "{memory:?} vs {full}"
+    );
+    assert!(
+        studio
+            .preview()
+            .lodlets_counts()
+            .unwrap()
+            .iter()
+            .sum::<u64>()
+            > 0
+    );
+    if timing.unsupported {
+        assert_eq!(timing.step, 0);
+    } else {
+        assert!(timing.measured_ms.is_some());
+        assert!(timing.step > 0);
+        assert!(timing.sharpen_step.is_some());
+        assert_eq!(timing.target_ms, Some(0.2));
+    }
+    studio.shoot(folder.as_ref(), "limited");
+
+    // With room in the ordinary budget, recover the preset without Sharpen.
+    studio.editor().lodlets.asset.budget = Budget {
+        target_ms: Some(100.),
+        ..Budget::default()
+    };
+    studio.wait("ordinary recovery", ready);
+    let (recovered, resident) = studio.preview().lodlets_report().unwrap();
+    eprintln!(
+        "Model bytes (full, limited, recovered) {full} {} {}",
+        memory.models, resident.models
+    );
+    assert!(resident.models > memory.models);
+    assert_eq!(recovered.step, 0);
+    assert_eq!(recovered.sharpen_step, None);
+    if !timing.unsupported {
+        assert!(recovered.measured_ms.is_some());
+    }
+
+    // The light grid adds a separate GPU interval to the same frame budget.
+    // Exercise it with both limits active and no change of camera or model.
+    {
+        let mut editor = studio.editor();
+        let settings = &mut editor.lodlets.asset;
+        settings.sky_occlusion = true;
+        settings.voxel_shadows = true;
+        settings.budget.target_ms = Some(16.);
+        settings.budget.memory_bytes = Some(512 << 20);
+        settings.budget.sharpen.enabled = true;
+    }
+    studio.wait("lighting under budget", ready);
+    let (lit, used) = studio.preview().lodlets_report().unwrap();
+    assert!(lit.unsupported || lit.measured_ms.is_some());
+    assert!(used.extra > base);
+    assert_eq!(studio.preview().baking(), 0);
+    studio.shoot(folder.as_ref(), "budgets");
+    if folder.is_some() {
+        let world = studio.app.world_mut();
+        let mut contexts = world.query::<&mut bevy_egui::EguiContext>();
+        let mut context = contexts.single_mut(world).unwrap();
+        Popup::open_id(context.get_mut(), Id::new("scene menu"));
+        studio.shoot(folder.as_ref(), "lighting");
+    }
+
+    studio.editor().lodlets.asset = LodletsView::default();
+    studio.wait("the selected quality", ready);
+    assert_eq!(
+        studio.preview().lodlets_report().unwrap().0,
+        Timing::default()
+    );
+    assert_eq!(studio.editor().displayed(), &shown);
 }

@@ -86,6 +86,10 @@ pub struct LodletsView {
     /// Whether to colour everything by how it is drawn: triangles in orange and
     /// voxels in blue.
     pub paint: bool,
+    /// View-only controls. The selected quality is the ceiling.
+    pub budget: ::lodlets::budget::Budget,
+    pub sky_occlusion: bool,
+    pub voxel_shadows: bool,
 }
 
 impl Default for LodletsView {
@@ -94,6 +98,9 @@ impl Default for LodletsView {
             quality: ViewQuality::MAX,
             distance: None,
             paint: false,
+            budget: Default::default(),
+            sky_occlusion: false,
+            voxel_shadows: false,
         }
     }
 }
@@ -362,25 +369,30 @@ impl View {
         let (origin, (scale, _)) = (frame.origin(), frame.lit());
 
         // Imitate another distance.
-        let LodletsView {
-            quality, distance, ..
-        } = self.lodlets(frame);
-        let quality = distance.map_or(quality, |distance| {
+        let mut settings = self.lodlets(frame);
+        if let Some(distance) = settings.distance {
             let own = eye.map_or_else(|| eye::distance(self, scale), |eye| eye.distance());
             // Whole scenes have too many triangles to show them all.
             let least = match frame {
                 Frame::Ecotope | Frame::Biome { .. } => 1.,
                 Frame::Specimen | Frame::Plant { .. } => 0.,
             };
-            farther(quality, (distance / own).max(least))
-        });
+            let factor = (distance / own).max(least);
+            settings.quality = farther(settings.quality, factor);
+            let floor = settings.budget.minimum.unwrap_or(ViewQuality::LOW);
+            settings.budget.minimum = Some(farther(floor, factor));
+        }
+        if self.mode != Mode::Beautiful {
+            settings.sky_occlusion = false;
+            settings.voxel_shadows = false;
+        }
         Shot {
             camera: match eye {
                 Some(eye) => eye.camera(size, origin),
                 None => self.parallel(size, scale, origin),
             },
             stage: self.stage(size, eye),
-            quality,
+            settings,
         }
     }
 
@@ -1384,7 +1396,6 @@ impl Stage {
         pick: Option<Pick>,
         frame: Frame<'_>,
     ) -> Result<(), String> {
-        let paint = view.lodlets(frame).paint;
         let (size, sample) = match &mut canvas {
             Canvas::Target(target) => (target.size, Sample::default()),
             Canvas::Viewer(viewer) => (viewer.size(), viewer.advance((view, frame.eye(view)))),
@@ -1856,7 +1867,7 @@ impl Stage {
                 let sun = view.sunlight(scale, frame.origin() + centre);
                 let shot = view.shot(size, frame);
                 let shadow = (sun, &self.shadow);
-                viewer.record(gpu, encoder, (shot, sample), paint, shadow)?;
+                viewer.record(gpu, encoder, (shot, sample), shadow)?;
                 viewer.begin(device, encoder, light_group.as_ref().unwrap())
             }
         };
@@ -2147,7 +2158,7 @@ mod tests {
                 plant: Some(LodletsView {
                     quality: ViewQuality::MEDIUM,
                     distance,
-                    paint: false,
+                    ..Default::default()
                 }),
                 ..Default::default()
             };
@@ -2156,13 +2167,15 @@ mod tests {
 
         // The distance of the view itself changes nothing.
         let (own, usual) = shot(None);
-        assert_eq!(usual.quality, ViewQuality::MEDIUM);
-        assert_eq!(shot(Some(own)).1.quality, usual.quality);
+        assert_eq!(usual.settings.quality, ViewQuality::MEDIUM);
+        assert_eq!(shot(Some(own)).1.settings.quality, usual.settings.quality);
 
         // From ten times as far away, everything may be ten times as coarse.
         let (_, far) = shot(Some(10. * own));
         assert_eq!((far.camera, far.stage), (usual.camera, usual.stage));
-        let ratio = |value: fn(&ViewQuality) -> f32| value(&far.quality) / value(&usual.quality);
+        let ratio = |value: fn(&ViewQuality) -> f32| {
+            value(&far.settings.quality) / value(&usual.settings.quality)
+        };
         assert!((ratio(|own| own.voxel_switch) - 10.).abs() < 1e-3);
         assert!((ratio(|own| own.voxel_size) - 10.).abs() < 1e-3);
         assert!((ratio(|own| own.triangle_error) - 10.).abs() < 1e-3);
@@ -2193,11 +2206,17 @@ mod tests {
                 view.shot([1280, 720], frame)
             };
             let usual = shot(None);
-            assert_eq!(usual.quality, ViewQuality::MAX);
-            assert_eq!(shot(Some(0.1 * own)).quality, usual.quality);
+            assert_eq!(usual.settings.quality, ViewQuality::MAX);
+            assert_eq!(
+                shot(Some(0.1 * own)).settings.quality,
+                usual.settings.quality
+            );
             let far = shot(Some(10. * own));
             assert_eq!((far.camera, far.stage), (usual.camera, usual.stage));
-            assert!((far.quality.voxel_size / usual.quality.voxel_size - 10.).abs() < 1e-3);
+            assert!(
+                (far.settings.quality.voxel_size / usual.settings.quality.voxel_size - 10.).abs()
+                    < 1e-3
+            );
         }
     }
 }
