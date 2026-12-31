@@ -25,13 +25,13 @@ pub struct PoolSizes {
     pools: BTreeMap<PoolId, u32>,
     /// Plants have no pool id, so their settings are compared, without the
     /// seed.
-    plants: Vec<(PlantParams, u32)>,
+    plants: Vec<(Box<PlantParams>, u32)>,
 }
 
 /// Which pool an asset's specimens belong to.
 enum Pool {
     Id(PoolId),
-    Plant(PlantParams),
+    Plant(Box<PlantParams>),
 }
 
 impl Pool {
@@ -41,10 +41,10 @@ impl Pool {
             AssetOptions::Stone(o) => Self::Id(o.pool_id()),
             AssetOptions::Mushroom(o) => Self::Id(o.pool()),
             AssetOptions::Deadwood(o) => Self::Id(o.pool_id()),
-            AssetOptions::Plant(o) => Self::Plant(PlantParams {
+            AssetOptions::Plant(o) => Self::Plant(Box::new(PlantParams {
                 default_seed: 0,
-                ..o.clone()
-            }),
+                ..*o
+            })),
         }
     }
 }

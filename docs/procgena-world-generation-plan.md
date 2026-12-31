@@ -215,7 +215,7 @@ impl BiomeSelector {
 }
 ```
 
-`select_many` preserves input order, including duplicates, and is optional for the first correctness milestone. Ensure the elevation argument cannot vary inconsistently with the selector's fixed World; if necessary bind one immutable elevation context instead of accepting arbitrary elevation. Return `RegionBiome` as today: region, recipe, existing biome_seed, pinned flag and FieldValues. Selection errors belong at World construction; valid queries should not silently fall back due to an invalid configuration.
+`select_many` preserves input order, including duplicates, and is optional for the first correctness milestone. Ensure the elevation argument cannot vary inconsistently with the selector's fixed World; if necessary bind one immutable elevation context instead of accepting arbitrary elevation. Return `RegionBiome` as today: region, recipe, pinned flag and FieldValues. Selection errors belong at World construction; valid queries should not silently fall back due to an invalid configuration.
 
 ### Terrain integration sequence
 
