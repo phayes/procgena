@@ -131,8 +131,8 @@ the Ecotope. Unsaved edits to it show once they are saved.
   compete for space. **+ Cover** adds plants that respect higher layers'
   footprints and leave no footprints of their own.
 - Use **+ Entry** to add an asset, or click an entry's card to
-  [choose another](#choose-a-recipe). Each layer and entry has a stable key. Renaming a key changes its seed. Changing an
-  asset under the same key preserves its placement stream.
+  [choose another](#choose-a-recipe). Each layer and entry has a stable key. Renaming a key moves its copies. Changing an
+  asset under the same key keeps where its copies stand.
 - Higher priority goes first. Give each layer a distinct priority.
   **Level** selects the canonical ground level for terrain placement.
   All levels use the same flat surface in this preview.
@@ -147,8 +147,10 @@ the Ecotope. Unsaved edits to it show once they are saved.
 - Spacing is the minimum centre distance in metres. Footprint is a
   radius at unit scale. Clearance extends the disc for lower layers.
   Clustering thins candidates outside patches of the selected size.
-- **Specimens** sets the pool size for an entry (1–32). Plant entries default
-  to four seeded clumps. Each instance keeps its chosen slot when you
+- **Specimens** sets how many different specimens an entry asks for (1–32).
+  Entries with the same recipe share their specimens: each draws from as many
+  as the largest number any of them asks for. Plant entries default to four
+  clumps. Each instance keeps its chosen slot when you
   adjust density. **Follow slope** ranges
   from upright (0) to aligned with the local surface normal (1). **Lean**
   adds up to the chosen number of degrees. **Sink** lowers the instance
@@ -292,8 +294,7 @@ cargo run --locked -p procgena -- --biome --recipe mountains_updated
    linked by key, so saved changes to it show in the Biome. Unsaved edits
    to it show once they are saved.
 
-Every rule has its own stable key and seed stream. Changing a key changes
-the placement. All participating Ecotopes share one priority order and
+Every rule has its own stable key. Changing a key changes the placement. All participating Ecotopes share one priority order and
 footprint pass. Edit layers, assets and spacing in **Ecotopes**.
 See the [Pine glade file](../assets/recipes/biome/pine_glade.biome.yml)
 for a complete example.
@@ -542,6 +543,14 @@ the initial folder from the shell, run for example
 ```sh
 PROCGENA_PROJECT="$HOME/Orchard" cargo run --locked -p procgena
 ```
+
+Set the project's **Base seed** in the project menu. The shapes of the
+plants, stones and other assets that Ecotopes, Biomes and Worlds place come
+from it, and so does the land of every World. All plants also take their
+twigs from it. An asset shown on its own still grows from its recipe's own
+seed. The number is saved in `procgena.yml` at each change, and is 0 until
+you set one; saving rewrites the file without hand-written comments. Pictures
+in the library always use base seed 0.
 
 The editor maintains `procgena.yml` and ordinary recipe files such as
 `recipes/flora/alley_oak.flora.yml`. Names get unique keys automatically.

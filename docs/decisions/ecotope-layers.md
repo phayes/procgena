@@ -1,5 +1,10 @@
 # Ecotope layers: Scatters inside the Ecotope, keys at every level
 
+> **Seeds superseded 2026-12-30** (the user): layers and entries have no
+> seeds of their own. Their keys still name their copies and take part in
+> placement draws. See
+> [Architecture §8.1](../../ARCHITECTURE.md#81-one-base-seed).
+
 > **Decision updated 2026-12-15.** Ecotopes own all asset placement
 > through keyed layers and entries. Biomes combine overlapping Ecotopes
 > on tagged terrain with continuous coverage weights and negotiated borders.

@@ -82,7 +82,7 @@ Each crate also has things worth spreading:
    (tree's `tree_id` is the model: floats hashed by their bits, the same
    across runs and machines). Two hashes come from it (ARCHITECTURE
    "Specimen pools"): the **options hash** (options alone) names a pool,
-   and the **specimen id** (World seed, pool id and slot, where the pool
+   and the **specimen id** (base seed, pool id and slot, where the pool
    id is the generator's kind plus the options hash) names one specimen.
    The specimen id plus the detail level keys one shared cache, pruned by
    use. `procgena_core` has the hasher (`ContentHash`, `ContentHasher`,
@@ -96,8 +96,9 @@ Each crate also has things worth spreading:
      survives edits, reloads and chunking.
    - Each copy carries its own transform, scale, tint and wind phase, drawn
      from its copy seed, so copies of one specimen still look unique.
-   - Variants are seeded by one shared function, and the number of
-     distinct specimens is capped World-wide by the specimen budget.
+   - Variants are seeded from the base seed and their slot by one shared
+     function. The entries that share a pool set its size together: the
+     largest number of variants any of them asks for.
    - Change: plant gains copy ids.
 5. **Every asset is placed through the same contract.** An Ecotope layer
    places every entry ([Ecotope layers](decisions/ecotope-layers.md),

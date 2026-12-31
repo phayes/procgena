@@ -165,7 +165,7 @@ The camera's position in terrain world space is reconstructed through this bridg
 
 ## 4. The World and regional planning
 
-The World owns its seed, sea level, region graph configuration, broad elevation field E, selector fields, Biome catalogue, pins and specimen budgets. Each region receives exactly one Biome instance. Neighbouring regions can use the same Biome recipe but have distinct regional identities and seeds.
+The World owns its seed, sea level, region graph configuration, broad elevation field E, selector fields, Biome catalogue, pins and the sizes of its specimen pools. Each region receives exactly one Biome instance. Neighbouring regions can use the same Biome recipe but have distinct regional identities, so their copies stand in different places.
 
 ### 4.1 Scale and biome selection
 
@@ -191,7 +191,7 @@ The ground and the cover have separate borders between the same regions. The gro
 
 Height is blended per point from the recipes of the regions with weight there. Every Terrain seed comes from the World seed; a recipe has no seed of its own inside a World. Each distinct recipe is evaluated once and the heights are averaged by weight, with no correction for the relief that averaging loses. Neighbours with equal settings blend to exactly their shared relief, with no extra work. The ground is one function everywhere, so heights agree across regions, chunks and levels by construction. Analytic gradients of the source remain useful for building the terrain, not as the authoritative runtime slope.
 
-Cover belongs to one region at each point, and it mixes in patches rather than as an average. A region takes a spot if the cover map shows that region a short way off, up to its Biome's reach, in a direction that stays much the same over a patch. So its edge breaks up into patches that reach into its neighbours, and crossing into another Biome shows no line. The cover map depends on the region graph and the World seed alone, so every request reads the same borders. Ecotope cover still differs between instances of the same Biome recipe because their region seeds differ. Coverage, spacing and exclusion stay coherent across regions, with bounded dependencies on neighbouring cover. Region planning does not need to realize every chunk or generate vegetation.
+Cover belongs to one region at each point, and it mixes in patches rather than as an average. A region takes a spot if the cover map shows that region a short way off, up to its Biome's reach, in a direction that stays much the same over a patch. So its edge breaks up into patches that reach into its neighbours, and crossing into another Biome shows no line. The cover map depends on the region graph and the World seed alone, so every request reads the same borders. Ecotope cover still differs between instances of the same Biome recipe because placement draws include the region's identity. Coverage, spacing and exclusion stay coherent across regions, with bounded dependencies on neighbouring cover. Region planning does not need to realize every chunk or generate vegetation.
 
 Road and river crossing offers and agreements remain independently necessary. They establish shared ports and semantic connections; they do not force region borders to become TIN edges. They are parked until roads and rivers are planned on the blended ground ([TF](ROADMAP.md#tf-terrain-features-as-proper-features)).
 
@@ -410,7 +410,7 @@ Placement consumes canonical ground at the layer's designated level, coverage, s
 
 A mixed `points` layer uses a world lattice with a fixed cell width in metres. Each cell has at most one candidate. Total density times cell area sets the occupancy probability, multiplied by the local coverage. An independent draw selects an entry in canonical key order with probability proportional to its density. Per-entry streams control patches, scale and yaw. The layer has one explicit placement level shared by all its entries. Exact disc exclusion, slope and footing checks and bounded spacing then determine which candidates survive. The odd-round `K_d` spacing rule (five rounds by default) bounds the dependency reach; it is not an unbounded greedy global process. Placement coordinates are fixed point, and ranks and thresholds are compared as integers, independently of the float-metre mesh representation. Ground, patches and coverage are worked out from origins fixed to the World, never from the request's own, so a candidate gets the same bits from every request and in every neighbour's halo. Hard exclusions are distinct from sampled soft masks.
 
-Requests include the required spacing, displacement and footprint margins. A layer can reuse neighbouring finished results from higher-priority layers. Placement built alone must agree with placement built in a larger neighbourhood. Camera, culling, draw order and quality do not determine candidate survival. Quality may limit which areas are realized, not what a realized area contains. An entry owns its specimen pool size. Renderers use the slot chosen during placement. Whether higher layers may attract later copies is still open.
+Requests include the required spacing, displacement and footprint margins. A layer can reuse neighbouring finished results from higher-priority layers. Placement built alone must agree with placement built in a larger neighbourhood. Camera, culling, draw order and quality do not determine candidate survival. Quality may limit which areas are realized, not what a realized area contains. An entry asks for a number of variants; the World sizes the pool that entries share ([Specimen pools](#82-specimen-pools)). Renderers use the slot chosen during placement. Whether higher layers may attract later copies is still open.
 
 ## 7. Assets, specimens and modifiers
 
@@ -441,31 +441,35 @@ A mushroom fairy ring is one asset-defined growth: members are structural parts 
 
 A world is a deterministic function of its seed, versioned definitions, relevant inputs and ordered edits. Request order, eviction, camera movement, execution schedule and GPU allocation do not define content. A numerical profile specifies the required repeatability of canonical computations and artifact encoding. Same-platform bitwise reproducibility is the baseline; cross-platform bitwise identity requires a qualified common arithmetic contract.
 
-### 8.1 Seed hierarchy
+### 8.1 One base seed
 
-A recipe's `default_seed` is used only when generating it on its own. Inside a World, seeds are supplied by the parent. Terrain recipes are the exception: they have no seed of their own, and Studio previews one inside a fixed preview World seed, so the preview runs the same noise path as a real World. The region's Biome seed is derived from the World seed and stable region identity. Ecotope, layer and entry seeds fork from their parents using frozen local map keys and distinct code role salts. Candidate and copy randomness derives from these streams and stable world-cell identities.
+Every seed comes from one **base seed**, a number the user sets for a project. There are two levels: the base seed, and the seeds of individual assets and Worlds made from it. Biomes, Ecotopes, layers and entries have no seeds of their own inside a World.
 
 ```text
-World seed
-  region Biome seed
-    Ecotope child seed
-      layer child seed
-        entry child seed
-        copy seed from stable placement identity
-  region Terrain seed for regional decisions
-  world-wide source field seeds
-  specimen seed from pool identity and slot
+base seed B
+  specimen seed of slot k:  pcg2(seed_for(B, "core.specimen.seed"), k)
+  sprig seed s:             pcg2(seed_for(B, "core.sprig.seed"), s)
+  World seed W:             pcg2(seed_for(B, "core.world.seed"), own seed)
+    draws at a place:       hash of W, a role key and the World cell or region
+    placement draws:        hash of W, a role key, the region, Ecotope and layer
+                            (and the entry, once one is chosen), and the cell
 ```
 
-World relief and other shared source fields use World coordinates and appropriate world seeds. Regional decisions use region-specific seeds. This allows neighbours to reconstruct the same shared fields while retaining distinct local character.
+A project keeps its base seed in `procgena.yml`. Where nobody has set one, it is `DEFAULT_BASE_SEED`, 0, which is a seed like any other. Library callers pass it in; nothing reads it from a global. It is never part of a recipe file or an options hash.
 
-Seed roles are stable dotted code keys such as `terrain.relief.hills`. Data children use `ChildKey`, not list positions or display names. Inserting an unrelated definition or reordering a list must not reseed existing children. Renaming a frozen key means removal and addition; changing a display name is harmless. Key and salt uniqueness are validated. Recipe references are values, not identity: renaming a recipe does not reseed its references. Swapping an asset at a fixed entry key preserves the keyed placement streams, although changed geometry or eligibility may affect footing or exclusion. No key falls back to a referenced recipe name.
+A World recipe has its own `seed`, which tells the Worlds of one base seed apart. They share their specimens and differ in land and placement. World relief, Biome selection and other shared source fields hash the World seed with World coordinates, so neighbours reconstruct the same fields. Regional decisions and placement also hash the region's identity, so neighbouring regions with one Ecotope don't place on the same spots.
+
+An asset shown on its own grows straight from its recipe's `default_seed`, which stands in for a specimen seed and never for the base seed. Its sprigs, and any pools it draws from, still use the base seed. An Ecotope or Biome placed on its own uses its `default_seed` as the World seed. Terrain recipes have no seed of their own, and Studio previews one inside a fixed preview World seed, so the preview runs the same noise path as a real World.
+
+Seed roles are stable dotted code keys such as `terrain.relief.hills`. Data children use `ChildKey`, not list positions or display names. Inserting an unrelated definition or reordering a list must not move the copies of existing children. Renaming a frozen key means removal and addition; changing a display name is harmless. Key and salt uniqueness are validated. Recipe references are values, not identity: renaming a recipe does not reseed its references. Swapping an asset at a fixed entry key preserves the keyed placement streams, although changed geometry or eligibility may affect footing or exclusion. No key falls back to a referenced recipe name.
 
 ### 8.2 Specimen pools
 
-An options hash represents asset options independently of seed or render LOD. A `PoolId` combines the generator kind and options hash. A `SpecimenId` identifies a World seed, pool and slot. The specimen seed follows from this identity.
+An options hash represents asset options independently of seed or render LOD. A `PoolId` combines the generator kind and options hash. A `SpecimenId` identifies a base seed, pool and slot. The specimen seed follows from the base seed and slot alone, so slot k has the same seed in every pool, an edit to a recipe keeps its variants' seeds, and a specimen grown, baked or stored once serves every World of that base seed.
 
-The World sets a finite specimen budget N per pool, at most 256 slots. Copies anywhere in the World using that pool share the same set of variants. Rendezvous hashing chooses a slot from the copy's stable key, minimizing reassignment when the budget changes. The budget is content, not graphics quality. It changes which specimen a copy uses, not where the copy stands. Per-copy scale, rotation, tint and wind phase add variation without generating more meshes.
+Entries with the same asset settings share one pool, wherever in the World they are. Each entry asks for a number of `variants`, at most 256, and the pool holds the largest number that any entry of the World's definitions asks for. Every entry then draws from the whole pool. The sizes are worked out from all of the World's definitions before anything is placed, never from what has been loaded so far. Rendezvous hashing chooses a slot from the copy's stable key, so changing the number of variants moves only the copies that must move. The number is content, not graphics quality. It changes which specimen a copy uses, not where the copy stands. Per-copy scale, rotation, tint and wind phase add variation without generating more meshes.
+
+Trees and shrubs are built from a small set of **sprigs**, models of a twig with its leaves or flowers. Their seeds come from the base seed and never from the specimen's, so all variants of one recipe have the same sprigs, byte for byte, and can share one stored set. The specimen's seed decides which sprig each shoot gets, and its turn, size and tint. Any cache key that covers sprigs or leaf pictures includes the base seed.
 
 A custom generator includes a stable kind and version in its identity. An options change creates a new pool; avoid multiplying pools merely to vary per-copy presentation. Attached assets have their own pools too.
 
@@ -585,7 +589,7 @@ GPU culling and LOD operate on the current view and origin-relative transforms. 
 
 ### 11.3 Impostors and far-field hierarchy
 
-An impostor represents a specimen using baked views and associated surface information, rather than rebuilding the specimen geometry for each copy. The engine-free `procgena_impostor` baker serves the game renderer. It owns the view directions, the frame around the object, the atlas format, the filling and filtering of the atlases, and the saved files. Each renderer draws its own surfaces into the first level. `procgena_impostor_bevy` owns requests, cache keys, stored atlases and drawing in Bevy. A bake key is made from what the generator builds from: the content hash of the specimen's fully resolved settings, the seed it is built from, its game-level detail, and the bake settings, textures, shaders and code revisions that change the picture. Where the seed came from (World seed, pool, slot, Ecotope or region) is not in the key except through the seed itself, so every copy of one recipe and seed shares one impostor, whether it was placed or built on its own. Graphics quality does not change the underlying specimen.
+An impostor represents a specimen using baked views and associated surface information, rather than rebuilding the specimen geometry for each copy. The engine-free `procgena_impostor` baker serves the game renderer. It owns the view directions, the frame around the object, the atlas format, the filling and filtering of the atlases, and the saved files. Each renderer draws its own surfaces into the first level. `procgena_impostor_bevy` owns requests, cache keys, stored atlases and drawing in Bevy. A bake key is made from what the generator builds from: the content hash of the specimen's fully resolved settings, the seed it is built from, its game-level detail, and the bake settings, textures, shaders and code revisions that change the picture. Where the seed came from (base seed, pool, slot, Ecotope or region) is not in the key except through the seed itself, so every copy of one recipe and seed shares one impostor, whether it was placed or built on its own. Graphics quality does not change the underlying specimen.
 
 Beyond the distance where individual specimen impostors are economical, rendering aggregates them spatially:
 

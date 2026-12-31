@@ -508,7 +508,7 @@ rules, the worker asks before using a script to draft it.
 
 ```
 my_project/
-  procgena.yml                  # format: 1, id (the namespace), name
+  procgena.yml                  # format: 1, id (the namespace), name, base_seed
   recipes/
     tree/        tall_pine.tree.yml
     tree_scatter/ pine_belt.tree_scatter.yml

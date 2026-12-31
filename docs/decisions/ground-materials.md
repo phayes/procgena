@@ -1,5 +1,9 @@
 # Ground materials: Ecotope-owned, driven by terrain measures and labels
 
+> **Seeds superseded 2026-12-30** (the user): Ecotopes and their layers have
+> no seeds of their own to derive a noise seed from. See
+> [Architecture §8.1](../../ARCHITECTURE.md#81-one-base-seed).
+
 > **Since 2026-12-29** (the user): Ecotopes own their ground texture again,
 > and it follows terrain tags only through where each Ecotope grows. The
 > Biome-layer paint described in the next note is dropped. This brings back

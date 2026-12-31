@@ -549,7 +549,8 @@ region ends.
   size are Biome settings (`borders`), and the reach is capped at half the
   lattice spacing.
 - **Regions compete, not Biomes.** Two regions of one Biome have patches
-  of their own too, because their seeds and so their copies differ.
+  of their own too, because placement hashes the region and so their
+  copies differ.
 - **Claimed before sampling.** Whose cover takes a spot needs only the
   map, never the ground. Placement therefore drops the candidates on other
   regions' cover first, and samples the ground for the rest.

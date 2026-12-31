@@ -301,9 +301,10 @@ in the cluster table, which is sorted by slot.
      hash, fruit `N` or subset, and the bake settings. A World that
      changes fruit `N` rebakes its fruiting trees' impostors, and nothing
      else.
-3. **A fruit specimen's `SpecimenId`** is the World seed, the fruit
+3. **A fruit specimen's `SpecimenId`** is the base seed, the fruit
    options hash and the slot, the same as any asset's. A fruit built on
-   its own uses its recipe's `default_seed`.
+   its own grows straight from its recipe's `default_seed` and has no
+   `SpecimenId`.
 4. **Addresses** (D3 7b). A fruit copy is the tree copy's address plus
    the part path `fruit i`, and then `item k` inside the fruit specimen:
 
@@ -754,10 +755,10 @@ The coordinator approved each of these.
   there is one source of truth and no mismatch to validate. The tree's
   `ClusterPlacement` keeps `facing_jitter`, and adds `scale` and
   `scale_variance` for the per-copy size.
-- **Fruit `SpecimenId`s use the fruit options' own `default_seed` as the
-  World seed**, outside a World. Every tree variant in a grove with the same
-  fruit settings then shares one fruit pool, instead of one pool per tree
-  variant. A World will pass its own seed.
+- **On the deprecated `procgena_tree`, attached fruit uses the fruit
+  options' own `default_seed` as the base seed.** Every tree variant in a
+  grove with the same fruit settings then shares one fruit pool, instead of
+  one pool per tree variant.
 - **The pool budget `N` is `AttachedFruit::default_slots`**, outside the
   tree's options hash like `default_seed`, but inside its `TreeCacheKey`
   (together with the fruit's seed), because both change which specimens

@@ -81,10 +81,14 @@ Procgena's `game_level` selects the first mesh in the distance chain.
 `full` reduces to `game`, and `game` reduces to `mobile`.
 
 Standalone seeds cover 0 through 999,999. Placement derives a full
-32-bit seed from the specimen pool and slot. Keep that identity for the
-cache and use the high 32 bits of `seed * 1_000_000` for generation.
+32-bit seed from the base seed and the specimen's slot. Keep the specimen id
+for the cache and use the high 32 bits of `seed * 1_000_000` for generation.
 The pool hash includes the profile and effective recipe. The standalone
-seed, file name and mesh level are separate from that hash.
+seed, base seed, file name and mesh level are separate from that hash.
+
+A plant's sprigs, the models of its twigs, leaves and flowers, are seeded from
+`FloraOptions::base_seed` and not from the plant's own seed. All variants of a
+recipe therefore have the same sprigs, and another base seed gives others.
 
 ## Tree architecture
 

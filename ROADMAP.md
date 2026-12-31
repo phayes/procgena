@@ -837,8 +837,8 @@ algorithm may replace it):
   (`.world.yml`); `World` picks each region's Biome (pin, else the first
   matching rule at the region's site, else the fallback; neighbours may
   share a type), gives each region its own Biome seed
-  (`region_seed(W, "biome.region.local", id)`, `procgena_biome::biome_seed`)
-  and Terrain seed (`"terrain.region.local"`,
+  (`region_seed(W, "biome.region.local", id)`, `procgena_biome::biome_seed`;
+  removed by "Base seed" under Later) and Terrain seed (`"terrain.region.local"`,
   `procgena_terrain::region_local_seed`), and hands `WorldTerrain` a source
   reading the Biome. `terrain_seed` is gone; `Biome::terrain_options` sets
   the World seed. The scale pair stretches E's layers and tilt (hand-placed bumps and pins
@@ -2045,9 +2045,10 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
   Biome border negotiation (the Ecotope protocol across Biome borders).
   The rest of TODO "Specimen budget": a per-pool `N` (at most 256) with
   World overrides by path, rendezvous slot choice and stand subsets.
-  Regions already share the specimens of a rule, layer and entry with the
-  same keys; pools shared by settings alone are left.
-  Seeds chained through the region's Biome down to each layer and entry; the
+  Entries with equal settings share one pool, whatever their keys.
+  Placement draws hashed from the World seed, region, Ecotope, layer and
+  entry (ARCHITECTURE §8.1); pools sized by the largest `variants` asked
+  for, with no World override; the
   Ecotope protocol's merged order as a sort by `priority`. The studio's
   World kind gains cover (TODO "Studio").
 - **Needs:** W0, B1, D3 (slot choice).
@@ -3892,8 +3893,16 @@ document is treated by its class:
 
 ### Later
 
-- TODO "Base seed" (decided by the user 2026-12-18; not built): every
-  seed comes from one base seed, the number a user sets.
+- DONE "Base seed" (decided by the user 2026-12-18, built 2026-12-30,
+  [issue 45](https://github.com/phayes/procgena/issues/45)): every
+  seed comes from one base seed, the number a user sets. The design is in
+  ARCHITECTURE §8. Settled while building, where it differs from below: the
+  base seed is saved per project and is 0 by default; a specimen on its own
+  grows from its recipe's `default_seed`, which never stands in for the base
+  seed; a World recipe's `seed` is the `i` of its World seed; and a pool is
+  as large as the largest `variants` any entry of the World asks for. Left:
+  variants of one tree have equal sprigs, but share stored ones only where
+  the caller passes an earlier plant to the generator.
   - **World seed:** value `i` of the base seed's World stream,
     `pcg2(seed_for(B, "core.world.seed"), i)`, with `i` = 0 unless a base
     seed makes several Worlds.
@@ -3902,10 +3911,8 @@ document is treated by its class:
     every recipe and every World of that base seed. A specimen is its
     recipe's content plus that seed, so an edit to a recipe keeps its
     variants' seeds, and impostors and previews baked once serve every
-    World of the base seed. Outside a World, the recipe's `default_seed`
-    stands in for the base seed. Copies choose a slot by rendezvous
-    hashing (`procgena_core::slot`) from their copy address; placement's
-    shader still uses a modulo, which goes. One budget per pool.
+    World of the base seed. Copies choose a slot by rendezvous
+    hashing (`procgena_core::slot`) from their copy address.
   - **Sprig seeds:** sprig `s` of a tree's set of sprigs is seeded with
     `pcg2(seed_for(B, "core.sprig.seed"), s)`, straight from the base seed
     and never from the tree's own specimen seed. Every variant of a recipe
@@ -3914,9 +3921,8 @@ document is treated by its class:
     settings that shape its sprigs plus the base seed, so recipes that
     agree on those settings share one set too. The tree's specimen seed
     still decides which sprig each shoot gets, and its turn, size and
-    tint. Today fixed numbers in the sprig shaders and the leaf painter
-    stand in for the base seed: sprigs don't vary with it, and each tree grows its own copy
-    of the set.
+    tint. Each tree still grows its own copy of the set
+    unless the caller passes an earlier plant.
   - **Location draws** (terrain noise, Biome selection, placement
     jitter, rank, entry, scale and yaw): a hash of the World seed, a role
     key and the World cell or region id, with no seed chain. Placement
@@ -3925,11 +3931,7 @@ document is treated by its class:
     Ecotope of the same name don't place on the same spots.
   - Replaces ARCHITECTURE §8.1's seed chain (region Biome seed, Ecotope,
     layer and entry child seeds) and §8.2's specimen seed from World seed,
-    pool and slot; rewrite both when it is built. Today placed specimens
-    are seeded from their Ecotope entry's seed (`variant_seed` in
-    `procgena_biome/src/ecotope/placement.rs`), so each Ecotope and entry
-    grows its own variants and bakes its own impostors. Regions with the
-    same Ecotope already share them.
+    pool and slot.
   - Done when, among the rest, a test grows trees of one recipe with
     different specimen seeds and finds their sprig vertices byte-identical,
     and finds different ones under another base seed.
