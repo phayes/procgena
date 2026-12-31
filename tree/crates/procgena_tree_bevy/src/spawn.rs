@@ -269,8 +269,11 @@ pub(crate) struct TreeWindPhase(pub(crate) f32);
 pub(crate) struct TreeKey(TreeCacheKey);
 
 impl TreeKey {
-    /// The tree's specimen id: slot 0 of its pool, with its build seed (its
-    /// options' `default_seed`) in the World seed's place.
+    /// An id that tells this tree from every other, for finding its stored
+    /// data. A tree built on its own has no slot in a World's pool, so the
+    /// id holds the tree's own seed (its options' `default_seed`) in place
+    /// of a base seed, with slot 0. The tree doesn't grow from the id's
+    /// [`SpecimenId::seed`].
     pub(crate) fn specimen_id(self) -> SpecimenId {
         SpecimenId::new(self.0.seed as u32, self.0.pool, 0)
     }

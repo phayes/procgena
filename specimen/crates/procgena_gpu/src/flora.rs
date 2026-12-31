@@ -1,7 +1,7 @@
 //! Native growth on the device. Only a fixed-size recipe crosses the bus.
 //! Capacities bound allocation; the compute passes own the live draw count.
 use super::{Bounds, GpuMesh, Materials, Specimen, Sprigs, Vertex};
-use procgena_flora::{FloraOptions, FloraRecipe, GameLevel, Settings, growth_settings};
+use procgena_flora::{FloraOptions, GameLevel, Settings, growth_settings};
 use procgena_texture::TextureOptions;
 use std::{
     collections::HashMap,
@@ -811,7 +811,7 @@ impl Flora {
         lower: bool,
         last: Option<&Sprigs>,
     ) -> Result<GpuMesh, String> {
-        let o = spec.options::<FloraRecipe>()?;
+        let o = spec.flora()?;
         let r = Request::new(&o, lower)?;
         check_maps(&o, bark, d.limits().max_texture_dimension_2d)?;
         let [wood, leaves] = r.vertices();
@@ -1040,12 +1040,12 @@ impl Flora {
             (sprigs, scratch)
         });
 
-        let key = serde_json::to_string(&o).map_err(|e| e.to_string())?;
+        let key = crate::flora_maps::plant_key(&o);
         // Cards and sprigs have different pictures.
         let leaf_key = if r.sprigs.is_some() {
             key.clone()
         } else {
-            serde_json::to_string(&o.without_sprigs()).map_err(|e| e.to_string())?
+            crate::flora_maps::plant_key(&o.without_sprigs())
         };
         let materials = Materials {
             roughness: Some(r.p.roughness as f32),

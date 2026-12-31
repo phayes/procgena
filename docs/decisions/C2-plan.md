@@ -1,5 +1,9 @@
 # C2 plan: the `Scatter` trait, masks out, World-anchored ids
 
+> **Seeds superseded 2026-12-30** (the user): specimens are seeded from the
+> base seed, not the World seed. See
+> [Architecture §8](../../ARCHITECTURE.md#8-determinism-seeds-and-identities).
+
 > [Ecotope layers](ecotope-layers.md) supersedes references below to
 > standalone Scatter types and files. Use keyed Ecotope layers and
 > `procgena_core::placement` for shared inputs.

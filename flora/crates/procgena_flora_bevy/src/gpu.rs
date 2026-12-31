@@ -182,10 +182,7 @@ impl Pipelines {
         r: &Arc<Request>,
         images: &RenderAssets<GpuImage>,
     ) -> Result<[Vec<ExternalMesh>; 2], String> {
-        let spec = Specimen {
-            kind: "flora",
-            value: procgena_core::recipe::to_value(&r.options).into(),
-        };
+        let spec = Specimen::plant(&r.options);
         // The meshes use the bark texture if it was found.
         let grown = r.bark.as_ref().ok().and_then(Option::as_ref);
         let game = self.generator.encode_flora(d, e, &spec, grown, false)?;

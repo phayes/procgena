@@ -498,7 +498,7 @@ fn gpu_meshes_match_cpu() {
 /// variant of the boulder and river-stone recipes, in one World, drawn in
 /// the pool's unit-cube units.
 fn ecotope_stone_options() -> Vec<StoneOptions> {
-    let world_seed = 11;
+    let base_seed = 11;
     [
         (crate::test_library::recipe("lichen_boulder"), 4),
         (crate::test_library::recipe("river_stone"), 3),
@@ -506,7 +506,7 @@ fn ecotope_stone_options() -> Vec<StoneOptions> {
     .into_iter()
     .flat_map(|(recipe, variants)| {
         (0..variants).map(move |v| {
-            let mut options = recipe.stone.variant(world_seed, v, 0.0);
+            let mut options = recipe.stone.variant(base_seed, v, 0.0);
             options.scale = 1.0;
             options
         })

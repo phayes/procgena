@@ -7,6 +7,7 @@
 
 import package::flora_common::{rng, PI, UP};
 import package::flora_sprig_mesh::{begin_model, finish_model, kinds, triangle, FLOWER_STALK, FRUIT};
+import package::flora_sprig_seeds::{stream_seed, HARVEST};
 import package::surface::Point;
 
 struct Harvest {
@@ -615,7 +616,7 @@ fn drop_of() -> f32 {
 // Builds version `v` of the cluster.
 fn grow_harvest(v: u32) {
     begin_model(harvest_model() + v);
-    stream = 7919u * (v + 1u) + 104729u * harvest.form;
+    stream = stream_seed(HARVEST, v) + 104729u * harvest.form;
     for (var i = 0u; i < 3u; i++) {
         draw_number();
     }

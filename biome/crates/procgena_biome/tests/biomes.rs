@@ -1,7 +1,12 @@
-use glam::{DVec2, Vec2};
-use procgena_biome::{BiomeFile, BiomeRecipe, PlacementArea, PlacementInput};
+use glam::{DVec2, Vec2, Vec3Swizzles};
+use procgena_biome::{BiomeFile, BiomeRecipe, Compute, PlacementArea, PlacementInput};
 use procgena_core::recipe;
-use procgena_terrain::{Boundary, Region, RegionId};
+use procgena_terrain::{
+    Boundary, Flags, Landform, Region, RegionId, STEEP_SLOPE, SampleDetail, Terrain,
+};
+use procgena_terrain_gpu::{AreaSample, Generator, PointBlocks};
+use wgpu::BufferUsages;
+use wgpu::util::{BufferInitDescriptor, DeviceExt};
 
 mod support;
 
@@ -218,37 +223,100 @@ fn a_biome_on_the_default_terrain_still_writes_it() {
     assert_eq!(read.options, file.options);
 }
 
+/// The landform the GPU finds at each of `points`, which are in metres.
+///
+/// `width` is the width in metres of the World blocks to work the ground out
+/// in. With the width that placement used, the ground has the same bits.
+fn landforms_on_the_gpu(terrain: &Terrain, points: &[Vec2], width: f64) -> Vec<Landform> {
+    let gpu = Compute::headless().unwrap();
+    let generator = Generator::new(gpu.device()).unwrap();
+    let positions: Vec<_> = points.iter().map(|p| [p.x, p.y, 1., 1.]).collect();
+    let positions = gpu.device().create_buffer_init(&BufferInitDescriptor {
+        label: None,
+        contents: bytemuck::cast_slice(&positions),
+        usage: BufferUsages::STORAGE,
+    });
+    let blocks = PointBlocks {
+        origin: DVec2::ZERO,
+        reach: 128.,
+        width,
+    };
+
+    let mut encoder = gpu.device().create_command_encoder(&Default::default());
+    let count = points.len() as u32;
+    let area = generator
+        .sample_points(&mut encoder, terrain, blocks, &positions, count)
+        .unwrap();
+    let read = gpu.read(encoder, &[area.samples()]).unwrap();
+    let samples: Vec<AreaSample> = bytemuck::pod_collect_to_vec(&read[0]);
+    let landform = |s: &AreaSample| Landform::ALL[s.landform as usize];
+    samples.iter().map(landform).collect()
+}
+
 #[test]
 fn hard_filters_use_the_actual_ground_at_each_instance() {
-    use procgena_terrain::{Flags, Landform};
     let mut biome = BiomeRecipe::find(&support::library(), "pine_glade")
         .unwrap()
         .biome;
     let terrain = biome.build(4, square(), &[]).unwrap();
-    let input = PlacementInput::new(
-        &terrain,
-        PlacementArea::new(DVec2::ZERO, Vec2::splat(24.)),
-        4,
-    );
     biome.ecotope_rules.retain(|r| r.key.as_str() == "glade");
     let rule = &mut biome.ecotope_rules[0];
     rule.landforms = vec![Landform::Plain, Landform::Valley, Landform::Basin];
     rule.blend_metres = 0.;
-    let placement = biome.place(&terrain, input).unwrap();
-    let plants = placement.layers()[0].copies();
-    assert!(!plants.is_empty());
-    for plant in plants {
-        let p = plant.transform.translation;
-        assert!(matches!(
-            terrain
-                .annotate(DVec2::new(p.x.into(), p.z.into()))
-                .landform,
-            Landform::Plain | Landform::Valley | Landform::Basin
-        ));
+    let allowed = rule.landforms.clone();
+
+    // On the second square, some ground is so close to the steepest that a
+    // plain can be that rounding alone decides its landform.
+    let centres = [DVec2::ZERO, DVec2::new(30., -60.)];
+    let input =
+        |centre| PlacementInput::new(&terrain, PlacementArea::new(centre, Vec2::splat(24.)), 4);
+    for centre in centres {
+        let placement = biome.place(&terrain, input(centre)).unwrap();
+        let layer = &placement.layers()[0];
+        assert!(!layer.copies().is_empty());
+
+        // Placement works in blocks 32 cells wide.
+        assert_eq!(layer.settings.cell, 0.125);
+        let points: Vec<_> = layer
+            .copies()
+            .iter()
+            .map(|copy| copy.transform.translation.xz() + centre.as_vec2())
+            .collect();
+        let landforms = landforms_on_the_gpu(&terrain, &points, 32. * 0.125);
+        for (landform, point) in landforms.iter().zip(&points) {
+            assert!(allowed.contains(landform), "{landform:?} at {point}");
+        }
+
+        // The terrain's own code on the CPU agrees at every copy, except
+        // that the two slopes can differ by up to 0.00055. A copy that close
+        // to the steepest that a plain can be may be on a slope there.
+        let on_the_cpu = |point: Vec2| {
+            let sample = terrain.query(point.as_dvec2(), SampleDetail::Labels);
+            let over = sample.measures.unwrap().slope - STEEP_SLOPE;
+            (sample.labels.unwrap().landform, over)
+        };
+        let mut rounded = 0;
+        for &point in &points {
+            let (landform, over) = on_the_cpu(point);
+            if !allowed.contains(&landform) {
+                let rounding = landform == Landform::Slope && over < 0.0006;
+                assert!(rounding, "{landform:?} at {point}, {over} too steep");
+                rounded += 1;
+            }
+        }
+        assert!(rounded <= 3, "{rounded} of {}", points.len());
+
+        // There is ground here that nothing may grow on.
+        let squares = (0..24 * 24).map(|i| Vec2::new((i % 24) as f32, (i / 24) as f32));
+        let mut ground = squares.map(|corner| on_the_cpu(centre.as_vec2() + corner - 11.5));
+        assert!(ground.any(|(landform, over)| landform == Landform::Slope && over > 0.01));
     }
+
     biome.ecotope_rules[0].required = Flags::ROAD_BANK;
-    let filtered = biome.place(&terrain, input).unwrap();
-    assert!(filtered.layers()[0].copies().is_empty());
+    for centre in centres {
+        let filtered = biome.place(&terrain, input(centre)).unwrap();
+        assert!(filtered.layers()[0].copies().is_empty());
+    }
 }
 
 #[test]

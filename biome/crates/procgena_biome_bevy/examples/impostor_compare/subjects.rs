@@ -9,7 +9,7 @@ use procgena_biome::{
     Asset, AssetOptions, Ecotope, EcotopePlacement, EcotopeRecipe, PlacementArea, PlacementInput,
 };
 use procgena_core::library::{Library, assets_dir, link};
-use procgena_core::{CopyAddress, FlatGround};
+use procgena_core::{CopyAddress, DEFAULT_BASE_SEED, FlatGround};
 use procgena_deadwood_bevy::{DeadwoodLayerParams, LayerGround, default_deadwood_impostor};
 use procgena_flora_bevy::FloraBatch;
 use procgena_impostor_bevy::{BakeSettings, ViewCoverage};
@@ -103,7 +103,7 @@ impl Subject {
         match asset.options() {
             AssetOptions::Flora(options) => Ok(world
                 .spawn(FloraBatch {
-                    specimen: options.specimen_id(options.default_seed, 0),
+                    specimen: options.specimen_id(DEFAULT_BASE_SEED, 0),
                     options: options.clone(),
                     copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)].into(),
                 })
@@ -119,6 +119,7 @@ impl Subject {
                 Ok(world
                     .spawn(DeadwoodLayerParams {
                         ecotope,
+                        base_seed: DEFAULT_BASE_SEED,
                         size: one_copy_area().size,
                         ground: LayerGround::Flat,
                     })
@@ -129,6 +130,7 @@ impl Subject {
                 Ok(world
                     .spawn(MushroomLayerParams {
                         ecotope,
+                        base_seed: DEFAULT_BASE_SEED,
                         ground: Arc::new(FlatGround),
                         area: one_copy_area(),
                         mask: None,

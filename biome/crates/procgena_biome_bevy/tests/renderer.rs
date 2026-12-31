@@ -73,6 +73,7 @@ fn an_ecotope_is_drawn_again_on_a_new_renderer() {
     app.world_mut().spawn(EcotopeParams {
         ecotope: Arc::new(recipe.ecotope.clone()),
         seed: recipe.ecotope.default_seed,
+        base_seed: 0,
         ground: Arc::new(FlatGround),
         area: PlacementArea::new(DVec2::ZERO, Vec2::splat(16.0)),
         coverage: None,

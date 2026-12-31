@@ -1,5 +1,9 @@
 # Review of the terrain features proposal
 
+> **Seeds superseded 2026-12-30** (the user): `child_seed` is gone. A choice
+> at a place hashes the World seed with a role key and the place. See
+> [Architecture §8.1](../../ARCHITECTURE.md#81-one-base-seed).
+
 > **Superseded in part 2026-11-26**, as its proposal is: feature edge and
 > carve levels (ROADMAP TF, CT-T) replace the feature tiers, and the
 > canonical TIN is the realized ground (reconciliation A01, A13). The

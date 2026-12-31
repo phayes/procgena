@@ -45,11 +45,14 @@ pub(crate) struct WorldView {
     weighted: Option<BiomeSelectionOptions>,
     initial: bool,
     hide_edges: bool,
-    // Invalid edits stay editable. Keep the last valid preview until fixed.
-    current: Option<(Specimen, bool)>,
+    /// The settings, whether they show the initial selection, and the base
+    /// seed. Invalid edits stay editable. Keep the last valid preview until
+    /// fixed.
+    current: Option<(Specimen, bool, u32)>,
     model: Option<Arc<World>>,
     error: Option<String>,
-    thumbnails: Vec<(Specimen, Vec<Color32>)>,
+    /// The colours of the cards drawn so far, by settings and base seed.
+    thumbnails: Vec<((Specimen, u32), Vec<Color32>)>,
 }
 
 fn colour(key: &str) -> Color32 {
@@ -115,22 +118,19 @@ impl WorldView {
             ui.weak(format!("{} regions in view", self.map.count));
         }
     }
-    fn sync(&mut self, spec: &Specimen, biomes: &recipes::Biomes) {
-        if self
-            .current
-            .as_ref()
-            .is_some_and(|(old, initial)| old == spec && *initial == self.initial)
-        {
+    fn sync(&mut self, spec: &Specimen, biomes: &recipes::Biomes, base_seed: u32) {
+        let shown = (spec.clone(), self.initial, base_seed);
+        if self.current.as_ref() == Some(&shown) {
             return;
         }
-        self.current = Some((spec.clone(), self.initial));
+        self.current = Some(shown);
         let result = recipes::world(spec).and_then(|mut o| {
             if self.initial
                 && let Some(s) = &mut o.biome_selection
             {
                 s.iterations = 0;
             }
-            recipes::world_of(o, biomes)
+            recipes::world_of(o, biomes, base_seed)
         });
         match result {
             Ok(w) => {
@@ -140,24 +140,20 @@ impl WorldView {
             Err(e) => self.error = Some(e),
         }
     }
-    pub(super) fn thumbnail(
-        &mut self,
-        p: &Painter,
-        corner: Pos2,
-        spec: &Specimen,
-        biomes: &recipes::Biomes,
-    ) {
+    /// The colours of the regions on the card of the World `spec`, for the
+    /// project's `base_seed`: 7 rows of 7, or none if it can't be made.
+    fn card(&mut self, spec: &Specimen, biomes: &recipes::Biomes, base_seed: u32) -> &[Color32] {
         let index = self
             .thumbnails
             .iter()
-            .position(|(s, _)| s == spec)
+            .position(|((s, base), _)| *base == base_seed && s == spec)
             .unwrap_or_else(|| {
                 let ids: Vec<_> = (-3..=3)
                     .flat_map(|z| (-3..=3).map(move |x| RegionKey(IVec2::new(x, z)).id()))
                     .collect();
                 let colours = recipes::world(spec)
                     .ok()
-                    .and_then(|o| recipes::world_of(o, biomes).ok())
+                    .and_then(|o| recipes::world_of(o, biomes, base_seed).ok())
                     .map(|w| {
                         w.biomes(&ids)
                             .iter()
@@ -168,14 +164,26 @@ impl WorldView {
                 if self.thumbnails.len() >= 64 {
                     self.thumbnails.remove(0);
                 }
-                self.thumbnails.push((spec.clone(), colours));
+                self.thumbnails.push(((spec.clone(), base_seed), colours));
                 self.thumbnails.len() - 1
             });
+        &self.thumbnails[index].1
+    }
+    /// Draws the card of the World `spec` at `corner`, 50 points square.
+    pub(super) fn thumbnail(
+        &mut self,
+        p: &Painter,
+        corner: Pos2,
+        spec: &Specimen,
+        biomes: &recipes::Biomes,
+        base_seed: u32,
+    ) {
         let p = p.with_clip_rect(
             p.clip_rect()
                 .intersect(Rect::from_min_size(corner, Vec2::splat(50.))),
         );
-        for (i, &c) in self.thumbnails[index].1.iter().enumerate() {
+        let colours = self.card(spec, biomes, base_seed);
+        for (i, &c) in colours.iter().enumerate() {
             let centre = corner
                 + vec2(
                     (i % 7) as f32 * 8.5 + if i / 7 % 2 == 0 { 4. } else { 0. },
@@ -198,7 +206,8 @@ impl Editor {
     pub(in crate::studio::ui) fn world_inspector(&mut self, ui: &mut Ui, preview: &Preview) {
         let draft = self.library.current();
         let spec = draft.current.clone();
-        self.world.sync(&spec, &self.library.biomes);
+        let base_seed = self.library.base_seed();
+        self.world.sync(&spec, &self.library.biomes, base_seed);
         let Ok(mut options) = recipes::world(&spec) else {
             ui.label("Cannot read World settings");
             return;
@@ -227,7 +236,7 @@ impl Editor {
             ui.add(DragValue::new(&mut options.seed).speed(1));
             if ui
                 .button("Reroll")
-                .on_hover_text("New World seed  ·  R")
+                .on_hover_text("New seed  ·  R")
                 .clicked()
             {
                 options.seed = next_seed(options.seed);
@@ -331,7 +340,7 @@ impl Editor {
                 view.initial = false;
             }
         });
-        view.sync(&spec, &self.library.biomes);
+        view.sync(&spec, &self.library.biomes, self.library.base_seed());
         if let Some(world) = view.model.clone() {
             if let Some(id) = view.map.show(
                 ui,
@@ -361,6 +370,25 @@ impl Editor {
 mod tests {
     use super::*;
     use procgena_world::WorldRecipe;
+
+    #[test]
+    fn a_card_shows_the_world_of_the_projects_base_seed() {
+        let editor = Editor::launch(Library::open(None), ["--world"].into_iter().map(Into::into));
+        let spec = editor.library.current().current.clone();
+        let biomes = &editor.library.biomes;
+        let mut view = WorldView::default();
+        let near = |i: i32| i32::rem_euclid(i, 7) - 3;
+        for base_seed in [0, 7, 0] {
+            let options = recipes::world(&spec).unwrap();
+            let world = recipes::world_of(options, biomes, base_seed).unwrap();
+            let expected: Vec<Color32> = (0..49)
+                .map(|i| RegionKey(IVec2::new(near(i), i / 7 - 3)).id())
+                .map(|region| colour(&world.biome(region).recipe.key))
+                .collect();
+            let shown = view.card(&spec, biomes, base_seed);
+            assert_eq!(shown, expected, "base seed {base_seed}");
+        }
+    }
 
     #[test]
     fn disabling_candidates_and_pinning_survive_project_reload() {
@@ -407,7 +435,7 @@ mod tests {
         let item = reopened.open_key(WORLD, "atoll", false);
         let loaded = recipes::world(&item.current).unwrap();
         assert_eq!(loaded, recipe.world);
-        let w = recipes::world_of(loaded, &reopened.biomes).unwrap();
+        let w = recipes::world_of(loaded, &reopened.biomes, 0).unwrap();
         assert_eq!(w.biome(RegionId(0)).recipe.key, "dunes");
         assert_eq!(
             w.biome(RegionKey(IVec2::new(-7, 2)).id()).recipe.key,
@@ -447,8 +475,8 @@ mod tests {
         let options = recipes::world(&spec).unwrap();
         let ids: Vec<RegionId> = (-4..4).map(|x| RegionKey(IVec2::new(x, 1)).id()).collect();
         let builtin = BiomeRecipe::built_in(library.core()).unwrap();
-        let before = World::with_biomes(options.clone(), builtin).unwrap();
-        let after = recipes::world_of(options.clone(), &library.biomes).unwrap();
+        let before = World::with_biomes(options.clone(), builtin, 0).unwrap();
+        let after = recipes::world_of(options.clone(), &library.biomes, 0).unwrap();
         for (a, b) in before.biomes(&ids).iter().zip(after.biomes(&ids)) {
             assert_eq!(a.recipe.key, b.recipe.key);
         }
@@ -465,7 +493,8 @@ mod tests {
         library.save(Some("Mixed")).unwrap();
         let mut reopened = Library::open(Some(&folder));
         let saved = reopened.open_key(WORLD, "mixed", false).saved.clone();
-        let world = recipes::world_of(recipes::world(&saved).unwrap(), &reopened.biomes).unwrap();
+        let options = recipes::world(&saved).unwrap();
+        let world = recipes::world_of(options, &reopened.biomes, 0).unwrap();
         assert_eq!(world.biome(ids[0]).recipe.name, "My plains");
         assert_eq!(world.biome(ids[0]).recipe.key, own);
         assert_eq!(world.biome(ids[1]).recipe.key, "plains");

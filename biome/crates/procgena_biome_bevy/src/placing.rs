@@ -76,8 +76,13 @@ pub struct EcotopeParams {
     /// The Ecotope to place.
     pub ecotope: Arc<Ecotope>,
     /// The seed to place it with, such as its
-    /// [`default_seed`](Ecotope::default_seed).
+    /// [`default_seed`](Ecotope::default_seed). It picks where copies stand
+    /// and which specimen each draws.
     pub seed: u32,
+    /// The project's base seed, which the shapes of the specimens come from.
+    /// Pass [`DEFAULT_BASE_SEED`](procgena_core::DEFAULT_BASE_SEED) if it has
+    /// none.
+    pub base_seed: u32,
     /// The ground its copies stand on.
     pub ground: Arc<dyn Ground>,
     /// The stretch of ground it covers.
@@ -96,11 +101,12 @@ pub struct EcotopeParams {
 
 impl EcotopeParams {
     /// Whether `other` asks for the same placement and drawing: an equal
-    /// Ecotope and seed, the same ground and coverage (`Arc`s), an equal
+    /// Ecotope and seeds, the same ground and coverage (`Arc`s), an equal
     /// area and an equal ground patch, with the copies read or not in both.
     fn same_as(&self, other: &EcotopeParams) -> bool {
         (Arc::ptr_eq(&self.ecotope, &other.ecotope) || self.ecotope == other.ecotope)
             && self.seed == other.seed
+            && self.base_seed == other.base_seed
             && self.same_ground(other)
             && self.patch == other.patch
             && self.read_copies == other.read_copies
@@ -323,6 +329,7 @@ fn start_placing(
             let request = PlacementInput {
                 mask: input.coverage.as_deref(),
                 ..PlacementInput::new(&*input.ground, input.area, input.seed)
+                    .with_base_seed(input.base_seed)
             };
             let placed = input.ecotope.place_on_gpu(&request, previous.as_ref());
 
@@ -510,9 +517,10 @@ fn finish_reading(
 }
 
 /// Whether the layer at `index` of `placement`, made from `params`, would
-/// be drawn the same as the layer with its key in `old`: its settings and
-/// seed are equal, it is placed over the same ground, and the layers above
-/// it leave the same footprints.
+/// be drawn the same as the layer with its key in `old`: the settings it was
+/// placed with (which include the size of each entry's pool) and its seeds
+/// are equal, it is placed over the same ground, and the layers above it
+/// leave the same footprints.
 fn unchanged(old: &Drawn, params: &EcotopeParams, placement: &GpuPlacement, index: usize) -> bool {
     let layer = &placement.layers()[index];
     let key = layer.key();
@@ -526,7 +534,8 @@ fn unchanged(old: &Drawn, params: &EcotopeParams, placement: &GpuPlacement, inde
     old.params.same_ground(params)
         && old_placement.compute().is_same(placement.compute())
         && old_layer.seed() == layer.seed()
-        && old.params.ecotope.layers.get(key) == params.ecotope.layers.get(key)
+        && old_layer.base_seed() == layer.base_seed()
+        && old_layer.settings() == layer.settings()
         && above.len() == old_above.len()
         && above
             .iter()
@@ -594,6 +603,7 @@ mod tests {
             .world_mut()
             .spawn(EcotopeParams {
                 seed: ecotope.default_seed,
+                base_seed: 0,
                 ecotope: Arc::new(ecotope),
                 ground,
                 area: PlacementArea::new(DVec2::ZERO, Vec2::splat(20.0)),
@@ -815,6 +825,52 @@ mod tests {
         let fourth = drawn(&app, entity);
         assert!(kept(&third, &fourth).is_empty());
         assert!(matches_fresh(&app, entity, &fourth));
+    }
+
+    #[test]
+    fn a_layer_is_redrawn_when_another_layer_enlarges_its_pool() {
+        // Two layers of the same pine, over a layer of boulders.
+        let (mut app, entity) = app();
+        let recipe = r"
+ecotope:
+  layers:
+    tall:
+      algorithm: points
+      priority: 900
+      cell: 2
+      entries:
+        pines: { flora: tg_scots_pine, density: 0.2, variants: 2 }
+    low:
+      algorithm: points
+      priority: 800
+      cell: 2
+      entries:
+        young: { flora: tg_scots_pine, density: 0.2, size: [0.3, 0.5], variants: 2 }
+    rocks:
+      algorithm: points
+      priority: 700
+      cell: 2
+      entries:
+        boulders: { stone: boulder, density: 0.1, variants: 2 }
+";
+        let pines = library().read::<EcotopeRecipe>("pines", recipe).unwrap();
+        edit(&mut app, entity, |ecotope| *ecotope = pines.ecotope);
+        let first = finish(&mut app, 1).expect("the recipe places");
+        assert_eq!(first.layers.len(), 3);
+
+        // The lower pines ask for more variants, which the tall ones show
+        // too. The boulders are left alone.
+        edit(&mut app, entity, |ecotope| {
+            let low = ChildKey::from_static("low");
+            for entry in ecotope.layers.get_mut(&low).unwrap().entries.values_mut() {
+                entry.placement.variants = 5;
+            }
+        });
+        let second = finish(&mut app, 2).expect("the edit places");
+        let redrawn = second.layers.iter().filter(|layer| layer.redrawn);
+        let redrawn: Vec<&str> = redrawn.map(|layer| layer.key.as_str()).collect();
+        assert_eq!(redrawn, ["tall", "low"]);
+        assert!(matches_fresh(&app, entity, &drawn(&app, entity)));
     }
 
     /// What a game reads from one placement: each layer's key and copy
@@ -1096,7 +1152,7 @@ ecotope:
             .unwrap();
         let mut expected = BTreeMap::new();
         for copy in layer.copies() {
-            let seed = layer.variant_seed(&copy.entry, copy.variant);
+            let seed = layer.specimen_seed(copy.variant);
             *expected.entry(seed).or_insert(0) += 1;
         }
         assert!(layer.copies().len() > 2);

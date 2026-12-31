@@ -271,12 +271,12 @@ const STEPS: [(&str, &[u32]); 16] = [
     ("arrange_sprigs", &[0, 1, 5, 6, 9, 10]),
     ("arrange_cards", &[0, 2, 9, 10]),
     ("settle_sprigs", &[0, 3, 5, 6, 8, 9, 10]),
-    ("model_blooms", &[0, 8, 10, 14]),
-    ("arrange_blooms", &[0, 1, 5, 9, 10, 14]),
-    ("model_harvest", &[0, 8, 10, 14]),
-    ("arrange_harvest", &[0, 1, 5, 9, 10, 14]),
+    ("model_blooms", &[0, 6, 8, 10, 14]),
+    ("arrange_blooms", &[0, 1, 5, 6, 9, 10, 14]),
+    ("model_harvest", &[0, 6, 8, 10, 14]),
+    ("arrange_harvest", &[0, 1, 5, 6, 9, 10, 14]),
     ("model_heads", &[0, 6, 8, 10, 14]),
-    ("arrange_heads", &[0, 1, 5, 9, 10, 14]),
+    ("arrange_heads", &[0, 1, 5, 6, 9, 10, 14]),
 ];
 
 #[derive(Default)]

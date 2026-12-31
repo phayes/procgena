@@ -63,9 +63,10 @@ impl Ecotope {
         let previous =
             previous.filter(|p| p.area == input.area && p.compute.is_same(gpu.compute()));
         let old: &[GpuLayer] = previous.map_or(&[], |p| &p.layers);
+        let ecotope = PoolSizes::of([self]).ecotope(self);
         let evaluated = evaluate_layers(
             || Ok(gpu.clone()),
-            &[Source::alone(self, *input)],
+            &[Source::new(&ecotope, *input)],
             |_| Some(input.ground),
             &old.iter().map(|l| &l.placed).collect::<Vec<_>>(),
             None,
@@ -183,14 +184,14 @@ impl GpuLayer {
         self.placed.seed()
     }
 
-    /// See [`PlacedLayer::specimen_seed`].
-    pub fn specimen_seed(&self, entry: &ChildKey) -> u32 {
-        self.placed.specimen_seed(entry)
+    /// See [`PlacedLayer::base_seed`].
+    pub fn base_seed(&self) -> u32 {
+        self.placed.base_seed()
     }
 
-    /// See [`PlacedLayer::variant_seed`].
-    pub fn variant_seed(&self, entry: &ChildKey, variant: u32) -> u32 {
-        self.placed.variant_seed(entry, variant)
+    /// See [`PlacedLayer::specimen_seed`].
+    pub fn specimen_seed(&self, variant: u32) -> u32 {
+        self.placed.specimen_seed(variant)
     }
 
     /// The ground that the layer's solid copies keep clear, in the order of

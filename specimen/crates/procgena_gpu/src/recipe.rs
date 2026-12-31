@@ -1,12 +1,13 @@
 //! The editor and the GPU path share the generators' own file formats.
 use procgena_core::{
+    DEFAULT_BASE_SEED,
     library::{ASSETS_ENV, Layer, Library, assets_dir},
     meta::{ChoiceLists, KindMeta},
     recipe::{Recipe, from_value, to_value},
 };
 use procgena_deadwood::DeadwoodRecipe;
 use procgena_flora::{
-    FloraRecipe,
+    FloraOptions, FloraRecipe,
     vine::{VINE_META, VineOptions, VineRecipe},
 };
 use procgena_fruit::{FlowerRecipe, FruitRecipe, ProduceRecipe};
@@ -137,19 +138,35 @@ pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
 pub struct Specimen {
     pub kind: &'static str,
     pub value: Arc<Value>,
+    /// The base seed of the project it grows in, set with
+    /// [`with_base_seed`](Self::with_base_seed).
+    base_seed: u32,
 }
 impl PartialEq for Specimen {
     fn eq(&self, other: &Self) -> bool {
         self.kind == other.kind
+            && self.base_seed == other.base_seed
             && (Arc::ptr_eq(&self.value, &other.value) || self.value == other.value)
     }
 }
 impl Specimen {
-    pub fn of<P: Recipe>(p: &P) -> Self {
+    /// The specimen of asset kind `kind` with the settings `value`, as a
+    /// recipe file of that kind holds them. It has the default base seed.
+    pub fn new(kind: &'static str, value: impl Into<Arc<Value>>) -> Self {
         Self {
-            kind: P::KIND,
-            value: Arc::new(to_value(p.options())),
+            kind,
+            value: value.into(),
+            base_seed: DEFAULT_BASE_SEED,
         }
+    }
+    /// The specimen that `p` describes, with the default base seed. For a
+    /// plant with another one, use [`plant`](Self::plant).
+    pub fn of<P: Recipe>(p: &P) -> Self {
+        Self::new(P::KIND, to_value(p.options()))
+    }
+    /// The tree or shrub with the settings `options` and their base seed.
+    pub fn plant(options: &FloraOptions) -> Self {
+        Self::new(FloraRecipe::KIND, to_value(options)).with_base_seed(options.base_seed)
     }
     pub fn seed(&self) -> u32 {
         self.value["default_seed"].as_i64().unwrap_or(0) as u32
@@ -161,6 +178,22 @@ impl Specimen {
         } else {
             seed.into()
         };
+        next
+    }
+    /// The base seed this specimen's twigs come from. It isn't in
+    /// [`value`](Self::value), so add it to the key of anything kept from the
+    /// specimen. Always the default for kinds without twigs.
+    pub fn base_seed(&self) -> u32 {
+        self.base_seed
+    }
+    /// This specimen as it grows in a project with base seed `base_seed`. Only
+    /// a tree or shrub changes: its twigs come from the base seed, not from
+    /// its own [`seed`](Self::seed).
+    pub fn with_base_seed(&self, base_seed: u32) -> Self {
+        let mut next = self.clone();
+        if self.kind == FloraRecipe::KIND {
+            next.base_seed = base_seed;
+        }
         next
     }
     pub fn resolve(r: &Library, kind: &str, key: &str, layer: Layer) -> Result<Self, String> {
@@ -193,6 +226,13 @@ impl Specimen {
             return Err(format!("Expected a vine, not {}", self.kind));
         }
         self.options::<VineRecipe>()
+    }
+    /// The settings of a tree or shrub, with its base seed.
+    pub(crate) fn flora(&self) -> Result<FloraOptions, String> {
+        Ok(FloraOptions {
+            base_seed: self.base_seed,
+            ..self.options::<FloraRecipe>()?
+        })
     }
     pub(crate) fn options<P: Recipe>(&self) -> Result<P::Options, String> {
         let o = from_value((*self.value).clone(), self.kind).map_err(|e| e.to_string())?;

@@ -13,7 +13,9 @@ mod sprigs;
 mod stems;
 pub mod vine;
 
-use procgena_core::{ContentHasher, GeneratorKind, OptionsHash, PoolId, SpecimenId};
+use procgena_core::{
+    ContentHasher, DEFAULT_BASE_SEED, GeneratorKind, OptionsHash, PoolId, SpecimenId,
+};
 use serde::{Deserialize, Serialize};
 
 pub use effects::has_effect;
@@ -69,7 +71,17 @@ impl GameLevel {
 #[serde(default, deny_unknown_fields)]
 pub struct FloraOptions {
     pub profile: String,
+    /// The seed this plant grows from, below one million. It sets the trunk,
+    /// the branches, and which twig grows where.
     pub default_seed: u32,
+    /// The project's base seed. The models of the plant's twigs, leaves and
+    /// flowers come from it, so all plants of a recipe with one base seed
+    /// share them. A project sets it for all of its plants, so recipe files
+    /// can't hold it: these settings are written without it, and read back
+    /// with [`DEFAULT_BASE_SEED`]. It isn't part of
+    /// [`pool_id`](Self::pool_id).
+    #[serde(skip)]
+    pub base_seed: u32,
     pub game_level: GameLevel,
     /// Named texture recipe. An empty value uses the species bark controls.
     pub bark_texture: String,
@@ -87,6 +99,7 @@ impl Default for FloraOptions {
         Self {
             profile: PROFILE.into(),
             default_seed: 0,
+            base_seed: DEFAULT_BASE_SEED,
             game_level: GameLevel::Full,
             bark_texture: String::new(),
             recipe: Recipe::default(),
@@ -148,8 +161,21 @@ impl FloraOptions {
         )
     }
 
-    pub fn specimen_id(&self, seed: u32, slot: u32) -> SpecimenId {
-        SpecimenId::new(seed, self.pool_id(), slot)
+    /// Specimen `slot` of this pool for base seed `base_seed`. Build it with
+    /// [`grown_as`](Self::grown_as).
+    pub fn specimen_id(&self, base_seed: u32, slot: u32) -> SpecimenId {
+        SpecimenId::new(base_seed, self.pool_id(), slot)
+    }
+
+    /// These settings with the seeds of the specimen `id`, one of
+    /// [`specimen_id`](Self::specimen_id)'s.
+    #[must_use]
+    pub fn grown_as(&self, id: SpecimenId) -> Self {
+        Self {
+            default_seed: slot_seed(id.seed()),
+            base_seed: id.base_seed,
+            ..self.clone()
+        }
     }
 }
 

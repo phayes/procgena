@@ -50,7 +50,7 @@ The current implementation was reviewed through the repository's `master` branch
 | `world.rs::Choice` | Holds resolved Biomes and TerrainOptions, rules, pins and selector fields. Currently chooses first matching rule, otherwise fallback. Extend with a shared deterministic selector. |
 | `options.rs::WorldOptions` | Contains seed (`u32`), scale, region graph, elevation, convergence, selector fields, BiomeRules and pins. Add versioned optional selection settings. |
 | `procgena_terrain::WorldTerrain` | Owns region graph, shared elevation, terrain source and lazy terrain construction. Keep independent of biome concepts. |
-| `procgena_biome` | Biome references Terrain recipe or inline settings. Preserve independent region-specific Biome seed and world-seeded terrain noise. |
+| `procgena_biome` | Biome references Terrain recipe or inline settings. Terrain noise and placement draws hash the World seed; a Biome has no seed of its own ([seeds](../ARCHITECTURE.md#81-one-base-seed)). |
 | `procgena_core` | Stable hashes, `region_seed`, named seed roles and stable identifiers. Reuse rather than introduce unrelated random functions. |
 
 Current field selection uses E (world elevation), ruggedness and moisture sampled at the region site. `Choice::choose` is called from both `World::biome` and the terrain-source closure. Both paths must continue to use the same final choice. The current defaults use bare-land Biomes `plains`, `rolling_hills` and `mountains`; more ecological or marine Biomes in this document are illustrative, not assumed implemented.
@@ -124,7 +124,7 @@ Use f64 internally for score accumulation and stable softmax. Subtract the maxim
 
 Use `procgena_core::region_seed(world_seed, "world.biome.selection", region_id)` and derive a pass-specific seed via an existing stable core hash helper. Freeze the role string and pass derivation; add it to the repository's seed-key checks. Do not consume RNG state shared across regions or across passes. Map the hash to a specified uniform interval such as [0,1), then choose using cumulative weights in canonical candidate-key order. Specify the boundary convention and last-positive-weight fallback for rounding.
 
-Sort neighbours by RegionId before accumulation; avoid depending on HashMap iteration order, input catalogue ordering or parallel reduction order. Retain existing Biome instance and Terrain local seed roles. A selector change may change the chosen recipe, but it must not change the seed derivation for the region's instance. Cross-platform bitwise guarantees require explicit numerical implementation and golden tests; until then promise order independence on the supported numerical implementation, not identical transcendental rounding on every platform.
+Sort neighbours by RegionId before accumulation; avoid depending on HashMap iteration order, input catalogue ordering or parallel reduction order. Retain the existing Terrain local seed role. A selector change may change the chosen recipe, but it must not change how a region's draws are hashed. Cross-platform bitwise guarantees require explicit numerical implementation and golden tests; until then promise order independence on the supported numerical implementation, not identical transcendental rounding on every platform.
 
 ## 5. Bounded random access
 
@@ -215,7 +215,7 @@ impl BiomeSelector {
 }
 ```
 
-`select_many` preserves input order, including duplicates, and is optional for the first correctness milestone. Ensure the elevation argument cannot vary inconsistently with the selector's fixed World; if necessary bind one immutable elevation context instead of accepting arbitrary elevation. Return `RegionBiome` as today: region, recipe, existing biome_seed, pinned flag and FieldValues. Selection errors belong at World construction; valid queries should not silently fall back due to an invalid configuration.
+`select_many` preserves input order, including duplicates, and is optional for the first correctness milestone. Ensure the elevation argument cannot vary inconsistently with the selector's fixed World; if necessary bind one immutable elevation context instead of accepting arbitrary elevation. Return `RegionBiome` as today: region, recipe, pinned flag and FieldValues. Selection errors belong at World construction; valid queries should not silently fall back due to an invalid configuration.
 
 ### Terrain integration sequence
 
@@ -259,7 +259,7 @@ Keep mixed junctions safe. A homogeneous edge meeting a heterogeneous edge may n
 
 ### Ecotope boundary contract (W1)
 
-Every region remains a separately seeded Biome instance. Identical Biome recipes can produce different Ecotope arrangements, vegetation densities, species mixes, ground materials and scatter placement at their shared border. Ecotope negotiation must therefore remain available and be executed where needed on all boundaries, including unwarped homogeneous edges. It must not inherit a terrain seam-elision flag as permission to skip its own processing.
+Every region remains a separate Biome instance, whose placement draws include the region's identity. Identical Biome recipes can produce different Ecotope arrangements, vegetation densities, species mixes, ground materials and scatter placement at their shared border. Ecotope negotiation must therefore remain available and be executed where needed on all boundaries, including unwarped homogeneous edges. It must not inherit a terrain seam-elision flag as permission to skip its own processing.
 
 The goal is visual continuity, not identical Ecotope layouts: independently generated forests, clearings and other cover may differ naturally across the region, while abrupt boundary-aligned changes and placement artifacts should be avoided. Later Ecotope work should negotiate compatible boundary cover, density/material transitions and cross-boundary placement/exclusion as appropriate, using stable shared identities and deterministic inputs. The exact Ecotope negotiation algorithm, blend widths and ownership of cross-border assets remain W1/streaming design work; this plan establishes the interface and requirement rather than prescribing an unverified implementation. Preserve region-local seeds and avoid order-dependent placement.
 
@@ -384,8 +384,8 @@ For regional map previews, batch queries over the viewport plus K-step dependenc
 - Confirm homogeneous edges remain straight, heterogeneous edges retain configured warp, canonical adjacency is unchanged and final polygons tile the plane without gaps, overlaps or crossings. Exercise point ownership near borders and canonical point-pin semantics.
 - Compare fast-path and full-path height/gradient samples, including nonflat E, region-local variation, mixed corners, warped adjacent edges and feature crossings. Assert the fast path falls back when continuity cannot be established. Instrument redundant operations to verify they are actually skipped.
 - Verify river and road crossings remain consistent across homogeneous edges; no feature disappears merely because its Terrain recipe matches.
-- For W1, add same-recipe neighbouring Biomes with distinct Ecotope seeds and layouts: verify the Ecotope negotiation path is retained, cover transitions are visually seamless, and scatter ownership/exclusion is deterministic across borders. Until W1 exists, test the independent policy contract rather than claiming Ecotope continuity is implemented.
-- Terrain and Biome instance seed derivations are unchanged; same-type adjacent regions remain distinct instances (seed collisions remain theoretically possible).
+- For W1, add same-recipe neighbouring Biomes with distinct Ecotope layouts: verify the Ecotope negotiation path is retained, cover transitions are visually seamless, and scatter ownership/exclusion is deterministic across borders. Until W1 exists, test the independent policy contract rather than claiming Ecotope continuity is implemented.
+- The Terrain seed derivation and the hashing of a region's placement draws are unchanged; same-type adjacent regions remain distinct instances (hash collisions remain theoretically possible).
 - Run relevant crate tests and the workspace's established CI commands; document any pre-existing failures rather than treating them as passing.
 
 ### World editor and preview acceptance tests

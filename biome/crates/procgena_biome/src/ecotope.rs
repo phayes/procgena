@@ -1,9 +1,11 @@
 //! Ecotopes own the distribution of assets and the order in which they compete.
 pub(crate) mod file;
 mod placement;
+mod pools;
 mod recipes;
 
 pub use placement::*;
+pub use pools::PoolSizes;
 use procgena_core::ChildKey;
 pub use recipes::EcotopeRecipe;
 use serde::{Deserialize, Serialize};
@@ -81,7 +83,12 @@ impl Entry {
 pub struct Distribution {
     /// Crowns per square metre for cover, instances per square metre for points.
     pub density: f32,
-    /// Distinct specimens in the pool for this entry.
+    /// The fewest different specimens the copies draw from, from 1 to 32.
+    ///
+    /// Entries with the same recipe share their specimens, and all of them
+    /// draw from as many as the entry that asks for the most: see
+    /// [`PoolSizes`]. After a change to that number, copies keep their
+    /// specimen unless its slot is gone or they draw one of the new ones.
     #[serde(default = "one_variant")]
     pub variants: u32,
     #[serde(default)]
@@ -148,6 +155,9 @@ pub enum AssetOptions {
 pub type EcotopeError = String;
 
 impl Ecotope {
+    /// How many variants a valid entry can ask for.
+    const VARIANTS: std::ops::RangeInclusive<u32> = 1..=32;
+
     pub fn order(&self) -> Vec<(&ChildKey, &Layer)> {
         let mut layers: Vec<_> = self.layers.iter().collect();
         layers.sort_by_key(|(_, l)| std::cmp::Reverse(l.priority));
@@ -194,7 +204,7 @@ impl Ecotope {
                         "{key}.{name}: cover requires plants and points requires solid assets"
                     ));
                 }
-                if !(1..=32).contains(&p.variants)
+                if !Self::VARIANTS.contains(&p.variants)
                     || !(0.0..=1024.).contains(&p.density)
                     || !(0.0..=64.).contains(&p.spacing)
                     || !(0.0..=90.).contains(&p.max_slope)

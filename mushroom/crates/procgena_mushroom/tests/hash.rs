@@ -44,10 +44,9 @@ fn hashes_are_pinned() {
     for (key, value) in pinned {
         assert_eq!(hash(&recipe(key).mushroom), value, "{key}");
     }
-    // The seed of slot 0 of the default pool in a World (or attachment) seeded
-    // with 1.
+    // The seed of slot 0 of the default pool for base seed 1.
     let pool = MushroomOptions::default().pool();
-    assert_eq!(SpecimenId::new(1, pool, 0).seed(), 0xd362_d2a1);
+    assert_eq!(SpecimenId::new(1, pool, 0).seed(), 0x6a6a_2de1);
 }
 
 #[test]
@@ -202,7 +201,7 @@ fn equal_body_ids_mean_equal_bodies() {
         let attachment = AttachedMushrooms::on(&host, &options, &attachment_options).unwrap();
         // The attachment's slot-0 specimen, grown on its own from its seed.
         options.default_seed =
-            SpecimenId::new(attachment_options.default_seed, options.pool(), 0).seed();
+            SpecimenId::new(attachment_options.base_seed, options.pool(), 0).seed();
         let mushroom = Mushroom::new(options).unwrap();
         for body in mushroom.bodies() {
             let twin = attachment
@@ -238,7 +237,7 @@ fn a_attachment_seeds_its_variants_from_specimen_ids() {
     let host = Specimen::single(vec![Part::new([tags::GROUND], SurfaceMesh::ground(2.0, 8))]);
     let options = recipe("porcini").mushroom.clone();
     let attachment_options = AttachmentOptions {
-        default_seed: 7,
+        base_seed: 7,
         ..AttachmentOptions::default()
     };
     let attachment = AttachedMushrooms::on(&host, &options, &attachment_options).unwrap();
@@ -254,4 +253,13 @@ fn a_attachment_seeds_its_variants_from_specimen_ids() {
     let again = AttachedMushrooms::on(&host, &reseeded, &attachment_options).unwrap();
     let ids = |s: &AttachedMushrooms| s.bodies().iter().map(|b| b.id()).collect::<Vec<_>>();
     assert_eq!(ids(&again), ids(&attachment));
+
+    // The attachment's own seed moves the mushrooms but keeps their shapes.
+    let moved = AttachmentOptions {
+        default_seed: attachment_options.default_seed + 1,
+        ..attachment_options
+    };
+    let moved = AttachedMushrooms::on(&host, &options, &moved).unwrap();
+    assert_eq!(ids(&moved), ids(&attachment));
+    assert_ne!(moved.instances(), attachment.instances());
 }

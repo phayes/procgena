@@ -7,6 +7,7 @@ use std::borrow::Cow;
 
 use glam::{DVec2, IVec2};
 use procgena_biome::BiomeRecipe;
+use procgena_core::world_seed;
 use procgena_terrain::{
     ElevationOptions, NoiseLayer, RegionId, RegionKey, TerrainGenerator, fixtures,
 };
@@ -147,7 +148,7 @@ fn biomes_follow_the_selector_fields() {
 }
 
 #[test]
-fn neighbours_may_share_a_biome_type_but_not_a_seed() {
+fn neighbours_may_share_a_biome_but_not_a_terrain_seed() {
     let world = common::world(WorldOptions {
         biomes: all_plains(),
         ..WorldOptions::default()
@@ -155,9 +156,81 @@ fn neighbours_may_share_a_biome_type_but_not_a_seed() {
     .expect("valid World");
     let a = RegionKey(IVec2::ZERO).id();
     let b = neighbour(&world, a);
-    let (biome_a, biome_b) = (world.biome(a), world.biome(b));
-    assert_eq!(biome_a.recipe.key, biome_b.recipe.key);
-    assert_ne!(biome_a.seed, biome_b.seed);
+    assert_eq!(world.biome(a).recipe.key, world.biome(b).recipe.key);
+    assert_ne!(world.terrain_local_seed(a), world.terrain_local_seed(b));
+}
+
+#[test]
+fn another_base_seed_or_own_seed_gives_another_world() {
+    let world = |base, seed| {
+        let options = WorldOptions {
+            seed,
+            ..WorldOptions::default()
+        };
+        World::with_biomes(options, common::built_in_biomes(), base).expect("valid World")
+    };
+    let (a, again) = (world(1, 0), world(1, 0));
+    assert_eq!(a.seeds(), again.seeds());
+    let (base, own) = (world(2, 0), world(1, 1));
+
+    // Only another base seed changes the specimens.
+    assert_ne!(a.seeds().base, base.seeds().base);
+    assert_eq!(a.seeds().base, own.seeds().base);
+
+    // The regions, the fields and the land's settings all differ.
+    let points = || (0..50).map(|i| DVec2::new(f64::from(i) * 731.0, f64::from(i * i) * 13.0));
+    let fields = |world: &World| points().map(|p| world.fields(p)).collect::<Vec<_>>();
+    let sites = |world: &World| {
+        let sites = regions(6).into_iter().map(|r| world.terrain().site(r));
+        sites.collect::<Vec<_>>()
+    };
+    assert_eq!(fields(&a), fields(&again));
+    assert_eq!(sites(&a), sites(&again));
+    for b in [base, own] {
+        assert_ne!(a.seeds().world, b.seeds().world);
+        assert_ne!(fields(&a), fields(&b));
+        assert_ne!(sites(&a), sites(&b));
+        for region in regions(6) {
+            assert_ne!(a.terrain_local_seed(region), b.terrain_local_seed(region));
+        }
+    }
+}
+
+#[test]
+fn a_pool_is_as_large_as_any_biome_of_the_world_asks() {
+    // Two Biomes that grow the same things, and a third that no region can
+    // get.
+    let biome = |key: &'static str, variants: u32| {
+        let mut recipe = common::biome("pine_glade");
+        recipe.key = Cow::Borrowed(key);
+        for rule in &mut recipe.biome.ecotope_rules {
+            for layer in rule.ecotope.layers.values_mut() {
+                for entry in layer.entries.values_mut() {
+                    entry.placement.variants = variants;
+                }
+            }
+        }
+        recipe
+    };
+    let list = [biome("plains", 2), biome("few", 3), biome("unused", 9)];
+    let options = WorldOptions {
+        biomes: all_plains(),
+        pins: vec![BiomePin::region(RegionKey(IVec2::ZERO).id(), "few")],
+        ..WorldOptions::default()
+    };
+    let variants = |order: [usize; 3]| -> Vec<u32> {
+        let biomes = order.map(|i| list[i].clone()).to_vec();
+        let world = World::with_biomes(options.clone(), biomes, 0).expect("valid World");
+        let ids = [IVec2::ZERO, IVec2::ONE].map(|key| RegionKey(key).id());
+        let of = |id| world.biome(id).recipe.biome.ecotope_rules.clone();
+        let layers = ids.into_iter().flat_map(of);
+        let layers = layers.flat_map(|rule| rule.ecotope.layers.into_values());
+        let entries = layers.flat_map(|layer| layer.entries.into_values());
+        entries.map(|entry| entry.placement.variants).collect()
+    };
+    let sizes = variants([0, 1, 2]);
+    assert!(sizes.len() >= 2 && sizes.iter().all(|&size| size == 3));
+    assert_eq!(sizes, variants([2, 1, 0]));
 }
 
 #[test]
@@ -192,7 +265,7 @@ fn pinned_regions_keep_their_biome() {
         assert!(!biome.pinned);
     }
     let mut expected = common::terrain("mountains").terrain.clone();
-    expected.default_seed = 3;
+    expected.default_seed = world_seed(0, 3);
     assert_eq!(world.terrain().terrain_options(pinned), Ok(expected));
 }
 
@@ -224,23 +297,23 @@ fn a_pin_at_a_point_stays_at_its_place() {
 
 #[test]
 fn seeds_are_stable() {
-    // Reference values from `procgena_core::region_seed`'s own test, which
-    // were worked out outside the crate.
-    let world = common::world(WorldOptions {
-        seed: 42,
+    // Reference values worked out outside the crate.
+    let make = |options| World::with_biomes(options, common::built_in_biomes(), 42);
+    let world = make(WorldOptions {
+        seed: 3,
         ..WorldOptions::default()
     })
     .expect("valid World");
     let region = RegionKey(IVec2::new(3, -2)).id();
     assert_eq!(region, RegionId(0x3_ffff_fffe));
-    assert_eq!(world.biome_seed(region), 0x2e49_3036);
-    assert_eq!(world.terrain_local_seed(region), 0x2d9a_d2c9);
-    assert_eq!(world.biome(region).seed, 0x2e49_3036);
+    assert_eq!(world.seeds().base, 42);
+    assert_eq!(world.seeds().world, 0x400e_7000);
+    assert_eq!(world.terrain_local_seed(region), 0x606a_ea4f);
 
-    // Only the World seed and the region move them: not the rules, the
-    // pins or the scale.
-    let other = common::world(WorldOptions {
-        seed: 42,
+    // Only the two seeds and the region move them: not the rules, the pins
+    // or the scale.
+    let other = make(WorldOptions {
+        seed: 3,
         scale: WorldScale {
             horizontal: 2.0,
             vertical: 1.5,
@@ -250,10 +323,9 @@ fn seeds_are_stable() {
         ..WorldOptions::default()
     })
     .expect("valid World");
+    assert_eq!(world.seeds(), other.seeds());
     for r in regions(4) {
-        assert_eq!(world.biome_seed(r), other.biome_seed(r));
         assert_eq!(world.terrain_local_seed(r), other.terrain_local_seed(r));
-        assert_ne!(world.biome_seed(r), world.terrain_local_seed(r));
     }
 }
 
@@ -280,6 +352,7 @@ fn one_terrain_recipe_gives_each_region_its_own_land() {
                 ..WorldOptions::default()
             },
             biomes.clone(),
+            0,
         )
         .expect("valid World")
     };
@@ -293,7 +366,7 @@ fn one_terrain_recipe_gives_each_region_its_own_land() {
     let here = plains.terrain().terrain_options(region).expect("valid");
     let there = plains.terrain().terrain_options(other).expect("valid");
     assert_eq!(here, there);
-    assert_eq!(here.default_seed, 5);
+    assert_eq!(here.default_seed, world_seed(0, 5));
     let seed = plains.terrain_local_seed(region);
     assert_ne!(seed, plains.terrain_local_seed(other));
 
@@ -572,7 +645,7 @@ fn bad_settings_are_refused() {
     let plains = common::biome("plains");
     let twice: Vec<BiomeRecipe> = vec![plains.clone(), plains.clone()];
     assert_eq!(
-        World::with_biomes(WorldOptions::default(), twice)
+        World::with_biomes(WorldOptions::default(), twice, 0)
             .map(|_| ())
             .unwrap_err(),
         WorldError::DuplicateBiome("plains".to_owned())

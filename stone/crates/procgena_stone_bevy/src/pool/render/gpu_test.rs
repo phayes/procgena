@@ -263,7 +263,7 @@ fn gpu_placed_stones_draw_like_pooled_stones() {
     // And one of a pool that no `PooledStone` uses.
     let mut other = StonePool::new(StoneOptions::default(), 1);
     other.options.mesh.game_level = two_levels();
-    other.world_seed ^= 1;
+    other.base_seed ^= 1;
     let largest = other.options.bounding_diameter();
     let other = app
         .world_mut()
@@ -424,7 +424,7 @@ fn gpu_pool_regenerates_when_its_asset_changes() {
     let world = app.world_mut();
     let mut pools = world.resource_mut::<Assets<StonePool>>();
     let (_, pool) = pools.iter_mut().next().expect("a pool");
-    pool.options.default_seed += 100;
+    pool.base_seed += 100;
     app.update();
     run_until_generated(&mut app);
     assert_eq!(seed(&mut app), (first + 100, 1));

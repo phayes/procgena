@@ -5,7 +5,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use glam::DVec2;
-use procgena_biome::{BiomeError, BiomeRecipe, biome_seed};
+use procgena_biome::{BiomeError, BiomeRecipe, PoolSizes};
+use procgena_core::WorldSeeds;
 use procgena_core::hash::seed_for;
 use procgena_terrain::lookup::{self, Warp};
 use procgena_terrain::{
@@ -90,17 +91,14 @@ impl std::error::Error for WorldError {
     }
 }
 
-/// The Biome instance filling one region of a [`World`].
+/// The Biome filling one region of a [`World`].
 #[derive(Debug, Clone, Copy)]
 pub struct RegionBiome<'a> {
     /// The region.
     pub region: RegionId,
     /// The Biome recipe the region uses. Neighbouring regions may use the
-    /// same one.
+    /// same one: their land and the places of their copies still differ.
     pub recipe: &'a BiomeRecipe,
-    /// This region's own seed for its Biome (see [`World::biome_seed`]):
-    /// two regions on the same recipe differ through it.
-    pub seed: u32,
     /// Whether a pin chose the Biome, rather than the rules or weighted
     /// selection.
     pub pinned: bool,
@@ -110,16 +108,16 @@ pub struct RegionBiome<'a> {
     pub fields: FieldValues,
 }
 
-/// A World of regions, each filled by its own Biome instance, whose lands
-/// blend into each other at their borders.
+/// A World of regions, each filled by a Biome, whose lands blend into each
+/// other at their borders.
 ///
 /// The plane is split into regions by the region graph. Each region's
 /// Biome comes from a pin, or else from weighted selection when the
 /// settings have [`biome_selection`](WorldOptions::biome_selection), or
 /// else from the first rule that matches the field values at the region's
 /// site (E, ruggedness and moisture), or else from the fallback.
-/// Neighbouring regions may use the same Biome; each
-/// region still has its own instance with its own seed. The land is the
+/// Neighbouring regions may use the same Biome, and still differ in their
+/// land and in where things grow. The land is the
 /// [`WorldTerrain`] the World makes, whose regions take their Terrain from
 /// their Biome.
 ///
@@ -130,6 +128,7 @@ pub struct RegionBiome<'a> {
 /// ```
 /// use glam::DVec2;
 /// use procgena_biome::{BiomeFile, BiomeRecipe};
+/// use procgena_core::DEFAULT_BASE_SEED;
 /// use procgena_core::library::{Library, assets_dir};
 /// use procgena_world::{World, WorldOptions};
 ///
@@ -140,7 +139,7 @@ pub struct RegionBiome<'a> {
 /// library.load_assets(&assets_dir())?;
 ///
 /// let biomes = BiomeRecipe::built_in(&library)?;
-/// let world = World::with_biomes(WorldOptions::default(), biomes)?;
+/// let world = World::with_biomes(WorldOptions::default(), biomes, DEFAULT_BASE_SEED)?;
 /// let p = DVec2::new(1200.0, -300.0);
 /// let biome = world.biome(world.region_at(p));
 /// println!("{} at {p}", biome.recipe.name);
@@ -148,6 +147,7 @@ pub struct RegionBiome<'a> {
 /// ```
 pub struct World {
     options: WorldOptions,
+    seeds: WorldSeeds,
     choice: Arc<Choice>,
     terrain: Arc<WorldTerrain>,
 }
@@ -248,6 +248,15 @@ impl World {
     ///
     /// [`BiomeRecipe::built_in`] gives the built-in Biomes of a library.
     ///
+    /// `base_seed` is the project's base seed: pass
+    /// [`DEFAULT_BASE_SEED`](procgena_core::DEFAULT_BASE_SEED) if it has
+    /// none. Worlds with one base seed have the same plants and stones, and
+    /// [`WorldOptions::seed`] tells their land apart.
+    ///
+    /// Entries that share a recipe draw from as many variants as the entry
+    /// that asks for the most, in any Biome the settings name. The recipes
+    /// that [`biome`](Self::biome) returns hold those numbers.
+    ///
     /// # Errors
     ///
     /// [`WorldError::Options`] if the settings aren't valid or a pin's
@@ -262,18 +271,27 @@ impl World {
     pub fn with_biomes(
         options: WorldOptions,
         biomes: Vec<BiomeRecipe>,
+        base_seed: u32,
     ) -> Result<Self, WorldError> {
         options.validate().map_err(WorldError::Options)?;
+        let seeds = WorldSeeds::new(base_seed, options.seed);
+        let seed = seeds.world;
+
+        // Size the pools of specimens over every Biome the settings name.
+        let used = options.biome_keys();
+        let used = biomes.iter().filter(|b| used.contains(&*b.key));
+        let pools = PoolSizes::of_biomes(used.map(|recipe| &recipe.biome));
 
         // Check every Biome's Terrain up front, so that choosing a Biome
         // for a region can't fail.
         let mut keys = BTreeSet::new();
         let mut resolved = Vec::with_capacity(biomes.len());
-        for recipe in biomes {
+        for mut recipe in biomes {
             if !keys.insert(recipe.key.to_string()) {
                 return Err(WorldError::DuplicateBiome(recipe.key.to_string()));
             }
-            let terrain = recipe.biome.terrain_options(options.seed);
+            recipe.biome = pools.biome(&recipe.biome).into_owned();
+            let terrain = recipe.biome.terrain_options(seed);
             terrain
                 .validate()
                 .map_err(|e| WorldError::Biome(recipe.key.to_string(), e.into()))?;
@@ -300,12 +318,12 @@ impl World {
         let refused = |e| WorldError::Options(WorldOptionsError::Regions(e));
         let weighted = options.biome_selection.is_some();
         let graph = if weighted {
-            RegionGraph::lattice(options.regions, options.seed)
+            RegionGraph::lattice(options.regions, seed)
         } else {
-            RegionGraph::new(options.regions, options.seed)
+            RegionGraph::new(options.regions, seed)
         }
         .map_err(refused)?;
-        let warp = Warp::new(options.seed, &options.regions.warp)
+        let warp = Warp::new(seed, &options.regions.warp)
             .map_err(|e| refused(RegionGraphError::Warp(e)))?;
 
         // Each pin's region: given by id, or the region holding its point.
@@ -326,15 +344,15 @@ impl World {
         // The fields, with E built exactly as the land builds it.
         let horizontal = options.scale.horizontal;
         let fields = FieldSampler {
-            elevation: Elevation::new(options.scaled_elevation(), options.seed)
+            elevation: Elevation::new(options.scaled_elevation(), seed)
                 .map_err(|e| WorldError::Options(WorldOptionsError::Elevation(e)))?,
             ruggedness: (
                 options.fields.ruggedness.layer(horizontal),
-                seed_for(options.seed, FIELD_RUGGEDNESS),
+                seed_for(seed, FIELD_RUGGEDNESS),
             ),
             moisture: (
                 options.fields.moisture.layer(horizontal),
-                seed_for(options.seed, FIELD_MOISTURE),
+                seed_for(seed, FIELD_MOISTURE),
             ),
         };
 
@@ -348,10 +366,10 @@ impl World {
                     jitter: 0.0,
                     ..options.regions
                 };
-                let lattice = RegionGraph::lattice(regular, options.seed).map_err(refused)?;
+                let lattice = RegionGraph::lattice(regular, seed).map_err(refused)?;
                 Mode::Weighted(BiomeSelector::new(
                     selection,
-                    options.seed,
+                    seed,
                     lattice,
                     vertical,
                     resolved.len(),
@@ -386,7 +404,7 @@ impl World {
         let terrain = WorldTerrain::new(
             WorldTerrainOptions {
                 max_blend: blends.fold(procgena_terrain::MIN_BLEND.into(), f64::max),
-                seed: options.seed,
+                seed,
                 elevation: options.scaled_elevation(),
                 regions: options.regions,
                 scale: options.scale,
@@ -405,6 +423,7 @@ impl World {
 
         Ok(Self {
             options,
+            seeds,
             choice,
             terrain: Arc::new(terrain),
         })
@@ -413,6 +432,13 @@ impl World {
     /// The settings.
     pub fn options(&self) -> &WorldOptions {
         &self.options
+    }
+
+    /// The base seed, and the World seed made from it and
+    /// [`WorldOptions::seed`]. Specimens grow from the base seed; the land,
+    /// the Biomes and the places of copies come from the World seed.
+    pub fn seeds(&self) -> WorldSeeds {
+        self.seeds
     }
 
     /// The land: the regions and their borders, the world elevation E and
@@ -435,12 +461,12 @@ impl World {
         self.terrain.region_at(p)
     }
 
-    /// The Biome instance filling `region`.
+    /// The Biome filling `region`.
     pub fn biome(&self, region: RegionId) -> RegionBiome<'_> {
         self.region_biome(region, self.choice.choose(region))
     }
 
-    /// The Biome instance filling each of `regions`, in the same order,
+    /// The Biome filling each of `regions`, in the same order,
     /// repeats included. Each is the same as [`biome`](Self::biome) of that
     /// region; asking for many neighbouring regions at once, such as every
     /// region in view on a map, is much cheaper with weighted selection.
@@ -467,7 +493,7 @@ impl World {
         }
     }
 
-    /// The Biome instance filling the region that holds `p`.
+    /// The Biome filling the region that holds `p`.
     ///
     /// # Panics
     ///
@@ -481,29 +507,21 @@ impl World {
         self.choice.fields.at(p)
     }
 
-    /// `selected` as `region`'s Biome instance.
+    /// `selected` as `region`'s Biome.
     fn region_biome(&self, region: RegionId, selected: Selected) -> RegionBiome<'_> {
         RegionBiome {
             region,
             recipe: &self.choice.biomes[selected.biome].0,
-            seed: self.biome_seed(region),
             pinned: selected.pinned,
             fields: selected.fields,
         }
-    }
-
-    /// The seed of `region`'s Biome instance (see
-    /// [`procgena_biome::biome_seed`]): the root of the seeds of everything
-    /// that grows in the region.
-    pub fn biome_seed(&self, region: RegionId) -> u32 {
-        biome_seed(self.options.seed, region)
     }
 
     /// The seed `region`'s Terrain uses for its own per-region choices
     /// (see [`procgena_terrain::region_local_seed`]). It doesn't depend on
     /// the region's Biome.
     pub fn terrain_local_seed(&self, region: RegionId) -> u32 {
-        region_local_seed(self.options.seed, region)
+        region_local_seed(self.seeds.world, region)
     }
 }
 

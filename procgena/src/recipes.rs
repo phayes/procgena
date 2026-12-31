@@ -1,6 +1,7 @@
 //! Studio composes the two GPU generators into one recipe catalogue.
 //! The asset generator only needs to know about its own mesh families.
 use procgena_core::{
+    DEFAULT_BASE_SEED,
     library::{Layer, Library, restore_references},
     meta::{ChoiceLists, KindMeta, SectionMeta},
     recipe::{Recipe, from_value},
@@ -253,12 +254,13 @@ fn names_biome(options: &WorldOptions, key: &str) -> bool {
         })
 }
 
-/// The World for `options`, choosing among `biomes`.
+/// The World for `options`, choosing among `biomes`, in a project with base
+/// seed `base_seed`.
 ///
 /// # Errors
 ///
 /// Why `biomes` couldn't be read, or why the World can't be made.
-pub fn world_of(options: WorldOptions, biomes: &Biomes) -> Result<World, String> {
+pub fn world_of(options: WorldOptions, biomes: &Biomes, base_seed: u32) -> Result<World, String> {
     let biomes = biomes.as_ref().map_err(ToString::to_string)?;
 
     // A World is shaped by every Biome it is given, used or not, so a
@@ -268,7 +270,7 @@ pub fn world_of(options: WorldOptions, biomes: &Biomes) -> Result<World, String>
         .filter(|biome| !biome.key.contains(':') || names_biome(&options, &biome.key))
         .cloned()
         .collect();
-    World::with_biomes(options, wanted).map_err(|e| e.to_string())
+    World::with_biomes(options, wanted, base_seed).map_err(|e| e.to_string())
 }
 
 /// Checks the settings of `spec`. A World is checked against `biomes`, the
@@ -279,7 +281,7 @@ pub fn validate(spec: &Specimen, biomes: &Biomes) -> Result<(), String> {
     } else if spec.kind == ECOTOPE {
         ecotope(spec).map(drop)
     } else if spec.kind == WORLD {
-        world_of(world(spec)?, biomes).map(drop)
+        world_of(world(spec)?, biomes, DEFAULT_BASE_SEED).map(drop)
     } else if spec.kind == TERRAIN {
         terrain(spec).map(drop)
     } else {

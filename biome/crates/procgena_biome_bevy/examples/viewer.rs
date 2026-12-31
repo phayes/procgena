@@ -45,7 +45,7 @@ use procgena_biome::{Asset, Ecotope, EcotopeRecipe, PlacementArea};
 use procgena_biome_bevy::{
     EcotopeFinished, EcotopeParams, EcotopePlacing, EcotopePlugin, GroundPatch, rolling_hills,
 };
-use procgena_core::{Ground, HeightGrid};
+use procgena_core::{DEFAULT_BASE_SEED, Ground, HeightGrid};
 use procgena_core_bevy::instanced::InstanceBatch;
 use procgena_deadwood_bevy::{DeadwoodGenerating, DeadwoodPart, DeadwoodPlugin};
 use procgena_mushroom_bevy::{MushroomGenerating, MushroomPart, MushroomPlugin};
@@ -267,6 +267,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, scene: Res<S
         .spawn(EcotopeParams {
             ecotope: Arc::new(scene.ecotope.clone()),
             seed: scene.seed,
+            base_seed: DEFAULT_BASE_SEED,
             ground,
             area: PlacementArea::new(DVec2::ZERO, Vec2::splat(scene.size)),
             coverage: None,

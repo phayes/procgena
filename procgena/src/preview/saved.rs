@@ -7,6 +7,7 @@ use super::terrain::TERRAIN_WGSL;
 use crate::assets::{Producer, Wanted};
 use crate::recipes::{self, BIOME, ECOTOPE, TERRAIN};
 use image::ImageEncoder;
+use procgena_core::DEFAULT_BASE_SEED;
 use procgena_core::derived::{DerivedKey, DerivedStore, KeyBuilder};
 use procgena_core::library::{Layer, Library};
 use procgena_gpu::Specimen;
@@ -24,19 +25,19 @@ pub const PICTURE: u32 = 256;
 /// terrain or placement code behind a Biome's picture. A kind that isn't
 /// listed, such as a World, is never saved.
 const REVISIONS: [(&str, u32); 13] = [
-    ("flora", 1),
+    ("flora", 2),
     ("vine", 1),
     ("mushroom", 1),
     ("plant", 1),
-    ("flower", 1),
-    ("fruit", 1),
+    ("flower", 2),
+    ("fruit", 2),
     ("produce", 1),
     ("deadwood", 1),
     ("stone", 1),
     ("texture", 1),
     (TERRAIN, 1),
-    (ECOTOPE, 3),
-    (BIOME, 2),
+    (ECOTOPE, 4),
+    (BIOME, 3),
 ];
 
 /// Where a library picture is kept: a PNG file in a store of derived
@@ -227,7 +228,8 @@ impl Drawer {
                 terrain: &mut self.terrain,
                 overview: None,
             };
-            super::draw_picture(tools, &mut encoder, spec, &view).map_err(|error| {
+            let base = DEFAULT_BASE_SEED;
+            super::draw_picture(tools, &mut encoder, spec, base, &view).map_err(|error| {
                 error.unwrap_or_else(|| format!("The {} can't be grown", spec.kind))
             })?;
             if !self.stage.maps.waiting() {
@@ -363,7 +365,8 @@ pub(super) fn save_when_drawn(
 
 /// The key of the picture of `spec`: its settings, the textures they name
 /// as `library` gives them, the picture's size, and the shaders and
-/// revision of its kind.
+/// revision of its kind. The picture must show the default base seed, which
+/// isn't part of the key.
 ///
 /// # Errors
 ///
@@ -455,10 +458,7 @@ mod tests {
         // Other settings.
         let mut other = (*stone.value).clone();
         other["scale"] = 2.5.into();
-        let other = Specimen {
-            kind: stone.kind,
-            value: Arc::new(other),
-        };
+        let other = Specimen::new(stone.kind, other);
         assert_ne!(key(lib.core(), &other).unwrap(), first);
 
         // The same settings, with a project's version of the texture they

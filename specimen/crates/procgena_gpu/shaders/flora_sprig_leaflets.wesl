@@ -6,6 +6,7 @@ import package::flora_common::{p, PI};
 import package::flora_compound::{arc, joined_row, joined_rows, joined_width};
 import package::flora_spray::Blade;
 import package::flora_sprig_leaves::{above_petiole, leaf_triangle, on_stalk, petiole, raised_point, STALK_FOOT};
+import package::flora_sprig_seeds::{stream_unit, LEAFLETS};
 import package::flora_toothed::{teeth_per_vein, toothed_leaflet, toothed_width, tooth_shift, vein_count, worn_width, Toothed, TOOTHED};
 import package::surface::Point;
 
@@ -108,9 +109,10 @@ fn pose_leaflet(blade: Blade, foot: vec2f, tip: vec2f, fold: f32, seed: f32) {
     let scale = vec2f(blade.width, 1.0);
     let reach = (tip - foot) * scale;
     let long = max(length(reach), 0.001);
-    let rise = 0.4 + 0.2 * sin(seed * 12.9 + 1.3);
-    let sag = 0.55 + 0.15 * sin(seed * 7.7 + 0.4);
-    let roll = 0.32 * sin(seed * 4.1 + 2.2);
+    let phase = 2.0 * PI * stream_unit(LEAFLETS, 0u);
+    let rise = 0.4 + 0.2 * sin(seed * 12.9 + phase);
+    let sag = 0.55 + 0.15 * sin(seed * 7.7 + 2.0 * phase);
+    let roll = 0.32 * sin(seed * 4.1 + 3.0 * phase);
     pose = Pose(foot * scale, reach / long, long, rise, sag, roll, fold, pose.arch);
 }
 

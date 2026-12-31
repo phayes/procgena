@@ -58,7 +58,7 @@ impl Regions {
 
         // Sample pixel centres at the displayed resolution. Finer bends
         // are invisible and expensive to compute when zoomed out.
-        let map = CoverMap::new(graph, world.options().seed).coarser(step);
+        let map = CoverMap::new(graph, world.seeds().world).coarser(step);
         let pixels = (subject.size / step).ceil().max(DVec2::ONE).as_uvec2();
         let mut keys = Vec::with_capacity(pixels.element_product() as usize);
         for z in 0..pixels.y {
@@ -310,7 +310,7 @@ mod tests {
         let biomes = BiomeRecipe::built_in(&library).unwrap();
         let mut recipe = library.resolve::<WorldRecipe>(key).unwrap();
         edit(&mut Arc::make_mut(&mut recipe).world);
-        Arc::new(World::with_biomes(recipe.world.clone(), biomes).unwrap())
+        Arc::new(World::with_biomes(recipe.world.clone(), biomes, 0).unwrap())
     }
 
     /// Biome colours with an outline around `selected`.
@@ -336,7 +336,7 @@ mod tests {
             let picture = regions.picture(look(true, None));
             assert_eq!(picture.size, regions.pixels);
 
-            let map = CoverMap::new(world.terrain().graph(), world.options().seed);
+            let map = CoverMap::new(world.terrain().graph(), world.seeds().world);
             let [width, height] = regions.pixels;
             let step = size.x / width as f64;
             for i in (0..width * height).step_by(997) {
@@ -401,7 +401,7 @@ mod tests {
 
         // Check the displayed cover region at each site.
         let graph = world.terrain().graph();
-        let map = CoverMap::new(graph, world.options().seed);
+        let map = CoverMap::new(graph, world.seeds().world);
         let mut agreeing = 0;
         for &key in regions.known.keys() {
             let site = graph.site(key);

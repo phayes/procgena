@@ -211,7 +211,7 @@ fn hashes_match_reference_values() {
 fn default_hashes_are_pinned() {
     let options = TreeOptions::default();
     assert_eq!(options.options_hash().0, 7_793_763_759_547_326_935);
-    assert_eq!(options.specimen_id(0, 0).seed(), 3_672_822_613);
+    assert_eq!(options.specimen_id(0, 0).seed(), 2_755_570_389);
 }
 
 /// The number of fruit slots and the fruit's own seed pick which fruit

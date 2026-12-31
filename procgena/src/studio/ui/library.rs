@@ -464,7 +464,8 @@ pub(super) fn item(
     if item.kind == crate::recipes::WORLD {
         if let Some((world, pic)) = world.zip(preview.thumbnail(id)) {
             let corner = photo + Vec2::splat((side - 50.) * 0.5);
-            world.thumbnail(&p, corner, &pic.specimen, &library.biomes);
+            let base_seed = library.base_seed();
+            world.thumbnail(&p, corner, &pic.specimen, &library.biomes, base_seed);
         }
     } else {
         picture(

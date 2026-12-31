@@ -6,7 +6,7 @@ use procgena_biome::{
     PlacementInput, SurveyGrid,
 };
 use procgena_core::{
-    ChildKey, CopyAddress, FlatGround,
+    ChildKey, CopyAddress, FlatGround, WorldSeeds,
     placement::{Disc, lattice::to_fixed},
 };
 use procgena_terrain::{
@@ -19,6 +19,10 @@ use std::sync::Arc;
 mod support;
 
 const SEED: u32 = 11;
+const SEEDS: WorldSeeds = WorldSeeds {
+    base: SEED,
+    world: SEED,
+};
 
 /// Pine glades and rock gardens in rows of regions, in patches of `patch`
 /// metres where they meet.
@@ -37,7 +41,7 @@ fn rows(names: [&str; 2], patch: f32) -> BlendedLand {
     let graph = RegionGraph::new(Default::default(), SEED).unwrap();
     BlendedLand::new(
         graph,
-        SEED,
+        SEEDS,
         ElevationOptions::default(),
         move |key: RegionKey| Ok(biomes[key.0.y.rem_euclid(2) as usize].clone()),
     )
@@ -99,7 +103,7 @@ fn copies(placed: &EcotopePlacement) -> Copies {
             rest.extend([
                 copy.entry.salt(),
                 copy.variant,
-                layer.variant_seed(&copy.entry, copy.variant),
+                layer.specimen_seed(copy.variant),
             ]);
             assert!(map.insert(copy.address, (copy.footprint, rest)).is_none());
         }
@@ -241,7 +245,7 @@ fn regions_near_looks_among_regions_of_any_size() {
         };
         let graph = RegionGraph::new(options, SEED).unwrap();
         let biomes = source.clone();
-        let land = BlendedLand::new(graph, SEED, ElevationOptions::default(), move |key| {
+        let land = BlendedLand::new(graph, SEEDS, ElevationOptions::default(), move |key| {
             biomes.biome(key)
         })
         .unwrap();
@@ -468,7 +472,7 @@ fn a_bare_region_still_sees_the_wide_copies_of_its_neighbour() {
     // Small requests along the border, which own the corners of cells whose
     // stones can stand well outside them.
     let mut unseen = 0;
-    for i in 0..4 {
+    for i in 5..9 {
         let min = border_at(&land, 300. * f64::from(i)) - 64.;
         let whole = copies(&place(&land, min, min + 128.));
         let mut pieces = BTreeMap::new();

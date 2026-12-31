@@ -10,6 +10,7 @@ import package::flora_spray::{Blade, roll_about};
 import package::flora_sprig_leaflets::plain_rows;
 import package::flora_sprig_leaves::{has_fingers, has_leaflets, leaf_texel, unfold_leaf, unfold_plainly};
 import package::flora_sprig_mesh::triangle;
+import package::flora_sprig_seeds::{stream_seed, TWIGLETS};
 import package::surface::Point;
 
 // Values of `Style` in `src/flora/twiglets.rs`.
@@ -59,7 +60,7 @@ fn grow_twiglet(blade: Blade, leaf: u32) {
         upper = -upper;
     }
     number = leaf;
-    seed = 0x6c8e9cf5u * (leaf + 1u) + blade.tile;
+    seed = stream_seed(TWIGLETS, leaf) + blade.tile;
     leaves = 0u;
     stems = 0u;
     switch p.s.twig_style {

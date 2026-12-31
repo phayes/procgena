@@ -380,7 +380,7 @@ impl WorldView {
                 ui.heading(b.recipe.name.as_ref());
             });
             ui.label(format!("Region ({}, {})", key.x, key.y));
-            ui.weak(format!("ID {}  ·  Seed {}", id.0, b.seed));
+            ui.weak(format!("ID {}", id.0));
             ui.separator();
             caption(ui, "World fields");
             ui.label(format!("Elevation   {:.1} m", b.fields.elevation));
@@ -388,7 +388,7 @@ impl WorldView {
                 "Ruggedness   {:.2}    Moisture   {:.2}",
                 b.fields.ruggedness, b.fields.moisture
             ));
-            let terrain = b.recipe.biome.terrain_options(o.seed);
+            let terrain = b.recipe.biome.terrain_options(world.seeds().world);
             ui.label(format!(
                 "Local base elevation   {:+.1} m",
                 terrain.base.elevation

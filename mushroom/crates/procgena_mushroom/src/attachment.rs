@@ -3,9 +3,9 @@
 use std::fmt;
 
 use glam::Vec3;
-use procgena_core::SpecimenId;
 use procgena_core::chain::Step;
 use procgena_core::placement::Placement;
+use procgena_core::{DEFAULT_BASE_SEED, specimen_seed};
 use procgena_specimen::{Specimen, SurfaceError, TagFilter};
 use serde::{Deserialize, Serialize};
 
@@ -23,12 +23,13 @@ pub const MAX_SITES: u32 = 20_000;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AttachmentOptions {
-    /// [`AttachedMushrooms::on`] uses it directly: it picks the growing
-    /// spots, sizes, turns, which variant grows at each spot and how each
-    /// spot's cluster is laid out, and stands in for the World seed of the
-    /// variants' specimen ids, so it picks their shapes too. The same seed,
+    /// Picks the growing spots, sizes, turns, which variant grows at each
+    /// spot and how each spot's cluster is laid out. The same seeds,
     /// settings and host always give the same attachment.
     pub default_seed: u32,
+    /// The project's base seed, which the shapes of the variants come from:
+    /// [`DEFAULT_BASE_SEED`] unless it has its own.
+    pub base_seed: u32,
     /// Which parts of the host mushrooms grow on, chosen by their tags, such
     /// as ground or rock; see [`procgena_specimen::tags`]. Only used by
     /// [`AttachedMushrooms::on`].
@@ -73,6 +74,7 @@ impl Default for AttachmentOptions {
     fn default() -> Self {
         Self {
             default_seed: 1,
+            base_seed: DEFAULT_BASE_SEED,
             grows_on: TagFilter::any_of([procgena_specimen::tags::GROUND]),
             up: Vec3::Y,
             density: 4.0,
@@ -189,9 +191,9 @@ impl AttachedMushrooms {
     /// different bodies. For a single mushroom these are the specimens in
     /// slots 0, 1, … of the mushroom's pool; for a cluster they are the
     /// bodies of the specimen in slot 0. Each specimen is seeded from its
-    /// [`SpecimenId`], with [`AttachmentOptions::default_seed`] as the World
-    /// seed, and the mushroom's own
-    /// [`default_seed`](MushroomOptions::default_seed) is not used.
+    /// [`SpecimenId`](procgena_core::SpecimenId), with
+    /// [`AttachmentOptions::base_seed`] as the base seed, and the mushroom's
+    /// own [`default_seed`](MushroomOptions::default_seed) is not used.
     ///
     /// Mushrooms grow only on the parts of the host's most detailed level
     /// that [`AttachmentOptions::grows_on`] picks, and only where the surface is
@@ -233,8 +235,7 @@ impl AttachedMushrooms {
         options.validate()?;
         mushroom.validate()?;
         let cluster = &mushroom.cluster;
-        let pool = mushroom.pool();
-        let specimen_seed = |slot| SpecimenId::new(options.default_seed, pool, slot).seed();
+        let specimen_seed = |slot| specimen_seed(options.base_seed, slot);
         let bodies = if cluster.stems == 1 {
             (0..cluster.variants)
                 .map(|slot| MushroomBody::single(gpu, mushroom, specimen_seed(slot)))

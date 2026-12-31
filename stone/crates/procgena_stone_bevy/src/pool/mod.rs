@@ -19,7 +19,7 @@ use bevy::render::combined_bind_group::CombinedBindGroupData;
 use bevy::render::render_resource::Buffer;
 use bevy::transform::TransformSystems;
 use procgena_core::chain::{DistanceChain, Step};
-use procgena_core::{OptionsHash, PoolId, SpecimenId};
+use procgena_core::{DEFAULT_BASE_SEED, OptionsHash, PoolId, SpecimenId};
 use procgena_core_bevy::instanced::{
     ExternalMeshId, InstanceBatch, InstancedCopies, InstancedCopy, InstancedMaterialPlugin,
     InstancedPart, InstancedSlot, PartMesh, PlacedBuffer, PlacedCopies, PlacedGroup, SpecimenCache,
@@ -69,19 +69,19 @@ pub struct StonePool {
     /// For example, 0.3 shrinks each axis to between 70% and 100% of its
     /// stretch, chosen per variant and axis.
     pub stretch_jitter: f32,
-    /// The seed of the World the pool's rocks grow in. Pools with equal
-    /// settings and World seeds draw the same shapes, as does an
-    /// Ecotope entry with this seed and the same variant slots. For a pool used on its own, outside any World, use the options'
-    /// seed (as [`new`](Self::new) does).
-    pub world_seed: u32,
+    /// The base seed the pool's rocks grow from. Pools with equal settings
+    /// and base seeds draw the same shape for each variant, as does an
+    /// Ecotope placed with this base seed. The options' own
+    /// [`default_seed`](StoneOptions::default_seed) is not used.
+    pub base_seed: u32,
 }
 
 impl StonePool {
     /// Creates a pool of `variants` shapes from `options`, with no stretch
-    /// jitter, used on its own: its World seed is `options.default_seed`.
+    /// jitter and the default base seed.
     pub fn new(options: StoneOptions, variants: u32) -> Self {
         Self {
-            world_seed: options.default_seed,
+            base_seed: DEFAULT_BASE_SEED,
             options,
             variants,
             stretch_jitter: 0.0,
@@ -92,7 +92,7 @@ impl StonePool {
     /// its actual ground placement are available through [`PoolDefinitions::game_surface`].
     pub fn variant_options(&self, variant: u32) -> StoneOptions {
         self.options
-            .variant(self.world_seed, variant, self.stretch_jitter)
+            .variant(self.base_seed, variant, self.stretch_jitter)
     }
 
     /// Checks that the pool can be generated.
@@ -520,7 +520,7 @@ fn pool_slots(
     let pool_id = PoolId::new(STONE_KIND, OptionsHash::of(&(options, pool.stretch_jitter)));
     (0..pool.variants)
         .map(|variant| {
-            let specimen = SpecimenId::new(pool.world_seed, pool_id, variant);
+            let specimen = SpecimenId::new(pool.base_seed, pool_id, variant);
             let parts: Vec<InstancedPart> = (0..levels)
                 .map(|level| InstancedPart {
                     step: Step::ALL[level as usize],
@@ -693,7 +693,7 @@ mod tests {
                 seeds.insert(options.default_seed),
                 "variant {v} repeats a seed"
             );
-            assert_eq!(options, base.variant(base.default_seed, v, 0.3));
+            assert_eq!(options, base.variant(DEFAULT_BASE_SEED, v, 0.3));
             for (stretch, original) in options.stretch.iter().zip(base.stretch) {
                 assert!(*stretch <= original && *stretch > original * 0.7 - 1e-6);
             }

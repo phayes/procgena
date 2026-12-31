@@ -33,12 +33,10 @@ impl FruitOptions {
         PoolId::new(FRUIT_KIND, self.options_hash())
     }
 
-    /// Specimen `slot` of this pool in a World with seed `world_seed`.
-    ///
-    /// A cluster built on its own, or grown on a host outside a World, uses
-    /// [`default_seed`](Self::default_seed) as the World seed.
-    pub fn specimen_id(&self, world_seed: u32, slot: u32) -> SpecimenId {
-        SpecimenId::new(world_seed, self.pool_id(), slot)
+    /// Specimen `slot` of this pool for base seed `base_seed`. A cluster
+    /// grown [`alone`](crate::Fruit::alone) isn't one of them.
+    pub fn specimen_id(&self, base_seed: u32, slot: u32) -> SpecimenId {
+        SpecimenId::new(base_seed, self.pool_id(), slot)
     }
 }
 

@@ -2,7 +2,7 @@
 use image::RgbaImage;
 use procgena_core::library::{Card, Library, LibraryRecipe};
 use procgena_core::recipe::Recipe;
-use procgena_gpu::flora_maps::{PaintKey, paint_key, swatch_key};
+use procgena_gpu::flora_maps::{PaintKey, paint_key, plant_of_key, swatch_key};
 use procgena_texture::{TextureOptions, TextureRecipe};
 use std::collections::HashMap;
 use wgpu::{util::DeviceExt, *};
@@ -386,9 +386,10 @@ pub fn use_swatch(materials: &mut procgena_gpu::Materials) {
 }
 
 /// The plant whose generated map has this key, such as `flora/bark/` and the
-/// plant's settings as JSON, and the part of the plant that the map shows.
+/// plant's own key (see [`plant_key`](procgena_gpu::flora_maps::plant_key)),
+/// and the part of the plant that the map shows.
 pub fn generated(key: &str) -> Result<(procgena_flora::FloraOptions, PlantSurface), String> {
-    let (kind, json) = key
+    let (kind, plant) = key
         .strip_prefix("flora/")
         .and_then(|s| s.split_once('/'))
         .ok_or("Invalid flora texture")?;
@@ -399,8 +400,7 @@ pub fn generated(key: &str) -> Result<(procgena_flora::FloraOptions, PlantSurfac
         "cut" => PlantSurface::CutWood,
         _ => return Err("Invalid flora texture".into()),
     };
-    let options = serde_json::from_str(json).map_err(|e| e.to_string())?;
-    Ok((options, surface))
+    Ok((plant_of_key(plant)?, surface))
 }
 
 /// Whether the map `key` is painted from a texture recipe: a texture's
@@ -441,7 +441,7 @@ mod tests {
         let key = |kind: &str, bark: &str| {
             let mut o = oak.clone();
             o.bark_texture = bark.into();
-            format!("flora/{kind}/{}", serde_json::to_string(&o).unwrap())
+            format!("flora/{kind}/{}", procgena_gpu::flora_maps::plant_key(&o))
         };
         assert!(names_texture("texture/project_bark"));
         assert!(names_texture(&key("leaf", "project_bark")));

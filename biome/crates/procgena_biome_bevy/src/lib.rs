@@ -96,11 +96,10 @@ fn spawn_from_buffer(commands: &mut Commands, holder: Entity, size: Vec2, layer:
     // One batch per Flora specimen.
     for group in layer.groups() {
         if let AssetOptions::Flora(options) = entries[&group.entry].asset.options() {
-            let seed = layer.specimen_seed(&group.entry);
             commands.spawn((
                 FloraBatch {
                     options: options.clone(),
-                    specimen: options.specimen_id(seed, group.variant),
+                    specimen: options.specimen_id(layer.base_seed(), group.variant),
                     copies: FloraCopies::Placed {
                         source: source.clone(),
                         copies: group.copies,
@@ -126,7 +125,7 @@ fn spawn_from_buffer(commands: &mut Commands, holder: Entity, size: Vec2, layer:
                         options: stone.clone(),
                         variants: entry.placement.variants,
                         stretch_jitter: 0.,
-                        world_seed: layer.specimen_seed(key),
+                        base_seed: layer.base_seed(),
                     },
                     source: source.clone(),
                     variants,
@@ -183,9 +182,8 @@ fn spawn_layer(
             else {
                 continue;
             };
-            let seed = layer.specimen_seed(&copy.entry);
             commands.spawn((
-                StoneParams::new(options.variant(seed, copy.variant, 0.)),
+                StoneParams::new(options.variant(layer.base_seed(), copy.variant, 0.)),
                 Transform::from_matrix(Mat4::from(copy.transform)),
                 ChildOf(holder),
             ));

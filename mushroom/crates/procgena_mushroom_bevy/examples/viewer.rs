@@ -332,6 +332,7 @@ ecotope:
     commands.spawn((
         MushroomLayerParams {
             ecotope: glade.ecotope,
+            base_seed: procgena_core::DEFAULT_BASE_SEED,
             ground,
             area,
             mask: None,

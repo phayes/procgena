@@ -144,6 +144,7 @@ fn key(library: &Library, item: &Specimen) -> Result<DerivedKey, String> {
     Ok(KeyBuilder::new("model", REVISION)
         .bytes(item.kind.as_bytes())
         .settings(&item.value)
+        .bytes(&item.base_seed().to_le_bytes())
         .bytes(&textures)
         .bytes(&model::fingerprint())
         .shaders(&procgena_gpu::kind_shaders(item.kind))
@@ -443,6 +444,21 @@ fn touch(store: &DerivedStore, folder: &str, name: &str, key: DerivedKey, ext: &
     if let Ok(file) = std::fs::File::options().append(true).open(path) {
         let _ = file.set_modified(SystemTime::now());
     }
+}
+
+#[test]
+fn a_tree_has_a_model_for_each_base_seed() {
+    let library = crate::recipes::builtin_library();
+    let layer = procgena_core::library::Layer::BuiltIn;
+    let find = |kind, name| Specimen::resolve(&library, kind, name, layer).unwrap();
+
+    // A tree's twigs change with the base seed. A stone doesn't change.
+    let oak = find("flora", "tg_english_oak");
+    let stone = find("stone", "boulder");
+    let name = |item: &Specimen, base| key(&library, &item.with_base_seed(base)).unwrap();
+    assert_ne!(name(&oak, 0), name(&oak, 7));
+    assert_eq!(name(&oak, 7), name(&oak, 7));
+    assert_eq!(name(&stone, 0), name(&stone, 7));
 }
 
 /// Evict a model and its densities together. An incomplete pair costs a

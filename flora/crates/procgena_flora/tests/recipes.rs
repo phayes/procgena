@@ -477,6 +477,25 @@ fn json_limits_and_strict_yaml() {
 }
 
 #[test]
+fn recipe_files_never_hold_a_base_seed() {
+    // Reading refuses one, even the default.
+    for seed in [0, 9] {
+        let file = format!("base: tg_salal\nflora:\n  base_seed: {seed}");
+        let error = library().read::<FloraRecipe>("seeded", &file).unwrap_err();
+        assert!(error.to_string().contains("base_seed"), "{error}");
+    }
+
+    // Writing leaves it out.
+    let salal = library().resolve::<FloraRecipe>("tg_salal").unwrap();
+    let mut seeded = (*salal).clone();
+    seeded.flora.base_seed = 9;
+    for base in [None, Some(&*salal)] {
+        let file = procgena_core::recipe::write(&seeded, base);
+        assert!(!file.contains("base_seed"), "{file}");
+    }
+}
+
+#[test]
 fn texture_names_list_a_named_bark_texture_only() {
     let maple = library()
         .resolve::<FloraRecipe>("tg_bigleaf_maple")

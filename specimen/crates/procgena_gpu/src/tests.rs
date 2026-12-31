@@ -107,7 +107,8 @@ fn native_models() {
     };
     for s in built_in("fruit").into_iter().chain(built_in("flower")) {
         let o: procgena_fruit::FruitOptions = serde_json::from_value((*s.value).clone()).unwrap();
-        let model = procgena_fruit::Fruit::new(o.clone(), o.default_seed, 0)
+        let compute = procgena_specimen::gpu::Compute::headless().unwrap();
+        let model = procgena_fruit::Fruit::alone(&compute, o.clone())
             .unwrap()
             .mesh(&o.game_level);
         compare(
@@ -456,7 +457,7 @@ fn oak_sprigs_follow_the_painted_leaves_and_fill_the_same_crown() {
     // Those cards use pictures painted for cards, even though the recipe asks for sprigs.
     let picture = lower.materials.leaf.as_deref().unwrap();
     let options = picture.strip_prefix("flora/leaf/").unwrap();
-    let options: procgena_flora::FloraOptions = serde_json::from_str(options).unwrap();
+    let options = crate::flora_maps::plant_of_key(options).unwrap();
     assert!(!options.recipe.uses_sprigs());
 
     // Sprigs use no transparency mask. Check that most of the leaf surface falls

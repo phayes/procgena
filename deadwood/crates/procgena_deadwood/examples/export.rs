@@ -61,16 +61,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let input = PlacementInput::new(&ground, area, kindling.default_seed);
     let placed = kindling.place(&input)?;
     let wood = &placed.layers()[0];
-    let (key, entry) = wood.settings.entries.first_key_value().unwrap();
+    let (_, entry) = wood.settings.entries.first_key_value().unwrap();
     let AssetOptions::Deadwood(options) = entry.asset.options() else {
         unreachable!()
     };
     let variants = (0..entry.placement.variants)
         .map(|slot| {
             let mut o = options.clone();
-            o.default_seed =
-                procgena_core::SpecimenId::new(wood.specimen_seed(key), options.pool_id(), slot)
-                    .seed();
+            o.default_seed = wood.specimen_seed(slot);
             Piece::new(o)
         })
         .collect::<Result<Vec<_>, _>>()?;

@@ -76,6 +76,7 @@ fn plants_of_both_biomes_are_drawn_at_a_border() {
         let subject = Subject {
             spec: open(inside),
             around: Some(open(outside)),
+            base_seed: 0,
             warp: Default::default(),
             host: Default::default(),
         };

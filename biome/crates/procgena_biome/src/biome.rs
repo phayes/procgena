@@ -6,10 +6,9 @@ use crate::EcotopeRule;
 use crate::file::{Source, read_source};
 use procgena_core::library::link;
 use procgena_core::recipe::to_value;
-use procgena_core::region_seed;
 use procgena_terrain::{
-    EdgeAgreement, OptionsError, Region, RegionId, Terrain, TerrainError, TerrainGenerator,
-    TerrainOptions, TerrainRecipe,
+    EdgeAgreement, OptionsError, Region, Terrain, TerrainError, TerrainGenerator, TerrainOptions,
+    TerrainRecipe,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -20,7 +19,8 @@ use serde_json::Value;
 /// A Biome doesn't store a seed. Pass the World seed each time you resolve
 /// its Terrain with [`terrain_options`](Self::terrain_options) or build it
 /// with [`build`](Self::build). To build a recipe's Biome on its own, use the
-/// recipe's [`default_seed`](crate::BiomeRecipe::default_seed).
+/// recipe's [`default_seed`](crate::BiomeRecipe::default_seed) as the World
+/// seed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Biome {
     /// The ground of the Biome's region.
@@ -167,22 +167,6 @@ impl From<TerrainError> for BiomeError {
     fn from(e: TerrainError) -> Self {
         Self::Terrain(e)
     }
-}
-
-/// The seed key of a region's Biome: see [`biome_seed`].
-pub const BIOME_SEED_ROLE: &str = "biome.region.local";
-
-/// The seed of the Biome instance in `region` of a World seeded with
-/// `world_seed`.
-///
-/// Every region has its own Biome instance with its own seed, even when
-/// its neighbours use the same Biome recipe. It depends only on the World
-/// seed and the region's id, so it is the same whichever Biome fills the
-/// region and whichever regions were built first. The seeds of the Biome's
-/// Ecotopes and layers come from it. Its Terrain doesn't use it: see
-/// [`Biome::terrain_options`].
-pub fn biome_seed(world_seed: u32, region: RegionId) -> u32 {
-    region_seed(world_seed, BIOME_SEED_ROLE, region)
 }
 
 impl Biome {

@@ -81,7 +81,7 @@ mod land;
 mod library;
 mod recipes;
 
-pub use biome::{BIOME_SEED_ROLE, Biome, BiomeError, BiomeTerrain, CoverBorders, biome_seed};
+pub use biome::{Biome, BiomeError, BiomeTerrain, CoverBorders};
 pub use coverage::*;
 pub use ecotope::*;
 pub use file::{BiomeFile, BiomeOptions, EcotopeSource, RuleOptions};

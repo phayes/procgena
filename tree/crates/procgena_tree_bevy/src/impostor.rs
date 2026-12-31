@@ -423,7 +423,8 @@ mod tests {
             let tree = procgena_tree::Tree::new(options.clone()).unwrap();
             let skeleton = tree.skeleton();
             let (_, slots) = skeleton.clusters(procgena_tree::ClusterPart::Fruit);
-            vec![slots.iter().map(|f| (f.id().pool, f.id().seed())).collect()]
+            let ids = slots.iter().filter_map(|fruit| fruit.id());
+            vec![ids.map(|id| (id.pool, id.seed())).collect()]
         };
         let key = |options: &procgena_tree::TreeOptions| {
             let tree = (options.pool_id(), options.default_seed as u32);

@@ -45,7 +45,6 @@ fn every_query_gives_the_same_biome() {
         let one = world.biome(id);
         assert_eq!(one.recipe.key, batch.recipe.key);
         assert_eq!(one.fields, batch.fields);
-        assert_eq!(one.seed, batch.seed);
         assert!(!one.pinned);
         let at = world.biome_at(world.terrain().site(id));
         assert_eq!(at.region, id);
@@ -58,8 +57,8 @@ fn every_query_gives_the_same_biome() {
 
 #[test]
 fn the_land_takes_the_selected_biomes_terrain() {
-    let seed = 12;
-    let world = common::world(weighted(seed)).expect("valid World");
+    let world = common::world(weighted(12)).expect("valid World");
+    let seed = world.seeds().world;
     let mut keys = BTreeSet::new();
     for region in patch(10) {
         let recipe = world.biome(region).recipe;
@@ -228,7 +227,7 @@ fn the_catalogue_order_doesnt_matter() {
     let forward = common::world(weighted(2)).expect("valid World");
     let mut reversed: Vec<BiomeRecipe> = common::built_in_biomes();
     reversed.reverse();
-    let backward = World::with_biomes(weighted(2), reversed).expect("valid World");
+    let backward = World::with_biomes(weighted(2), reversed, 0).expect("valid World");
     for (x, y) in forward.biomes(&ids).iter().zip(backward.biomes(&ids)) {
         assert_eq!(x.recipe.key, y.recipe.key);
     }
@@ -254,6 +253,7 @@ fn a_pin_may_name_a_biome_that_is_never_drawn() {
             ..weighted(6)
         },
         biomes,
+        0,
     )
     .expect("valid World");
     let pin = world.biome(pinned);

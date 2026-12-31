@@ -140,9 +140,8 @@ All under `core/crates/procgena_core/`. The public items of `lib.rs` and
   section comments; the test `Sample` and `hashes_match_reference_values`
 - `src/seed.rs`: module doc; `CHILD_KEY_MAX_LEN`; `ChildKey`,
   `ChildKey::from_static`, `new`, `as_str`, `salt`; `KeyError` and its
-  variants; `KeyError::panic`; the function `check`; `child_seed`; the
-  key-registry section comment; `SPECIMEN_SEED`; `KEYS`; the test
-  `child_seed_matches_reference_values`
+  variants; `KeyError::panic`; the function `check`; the
+  key-registry section comment; `SPECIMEN_SEED`; `KEYS`
 - `src/specimen_id.rs`: module doc; `GeneratorKind`, `from_key`, `salt`;
   `PoolId` and its fields; `PoolId::new`; `SpecimenId` and its fields;
   `SpecimenId::new`, `SpecimenId::seed`; the `ContentHash` impl docs of the

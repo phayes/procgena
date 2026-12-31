@@ -1,9 +1,10 @@
 use glam::{DVec2, Vec2, Vec3};
 use procgena_biome::{
-    Asset, AssetOptions, Ecotope, EcotopeRecipe, PlacementArea, PlacementInput, place_layers,
+    Asset, AssetOptions, Ecotope, EcotopePlacement, EcotopeRecipe, PlacedLayer, PlacementArea,
+    PlacementInput, PoolSizes, place_layers,
 };
-use procgena_core::{ChildKey, FlatGround, Ground, RegionId};
-use std::collections::BTreeMap;
+use procgena_core::{ChildKey, FlatGround, Ground, RegionId, SpecimenId, WorldSeeds};
+use std::collections::{BTreeMap, BTreeSet};
 
 mod support;
 use support::{asset, library};
@@ -30,7 +31,7 @@ fn catalogue_round_trips_and_places_all_families() {
         assert!(!text.contains("scatters:"));
         assert_eq!(load(&text), p.ecotope);
         let mut input = patch();
-        input.seed = p.ecotope.default_seed;
+        input.seeds.world = p.ecotope.default_seed;
         let result = p.ecotope.place(&input).unwrap();
         assert!(!result.layers().is_empty());
         assert!(
@@ -90,8 +91,16 @@ fn replacing_oak_changes_only_the_specimen() {
     let sample = after.copies().iter().find(|c| c.entry == oak).unwrap();
     assert!(after.asset(sample).is_tree());
     assert!(!after.settings.entries[&key("shrubs")].asset.is_tree());
-    assert_ne!(before.variant_seed(&oak, 0), after.variant_seed(&oak, 0));
-    assert_ne!(after.variant_seed(&oak, 0), after.variant_seed(&oak, 1));
+    let id = |layer: &PlacedLayer, slot| {
+        let AssetOptions::Flora(tree) = layer.settings.entries[&oak].asset.options() else {
+            panic!("expected a tree")
+        };
+        tree.specimen_id(layer.base_seed(), slot)
+    };
+    // The maple in a slot is a new specimen, but has the seed the oak had.
+    assert_ne!(id(before, 0), id(after, 0));
+    assert_eq!(id(before, 0).seed(), id(after, 0).seed());
+    assert_ne!(id(after, 0).seed(), id(after, 1).seed());
     assert!(library().read::<EcotopeRecipe>("bad", "ecotope:\n  layers:\n    floor:\n      algorithm: cover\n      priority: 1\n      entries:\n        oaks: { flora: tg_english_oak, density: 1 }").unwrap_err().to_string().contains("cover requires plants"));
 }
 
@@ -165,7 +174,7 @@ fn priority_and_footprints_cross_region_boundaries() {
     let mut left = patch();
     left.prefix.region = RegionId(17);
     let mut right = patch();
-    right.seed = 100;
+    right.seeds = WorldSeeds::new(100, 0);
     right.prefix.region = RegionId(11);
     let surface = |level| (level == 2).then_some(&FlatGround as &dyn Ground);
     let forward = place_layers(&[(&a, left), (&a, right)], surface).unwrap();
@@ -294,7 +303,7 @@ fn biome_rules_share_a_gradual_border_and_respect_terrain_tags() {
             blend_metres: width,
         });
     }
-    let mut offers: Vec<_> = biome.offers(54, RegionId(8)).collect();
+    let mut offers: Vec<_> = biome.offers(RegionId(8)).collect();
     let edge = CoverageAgreement::negotiate(offers[0], offers[1]).unwrap();
     assert_eq!(
         CoverageAgreement::negotiate(offers[1], offers[0]).unwrap(),
@@ -366,15 +375,13 @@ fn canopy_slots_survive_density_edits_and_share_tree_identity() {
     let procgena_biome::AssetOptions::Flora(tree) = entry.asset.options() else {
         panic!("expected pine")
     };
-    let seeds: [u32; 4] = std::array::from_fn(|slot| {
-        tree.specimen_id(layer.specimen_seed(&pines), slot as u32)
-            .seed()
-    });
+    let seeds: [u32; 4] =
+        std::array::from_fn(|slot| tree.specimen_id(layer.base_seed(), slot as u32).seed());
     let mut seen = [false; 4];
     for copy in layer.copies().iter().filter(|c| c.entry == pines) {
         let slot = copy.variant as usize;
         seen[slot] = true;
-        assert_eq!(layer.variant_seed(&pines, copy.variant), seeds[slot]);
+        assert_eq!(layer.specimen_seed(copy.variant), seeds[slot]);
     }
     assert_eq!(seen, [true; 4]);
     let p = &mut ecotope
@@ -387,7 +394,7 @@ fn canopy_slots_survive_density_edits_and_share_tree_identity() {
         .placement;
     p.density = 0.01;
     let edited = ecotope.place(&patch()).unwrap();
-    assert_eq!(edited.layers()[0].variant_seed(&pines, 3), seeds[3]);
+    assert_eq!(edited.layers()[0].specimen_seed(3), seeds[3]);
     for variants in [0, 33] {
         ecotope
             .layers
@@ -400,6 +407,195 @@ fn canopy_slots_survive_density_edits_and_share_tree_identity() {
             .variants = variants;
         assert!(ecotope.validate().is_err());
     }
+}
+
+/// The ids of all the trees in `layer`, without repeats.
+fn trees(layer: &PlacedLayer) -> BTreeSet<SpecimenId> {
+    let copies = layer.copies().iter();
+    let ids = copies.filter_map(|copy| match layer.asset(copy).options() {
+        AssetOptions::Flora(tree) => Some(tree.specimen_id(layer.base_seed(), copy.variant)),
+        _ => None,
+    });
+    ids.collect()
+}
+
+#[test]
+fn a_recipe_grows_the_same_specimens_in_every_ecotope_and_world() {
+    // One recipe under another layer, another entry and another budget.
+    let ecotope = |layer: &str, entry: &str, variants: u32| {
+        load(&format!(
+            "ecotope:\n  layers:\n    {layer}:\n      algorithm: points\n      priority: 900\n      \
+             cell: 2\n      entries:\n        {entry}: {{ flora: tg_scots_pine, density: 0.2, \
+             variants: {variants} }}"
+        ))
+    };
+    let grown = |ecotope: &Ecotope, seeds, region| {
+        let mut input = patch();
+        input.seeds = seeds;
+        input.prefix.region = RegionId(region);
+        let placed = ecotope.place(&input).unwrap();
+        (trees(&placed.layers()[0]), placed.layers()[0].seed())
+    };
+    let (first, second) = (WorldSeeds::new(3, 0), WorldSeeds::new(3, 1));
+    let (few, many) = (ecotope("canopy", "pines", 3), ecotope("stand", "scots", 5));
+    let (here, places) = grown(&few, first, 1);
+    assert_eq!(here.len(), 3);
+
+    // Other places, but no other trees.
+    for (ecotope, seeds, region) in [(&few, first, 2), (&few, second, 1)] {
+        let (there, others) = grown(ecotope, seeds, region);
+        assert_eq!(there, here);
+        assert_ne!(others, places);
+    }
+    let (more, _) = grown(&many, second, 7);
+    assert_eq!(more.len(), 5);
+    assert!(more.is_superset(&here));
+
+    // Another base seed has other trees and places.
+    let (new, others) = grown(&few, WorldSeeds::new(4, 0), 1);
+    assert!(new.is_disjoint(&here));
+    assert_ne!(others, places);
+    let seeds =
+        |ids: &BTreeSet<SpecimenId>| ids.iter().map(|id| id.seed()).collect::<BTreeSet<_>>();
+    assert!(seeds(&new).is_disjoint(&seeds(&here)));
+}
+
+/// Two layers of Scots pine and two entries of bracken, which ask for
+/// different numbers of variants.
+fn shared_pools(tall: u32, low: u32) -> Ecotope {
+    load(&format!(
+        "ecotope:
+  layers:
+    tall:
+      algorithm: points
+      priority: 900
+      cell: 2
+      entries:
+        pines: {{ flora: tg_scots_pine, density: 0.2, variants: {tall} }}
+    low:
+      algorithm: points
+      priority: 800
+      cell: 2
+      entries:
+        young: {{ flora: tg_scots_pine, density: 0.2, size: [0.3, 0.5], variants: {low} }}
+    cover:
+      algorithm: cover
+      priority: 100
+      cell: 0.5
+      entries:
+        thick: {{ plant: mature_bracken, density: 6, variants: {tall} }}
+        thin: {{ plant: mature_bracken, density: 3, variants: {low} }}"
+    ))
+}
+
+/// The variants each entry's copies show.
+fn shown(placed: &EcotopePlacement) -> BTreeMap<String, BTreeSet<u32>> {
+    let mut shown = BTreeMap::<_, BTreeSet<_>>::new();
+    for copy in placed.layers().iter().flat_map(|layer| layer.copies()) {
+        let variants = shown.entry(copy.entry.to_string()).or_default();
+        variants.insert(copy.variant);
+    }
+    shown
+}
+
+#[test]
+fn entries_that_share_a_recipe_draw_from_its_whole_pool() {
+    let whole = BTreeSet::from([0, 1, 2, 3, 4]);
+    let placed = shared_pools(2, 5).place(&patch()).unwrap();
+    let variants = shown(&placed);
+    assert_eq!(variants.len(), 4);
+    assert!(variants.values().all(|v| *v == whole), "{variants:?}");
+
+    // Which entry asks for the most makes no difference.
+    let swapped = shared_pools(5, 2).place(&patch()).unwrap();
+    for (a, b) in placed.layers().iter().zip(swapped.layers()) {
+        assert_eq!(a.copies(), b.copies());
+    }
+
+    // Placed again after an edit, layers above the edited one follow its
+    // pool too.
+    let before = shared_pools(2, 2).place_on_gpu(&patch(), None).unwrap();
+    assert!(
+        shown(&before.read().unwrap())
+            .values()
+            .all(|v| v.len() == 2)
+    );
+    let after = shared_pools(2, 5).place_on_gpu(&patch(), Some(&before));
+    assert_eq!(shown(&after.unwrap().read().unwrap()), variants);
+}
+
+#[test]
+fn a_shared_pool_does_not_hide_an_invalid_number_of_variants() {
+    for invalid in [0, 33] {
+        let mut ecotope = shared_pools(2, 5);
+        let tall = ecotope.layers.get_mut(&key("tall")).unwrap();
+        let pines = tall.entries.get_mut(&key("pines")).unwrap();
+        pines.placement.variants = invalid;
+
+        // The other pines ask for 5, which the invalid entry doesn't get.
+        let sized = PoolSizes::of([&ecotope]).ecotope(&ecotope).into_owned();
+        let pines = &sized.layers[&key("tall")].entries[&key("pines")];
+        assert_eq!(pines.placement.variants, invalid);
+        assert!(ecotope.place(&patch()).is_err(), "{invalid}");
+        let area = patch().area;
+        assert!(ecotope.place_flat(area, 11, 0).is_err(), "{invalid}");
+        let on_gpu = ecotope.place_on_gpu(&patch(), None);
+        assert!(on_gpu.is_err(), "{invalid}");
+    }
+}
+
+#[test]
+fn pool_sizes_cover_every_ecotope_in_any_order() {
+    let (few, many) = (shared_pools(2, 1), shared_pools(3, 7));
+    let sizes = |list: [&Ecotope; 2]| {
+        let sizes = PoolSizes::of(list);
+        [&few, &many].map(|ecotope| sizes.ecotope(ecotope).into_owned())
+    };
+    assert_eq!(sizes([&few, &many]), sizes([&many, &few]));
+    for ecotope in sizes([&few, &many]) {
+        let entries = ecotope.layers.values().flat_map(|l| l.entries.values());
+        assert!(entries.into_iter().all(|e| e.placement.variants == 7));
+    }
+
+    // A recipe that no other entry names keeps its own number.
+    let orchard = support::builtin_ecotope("orchard");
+    let alone = PoolSizes::of([&few]).ecotope(&orchard.ecotope).into_owned();
+    assert_eq!(alone, orchard.ecotope);
+}
+
+#[test]
+fn changing_the_number_of_variants_moves_few_copies() {
+    let mut ecotope = support::builtin_ecotope("pine_stand").ecotope.clone();
+    let mut place = |variants| {
+        for entry in ecotope
+            .layers
+            .values_mut()
+            .flat_map(|l| l.entries.values_mut())
+        {
+            entry.placement.variants = variants;
+        }
+        ecotope.place(&patch()).unwrap()
+    };
+    let (few, more) = (place(6), place(8));
+    let (mut kept, mut moved) = (0, 0);
+    for (a, b) in few.layers().iter().zip(more.layers()) {
+        assert_eq!(a.copies().len(), b.copies().len());
+        for (a, b) in a.copies().iter().zip(b.copies()) {
+            assert_eq!((a.address, a.transform), (b.address, b.transform));
+            if b.variant < 6 {
+                assert_eq!(a.variant, b.variant);
+                kept += 1;
+            } else {
+                moved += 1;
+            }
+        }
+    }
+    // A quarter of the copies should draw one of the two new slots.
+    let share = f64::from(moved) / f64::from(moved + kept);
+    assert!(
+        moved + kept > 40 && (0.08..0.45).contains(&share),
+        "{share}"
+    );
 }
 
 #[test]

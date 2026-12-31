@@ -128,7 +128,7 @@ pub(super) mod tests {
     use super::*;
     use crate::{BiomeRecipe, BlendedLand, Instance, PlacementArea, PlacementInput};
     use glam::{DVec2, Vec2};
-    use procgena_core::FlatGround;
+    use procgena_core::{FlatGround, WorldSeeds};
     use procgena_terrain::RegionGraph;
     use std::cell::Cell;
     use std::collections::HashSet;
@@ -145,7 +145,11 @@ pub(super) mod tests {
         let biome = BiomeRecipe::find(library, "pine_glade").unwrap().biome;
         let biome = Arc::new(biome);
         let graph = RegionGraph::new(Default::default(), 11).unwrap();
-        BlendedLand::new(graph, 11, Default::default(), move |_| Ok(biome.clone())).unwrap()
+        let seeds = WorldSeeds {
+            base: 11,
+            world: 11,
+        };
+        BlendedLand::new(graph, seeds, Default::default(), move |_| Ok(biome.clone())).unwrap()
     }
 
     /// Returns instances grouped by layer for a small area centred on `x`.

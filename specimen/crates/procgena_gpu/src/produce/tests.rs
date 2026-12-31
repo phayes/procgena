@@ -56,10 +56,7 @@ impl Bench {
     }
 
     fn grow(&self, options: &ProduceOptions) -> Vec<Vertex> {
-        let spec = Specimen {
-            kind: "produce",
-            value: std::sync::Arc::new(procgena_core::recipe::to_value(options)),
-        };
+        let spec = Specimen::new("produce", procgena_core::recipe::to_value(options));
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let mesh = self
             .generator

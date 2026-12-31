@@ -534,11 +534,11 @@ impl ProduceOptions {
         PoolId::new(PRODUCE_KIND, self.options_hash())
     }
 
-    /// Specimen `slot` of this pool in a World with seed `world_seed`. Set
+    /// Specimen `slot` of this pool for base seed `base_seed`. Set
     /// [`default_seed`](Self::default_seed) to the id's
     /// [`seed`](SpecimenId::seed) to build it.
-    pub fn specimen_id(&self, world_seed: u32, slot: u32) -> SpecimenId {
-        SpecimenId::new(world_seed, self.pool_id(), slot)
+    pub fn specimen_id(&self, base_seed: u32, slot: u32) -> SpecimenId {
+        SpecimenId::new(base_seed, self.pool_id(), slot)
     }
 
     /// The same piece with every setting its form doesn't use put back to

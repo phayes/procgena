@@ -341,7 +341,7 @@ blocks. Until then, nothing that depends on it starts.
 |------|---------|--------|-------|
 | D1 | Names of the engine-free core crate and the shared Bevy crate; the YAML crate; whether `Ground` takes chunk-local `f32` or World `f64` coordinates (open question 8) | F1 (names, coordinates), F3 (YAML) | Decided 2026-11-23 ([docs/decisions/D1.md](docs/decisions/D1.md)): `procgena_core` and `procgena_core_bevy`, core at the bottom, `serde-saphyr` 2.2 (added in F3), `Ground` on World `f64` positions with `height`, `gradient` and `sample`. |
 | D2 | **Masks on the GPU** (TODO, open question 1): how masks live on the GPU and how layers place there; tree's lattice or plant's blue-noise tiles; each layer's reach across chunks, and how grove spacing stays chunk-local (open question 6) | C2, D3 | Research and design decided 2026-11-23 ([docs/decisions/D2.md](docs/decisions/D2.md); ARCHITECTURE "Placement contracts"). The GPU spike passed on an M1 Max (parity, build order, the stack budget with window B); a timing run on a low-end integrated GPU and on a discrete GPU is still owed. |
-| D3 | Stable named keys for layers and Ecotopes, instead of list positions (open question 4); a Terrain id distinct from its Biome's (open question 5); jump or rendezvous hashing for slots; hook keys in the specimen id (open question 7); addresses | C2 (ids), W0 (Biome and Terrain seeds), W1 (budget) | Decided 2026-11-23 ([docs/decisions/D3.md](docs/decisions/D3.md)): frozen `ChildKey`s with no aliases; seeds chained World → region's Biome → Ecotope → layer; the Terrain's noise on the World seed plus sibling region seeds for the Terrain and the Biome; `priority` on one World-wide scale; rendezvous slots with `N` ≤ 256 and no excluded slots; no hook keys (pool id = generator kind plus options hash); integer `CopyAddress` plus pinned part paths, with batched `resolve`; groups addressed where they are defined. It also decided that each region has its own Biome instance, seeded per region (corrected 2026-11-24: neighbours never share an instance but may share a Biome type), which opened D4. |
+| D3 | Stable named keys for layers and Ecotopes, instead of list positions (open question 4); a Terrain id distinct from its Biome's (open question 5); jump or rendezvous hashing for slots; hook keys in the specimen id (open question 7); addresses | C2 (ids), W0 (Biome and Terrain seeds), W1 (budget) | Decided 2026-11-23 ([docs/decisions/D3.md](docs/decisions/D3.md)): frozen `ChildKey`s with no aliases; seeds chained World → region's Biome → Ecotope → layer; the Terrain's noise on the World seed plus sibling region seeds for the Terrain and the Biome; `priority` on one World-wide scale; rendezvous slots with `N` from 1 to 32 and no excluded slots; no hook keys (pool id = generator kind plus options hash); integer `CopyAddress` plus pinned part paths, with batched `resolve`; groups addressed where they are defined. It also decided that each region has its own Biome instance, seeded per region (corrected 2026-11-24: neighbours never share an instance but may share a Biome type), which opened D4. |
 | D4 | **Region size and shape** (world_plan open question 2): how large regions are, and whether they are even or a multi-scale mix | Nothing now | **Settled by milestone RS** (the user, 2026-11-25): region size is a World setting, regions can be about 1 km, and larger Biome areas are same-recipe neighbours with invisible borders (see RS and the world-generation plan). Research record: [docs/decisions/D4.md](docs/decisions/D4.md). |
 | D5 | **World and Biome scale:** how a World sets its scale, from Minecraft-like to Valheim-like and the large open-world games (required), up to real-life (a stretch goal) | G7 (scale-aware terrain lengths), and W0's scale pair and class recipes (built at scale 1; its image examples tune the class numbers) | Mechanism decided by the user 2026-11-24 ([docs/decisions/D5.md](docs/decisions/D5.md)): a World scale pair `{ horizontal, vertical }` stretches landscape lengths (Terrain recipes written at scale 1, E, selector fields), with only E's background slope limit checked (cliffs and relief are not capped); World recipes per class; objects, road and river widths, chunks, LOD and masks never scale; no landscape length fixed in metres; huge Biomes from many same-type regions. Scale 1 is the Valheim-like medium-small class and the default World (the user, 2026-11-24): small 0.5, medium 2, large 6 × 4, real-life 20 × 8; the earlier recipes are test fixtures. Draft: the other class numbers. Open: a World-level river-size field, whether the bank reach scales (the rest of the region floor is settled by RS), Ecotope geometry, floating origin. |
 | D6 | **Canonical ground** (opened 2026-11-25 by the reviews of the road and TIN plans): D6a the deterministic profile (cross-platform bitwise with pinned maths, or same-platform first); D6b what is authoritative at a distance (TIN, `H*`, or `H*` for placement and labels with the TIN for physical ground); D6c whether region borders are mesh constraints; D6d coordinate units and range | CT0 and RB4, and everything after them. RB0–RB3 are not gated | **Decided 2026-11-25:** same-platform bitwise first; `H*` for spots, masks, slope and labels with the TIN for collision and near rest heights (revised by the user 2026-11-26: the TIN is the ground at every chunk level, `H*` only its generator; CT-T); chunk borders only; integer centimetres (`i64` x/z, `i32` heights; decided by the user 2026-11-26: cm, superseding mm). **Amended 2026-11-26 with the new architecture:** D6a a qualified float profile for GPU `H*` and topology, no fixed-point prerequisite; D6b each finer level refined from its parent, copies re-rest on the drawn TIN; D6d chunk-local `f32` metres, superseding cm. Details under "D6 (gate)". |
@@ -837,8 +837,8 @@ algorithm may replace it):
   (`.world.yml`); `World` picks each region's Biome (pin, else the first
   matching rule at the region's site, else the fallback; neighbours may
   share a type), gives each region its own Biome seed
-  (`region_seed(W, "biome.region.local", id)`, `procgena_biome::biome_seed`)
-  and Terrain seed (`"terrain.region.local"`,
+  (`region_seed(W, "biome.region.local", id)`, `procgena_biome::biome_seed`;
+  removed by "Base seed" under Later) and Terrain seed (`"terrain.region.local"`,
   `procgena_terrain::region_local_seed`), and hands `WorldTerrain` a source
   reading the Biome. `terrain_seed` is gone; `Biome::terrain_options` sets
   the World seed. The scale pair stretches E's layers and tilt (hand-placed bumps and pins
@@ -2047,11 +2047,12 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
 - **Covers:** the rest of TODO "World crate" on top of W0: seed
   derivation down to Ecotopes, layers and entries, and the second step of the
   Biome border negotiation (the Ecotope protocol across Biome borders).
-  The rest of TODO "Specimen budget": a per-pool `N` (at most 256) with
-  World overrides by path, rendezvous slot choice and stand subsets.
-  Regions already share the specimens of a rule, layer and entry with the
-  same keys; pools shared by settings alone are left.
-  Seeds chained through the region's Biome down to each layer and entry; the
+  The rest of TODO "Specimen budget": rendezvous slot choice and stand
+  subsets. A pool is as large as the largest `variants` (1 to 32) that any
+  entry of the World asks for; a World doesn't override that number.
+  Entries with equal settings share one pool, whatever their keys.
+  Placement draws hashed from the World seed, region, Ecotope, layer and
+  entry (ARCHITECTURE §8.1); the
   Ecotope protocol's merged order as a sort by `priority`. The studio's
   World kind gains cover (TODO "Studio").
 - **Needs:** W0, B1, D3 (slot choice).
@@ -3896,31 +3897,40 @@ document is treated by its class:
 
 ### Later
 
-- TODO "Base seed" (decided by the user 2026-12-18; not built): every
-  seed comes from one base seed, the number a user sets.
+- PARTLY DONE "Base seed" (decided by the user 2026-12-18, seeds and pools
+  built 2026-12-30, [issue 45](https://github.com/phayes/procgena/issues/45);
+  growing and storing each set of sprigs once is still open): every
+  seed comes from one base seed, the number a user sets. The design is in
+  ARCHITECTURE §8. Settled while building, where it differs from below: the
+  base seed is saved per project and is 0 by default; a specimen on its own
+  grows from its recipe's `default_seed`, which never stands in for the base
+  seed; a World recipe's `seed` is the `i` of its World seed; and a pool is
+  as large as the largest `variants` any entry of the World asks for. The
+  formulas below use `pcg2(salt(key), B)` where the first plan had
+  `seed_for(B, key)`, which gives some different base seeds the same value
+  (82022 and 103495 made the same World). Left: variants of one tree have
+  equal sprigs, but share stored ones only where the caller passes an
+  earlier plant to the generator; everywhere else each grows its own copy.
   - **World seed:** value `i` of the base seed's World stream,
-    `pcg2(seed_for(B, "core.world.seed"), i)`, with `i` = 0 unless a base
+    `pcg2(pcg2(salt("core.world.seed"), B), i)`, with `i` = 0 unless a base
     seed makes several Worlds.
   - **Specimen seeds:** slot `k` of every recipe is seeded with
-    `pcg2(seed_for(B, "core.specimen.seed"), k)`, the same sequence for
+    `pcg2(pcg2(salt("core.specimen.seed"), B), k)`, the same sequence for
     every recipe and every World of that base seed. A specimen is its
     recipe's content plus that seed, so an edit to a recipe keeps its
     variants' seeds, and impostors and previews baked once serve every
-    World of the base seed. Outside a World, the recipe's `default_seed`
-    stands in for the base seed. Copies choose a slot by rendezvous
-    hashing (`procgena_core::slot`) from their copy address; placement's
-    shader still uses a modulo, which goes. One budget per pool.
+    World of the base seed. Copies choose a slot by rendezvous
+    hashing (`procgena_core::slot`) from their copy address.
   - **Sprig seeds:** sprig `s` of a tree's set of sprigs is seeded with
-    `pcg2(seed_for(B, "core.sprig.seed"), s)`, straight from the base seed
+    `pcg2(pcg2(salt("core.sprig.seed"), B), s)`, straight from the base seed
     and never from the tree's own specimen seed. Every variant of a recipe
     then uses the same sprigs, byte for byte, so a set is grown, stored
     and baked once and shared by all of them. A set is identified by the
     settings that shape its sprigs plus the base seed, so recipes that
     agree on those settings share one set too. The tree's specimen seed
     still decides which sprig each shoot gets, and its turn, size and
-    tint. Today fixed numbers in the sprig shaders and the leaf painter
-    stand in for the base seed: sprigs don't vary with it, and each tree grows its own copy
-    of the set.
+    tint. Each tree still grows its own copy of the set
+    unless the caller passes an earlier plant.
   - **Location draws** (terrain noise, Biome selection, placement
     jitter, rank, entry, scale and yaw): a hash of the World seed, a role
     key and the World cell or region id, with no seed chain. Placement
@@ -3929,11 +3939,7 @@ document is treated by its class:
     Ecotope of the same name don't place on the same spots.
   - Replaces ARCHITECTURE §8.1's seed chain (region Biome seed, Ecotope,
     layer and entry child seeds) and §8.2's specimen seed from World seed,
-    pool and slot; rewrite both when it is built. Today placed specimens
-    are seeded from their Ecotope entry's seed (`variant_seed` in
-    `procgena_biome/src/ecotope/placement.rs`), so each Ecotope and entry
-    grows its own variants and bakes its own impostors. Regions with the
-    same Ecotope already share them.
+    pool and slot.
   - Done when, among the rest, a test grows trees of one recipe with
     different specimen seeds and finds their sprig vertices byte-identical,
     and finds different ones under another base seed.

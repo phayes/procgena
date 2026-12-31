@@ -30,7 +30,7 @@ pub struct BiomeRecipe {
     /// The Biome itself.
     pub biome: Biome,
     /// The World seed to build the Biome with when it is built on its own.
-    /// Ignored once the Biome is part of a World, which passes its own seed.
+    /// Ignored once the Biome is part of a World, which has its own.
     pub default_seed: u32,
 }
 

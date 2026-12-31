@@ -8,7 +8,7 @@ use crate::{
 };
 use glam::{DVec2, Vec2};
 use procgena_core::{FlatGround, RegionId};
-use procgena_terrain::{Flags, Labels, Landform, RegionKey, lookup::BlendSource};
+use procgena_terrain::{Flags, Labels, Landform, RegionKey};
 use procgena_terrain_gpu::{AreaSample, SAMPLE_BLOCK};
 
 pub(super) fn flag_bits(flags: Flags) -> u32 {
@@ -360,7 +360,7 @@ impl SurveyGrid {
         regions: &[RegionKey],
     ) -> Result<SurveyCoverage, String> {
         let biomes = land.biomes_of(regions)?;
-        let offers = offers(&biomes, land.seed());
+        let offers = offers(&biomes);
         let fields = transitions(&offers)?;
         // A survey of bare land has no densities to work out.
         let (weights, densities) = if fields.is_empty() {
@@ -395,7 +395,7 @@ impl SurveyCoverage {
     ) -> Result<EcotopePlacement, String> {
         let g = &self.survey;
         let biomes = land.biomes_of(&self.regions)?;
-        let offers = offers(&biomes, land.seed());
+        let offers = offers(&biomes);
         if !self
             .rules
             .iter()
@@ -406,9 +406,13 @@ impl SurveyCoverage {
         }
         let area = PlacementArea::new(g.centre, Vec2::splat(g.span as f32));
         let budget = budget.saturating_mul(self.regions.len() as u64);
+        let request = PlacementInput::new(&FlatGround, area, land.seeds().world);
         place_resolved(
             &offers,
-            PlacementInput::new(&FlatGround, area, land.seed()),
+            PlacementInput {
+                seeds: land.seeds(),
+                ..request
+            },
             Surface::Survey(self),
             Some(budget.clamp(64, 8_000_000)),
             cached,

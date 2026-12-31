@@ -195,11 +195,11 @@ pub(super) fn slot_identity(
     key: &ChildKey,
     slot: u32,
 ) -> (u32, Option<procgena_core::SpecimenId>) {
-    let seed = layer.variant_seed(key, slot);
+    let seed = layer.specimen_seed(slot);
     if let procgena_biome::AssetOptions::Flora(o) = layer.settings.entries[key].asset.options() {
         (
             procgena_flora::slot_seed(seed),
-            Some(o.specimen_id(layer.specimen_seed(key), slot)),
+            Some(o.specimen_id(layer.base_seed(), slot)),
         )
     } else {
         (seed, None)
@@ -451,14 +451,14 @@ fn batches(
     let batch = |(key, gathered): (Key, Gathered)| {
         let Named { label, layer } = &layers[&key.layer];
         let asset = &layer.entries[&key.entry].asset;
-        let item = Specimen {
-            kind: asset.kind(),
-            value: std::sync::Arc::new(asset.settings()),
-        };
+        let item = Specimen::new(asset.kind(), asset.settings()).seeded(gathered.seed);
         Instances {
             cover: layer.algorithm == Algorithm::Cover,
             flora_id: gathered.flora_id,
-            item: item.seeded(gathered.seed),
+            item: match gathered.flora_id {
+                Some(id) => item.with_base_seed(id.base_seed),
+                None => item,
+            },
             label: format!("{label} / {}", key.entry),
             copies: gathered.copies,
         }

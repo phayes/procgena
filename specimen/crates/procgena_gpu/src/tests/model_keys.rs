@@ -73,7 +73,7 @@ impl Garden {
 
     fn grow(&self, recipe: &FloraRecipe, last: Option<&GpuMesh>) -> Result<GpuMesh, String> {
         let mut encoder = self.d.create_command_encoder(&Default::default());
-        let spec = Specimen::of(recipe);
+        let spec = Specimen::plant(&recipe.flora);
         let mesh =
             self.generator
                 .encode_flora_again(&self.d, &mut encoder, &spec, None, false, last)?;
@@ -126,7 +126,8 @@ fn full(o: FloraOptions) -> FloraRecipe {
 fn plants_that_share_models_would_have_built_the_same() {
     let garden = Garden::new();
     for plant in PLANTS {
-        let o = small(plant);
+        let mut o = small(plant);
+        o.base_seed = 7;
         let first = garden.grow(&full(o.clone()), None).unwrap();
         let mut seeded = o.clone();
         seeded.default_seed += 1;
@@ -162,6 +163,43 @@ fn plants_that_share_models_would_have_built_the_same() {
             );
         }
     }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn trees_of_one_base_seed_have_the_same_sprigs() {
+    let garden = Garden::new();
+    // Plants whose sprigs another base seed leaves as they are.
+    let mut unchanged = vec![];
+    for plant in PLANTS {
+        let o = small(plant);
+        let specimen = |base, slot| full(o.grown_as(o.specimen_id(base, slot)));
+        let vertices = |mesh: &GpuMesh| garden.read(&[&mesh.sprigs.as_ref().unwrap().vertices]);
+        let placements = |mesh: &GpuMesh| garden.read(&[&mesh.sprigs.as_ref().unwrap().placements]);
+
+        // Grown apart, two specimens have the same sprigs in other places.
+        let first = garden.grow(&specimen(1, 0), None).unwrap();
+        let second = garden.grow(&specimen(1, 1), None).unwrap();
+        assert!(!shared(&first, &second));
+        let sprigs = vertices(&first);
+        assert!(sprigs.iter().any(|byte| *byte != 0), "{plant}");
+        assert!(vertices(&second) == sprigs, "{plant}: own seed");
+        assert!(placements(&second) != placements(&first), "{plant}");
+
+        // So the second can use those of the first.
+        let again = garden.grow(&specimen(1, 1), Some(&first)).unwrap();
+        assert!(shared(&first, &again), "{plant}");
+
+        // Another base seed has sprigs of its own.
+        let other = garden.grow(&specimen(2, 0), Some(&first)).unwrap();
+        assert!(!shared(&first, &other), "{plant}");
+        if vertices(&other) == sprigs {
+            unchanged.push(plant);
+        }
+    }
+
+    // A palm has one model, a single frond with nothing random about it.
+    assert_eq!(unchanged, ["tg_coconut_palm"]);
 }
 
 #[test]

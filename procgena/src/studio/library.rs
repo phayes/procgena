@@ -6,6 +6,7 @@ use super::project::Project;
 use crate::preview::SavedPicture;
 use crate::recipes::{Biomes, RecipeId, builtin_library, resolve, validate};
 use procgena_biome::BiomeRecipe;
+use procgena_core::DEFAULT_BASE_SEED;
 use procgena_core::derived::DerivedStore;
 use procgena_core::library::{
     Entry, Layer, Library as CoreLibrary, Query, SearchIndex, Searchable, link_parts,
@@ -17,12 +18,40 @@ use procgena_gpu::Specimen;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The group of the built-in recipes in the Studio collection.
 pub const STUDIO_GROUP: &str = "Studio";
 
 /// The recipe Studio opens first, when it is in the library.
 const FIRST: (&str, &str) = ("flora", "tg_english_oak_full");
+
+/// A change that can be undone or made again.
+struct Step<T> {
+    /// When the change was first made. Later changes have larger numbers,
+    /// whether they changed a draft or the project.
+    made: u64,
+    /// What to go back to: the value before the change if it can be undone,
+    /// or after it if it can be made again.
+    value: T,
+}
+
+/// The number for something that happens now, larger than every one before.
+fn now() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+/// The changes made to the project's base seed since it was opened.
+#[derive(Default)]
+struct SeedHistory {
+    undo: Vec<Step<u32>>,
+    redo: Vec<Step<u32>>,
+    /// When a change was last undone.
+    undone: u64,
+    /// The base seed shown during a drag, which isn't saved yet.
+    dragged: Option<u32>,
+}
 
 pub struct Draft {
     pub name: String,
@@ -38,8 +67,8 @@ pub struct Draft {
     pub imported: bool,
     pub saved: Specimen,
     pub current: Specimen,
-    undo: Vec<Specimen>,
-    redo: Vec<Specimen>,
+    undo: Vec<Step<Specimen>>,
+    redo: Vec<Step<Specimen>>,
     start: Option<Specimen>,
 }
 
@@ -89,6 +118,7 @@ impl Draft {
         self.undo
             .iter_mut()
             .chain(&mut self.redo)
+            .map(|step| &mut step.value)
             .chain(&mut self.start)
             .for_each(apply);
         self.saved = saved;
@@ -104,11 +134,19 @@ impl Draft {
     pub fn dirty(&self) -> bool {
         self.current != self.saved
     }
+    /// Whether this draft has edits to undo.
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
+    /// Whether this draft has undone edits to make again.
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
+    }
+    /// When the newest change was made, whether it has been undone or not.
+    fn newest(&self) -> Option<u64> {
+        let undo = self.undo.last().map(|step| step.made);
+        let redo = self.redo.first().map(|step| step.made);
+        undo.max(redo)
     }
     pub fn adjusting(&self) -> bool {
         self.start.is_some()
@@ -124,21 +162,28 @@ impl Draft {
             && let Some(old) = self.start.take()
             && old != self.current
         {
-            self.undo.push(old);
+            self.undo.push(Step {
+                made: now(),
+                value: old,
+            });
             self.redo.clear();
         }
     }
+    /// Undoes the last edit to this draft. The user's Undo is
+    /// [`Library::undo`], which knows the base seed too.
     pub fn undo(&mut self) {
         self.edit(self.current.clone(), false);
-        if let Some(v) = self.undo.pop() {
-            self.redo.push(self.current.clone());
-            self.current = v;
+        if let Some(mut step) = self.undo.pop() {
+            std::mem::swap(&mut self.current, &mut step.value);
+            self.redo.push(step);
         }
     }
+    /// Makes the last undone edit to this draft again. The user's Redo is
+    /// [`Library::redo`].
     pub fn redo(&mut self) {
-        if let Some(v) = self.redo.pop() {
-            self.undo.push(self.current.clone());
-            self.current = v;
+        if let Some(mut step) = self.redo.pop() {
+            std::mem::swap(&mut self.current, &mut step.value);
+            self.undo.push(step);
         }
     }
 }
@@ -202,6 +247,7 @@ pub struct Library {
     /// The open draft being edited.
     active: RecipeId,
     pub project: Option<Project>,
+    seeds: SeedHistory,
     pub note: String,
     /// The Biomes a World can name, built-in and project, as last saved, or
     /// why the built-in ones couldn't be read.
@@ -295,6 +341,7 @@ impl Library {
             next_loose: 0,
             active: RecipeId::Loose(u32::MAX),
             project: None,
+            seeds: SeedHistory::default(),
             note: String::new(),
             biomes: Ok(Vec::new()),
             builtin: None,
@@ -505,6 +552,137 @@ impl Library {
         Ok(self.drafts.get_mut(id).unwrap())
     }
 
+    /// The open project's base seed, or the default one when no project is
+    /// open. During a drag, the one the drag has reached.
+    pub fn base_seed(&self) -> u32 {
+        self.seeds.dragged.unwrap_or_else(|| self.saved_base_seed())
+    }
+
+    fn saved_base_seed(&self) -> u32 {
+        let project = self.project.as_ref();
+        project.map_or(DEFAULT_BASE_SEED, |p| p.manifest().base_seed)
+    }
+
+    /// Changes the open project's base seed. While `dragging`, the change is
+    /// only shown. Without it, the change is saved in `procgena.yml` and
+    /// becomes one step to undo, however long the drag was. If it can't be
+    /// saved, this returns `false`, the base seed goes back to the saved one
+    /// and [`note`](Self::note) says why.
+    pub fn set_base_seed(&mut self, seed: u32, dragging: bool) -> bool {
+        if dragging {
+            self.seeds.dragged = Some(seed);
+            return true;
+        }
+
+        // Save it, unless it is back where it was.
+        self.seeds.dragged = None;
+        let old = self.saved_base_seed();
+        if seed == old {
+            return true;
+        }
+        if !self.save_base_seed(seed) {
+            return false;
+        }
+
+        // The base seed belongs to every recipe, so no undone change to any
+        // of them can be made again.
+        self.seeds.undo.push(Step {
+            made: now(),
+            value: old,
+        });
+        self.seeds.redo.clear();
+        for draft in self.drafts.values_mut() {
+            draft.redo.clear();
+        }
+        true
+    }
+
+    /// Whether the base seed was saved. If not, the note says why.
+    fn save_base_seed(&mut self, seed: u32) -> bool {
+        let Some(project) = &mut self.project else {
+            return false;
+        };
+        let result = project.set_base_seed(seed);
+        if let Err(error) = &result {
+            self.note = error.to_string();
+        }
+        result.is_ok()
+    }
+
+    /// When the change to the base seed that Redo would make again was made.
+    /// `None` if there is none, or any draft was edited since.
+    fn seed_to_redo(&self) -> Option<u64> {
+        let edited = self.drafts.values().filter_map(Draft::newest).max();
+        let step = self.seeds.redo.last()?;
+        (edited < Some(self.seeds.undone)).then_some(step.made)
+    }
+
+    /// Whether [`undo`](Self::undo) has a change to undo.
+    pub fn can_undo(&self) -> bool {
+        self.current().can_undo() || !self.seeds.undo.is_empty()
+    }
+
+    /// Whether [`redo`](Self::redo) has a change to make again.
+    pub fn can_redo(&self) -> bool {
+        self.current().can_redo() || self.seed_to_redo().is_some()
+    }
+
+    /// Undoes the last change to the open draft or to the project's base
+    /// seed, whichever was made later. If a drag of the base seed is still
+    /// going and can't be saved, this only ends the drag, and
+    /// [`note`](Self::note) says why.
+    pub fn undo(&mut self) {
+        // End any drag, so that it is the step undone.
+        if !self.set_base_seed(self.base_seed(), false) {
+            return;
+        }
+        let draft = self.selected();
+        draft.edit(draft.current.clone(), false);
+
+        // Take the later one.
+        let draft = draft.undo.last().map(|step| step.made);
+        let seed = self.seeds.undo.last().map(|step| step.made);
+        if seed <= draft {
+            self.selected().undo();
+            return;
+        }
+        if self.seed_to_redo().is_none() {
+            self.seeds.redo.clear();
+        }
+        let current = self.saved_base_seed();
+        if let Some(value) = self.seeds.undo.last().map(|step| step.value)
+            && self.save_base_seed(value)
+            && let Some(step) = self.seeds.undo.pop()
+        {
+            self.seeds.undone = now();
+            self.seeds.redo.push(Step {
+                value: current,
+                ..step
+            });
+        }
+    }
+
+    /// Makes the change that [`undo`](Self::undo) last undid again.
+    pub fn redo(&mut self) {
+        // Changes are made again in the order they were first made.
+        let draft = self.current().redo.last().map(|step| step.made);
+        let seed = self.seed_to_redo();
+        let Some(seed) = seed.filter(|seed| draft.is_none_or(|draft| *seed < draft)) else {
+            self.selected().redo();
+            return;
+        };
+        let current = self.saved_base_seed();
+        if let Some(value) = self.seeds.redo.last().map(|step| step.value)
+            && self.save_base_seed(value)
+        {
+            self.seeds.redo.pop();
+            self.seeds.undo.push(Step {
+                made: seed,
+                value: current,
+            });
+        }
+    }
+
     /// Where the picture of the recipe `id`'s saved settings `spec` is kept:
     /// the built-in assets' derived files for a built-in recipe, the
     /// project's cache for a project recipe. `None` for a draft that isn't
@@ -632,10 +810,8 @@ impl Library {
             tags: Vec::new(),
             aliases: Vec::new(),
         };
-        let specimen = Specimen {
-            kind: "flora",
-            value: std::sync::Arc::new(procgena_core::recipe::to_value(&imported.options)),
-        };
+        let settings = procgena_core::recipe::to_value(&imported.options);
+        let specimen = Specimen::new("flora", settings);
         validate(&specimen, &self.biomes)?;
         let mut draft = Draft::new(entry, specimen);
         draft.detached = true;
@@ -1022,6 +1198,67 @@ pub fn slug(name: &str) -> String {
         .join("_")
         .to_ascii_lowercase()
 }
+/// A library over a new project in a scratch folder for test `name`, with
+/// the wild cherry open.
+#[cfg(test)]
+fn seeded_project(name: &str) -> (Library, std::path::PathBuf) {
+    let root = std::env::temp_dir().join(format!("procgena-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let mut lib = Library::open(Some(&root));
+    let cherry = lib.find_any(None, "wild_cherry").unwrap();
+    lib.activate(cherry).unwrap();
+    (lib, root)
+}
+
+#[test]
+fn undoing_a_drag_that_cannot_be_saved_leaves_recipes_alone() {
+    let (mut lib, root) = seeded_project("unsaved-seed");
+    let specimen = lib.current().current.seeded(120);
+    lib.selected().edit(specimen, false);
+
+    // The drag can't be saved, which Undo reports and stops at.
+    std::fs::remove_file(root.join("procgena.yml")).unwrap();
+    lib.set_base_seed(5, true);
+    lib.note.clear();
+    lib.undo();
+    assert_eq!(lib.current().current.seed(), 120);
+    assert_eq!(lib.base_seed(), 0);
+    assert!(!lib.note.is_empty());
+
+    // With the drag gone, the next Undo takes the recipe edit.
+    lib.undo();
+    assert_ne!(lib.current().current.seed(), 120);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_edit_ends_redo_for_every_recipe() {
+    let (mut lib, root) = seeded_project("redo-seed");
+    let cherry = lib.find_any(None, "wild_cherry").unwrap();
+    let oak = lib.find_any(None, "tg_english_oak").unwrap();
+
+    // An edit to one recipe ends the base seed's redo in the other too.
+    lib.set_base_seed(5, false);
+    lib.undo();
+    assert!(lib.can_redo());
+    let specimen = lib.current().current.seeded(120);
+    lib.selected().edit(specimen, false);
+    lib.activate(oak.clone()).unwrap();
+    assert!(!lib.can_redo());
+    lib.redo();
+    assert_eq!(lib.base_seed(), 0);
+
+    // A change to the base seed ends the redo of a recipe that isn't open.
+    lib.activate(cherry.clone()).unwrap();
+    lib.undo();
+    assert!(lib.can_redo());
+    lib.activate(oak).unwrap();
+    lib.set_base_seed(6, false);
+    lib.activate(cherry).unwrap();
+    assert!(!lib.can_redo());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn a_new_destination_keeps_edits_and_uses_the_folder_name() {
     let root = std::env::temp_dir().join(format!("procgena-switch-{}", std::process::id()));

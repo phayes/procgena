@@ -10,7 +10,7 @@ use procgena_core::placement::{
     lattice::{to_fixed, to_metres},
 };
 pub use procgena_core::placement::{Mask, PlacementArea, PlacementInput};
-use procgena_core::{AddressPrefix, CopyAddress, Ground, child_seed};
+use procgena_core::{AddressPrefix, CopyAddress, Ground, placement_seed, specimen_seed};
 use std::cmp::Reverse;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -31,7 +31,7 @@ pub struct Instance {
 pub struct PlacedLayer {
     key: ChildKey,
     seed: u32,
-    specimens: u32,
+    base_seed: u32,
     pub prefix: AddressPrefix,
     pub settings: Layer,
     instances: Arc<[Instance]>,
@@ -46,6 +46,8 @@ impl PlacedLayer {
     pub fn priority(&self) -> u32 {
         self.settings.priority
     }
+    /// The seed of the places of the layer's copies. It is not the seed of
+    /// their specimens: see [`specimen_seed`](Self::specimen_seed).
     pub fn seed(&self) -> u32 {
         self.seed
     }
@@ -58,23 +60,18 @@ impl PlacedLayer {
     pub fn asset(&self, instance: &Instance) -> &Asset {
         &self.settings.entries[&instance.entry].asset
     }
-    /// Derive a stable seed for each specimen independently of its placement.
-    /// In a World, every region growing the same Ecotope under the same rule
-    /// key gets the same specimens.
-    pub fn variant_seed(&self, key: &ChildKey, slot: u32) -> u32 {
-        let seed = self.specimen_seed(key);
-        use procgena_core::SpecimenId;
-        match self.settings.entries[key].asset.options() {
-            AssetOptions::Flora(o) => o.specimen_id(seed, slot).seed(),
-            AssetOptions::Stone(o) => o.variant_id(seed, slot, 0.).seed(),
-            AssetOptions::Deadwood(o) => SpecimenId::new(seed, o.pool_id(), slot).seed(),
-            AssetOptions::Mushroom(o) => SpecimenId::new(seed, o.pool(), slot).seed(),
-            AssetOptions::Plant(_) if slot == 0 => seed,
-            AssetOptions::Plant(_) => procgena_core::hash::pcg2(seed, slot),
-        }
+    /// The base seed that the layer's specimens come from. Use it to make a
+    /// [`SpecimenId`](procgena_core::SpecimenId) for one of its copies.
+    pub fn base_seed(&self) -> u32 {
+        self.base_seed
     }
-    pub fn specimen_seed(&self, key: &ChildKey) -> u32 {
-        child_seed(self.specimens, "ecotope.entry", key)
+    /// The seed to generate a copy's specimen from. `variant` is the copy's
+    /// [`variant`](Instance::variant).
+    ///
+    /// It is the same for every entry, Ecotope and World with this base seed,
+    /// so equal recipes show equal specimens everywhere.
+    pub fn specimen_seed(&self, variant: u32) -> u32 {
+        specimen_seed(self.base_seed, variant)
     }
 }
 
@@ -133,15 +130,19 @@ pub(super) fn cell_metres(l: &Layer) -> f32 {
 }
 
 impl Ecotope {
-    /// Place on a plane at height zero without a host ground callback.
+    /// Place on a plane at height zero without a host ground callback. `seed`
+    /// picks where copies stand, and the specimens are those of `base_seed`.
     pub fn place_flat(
         &self,
         area: PlacementArea,
         seed: u32,
+        base_seed: u32,
     ) -> Result<EcotopePlacement, EcotopeError> {
-        let input = PlacementInput::new(&procgena_core::FlatGround, area, seed);
+        let ecotope = PoolSizes::of([self]).ecotope(self);
+        let input =
+            PlacementInput::new(&procgena_core::FlatGround, area, seed).with_base_seed(base_seed);
         evaluate(
-            &[Source::alone(self, input)],
+            &[Source::new(&ecotope, input)],
             |_| Some(input.ground),
             None,
             None,
@@ -152,8 +153,9 @@ impl Ecotope {
 
     /// Place a standalone patch on the supplied surface at all levels.
     pub fn place(&self, input: &PlacementInput<'_>) -> Result<EcotopePlacement, EcotopeError> {
+        let ecotope = PoolSizes::of([self]).ecotope(self);
         evaluate(
-            &[Source::alone(self, *input)],
+            &[Source::new(&ecotope, *input)],
             |_| Some(input.ground),
             None,
             None,
@@ -164,15 +166,17 @@ impl Ecotope {
 }
 
 /// Evaluate participating Ecotopes together, with coverage masks supplied by the Biome.
-/// Each input has its own region, Ecotope salt and seed. The ground lookup must
-/// supply the requested canonical level, including the required margins.
+/// Each input has its own region, Ecotope salt and seeds. The ground lookup must
+/// supply the requested canonical level, including the required margins. Each
+/// entry shows as many specimens as its own `variants`: see [`PoolSizes`] for
+/// Ecotopes that share recipes.
 pub fn place_layers<'a>(
     sources: &[(&Ecotope, PlacementInput<'_>)],
     ground: impl Fn(u8) -> Option<&'a dyn Ground>,
 ) -> Result<EcotopePlacement, EcotopeError> {
     let sources: Vec<_> = sources
         .iter()
-        .map(|&(ecotope, input)| Source::alone(ecotope, input))
+        .map(|&(ecotope, input)| Source::new(ecotope, input))
         .collect();
     evaluate(&sources, ground, None, None, Surface::Custom, None)
 }
@@ -219,20 +223,11 @@ fn representatives(
 pub(crate) struct Source<'a> {
     pub ecotope: &'a Ecotope,
     pub input: PlacementInput<'a>,
-    /// Picks the specimens its copies are drawn as. Sources with the same
-    /// Ecotope and the same seed here share their specimens, wherever each
-    /// places its copies.
-    pub specimens: u32,
 }
 
 impl<'a> Source<'a> {
-    /// An Ecotope whose input seed picks its specimens too.
-    pub fn alone(ecotope: &'a Ecotope, input: PlacementInput<'a>) -> Self {
-        Self {
-            ecotope,
-            input,
-            specimens: input.seed,
-        }
+    pub fn new(ecotope: &'a Ecotope, input: PlacementInput<'a>) -> Self {
+        Self { ecotope, input }
     }
 }
 
@@ -370,10 +365,9 @@ impl Step<'_> {
         self.layer.algorithm == Algorithm::Points
     }
 
-    /// The seeds of the layer's spots and of its specimens.
-    fn seeds(&self) -> [u32; 2] {
-        [self.source.input.seed, self.source.specimens]
-            .map(|seed| child_seed(seed, "ecotope.layer", self.key))
+    /// The seed of the layer's spots.
+    fn seed(&self) -> u32 {
+        placement_seed(self.source.input.seeds.world, self.prefix, None)
     }
 
     /// Plans placement around the first `seen` footprints in `above`.
@@ -391,7 +385,7 @@ impl Step<'_> {
             inputs: self.inputs,
             provider,
             index: self.index,
-            seed: self.seeds()[0],
+            seed: self.seed(),
             prefix: self.prefix,
             above,
             seen,
@@ -405,11 +399,10 @@ impl Step<'_> {
 
     /// The layer with the copies and footprints found for it.
     fn placed(&self, instances: Vec<Instance>, footprints: Vec<Disc>) -> PlacedLayer {
-        let [seed, specimens] = self.seeds();
         PlacedLayer {
             key: self.key.clone(),
-            seed,
-            specimens,
+            seed: self.seed(),
+            base_seed: self.source.input.seeds.base,
             prefix: self.prefix,
             settings: self.layer.clone(),
             instances: instances.into(),
@@ -421,7 +414,8 @@ impl Step<'_> {
     /// Whether `old` is what placing this layer would give again on the same
     /// ground, under the same footprints.
     fn matches(&self, old: &PlacedLayer) -> bool {
-        self.seeds() == [old.seed, old.specimens]
+        old.seed == self.seed()
+            && old.base_seed == self.source.input.seeds.base
             && old.key == *self.key
             && old.prefix == self.prefix
             && old.settings == *self.layer

@@ -17,8 +17,8 @@ use crate::{fruit_material, fruit_mesh};
 /// The settings of the cluster this entity draws. Changing or replacing
 /// the component grows the cluster again.
 ///
-/// The cluster is the first specimen of its pool, grown with its settings'
-/// own [`default_seed`](FruitOptions::default_seed).
+/// The cluster grows from its settings' own
+/// [`default_seed`](FruitOptions::default_seed).
 #[derive(Component, Clone, Debug, PartialEq)]
 #[require(Transform, Visibility)]
 pub struct FruitParams(pub Arc<FruitOptions>);
@@ -86,7 +86,7 @@ pub(crate) fn build_changed(
                 Some(compute) => Compute::clone(compute),
                 None => Compute::headless().map_err(OptionsError::Gpu)?,
             };
-            let fruit = Fruit::with_compute(&gpu, (*params.0).clone(), params.0.default_seed, 0)?;
+            let fruit = Fruit::alone(&gpu, (*params.0).clone())?;
             let detail = fruit.lod();
             let lod = Lod {
                 game: fruit.mesh_with(&gpu, &detail.game)?,

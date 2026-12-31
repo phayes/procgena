@@ -135,6 +135,7 @@ fn spawn_scene(app: &mut App) {
             .unwrap()
             .ecotope
             .clone(),
+        base_seed: procgena_core::DEFAULT_BASE_SEED,
         size: Vec2::splat(3.0),
         ground: LayerGround::Flat,
     });
