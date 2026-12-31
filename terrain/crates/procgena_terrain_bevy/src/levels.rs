@@ -142,10 +142,10 @@ pub(crate) struct LevelStream<R> {
     pins: u64,
     /// Where they are needed (x and z).
     anchors: Vec<DVec2>,
-    /// How many pinned chunks have been built.
-    pinned_builds: u64,
-    /// Whether the last chunk built was a pinned one.
-    built_pinned: bool,
+    /// How many chunks have been built for collision.
+    collision_builds: u64,
+    /// Whether the last chunk built was for collision.
+    built_for_collision: bool,
     /// The chunks held for collision now.
     held: BTreeMap<ChunkKey, Arc<R>>,
     /// Those of them built before the last reset.
@@ -155,8 +155,9 @@ pub(crate) struct LevelStream<R> {
     held_stale: bool,
     /// Chunks built in this generation.
     built: HashMap<ChunkKey, Built<R>>,
-    /// Chunks being built.
-    reading: HashSet<ChunkKey>,
+    /// Chunks being built, and whether each was for collision when it was
+    /// started. Its anchor may have moved on since.
+    reading: HashMap<ChunkKey, bool>,
     /// The chunks drawn now.
     drawn: BTreeMap<ChunkKey, Built<R>>,
     /// Whether the target or the builds changed since the drawn chunks were
@@ -177,13 +178,13 @@ impl<R> Default for LevelStream<R> {
             pinned_at: HashMap::new(),
             pins: 0,
             anchors: Vec::new(),
-            pinned_builds: 0,
-            built_pinned: false,
+            collision_builds: 0,
+            built_for_collision: false,
             held: BTreeMap::new(),
             held_old: BTreeSet::new(),
             held_stale: false,
             built: HashMap::new(),
-            reading: HashSet::new(),
+            reading: HashMap::new(),
             drawn: BTreeMap::new(),
             stale: false,
         }
@@ -300,15 +301,12 @@ impl<R> LevelStream<R> {
             && holding(key).any(|key| self.drawn_of(key).is_some())
     }
 
-    /// Whether the drawn ground can change after a reset without old ground
-    /// being left for collision under what is drawn now or will be.
-    fn collision_can_follow(&self) -> bool {
-        let seen = |&key: &ChunkKey| {
-            self.under_old_drawing(key) || holding(key).any(|key| self.target.contains(&key))
-        };
-        self.old_groups()
-            .iter()
-            .all(|group| self.is_rebuilt(group) || !group.iter().any(seen))
+    /// The held chunks that must keep their ground from before the last
+    /// reset for now, because their group isn't built again.
+    fn waiting_old(&self) -> Vec<ChunkKey> {
+        let groups = self.old_groups().into_iter();
+        let waiting = groups.filter(|group| !self.is_rebuilt(group));
+        waiting.flatten().collect()
     }
 
     /// The changes that bring the chunks held for collision closer to the
@@ -409,15 +407,15 @@ impl<R> LevelStream<R> {
     /// 3. the other chunks within a build radius, in the same order.
     pub(crate) fn wanted(&self, viewers: &[DVec2]) -> Vec<ChunkKey> {
         // A chunk being built counts as the last one built.
-        let building = self.reading.iter().filter(|k| self.pinned.contains(k));
+        let building = self.reading.values().filter(|&&collision| collision);
         let building = building.count() as u64;
-        let pinned_last = match self.reading.is_empty() {
-            true => self.built_pinned,
+        let collision_last = match self.reading.is_empty() {
+            true => self.built_for_collision,
             false => building > 0,
         };
-        let collision = self.wanted_for_collision(self.pinned_builds + building);
+        let collision = self.wanted_for_collision(self.collision_builds + building);
         let rest = self.wanted_for_the_rest(viewers);
-        if pinned_last {
+        if collision_last {
             take_turns(rest, collision)
         } else {
             take_turns(collision, rest)
@@ -429,7 +427,7 @@ impl<R> LevelStream<R> {
         let mut missing: Vec<(u64, f64, ChunkKey)> = self
             .pinned
             .iter()
-            .filter(|key| !self.built.contains_key(key) && !self.reading.contains(key))
+            .filter(|key| !self.built.contains_key(key) && !self.reading.contains_key(key))
             .map(|&key| (self.pinned_at[&key], nearest(key, &self.anchors), key))
             .collect();
         let keys = |chunks: &[(u64, f64, ChunkKey)]| chunks.iter().map(|c| c.2).collect();
@@ -449,7 +447,7 @@ impl<R> LevelStream<R> {
     fn wanted_for_the_rest(&self, viewers: &[DVec2]) -> Vec<ChunkKey> {
         let missing = |key: &ChunkKey| {
             !self.built.contains_key(key)
-                && !self.reading.contains(key)
+                && !self.reading.contains_key(key)
                 && !self.pinned.contains(key)
         };
 
@@ -540,7 +538,7 @@ impl<R> LevelStream<R> {
 
     /// Marks `key` as being built.
     pub(crate) fn start(&mut self, key: ChunkKey) {
-        self.reading.insert(key);
+        self.reading.insert(key, self.pinned.contains(&key));
     }
 
     /// Marks `key` as no longer being built, its build dropped before it
@@ -555,10 +553,9 @@ impl<R> LevelStream<R> {
         if generation != self.generation {
             return;
         }
-        self.reading.remove(&key);
+        self.built_for_collision = self.reading.remove(&key).unwrap_or(false);
+        self.collision_builds += u64::from(self.built_for_collision);
         self.built.insert(key, built);
-        self.built_pinned = self.pinned.contains(&key);
-        self.pinned_builds += u64::from(self.built_pinned);
         self.stale = true;
         self.held_stale = true;
     }
@@ -574,33 +571,47 @@ impl<R> LevelStream<R> {
         }
     }
 
+    /// `key`'s build, unless it can't be drawn yet: it isn't built, or it is
+    /// one of `barred`.
+    fn usable(&self, key: ChunkKey, barred: &HashSet<ChunkKey>) -> Option<&Built<R>> {
+        self.built.get(&key).filter(|_| !barred.contains(&key))
+    }
+
     /// Whether every part of `key` holding chunks to draw can be drawn from
-    /// this generation's builds: from `key` itself, or from finer chunks.
-    fn drawable(&self, key: ChunkKey) -> bool {
+    /// this generation's builds, without any of `barred`: from `key` itself,
+    /// or from finer chunks.
+    fn drawable(&self, key: ChunkKey, barred: &HashSet<ChunkKey>) -> bool {
+        let usable = || self.usable(key, barred).is_some();
         match self.place(key) {
             Place::Outside => true,
-            Place::Target => self.built.contains_key(&key),
-            Place::Above => self.built.contains_key(&key) || self.children_drawable(key),
+            Place::Target => usable(),
+            Place::Above => usable() || self.children_drawable(key, barred),
         }
     }
 
     /// Whether all four of `key`'s children can be drawn.
-    fn children_drawable(&self, key: ChunkKey) -> bool {
+    fn children_drawable(&self, key: ChunkKey, barred: &HashSet<ChunkKey>) -> bool {
         key.children()
-            .is_some_and(|children| children.iter().all(|&c| self.drawable(c)))
+            .is_some_and(|children| children.iter().all(|&c| self.drawable(c, barred)))
     }
 
     /// Adds the chunks to draw for `key` to `next`: the finest that can be
     /// drawn, or the chunks drawn inside it now if it can't be drawn yet.
-    fn choose(&self, key: ChunkKey, next: &mut BTreeMap<ChunkKey, Built<R>>) {
+    /// None of `barred` is added, but what can be drawn inside one is.
+    fn choose(
+        &self,
+        key: ChunkKey,
+        barred: &HashSet<ChunkKey>,
+        next: &mut BTreeMap<ChunkKey, Built<R>>,
+    ) {
         match self.place(key) {
             Place::Outside => {}
-            Place::Above if self.children_drawable(key) => {
+            Place::Above if barred.contains(&key) || self.children_drawable(key, barred) => {
                 for child in key.children().expect("a chunk above others has children") {
-                    self.choose(child, next);
+                    self.choose(child, barred, next);
                 }
             }
-            Place::Target | Place::Above => match self.built.get(&key) {
+            Place::Target | Place::Above => match self.usable(key, barred) {
                 Some(built) => {
                     next.insert(key, built.clone());
                 }
@@ -619,22 +630,29 @@ impl<R> LevelStream<R> {
     /// draw. `None` when nothing changes, which it skips working out when
     /// neither the target nor the builds changed since the last call. After
     /// a reset, nothing changes until every top-level chunk can be drawn and
-    /// the collision ground there can change with it. Builds no longer
-    /// wanted or drawn are dropped, whether anything changes or not.
+    /// the collision ground there can change with it. From then on, chunks
+    /// over collision ground that is still old aren't drawn until it can
+    /// change too. Builds no longer wanted or drawn are dropped, whether
+    /// anything changes or not.
     pub(crate) fn swap(&mut self) -> Option<Swap<R>> {
         if !std::mem::take(&mut self.stale) {
             return None;
         }
+        // No new ground may be drawn over collision ground that must stay
+        // old.
+        let old = self.waiting_old();
+        let barred: HashSet<ChunkKey> = old.iter().flat_map(|&key| holding(key)).collect();
         let fresh = self.drawn_generation != self.generation;
         let ready = !fresh
-            || self.roots.iter().all(|&root| self.drawable(root)) && self.collision_can_follow();
+            || self.roots.iter().all(|&root| self.drawable(root, &barred))
+                && !old.iter().any(|&key| self.under_old_drawing(key));
         if !ready {
             self.prune();
             return None;
         }
         let mut next = BTreeMap::new();
         for &root in &self.roots {
-            self.choose(root, &mut next);
+            self.choose(root, &barred, &mut next);
         }
 
         // Chunks gone or drawn from another build go; chunks new or drawn
@@ -1172,6 +1190,93 @@ mod tests {
         build(&mut stream, near);
         assert!(stream.swap().is_none());
         assert!(stream.hold().is_none(), "the old ground is still drawn");
+    }
+
+    #[test]
+    fn an_anchor_that_moves_during_each_build_holds_nothing_up() {
+        // Each chunk the fast anchor asks for is left behind before it is
+        // built.
+        let mut stream = stream(&[]);
+        let still = block(ChunkKey::new(-1000, 0, 0), 3);
+        let still_at = DVec2::new(-64_000.0 + 96.0, 96.0);
+        let pin = |stream: &mut LevelStream<Flat>, step: i64| {
+            let under = ChunkKey::new(1000 + 10 * step, 0, 0);
+            let mut pinned = still.clone();
+            pinned.insert(under);
+            stream.pin(pinned, vec![still_at, under.min_corner() + 32.0]);
+        };
+        let roots = stream.roots.clone();
+        for step in 0..4 * (roots.len() + still.len()) as i64 {
+            pin(&mut stream, step);
+            let key = stream.wanted(&[DVec2::ZERO])[0];
+            stream.start(key);
+            pin(&mut stream, step + 1);
+            let generation = stream.generation;
+            stream.finish(key, generation, Some(Arc::new(Flat(key))));
+        }
+        let missing = |keys: &BTreeSet<ChunkKey>| {
+            let missing = keys.iter().filter(|key| !stream.built.contains_key(key));
+            missing.count()
+        };
+        assert_eq!(missing(&roots), 0, "the drawing waits");
+        assert_eq!(missing(&still), 0, "the still anchor waits");
+    }
+
+    #[test]
+    fn new_ground_is_never_drawn_over_old_collision_as_the_camera_moves() {
+        // Two touching chunks well out of view, then new ground.
+        let mut stream = stream(&[]);
+        let group = [ChunkKey::new(24, 0, 0), ChunkKey::new(25, 0, 0)];
+        let at = group[0].max_corner();
+        stream.pin(BTreeSet::from(group), vec![at]);
+        build_all(&mut stream);
+        stream.swap();
+        stream.hold();
+        stream.reset();
+
+        // All but one of them is built, and the drawing changes meanwhile.
+        let build_others = |stream: &mut LevelStream<Flat>, viewer: DVec2| {
+            for key in stream.wanted(&[viewer]) {
+                if key == group[1] {
+                    continue;
+                }
+                build(stream, key);
+                stream.swap();
+                stream.hold();
+                assert!(no_overlaps(stream));
+                for old in group {
+                    assert!(stream.held.contains_key(&old));
+                    let over = stream.drawn().find(|(key, _)| old.is_within(*key));
+                    assert!(over.is_none(), "{old} is under {:?}", over.unwrap().0);
+                }
+            }
+        };
+        build_others(&mut stream, DVec2::ZERO);
+        assert_eq!(stream.drawn_generation, stream.generation);
+
+        // The camera comes nearer, until it is over them. Everything else
+        // around it is drawn.
+        for x in (100..=1600).step_by(100).map(f64::from) {
+            stream.retarget(&select(x), BTreeSet::new());
+            build_others(&mut stream, DVec2::new(x, 0.0));
+        }
+        let mut left = stream
+            .target
+            .iter()
+            .filter(|k| !stream.drawn.contains_key(k));
+        assert!(left.all(|key| group.contains(key)));
+
+        // With the last one built, both change in the same step.
+        build(&mut stream, group[1]);
+        let swap = stream.swap().unwrap();
+        let drawn: Vec<ChunkKey> = swap.add.iter().map(|a| a.0).collect();
+        let held = stream.hold().unwrap();
+        let held: Vec<ChunkKey> = held.added.iter().map(|a| a.0).collect();
+        assert_eq!(
+            (drawn.as_slice(), held.as_slice()),
+            (&group[..], &group[..])
+        );
+        assert!(stream.is_settled());
     }
 
     #[test]

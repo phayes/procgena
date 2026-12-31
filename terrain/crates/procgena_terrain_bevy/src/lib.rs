@@ -74,7 +74,7 @@ mod overlay;
 mod reads;
 mod worker;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use bevy::asset::{RenderAssetUsages, embedded_asset};
@@ -400,23 +400,35 @@ pub fn skirt_depth(key: ChunkKey) -> f32 {
     (4.0 * key.step() as f32).max(8.0)
 }
 
-/// The skirt chunk `key` needs beside the chunks drawn around it in
-/// `stream` now: [`skirt_depth`], deepened by the largest height step to a
-/// chunk of another level along a shared side.
-fn skirt_beside(stream: &LevelStream<TinRead>, key: ChunkKey, read: &TinRead) -> f32 {
-    let step = stream
-        .touching(key)
-        .into_iter()
-        .filter(|other| other.level != key.level)
-        .filter_map(|other| {
-            let other_read = stream.drawn_of(other)?;
-            Some(canonical::edge_gap(
-                (key, read),
-                (other, other_read.as_ref()),
-            ))
-        })
-        .fold(0.0, f32::max);
-    skirt_depth(key) + step
+/// The least skirt each of `changed` needs, among those drawn in `stream`
+/// now, and each drawn chunk of another level beside them: [`skirt_depth`],
+/// deepened by the largest height step between two such chunks. For a chunk
+/// that isn't in `changed`, this leaves out the steps to its other
+/// neighbours, which its skirt covers already.
+fn skirts_needed(stream: &LevelStream<TinRead>, changed: &[ChunkKey]) -> BTreeMap<ChunkKey, f32> {
+    let mut skirts = BTreeMap::new();
+    let mut measured: HashSet<(ChunkKey, ChunkKey)> = HashSet::new();
+    for &key in changed {
+        let Some(read) = stream.drawn_of(key) else {
+            continue;
+        };
+        skirts.entry(key).or_insert(skirt_depth(key));
+        for other in stream.touching(key) {
+            // Two changed chunks come up once from each side.
+            if other.level == key.level || !measured.insert((key.min(other), key.max(other))) {
+                continue;
+            }
+            let Some(other_read) = stream.drawn_of(other) else {
+                continue;
+            };
+            let step = canonical::edge_gap((key, &**read), (other, &**other_read));
+            for beside in [key, other] {
+                let skirt = skirts.entry(beside).or_insert(skirt_depth(beside));
+                *skirt = skirt.max(skirt_depth(beside) + step);
+            }
+        }
+    }
+    skirts
 }
 
 /// A Bevy mesh of a chunk's ground, with UVs running from 0 to 1 across
@@ -765,30 +777,14 @@ fn stream_chunks(
             redraw(state, key, None, 0.0);
         }
 
-        // Chunks drawn now, and those beside them, may meet chunks of other
-        // levels differently than when they were drawn: redraw those whose
-        // skirts change.
-        let mut near: Vec<ChunkKey> = Vec::new();
-        for &key in &changed {
-            if state.stream.drawn_of(key).is_some() {
-                near.push(key);
-            }
-            near.extend(state.stream.touching(key));
-        }
-        near.sort_unstable();
-        near.dedup();
-        for key in near {
-            let Some(read) = state.stream.drawn_of(key).cloned() else {
-                continue;
-            };
-            let skirt = skirt_beside(&state.stream, key, &read);
-            let fresh = !state.entities.contains_key(&key)
-                || !state
-                    .materials
-                    .get(&key)
-                    .is_some_and(|(drawn, _)| Arc::ptr_eq(drawn, &read));
-            if fresh || state.skirts.get(&key) != Some(&skirt) {
-                redraw(state, key, Some(&read), skirt);
+        // Draw the new chunks, which have no skirt yet, and redraw those
+        // beside them whose skirts are now too shallow. A skirt deeper than
+        // it need be is hidden, so it stays.
+        for (key, skirt) in skirts_needed(&state.stream, &changed) {
+            let deep_enough = state.skirts.get(&key).is_some_and(|&has| has >= skirt);
+            if !deep_enough {
+                let read = state.stream.drawn_of(key).cloned();
+                redraw(state, key, read.as_ref(), skirt);
             }
         }
 
@@ -883,12 +879,11 @@ fn update_materials(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, HashSet};
     use std::time::Duration;
 
     use bevy::asset::AssetPlugin;
     use bevy::time::TimeUpdateStrategy;
-    use procgena_terrain::tin::{GroundSample, GroundSurface};
+    use procgena_terrain::tin::{GroundSample, GroundSurface, TinIndex};
     use procgena_terrain::{
         Boundary, ChunkDetail, ChunkSource, Elevation, FeatureLevel, MIN_EDGE, Region,
         RegionGraphOptions, RegionId, TerrainGenerator, TerrainRecipe, WorldTerrain,
@@ -1464,6 +1459,85 @@ mod tests {
             }
             assert_eq!(hash, built(key), "{key}");
         }
+    }
+
+    /// The skirt chunk `key` needs beside every chunk drawn around it.
+    fn skirt_beside(stream: &LevelStream<TinRead>, key: ChunkKey, read: &TinRead) -> f32 {
+        let around = stream.touching(key).into_iter();
+        let steps = around
+            .filter(|other| other.level != key.level)
+            .filter_map(|other| {
+                let other_read = stream.drawn_of(other)?;
+                Some(canonical::edge_gap((key, read), (other, &**other_read)))
+            });
+        skirt_depth(key) + steps.fold(0.0, f32::max)
+    }
+
+    #[test]
+    #[ignore = "requires a compute adapter"]
+    fn a_chunk_is_drawn_again_only_for_a_deeper_skirt() {
+        let _streaming = streaming();
+        let mut app = app();
+        let stream = app.world_mut().spawn(TerrainStream::terrain(hills())).id();
+        let camera = app
+            .world_mut()
+            .spawn((TerrainViewer, Transform::from_xyz(0.0, 40.0, 0.0)))
+            .id();
+        settle(&mut app, 3000);
+
+        type Drawn = HashMap<ChunkKey, (Entity, Arc<TinIndex>, f32)>;
+        let drawn = |app: &App| -> Drawn {
+            let state = state(app, stream);
+            let chunks = state.stream.drawn();
+            chunks
+                .filter_map(|(key, read)| {
+                    let index = Arc::clone(&read.as_ref()?.index);
+                    Some((key, (state.entities[&key], index, state.skirts[&key])))
+                })
+                .collect()
+        };
+        let mut before = drawn(&app);
+        let (mut kept, mut deepened) = (0, 0);
+        for step in 1..=20 {
+            app.world_mut()
+                .entity_mut(camera)
+                .insert(Transform::from_xyz(40.0 * step as f32, 40.0, 0.0));
+            for _ in 0..3000 {
+                app.update();
+                std::thread::sleep(Duration::from_millis(2));
+                let now = drawn(&app);
+                for (key, (entity, index, skirt)) in &now {
+                    // The same mesh as a frame ago, drawn from another
+                    // entity.
+                    let Some((old_entity, old_index, old_skirt)) = before.get(key) else {
+                        continue;
+                    };
+                    if !Arc::ptr_eq(index, old_index) {
+                        continue;
+                    }
+                    if entity == old_entity {
+                        kept += 1;
+                    } else {
+                        assert!(
+                            skirt > old_skirt,
+                            "{key} went from {old_skirt} to {skirt} m"
+                        );
+                        deepened += 1;
+                    }
+                }
+                // Every skirt reaches past the steps beside it.
+                let state = state(&app, stream);
+                for (&key, &(_, _, skirt)) in &now {
+                    let read = state.stream.drawn_of(key).unwrap();
+                    assert!(skirt >= skirt_beside(&state.stream, key, read), "{key}");
+                }
+                before = now;
+                if app.world().get::<TerrainProgress>(stream).unwrap().settled {
+                    break;
+                }
+            }
+        }
+        assert!(kept > 0 && deepened > 0, "{kept} and {deepened}");
     }
 
     #[test]

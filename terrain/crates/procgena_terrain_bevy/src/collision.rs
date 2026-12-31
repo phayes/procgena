@@ -28,7 +28,8 @@ use crate::levels::chunks_near;
 /// When a stream's ground is replaced, the old ground stays until the new
 /// is built. Where the ground is drawn too, what is drawn and what is
 /// collided with change in the same frame, so a wide radius there makes the
-/// new ground appear later.
+/// new ground appear later. If a camera reaches an anchor whose old ground
+/// is still waiting, the ground there isn't drawn until the new is built.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 #[require(Transform)]
 pub struct CollisionAnchor {

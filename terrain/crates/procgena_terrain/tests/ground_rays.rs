@@ -288,18 +288,20 @@ fn a_box_ending_on_a_border_gets_the_triangles_of_both_sides() {
 fn a_box_gets_every_triangle_that_could_touch_it() {
     let tins = patch();
     let mut rng = numbers(9);
-    for i in 0..200 {
-        // Every other box has its corners on whole 8 m, chunk borders among
-        // them.
-        let snap = |p: DVec2| {
-            if i % 2 == 0 {
-                p
-            } else {
-                (p / 8.0).round() * 8.0
-            }
-        };
-        let lo = snap(DVec2::new(rng() * 200.0 - 128.0, rng() * 200.0 - 128.0));
-        let hi = lo + snap(DVec2::new(rng(), rng()) * 50.0);
+    let mut boxes: Vec<(DVec2, DVec2)> = (0..200)
+        .map(|_| {
+            let lo = DVec2::new(rng() * 200.0 - 128.0, rng() * 200.0 - 128.0);
+            (lo, lo + DVec2::new(rng(), rng()) * 50.0)
+        })
+        .collect();
+    // Then the same boxes with their corners moved to whole 8 m, chunk
+    // borders among them.
+    let snap = |p: DVec2| (p / 8.0).round() * 8.0;
+    boxes.extend_from_within(..);
+    for (lo, hi) in &mut boxes[200..] {
+        (*lo, *hi) = (snap(*lo), snap(*hi));
+    }
+    for (lo, hi) in boxes {
         let found = tins.triangles_within(lo, hi).unwrap();
 
         // Every triangle of every chunk, by its bounds.
