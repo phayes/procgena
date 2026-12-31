@@ -22,7 +22,12 @@
 //!   Defaults are `0 120 0` and `900 0 -300`, respectively.
 //! - `--view <metres>` sets the view distance (default: 4000).
 //! - `--timeout <s>` stops recording after this many seconds (default: 900),
-//!   checked each frame. This is not a hard deadline for the process.
+//!   checked each frame. The summary and `frames.csv` are still written, and
+//!   the process exits with an error. If the GPU has stopped responding, it
+//!   exits 10 seconds later without writing them.
+//!
+//! Frames run as fast as the CPU and GPU can draw them, with at most two on
+//! the GPU at once.
 //!
 //! The output directory is created if needed. Each run overwrites
 //! `frames.csv`: one row per recorded frame, with elapsed seconds, frame
@@ -36,16 +41,18 @@
 //! Recording ends when loading settles with at least one drawn chunk, or when
 //! the timeout is observed.
 
+mod headless;
+
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use bevy::app::ScheduleRunnerPlugin;
 use bevy::camera::RenderTarget;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use glam::DVec2;
+use headless::{HeadlessPlugin, TimeLimit};
 use procgena_terrain::{
     ChunkDetail, Elevation, RegionId, TerrainRecipe, WorldTerrain, WorldTerrainOptions,
 };
@@ -68,7 +75,6 @@ struct Timeline {
     frames: String,
     first_picture: Option<f64>,
     first_finest: Option<f64>,
-    timeout: f64,
     /// Number of recorded loading frames lasting more than 50 milliseconds.
     long_frames: usize,
     /// Combined duration of those long frames, in seconds.
@@ -85,7 +91,7 @@ struct Scene {
     target: Vec3,
 }
 
-fn main() {
+fn main() -> AppExit {
     START.get_or_init(Instant::now);
     let args: Vec<String> = std::env::args().collect();
     let value = |flag: &str| {
@@ -93,6 +99,8 @@ fn main() {
             .position(|a| a == flag)
             .and_then(|i| args.get(i + 1).cloned())
     };
+    let limit = TimeLimit::from_option(value("--timeout"));
+    limit.enforce();
     let vector = |flag: &str| -> Option<Vec3> {
         let i = args.iter().position(|a| a == flag)?;
         let n: Vec<f32> = args[i + 1..i + 4]
@@ -160,8 +168,14 @@ fn main() {
         .disable::<WinitPlugin>();
 
     App::new()
-        .add_plugins((defaults, ScheduleRunnerPlugin::run_loop(Duration::ZERO)))
+        .add_plugins((
+            defaults,
+            HeadlessPlugin {
+                frame: Duration::ZERO,
+            },
+        ))
         .add_plugins(plugin)
+        .insert_resource(limit)
         .insert_resource(Scene {
             stream: Some(TerrainStream::world(Arc::new(world))),
             eye,
@@ -173,14 +187,13 @@ fn main() {
                 .to_owned(),
             first_picture: None,
             first_finest: None,
-            timeout: value("--timeout").map_or(900.0, |s| s.parse().expect("--timeout seconds")),
             long_frames: 0,
             long_total: 0.0,
             longest_frame: 0.0,
         })
         .add_systems(Startup, setup)
         .add_systems(Update, record)
-        .run();
+        .run()
 }
 
 /// Starts terrain streaming and sets up a lit camera rendering to a 1280×720
@@ -206,9 +219,11 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut scene: R
 }
 
 /// Records frame progress and first-reached milestones. Saves the measurements
-/// and exits when loading settles with drawn chunks or the timeout is observed.
+/// and exits when loading settles with drawn chunks, or with an error when the
+/// timeout is observed.
 fn record(
     mut timeline: ResMut<Timeline>,
+    limit: Res<TimeLimit>,
     time: Res<Time<Real>>,
     progress: Query<&TerrainProgress>,
     chunks: Query<(&TerrainChunk, &Mesh3d)>,
@@ -260,7 +275,7 @@ fn record(
         timeline.first_finest = Some(t);
         println!("level 0 first drawn at {t:.2} s ({finest} chunks)");
     }
-    let timed_out = t > timeline.timeout;
+    let timed_out = limit.passed();
     if !(progress.settled && progress.drawn > 0 || timed_out) {
         return;
     }
@@ -301,7 +316,12 @@ fn record(
     );
     std::fs::write(format!("{}/frames.csv", timeline.dir), &timeline.frames)
         .expect("a writable output folder");
-    exit.write(AppExit::Success);
+    if timed_out {
+        error!("the ground didn't finish loading in {} s", limit.seconds());
+        exit.write(AppExit::error());
+    } else {
+        exit.write(AppExit::Success);
+    }
 }
 
 /// A library of terrain with the built-in recipes of procgena's assets

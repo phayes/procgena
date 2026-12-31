@@ -30,8 +30,11 @@
 //! - `--measure <frames>`: once every chunk is drawn, time this many frames
 //!   and print, per chunk level, the chunks and triangles drawn and how
 //!   wide one cell of the nearest and farthest chunk is on screen; then
-//!   exit (after the screenshot, with `--screenshot`). Frames are not
-//!   capped with `--headless`; in a window they are capped by vsync;
+//!   exit (after the screenshot, with `--screenshot`). A frame's time runs
+//!   from when the CPU has finished rendering the frame before it to when
+//!   it has finished rendering this one, including any wait for the GPU to
+//!   finish earlier frames. Frames are not capped with `--headless`; in a
+//!   window they are capped by vsync;
 //! - `--fly <m/s>` (with `--measure`; also `--fly-seconds <s>`, default
 //!   10): after measuring, fly straight ahead at the camera's height and
 //!   print how long coarse ground stayed under and near the camera; then
@@ -42,12 +45,18 @@
 //!   default `general`), and `--tin-error <m>` how far open land may stray
 //!   from it at level 0;
 //! - `--headless`: with `--screenshot` or `--measure`, render a
-//!   1280 × 720 image without opening a window.
+//!   1280 × 720 image without opening a window;
+//! - `--timeout <s>`: with `--headless` or `--screenshot`, exit with an
+//!   error if the ground goes this many seconds without being fully drawn
+//!   (default 900). A `--fly` flight doesn't count. With `--headless`, a
+//!   GPU that stops responding at any time also ends the run with an error,
+//!   10 seconds after this limit.
+
+mod headless;
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use bevy::app::ScheduleRunnerPlugin;
 use bevy::camera::RenderTarget;
 use bevy::camera::primitives::Aabb;
 use bevy::camera_controller::free_camera::{FreeCamera, FreeCameraPlugin};
@@ -56,10 +65,11 @@ use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::render_resource::{TextureFormat, WgpuFeatures};
 use bevy::render::settings::WgpuSettings;
-use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use glam::DVec2;
+use headless::{HeadlessPlugin, TimeLimit};
 use procgena_terrain::tin::{GroundSurface, TinTolerance};
 use procgena_terrain::{
     ChunkDetail, ChunkKey, ChunkLevels, Elevation, RegionId, TerrainRecipe, WorldTerrain,
@@ -73,9 +83,6 @@ use procgena_terrain_bevy::{
 /// Frames to wait after every chunk is drawn before a screenshot, so
 /// shaders are ready.
 const SETTLE_FRAMES: u32 = 30;
-
-/// Seconds to wait for the terrain before a screenshot gives up.
-const SCREENSHOT_TIMEOUT: f32 = 900.0;
 
 /// Where to save a screenshot, from `--screenshot <file.png>`.
 #[derive(Resource)]
@@ -140,7 +147,7 @@ struct Start {
     target: Vec3,
 }
 
-fn main() {
+fn main() -> AppExit {
     let args: Vec<String> = std::env::args().collect();
     let value = |flag: &str| {
         args.iter()
@@ -207,7 +214,9 @@ fn main() {
     let flight = value("--fly").map(|speed| Fly {
         speed: speed.parse().expect("--fly needs a speed in m/s"),
         seconds: value("--fly-seconds")
-            .map_or(10.0, |s| s.parse().expect("--fly-seconds needs a number")),
+            .map_or(Some(10.0), |s| s.parse().ok())
+            .filter(|s: &f32| s.is_finite() && *s > 0.0)
+            .expect("--fly-seconds needs a number of seconds above zero"),
         levels,
         flown: 0.0,
         coarse_underfoot: 0.0,
@@ -231,8 +240,13 @@ fn main() {
         settled: 0,
         done: false,
     });
+    let picture = has("--screenshot").then(|| {
+        value("--screenshot")
+            .filter(|path| !path.starts_with("--"))
+            .expect("--screenshot needs a file name")
+    });
     assert!(
-        !headless || has("--screenshot") || measuring.is_some(),
+        !headless || picture.is_some() || measuring.is_some(),
         "--headless needs --screenshot <file.png> or --measure <frames>"
     );
     let frame = if measuring.is_some() {
@@ -255,8 +269,10 @@ fn main() {
             .into(),
             ..default()
         });
+    let limit = TimeLimit::from_option(value("--timeout"));
     let mut app = App::new();
     if headless {
+        limit.enforce();
         app.add_plugins((
             defaults
                 .set(WindowPlugin {
@@ -265,7 +281,7 @@ fn main() {
                     ..default()
                 })
                 .disable::<WinitPlugin>(),
-            ScheduleRunnerPlugin::run_loop(frame),
+            HeadlessPlugin { frame },
         ));
     } else {
         app.add_plugins((defaults, FreeCameraPlugin));
@@ -275,6 +291,9 @@ fn main() {
     }
     if let Some(flight) = flight {
         app.insert_resource(flight);
+    }
+    if headless || picture.is_some() {
+        app.insert_resource(limit).add_systems(Update, give_up);
     }
     app.add_plugins((plugin, WireframePlugin::default()))
         .insert_resource(WireframeConfig {
@@ -287,7 +306,7 @@ fn main() {
             levels: has("--levels"),
             borders: has("--borders"),
         })
-        .insert_resource(ScreenshotPath(value("--screenshot")))
+        .insert_resource(ScreenshotPath(picture))
         .insert_resource(Scene {
             world: Arc::new(world),
             headless,
@@ -304,7 +323,7 @@ fn main() {
             )
                 .chain(),
         )
-        .run();
+        .run()
 }
 
 /// The canonical meshes' tolerance from the options:
@@ -332,7 +351,6 @@ fn tin_tolerance(level: Option<String>, error: Option<String>) -> TinTolerance {
 
 /// Holds the camera at its start above the ground drawn so far, and lets go
 /// once every chunk around it is drawn.
-#[allow(clippy::too_many_arguments)]
 fn stand_on_ground(
     mut commands: Commands,
     start: Res<Start>,
@@ -340,8 +358,6 @@ fn stand_on_ground(
     stream: Query<(&TerrainProgress, Option<&CanonicalGround>)>,
     mut camera: Query<(Entity, &mut Transform), With<TerrainViewer>>,
     mut still: Local<u32>,
-    time: Res<Time<Real>>,
-    mut exit: MessageWriter<AppExit>,
 ) {
     let (Ok((progress, ground)), Ok((camera, mut transform))) =
         (stream.single(), camera.single_mut())
@@ -379,10 +395,43 @@ fn stand_on_ground(
             run_speed: 400.0,
             ..default()
         });
-    } else if scene.headless && time.elapsed_secs() > SCREENSHOT_TIMEOUT {
-        error!("the terrain wasn't drawn in {SCREENSHOT_TIMEOUT} seconds");
-        exit.write(AppExit::error());
     }
+}
+
+/// Exits with an error once the ground has gone longer than the
+/// [`TimeLimit`] without being fully drawn. A flight draws new ground all the
+/// way and ends by itself, so it doesn't count.
+fn give_up(
+    limit: Res<TimeLimit>,
+    start: Option<Res<Start>>,
+    measure: Option<Res<Measure>>,
+    fly: Option<Res<Fly>>,
+    progress: Query<&TerrainProgress>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    // Whether the ground is ready, or doesn't need to be.
+    let drawn = !progress.is_empty() && progress.iter().all(|p| p.settled && p.drawn > 0);
+    let flying = fly.is_some() && measure.is_some_and(|m| m.done);
+    if flying || (drawn && start.is_none()) {
+        limit.restart();
+        return;
+    }
+    if !limit.passed() {
+        return;
+    }
+
+    // How far it got.
+    error!(
+        "the ground wasn't fully drawn in {} seconds",
+        limit.seconds()
+    );
+    for p in &progress {
+        error!(
+            "{} chunks drawn of {} wanted, {} still to build, {} failed",
+            p.drawn, p.wanted, p.reading, p.failed
+        );
+    }
+    exit.write(AppExit::error());
 }
 
 /// Spawns the terrain, the camera and the light.
@@ -668,19 +717,15 @@ fn fly(
 
 /// With `--screenshot`, saves one image once every chunk is drawn (and
 /// after `--measure` is done), or at the end of a `--fly` flight, still
-/// moving; then exits. Exits with an error if the terrain isn't drawn
-/// within [`SCREENSHOT_TIMEOUT`].
-#[allow(clippy::too_many_arguments)]
+/// moving; then exits.
 fn screenshot(
     mut commands: Commands,
     path: Res<ScreenshotPath>,
     offscreen: Option<Res<Offscreen>>,
     measure: Option<Res<Measure>>,
     fly: Option<Res<Fly>>,
-    time: Res<Time>,
     progress: Query<&TerrainProgress>,
     mut settled: Local<u32>,
-    mut exit: MessageWriter<AppExit>,
 ) {
     let Some(path) = &path.0 else { return };
     if measure.is_some_and(|m| !m.done) {
@@ -694,10 +739,6 @@ fn screenshot(
         *settled = SETTLE_FRAMES;
     } else if !progress.iter().all(|p| p.settled && p.drawn > 0) || progress.is_empty() {
         *settled = 0;
-        if time.elapsed_secs() > SCREENSHOT_TIMEOUT {
-            error!("screenshot failed: the terrain wasn't drawn in {SCREENSHOT_TIMEOUT} seconds");
-            exit.write(AppExit::error());
-        }
         return;
     } else {
         *settled += 1;
@@ -709,14 +750,33 @@ fn screenshot(
         Some(offscreen) => Screenshot::image(offscreen.0.clone()),
         None => Screenshot::primary_window(),
     };
-    commands
-        .spawn(target)
-        .observe(save_to_disk(path.clone()))
-        .observe(
-            |_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
-                exit.write(AppExit::Success);
-            },
-        );
+    let path = path.clone();
+    commands.spawn(target).observe(
+        move |shot: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
+            exit.write(match save(&shot.image, &path) {
+                Ok(()) => {
+                    info!("screenshot saved to {path}");
+                    AppExit::Success
+                }
+                Err(error) => {
+                    error!("the screenshot couldn't be saved to {path}: {error}");
+                    AppExit::error()
+                }
+            });
+        },
+    );
+}
+
+/// Saves `image` to the file `path`, without its alpha, in the format its
+/// extension names.
+///
+/// # Errors
+///
+/// If the extension names no known image format, or the file can't be
+/// written.
+fn save(image: &Image, path: &str) -> Result<(), BevyError> {
+    image.clone().try_into_dynamic()?.to_rgb8().save(path)?;
+    Ok(())
 }
 
 /// A library of terrain with the built-in recipes of procgena's assets
