@@ -34,6 +34,7 @@ use bevy::render::{
 };
 use bevy_egui::{EguiTextureHandle, EguiUserTextures, egui::TextureId};
 use lodlets::{Model, Placed, Viewer};
+use procgena_core::DEFAULT_BASE_SEED;
 use procgena_core::library::Library;
 use procgena_gpu::{Generator, GpuMesh, Measured, Specimen};
 use procgena_terrain::BorderWarp;
@@ -62,6 +63,8 @@ pub struct Picture {
     pub(crate) handle: Handle<Image>,
     pub texture: TextureId,
     pub specimen: Specimen,
+    /// The base seed it is drawn with. Fixed for a picture.
+    base_seed: u32,
     /// Where the picture is kept on disk, for a library picture of saved
     /// settings.
     saved: Option<Arc<SavedPicture>>,
@@ -99,6 +102,7 @@ impl Picture {
             handle,
             texture,
             specimen,
+            base_seed: DEFAULT_BASE_SEED,
             saved: None,
             source: Source::Draw,
         }
@@ -181,6 +185,10 @@ pub struct Preview {
     /// The recipe library that textures, such as a tree's bark, are looked
     /// up in.
     pub library: Library,
+    /// The open project's base seed. The main picture and the seed strip
+    /// use it. Library pictures always show the default one, so that every
+    /// project can share their files.
+    pub base_seed: u32,
     pub main: Picture,
     pub terrain: TerrainView,
     /// The Terrain or Biome in the regions around the main picture's, when
@@ -253,6 +261,7 @@ impl Preview {
         Self {
             main: Picture::new(images, textures, 256, Specimen::of(&*oak)),
             library,
+            base_seed: DEFAULT_BASE_SEED,
             terrain: default(),
             neighbour: None,
             thumbnails: HashMap::new(),
@@ -400,21 +409,29 @@ impl Preview {
     }
 
     /// The thumbnails of the seed strip: one for each of `specimens`, in
-    /// order.
+    /// order, with the base seed in [`base_seed`](Self::base_seed).
     pub fn seed_thumbnails(
         &mut self,
         images: &mut Assets<Image>,
         textures: &mut EguiUserTextures,
         specimens: impl Iterator<Item = Specimen>,
     ) {
+        // Another base seed needs new pictures.
+        let base_seed = self.base_seed;
+        if self.seeds.iter().any(|pic| pic.base_seed != base_seed) {
+            for pic in std::mem::take(&mut self.seeds) {
+                self.drop_picture(textures, &pic);
+            }
+        }
+
         let mut len = 0;
         for (i, specimen) in specimens.enumerate() {
             len += 1;
             if let Some(pic) = self.seeds.get_mut(i) {
                 pic.specimen = specimen;
             } else {
-                self.seeds
-                    .push(Picture::new(images, textures, PICTURE, specimen));
+                let pic = Picture::new(images, textures, PICTURE, specimen);
+                self.seeds.push(Picture { base_seed, ..pic });
             }
         }
         for pic in self
@@ -551,7 +568,7 @@ impl Preview {
             }
             Export::Terrain(self.terrain_key(), stats.mesh.faces)
         } else {
-            Export::Asset(specimen, self.view.host)
+            Export::Asset(specimen.with_base_seed(self.base_seed), self.view.host)
         };
         self.feedback.lock().unwrap().export = Some((request, path));
         Ok(())
@@ -582,6 +599,7 @@ impl Preview {
             around: neighbour
                 .filter(|other| specimen.kind == BIOME && other.kind == BIOME)
                 .cloned(),
+            base_seed: self.base_seed,
             warp: self.terrain.warp,
         }
     }
@@ -613,6 +631,8 @@ struct Subject {
     /// The Biome in the regions around the Biome `spec`, or `None` for
     /// `spec` itself. Always `None` for other kinds.
     around: Option<Specimen>,
+    /// The project's base seed.
+    base_seed: u32,
     /// Controls the shape of ground borders in the Biome preview.
     warp: BorderWarp,
     /// What a vine grows on. Always the default for other kinds.
@@ -620,14 +640,21 @@ struct Subject {
 }
 
 impl Subject {
-    /// `spec` on its own: a Biome with itself all around.
+    /// `spec` on its own, with the default base seed: a Biome with itself
+    /// all around.
     fn alone(spec: Specimen) -> Self {
         Self {
             spec,
             around: None,
+            base_seed: DEFAULT_BASE_SEED,
             warp: BorderWarp::default(),
             host: SampleHost::default(),
         }
+    }
+
+    /// The asset to grow: `spec` with the base seed.
+    fn asset(&self) -> Specimen {
+        self.spec.with_base_seed(self.base_seed)
     }
 
     /// Reads the Biomes to show.
@@ -636,7 +663,8 @@ impl Subject {
     ///
     /// When the settings of either can't be read, or aren't a Biome's.
     fn biomes(&self) -> Result<biome::Biomes, String> {
-        biome::Biomes::read(&self.spec, self.around.as_ref(), self.warp)
+        let around = self.around.as_ref();
+        biome::Biomes::read(&self.spec, around, self.warp, self.base_seed)
     }
 }
 
@@ -854,8 +882,9 @@ struct PictureTools<'a> {
     overview: Option<&'a ecotope::Scene>,
 }
 
-/// Records, in `encoder`, the commands that draw the library picture of
-/// `spec` into `view`, a `PICTURE`-square view in the preview's format.
+/// Records, in `encoder`, the commands that draw a small picture of `spec`,
+/// with base seed `base_seed`, into `view`, a `PICTURE`-square view in the
+/// preview's format.
 ///
 /// # Errors
 ///
@@ -865,6 +894,7 @@ fn draw_picture(
     tools: PictureTools<'_>,
     encoder: &mut wgpu::CommandEncoder,
     spec: &Specimen,
+    base_seed: u32,
     view: &wgpu::TextureView,
 ) -> Result<(), Option<String>> {
     let PictureTools {
@@ -891,7 +921,10 @@ fn draw_picture(
 
     // An Ecotope or Biome, placed, on its ground.
     if matches!(spec.kind, BIOME | ECOTOPE) {
-        let subject = Subject::alone(spec.clone());
+        let subject = Subject {
+            base_seed,
+            ..Subject::alone(spec.clone())
+        };
         let data = ecotope::Prepared::new(&subject, None, default(), true)?;
         let upload = ecotope::Upload {
             device,
@@ -929,7 +962,7 @@ fn draw_picture(
         (device, queue),
         generator,
         encoder,
-        spec,
+        &spec.with_base_seed(base_seed),
         SampleHost::default(),
         stage.maps.library(),
         None,
@@ -1574,7 +1607,7 @@ impl Renderer {
                             (device, queue),
                             &self.generator,
                             &mut encoder,
-                            spec,
+                            &subject.asset(),
                             subject.host,
                             library,
                             self.mesh.as_ref().map(|(_, mesh)| mesh),
@@ -1722,7 +1755,7 @@ impl Renderer {
         {
             let library = self.stage.maps.library();
             let models = &mut self.viewer.models;
-            match models.request(library, &subject.spec, &mesh.materials) {
+            match models.request(library, &subject.asset(), &mesh.materials) {
                 Ok(model) => plant.model = Some(model),
                 Err(error) => failure = Some(error),
             }
@@ -1815,9 +1848,8 @@ impl Renderer {
                 terrain: &mut self.terrain,
                 overview: self.overview.as_ref(),
             };
-            if let Err(error) =
-                draw_picture(tools, &mut encoder, &pic.specimen, &image.texture_view)
-            {
+            let (spec, view) = (&pic.specimen, &image.texture_view);
+            if let Err(error) = draw_picture(tools, &mut encoder, spec, pic.base_seed, view) {
                 self.thumbnails.insert(id, pic.specimen.clone());
                 if let Some(error) = error {
                     preview.feedback.lock().unwrap().note = Some(error);

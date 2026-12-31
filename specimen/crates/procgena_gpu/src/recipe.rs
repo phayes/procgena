@@ -1,5 +1,6 @@
 //! The editor and the GPU path share the generators' own file formats.
 use procgena_core::{
+    DEFAULT_BASE_SEED,
     library::{ASSETS_ENV, Layer, Library, assets_dir},
     meta::{ChoiceLists, KindMeta},
     recipe::{Recipe, from_value, to_value},
@@ -161,6 +162,18 @@ impl Specimen {
         } else {
             seed.into()
         };
+        next
+    }
+    /// This specimen as it grows in a project with base seed `base_seed`. Only
+    /// a tree or shrub changes: its twigs come from the base seed, not from
+    /// its own [`seed`](Self::seed).
+    pub fn with_base_seed(&self, base_seed: u32) -> Self {
+        let mut next = self.clone();
+        let own = &self.value["base_seed"];
+        let own = own.as_u64().unwrap_or(DEFAULT_BASE_SEED.into());
+        if self.kind == "flora" && own != u64::from(base_seed) {
+            Arc::make_mut(&mut next.value)["base_seed"] = base_seed.into();
+        }
         next
     }
     pub fn resolve(r: &Library, kind: &str, key: &str, layer: Layer) -> Result<Self, String> {

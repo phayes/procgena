@@ -6,9 +6,10 @@
 //! - [`Rng`]: a small seeded stream of random numbers.
 //! - [`ContentHash`]: a stable hash of an options type, the same in every
 //!   run and on every platform. [`OptionsHash`] holds one asset's.
-//! - [`WorldSeeds`]: the base seed a user sets and the World seed made from
-//!   it. [`specimen_seed`] seeds the specimens, [`region_seed`] the choices
-//!   of a region and [`placement_seed`] the places of copies.
+//! - [`WorldSeeds`]: a project's base seed ([`DEFAULT_BASE_SEED`] unless
+//!   set) and the seed of one of its Worlds. [`specimen_seed`] seeds the
+//!   specimens, [`sprig_root`] the twigs they share, [`region_seed`] the
+//!   choices of a region and [`placement_seed`] the places of copies.
 //! - [`SpecimenId`]: names one generated specimen, from its base seed, its
 //!   [`PoolId`] and its slot, and gives the seed it is built from.
 //! - [`Ground`]: the shape of the land things are scattered on, with its
@@ -69,8 +70,8 @@ pub use lod::{FarForm, LodRange};
 pub use quality::Quality;
 pub use rng::Rng;
 pub use seed::{
-    CHILD_KEY_MAX_LEN, ChildKey, KeyError, WorldSeeds, placement_seed, region_seed, specimen_seed,
-    world_seed,
+    CHILD_KEY_MAX_LEN, ChildKey, DEFAULT_BASE_SEED, KeyError, WorldSeeds, placement_seed,
+    region_seed, specimen_seed, sprig_root, world_seed,
 };
 pub use slot::{MAX_SLOTS, choose_slot};
 pub use specimen_id::{GeneratorKind, PoolId, SpecimenId};

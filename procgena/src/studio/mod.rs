@@ -469,6 +469,7 @@ fn editor(
         *page = None;
     }
     let variants = page.iter().flat_map(|p| p.variants.iter().cloned());
+    preview.base_seed = editor.library.base_seed();
     preview.seed_thumbnails(&mut images, &mut textures, variants);
     if editor.library.take_stale() == library::Stale::All {
         preview.forget_thumbnails(&mut textures);

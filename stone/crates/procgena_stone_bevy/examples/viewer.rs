@@ -452,7 +452,8 @@ fn show_rocks(
     // Start at ground level; sink_rocks applies optional burial after CPU generation.
     // A CPU rock on the left and the same shape from a pool on the right.
     if viewer.twin {
-        let pool = StonePool::new(options.clone(), 1);
+        let mut pool = StonePool::new(options.clone(), 1);
+        pool.base_seed = viewer.seed;
         let offset = Vec3::X * viewer.size * 0.6;
         commands.spawn((
             StoneParams::new(pool.variant_options(0)),
@@ -473,6 +474,7 @@ fn show_rocks(
     // Pool mode: a grid of rocks with assorted shapes, turns and sizes.
     if viewer.pool {
         let mut pool = StonePool::new(options, POOL_VARIANTS);
+        pool.base_seed = viewer.seed;
         pool.stretch_jitter = 0.3;
         let pool = pools.add(pool);
         let half = POOL_GRID / 2;

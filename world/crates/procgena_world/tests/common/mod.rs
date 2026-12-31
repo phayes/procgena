@@ -5,6 +5,7 @@
 use std::sync::{Arc, LazyLock};
 
 use procgena_biome::{BiomeFile, BiomeRecipe};
+use procgena_core::DEFAULT_BASE_SEED;
 use procgena_core::library::{Library, assets_dir};
 use procgena_terrain::TerrainRecipe;
 use procgena_world::{World, WorldError, WorldOptions, WorldRecipe};
@@ -59,9 +60,10 @@ pub fn biome(key: &str) -> BiomeRecipe {
         .unwrap_or_else(|| panic!("no built-in Biome {key}"))
 }
 
-/// The World for `options`, choosing among the built-in Biomes.
+/// The World for `options`, choosing among the built-in Biomes, with the
+/// default base seed.
 pub fn world(options: WorldOptions) -> Result<World, WorldError> {
-    World::with_biomes(options, built_in_biomes())
+    World::with_biomes(options, built_in_biomes(), DEFAULT_BASE_SEED)
 }
 
 /// The built-in World recipe `key`.

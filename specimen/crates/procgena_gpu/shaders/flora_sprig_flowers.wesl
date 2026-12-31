@@ -10,6 +10,7 @@ import package::flora_sprig_mesh::{triangle, PETAL};
 import package::flora_sprig_organs::{
     grow_stalk, organ_length, BRUSH, FIREBUSH, FIREWOOD_BANKSIA, FORSYTHIA, KING_PROTEA, POINSETTIA, SILK,
 };
+import package::flora_sprig_seeds::{stream_unit, FLOWERS};
 import package::surface::Point;
 
 // Turn between neighbours in a spiral that never lines up.
@@ -22,9 +23,9 @@ fn round_about(angle: f32) -> vec3f {
     return vec3f(0.0, cos(angle), sin(angle));
 }
 
-// A number from 0 to 1 that depends only on `i`.
+// A number from 0 to 1 that depends on `i`, and on the base seed.
 fn vary(i: u32) -> f32 {
-    return fract(sin(f32(i) * 12.9898 + 4.1) * 43758.547);
+    return stream_unit(FLOWERS, i);
 }
 
 // Adds a curved, tapering thread, three triangles long. Its ends and width are fractions

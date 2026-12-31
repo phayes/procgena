@@ -20,6 +20,7 @@ import package::flora_sprig_mesh::{begin_model, begin_piece, end_piece, finish_m
 import package::flora_organ::{BLOOMS, PETALS};
 import package::flora_sprig_organs::{grow_organ, organ_length};
 import package::flora_sprig_petals::{grow_truss, grow_trussless, trussless};
+import package::flora_sprig_seeds::sprig_seed;
 import package::flora_sprig_twiglets::grow_twiglet;
 import package::flora_trim::{box_share, into_box, is_pruned, prune_copy, stays, SAWN};
 import package::streams::{qmul, axis_angle, between};
@@ -168,7 +169,7 @@ fn grow_petal_model(id: u32) {
         begin_model(id);
     }
     // Every leaf of a shoot may be a truss. Other models are a single one.
-    var state = shoot_seed(id);
+    var state = sprig_seed(id);
     let twig = shoot_twig(id, &state);
     let count = select(1u, leaves_in(id % VERSIONS), shoot);
     let turn = signed(&state) * PI;
@@ -243,7 +244,7 @@ fn grow_twiglets(id: u32) {
 
     // A leafy shoot has a twiglet in place of some leaves. Other models are a single one.
     let shoot = is_shoot(id);
-    var state = shoot_seed(id);
+    var state = sprig_seed(id);
     let twig = shoot_twig(id, &state);
     let count = select(1u, leaves_in(id % VERSIONS), shoot);
     let turn = signed(&state) * PI;
@@ -298,11 +299,6 @@ fn leaf_growth() -> f32 {
     return select(1.0, min(1.25, 1.0 / sqrt(p.s.leaf_share)), p.s.leaf_share < 1.0);
 }
 
-// Seed each sprig model by its index so changing the tree seed preserves its shape.
-fn shoot_seed(id: u32) -> u32 {
-    return 0x51ed270bu * (id + 1u);
-}
-
 fn shoot_twig(id: u32, state: ptr<function, u32>) -> Twig {
     let slope = slope_of(id / (LENGTHS * VERSIONS));
     return Twig(
@@ -317,7 +313,7 @@ fn shoot_twig(id: u32, state: ptr<function, u32>) -> Twig {
 // `grow_petal_model` adds the flowers and `grow_twiglets` the twiglets that take the place of
 // some leaves.
 fn grow_leafy_shoot(id: u32) {
-    var state = shoot_seed(id);
+    var state = sprig_seed(id);
     let twig = shoot_twig(id, &state);
     if piece == 0u {
         grow_twig(twig);
@@ -493,7 +489,7 @@ fn shoot_at(id: u32, t: f32) -> vec3f {
     }
     var state = axes[id].leaf_seed;
     let fit = fit_shoot(id, &state);
-    var seed = shoot_seed(fit.kind);
+    var seed = sprig_seed(fit.kind);
     let twig = shoot_twig(fit.kind, &seed);
     return axes[id].points[0].xyz + fit.scale * rotate(fit.rotation, on_twig(twig, t));
 }

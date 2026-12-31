@@ -138,7 +138,7 @@ fn links_change_no_specimen_or_placement() {
     let from_links = ecotope(every_kind(linked));
     let input = PlacementInput::new(
         &FlatGround,
-        PlacementArea::new(DVec2::new(30., -12.), Vec2::splat(24.)),
+        PlacementArea::new(DVec2::new(30., -12.), Vec2::splat(48.)),
         plain.default_seed,
     );
     let (plain, from_links) = (

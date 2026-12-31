@@ -16,6 +16,7 @@ sections:
     settings: [recipe.cutHeight, recipe.cutAngle, recipe.cutBranches, recipe.regrowthYears, recipe.cutColour, recipe.cutWeathering, recipe.heightCap, recipe.widthCap, recipe.depthCap, recipe.vigour, recipe.leafLow, recipe.leafHigh]
 settings:
   default_seed: {label: Seed, description: The TreeGen specimen seed., hidden: true}
+  base_seed: {label: Base Seed, description: The project's base seed. The plant's twigs come from it., hidden: true}
   game_level: {label: Game level, description: Highest detail to draw., choices: [{label: Full, value: full}, {label: Game, value: game}, {label: Mobile, value: mobile}]}
   recipe.height: {label: Height, description: Mature height in metres., range: [0.002, 100], step: 0.001}
   recipe.day: {label: Day, description: "Day of the year to draw the plant on. Without one, it shows everything at its best.", range: [1, 365], step: 1}

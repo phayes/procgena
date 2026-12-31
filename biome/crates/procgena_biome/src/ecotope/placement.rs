@@ -130,15 +130,19 @@ pub(super) fn cell_metres(l: &Layer) -> f32 {
 }
 
 impl Ecotope {
-    /// Place on a plane at height zero without a host ground callback.
+    /// Place on a plane at height zero without a host ground callback. `seed`
+    /// picks where copies stand, and the specimens are those of `base_seed`.
     pub fn place_flat(
         &self,
         area: PlacementArea,
         seed: u32,
+        base_seed: u32,
     ) -> Result<EcotopePlacement, EcotopeError> {
-        let input = PlacementInput::new(&procgena_core::FlatGround, area, seed);
+        let ecotope = PoolSizes::of([self]).ecotope(self);
+        let input = PlacementInput::new(&procgena_core::FlatGround, area, seed)
+            .with_base_seed(base_seed);
         evaluate(
-            &[Source::new(self, input)],
+            &[Source::new(&ecotope, input)],
             |_| Some(input.ground),
             None,
             None,
@@ -149,8 +153,9 @@ impl Ecotope {
 
     /// Place a standalone patch on the supplied surface at all levels.
     pub fn place(&self, input: &PlacementInput<'_>) -> Result<EcotopePlacement, EcotopeError> {
+        let ecotope = PoolSizes::of([self]).ecotope(self);
         evaluate(
-            &[Source::new(self, *input)],
+            &[Source::new(&ecotope, *input)],
             |_| Some(input.ground),
             None,
             None,
@@ -162,7 +167,9 @@ impl Ecotope {
 
 /// Evaluate participating Ecotopes together, with coverage masks supplied by the Biome.
 /// Each input has its own region, Ecotope salt and seeds. The ground lookup must
-/// supply the requested canonical level, including the required margins.
+/// supply the requested canonical level, including the required margins. Each
+/// entry shows as many specimens as its own `variants`: see [`PoolSizes`] for
+/// Ecotopes that share recipes.
 pub fn place_layers<'a>(
     sources: &[(&Ecotope, PlacementInput<'_>)],
     ground: impl Fn(u8) -> Option<&'a dyn Ground>,

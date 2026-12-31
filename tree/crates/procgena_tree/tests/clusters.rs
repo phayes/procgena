@@ -335,8 +335,8 @@ fn slots_name_grown_specimens_of_one_pool() {
     assert_eq!(skeleton.fruit_slots.len(), 4);
     let pool = options.fruit.as_ref().unwrap().fruit.pool_id();
     for (slot, specimen) in (0u32..).zip(&skeleton.fruit_slots) {
-        assert_eq!(specimen.id().pool, pool);
-        assert_eq!(specimen.id().slot, slot);
+        let id = specimen.id().unwrap();
+        assert_eq!((id.pool, id.slot), (pool, slot));
     }
 
     // Many clusters spread over every slot.
@@ -408,7 +408,7 @@ fn a_part_path_resolves_to_a_fruit_item_on_every_level() {
     let link = skeleton.part(step).unwrap();
     assert_eq!(link.part, ClusterPart::Fruit);
     assert_eq!(link.cluster, &skeleton.fruit[17]);
-    let item = link.specimen.item_step(2);
+    let item = link.specimen.item_step(2).unwrap();
     let Some(FruitPart::Item(found)) = link.specimen.part(item) else {
         panic!("item 2 doesn't resolve");
     };

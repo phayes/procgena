@@ -72,7 +72,7 @@ impl Prepared {
         } else {
             let eco = crate::recipes::ecotope(&subject.spec)?;
             let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(WIDTH));
-            let placed = eco.place_flat(area, eco.default_seed)?;
+            let placed = eco.place_flat(area, eco.default_seed, subject.base_seed)?;
             Ok(Self {
                 sets: Self::unpack(&placed),
                 seating: Seating::default(),
@@ -122,7 +122,8 @@ impl Prepared {
                         kind: entry.asset.kind(),
                         value: Arc::new(entry.asset.settings()),
                     }
-                    .seeded(seed);
+                    .seeded(seed)
+                    .with_base_seed(layer.base_seed());
 
                     sets.push(Instances {
                         cover: layer.settings.algorithm == procgena_biome::Algorithm::Cover,

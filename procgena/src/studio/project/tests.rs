@@ -49,6 +49,32 @@ fn a_new_project_has_its_file_folders_and_gitignore() {
 }
 
 #[test]
+fn the_base_seed_is_kept_in_the_project_file() {
+    let root = folder("base_seed");
+    let mut project = Project::create(&root, "my_forest", "My forest").unwrap();
+    assert_eq!(project.manifest().base_seed, 0);
+    let text = || std::fs::read_to_string(root.join(MANIFEST)).unwrap();
+
+    // Another program has renamed the project since.
+    let renamed = text().replace("My forest", "Our forest");
+    std::fs::write(root.join(MANIFEST), renamed).unwrap();
+    project.set_base_seed(4_000_000_000).unwrap();
+    assert_eq!(project.manifest().base_seed, 4_000_000_000);
+    assert_eq!(
+        text(),
+        "format: 1\nid: my_forest\nname: Our forest\nbase_seed: 4000000000\n"
+    );
+    let again = Project::open(&root).unwrap();
+    assert_eq!(again.manifest().base_seed, 4_000_000_000);
+
+    // A base seed that can't be saved isn't used.
+    std::fs::remove_file(root.join(MANIFEST)).unwrap();
+    assert!(project.set_base_seed(3).is_err());
+    assert_eq!(project.manifest().base_seed, 4_000_000_000);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn an_unknown_format_is_refused() {
     let root = folder("format");
     std::fs::create_dir_all(&root).unwrap();

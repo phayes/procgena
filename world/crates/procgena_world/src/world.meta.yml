@@ -50,7 +50,7 @@ sections:
 settings:
   seed:
     label: Seed
-    description: "Everything in the World comes from this number. The same seed and settings always give the same World."
+    description: "The land and where things grow come from this number. The shapes of plants and stones come from the project's base seed."
     hidden: true
   scale.horizontal:
     label: Horizontal Scale

@@ -154,34 +154,40 @@ const fn check(key: &str) -> Result<(), KeyError> {
     Ok(())
 }
 
-/// The base seed a user sets, together with the World seed made from it.
+/// The base seed to use when nobody has set one. It is a seed like any
+/// other.
+pub const DEFAULT_BASE_SEED: u32 = 0;
+
+/// The base seed of a project, together with the seed of one of its Worlds.
 ///
-/// Every World made from one base seed has the same specimens, but its own
+/// All Worlds of a project have the same specimens, but each has its own
 /// land and its own places for them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct WorldSeeds {
-    /// The number a user sets. Specimens are seeded from it: see
-    /// [`specimen_seed`].
+    /// The base seed, which the whole project shares. Specimens are seeded
+    /// from it: see [`specimen_seed`].
     pub base: u32,
     /// The World seed. The land, the choice of Biomes and the places of
-    /// copies come from it.
+    /// copies come from it. For an Ecotope or a Biome placed on its own, it
+    /// is that asset's own seed.
     pub world: u32,
 }
 
 impl WorldSeeds {
-    /// The seeds of the first World of base seed `base`.
-    pub fn new(base: u32) -> Self {
+    /// The seeds of the World whose own seed is `own`, in a project with
+    /// base seed `base`: see [`world_seed`].
+    pub fn new(base: u32, own: u32) -> Self {
         Self {
             base,
-            world: world_seed(base, 0),
+            world: world_seed(base, own),
         }
     }
 }
 
-/// The seed of World number `index` of base seed `base`. Pass 0 unless you
-/// make several Worlds from one base seed.
-pub fn world_seed(base: u32, index: u32) -> u32 {
-    pcg2(seed_for(base, WORLD_SEED), index)
+/// The World seed of the World whose own seed is `own`, in a project with
+/// base seed `base`. Worlds with different own seeds have different land.
+pub fn world_seed(base: u32, own: u32) -> u32 {
+    pcg2(seed_for(base, WORLD_SEED), own)
 }
 
 /// The seed that slot `slot` of any recipe is generated from, for base seed
@@ -189,10 +195,20 @@ pub fn world_seed(base: u32, index: u32) -> u32 {
 ///
 /// It doesn't depend on the recipe. Slot 3 of an oak and slot 3 of a boulder
 /// have equal seeds, and changing a recipe's settings keeps the seeds of
-/// its specimens. For a specimen outside any World, pass the recipe's
-/// `default_seed` as `base`.
+/// its specimens. An asset shown on its own has no slot: it grows from its
+/// `default_seed` instead.
 pub fn specimen_seed(base: u32, slot: u32) -> u32 {
     pcg2(seed_for(base, SPECIMEN_SEED), slot)
+}
+
+/// The root that the shared twigs of trees and shrubs are seeded from, for
+/// base seed `base`: sprig `s` (one model of a twig, leaf or flower) grows
+/// from `pcg2(sprig_root(base), s)`.
+///
+/// It doesn't depend on any specimen's own seed, so every specimen of a
+/// recipe has the same sprigs, whether it is placed or shown on its own.
+pub fn sprig_root(base: u32) -> u32 {
+    seed_for(base, SPRIG_SEED)
 }
 
 /// The seed that places the copies of one layer in the World with seed
@@ -238,6 +254,8 @@ pub fn region_seed(world: u32, role: &str, region: RegionId) -> u32 {
 const WORLD_SEED: &str = "core.world.seed";
 /// The root of a base seed's specimens (see [`specimen_seed`]).
 const SPECIMEN_SEED: &str = "core.specimen.seed";
+/// The root of a base seed's shared twigs (see [`sprig_root`]).
+const SPRIG_SEED: &str = "core.sprig.seed";
 /// Placement draws that a whole layer shares (see [`placement_seed`]).
 const PLACEMENT_LAYER: &str = "core.placement.layer";
 /// Placement draws of one entry (see [`placement_seed`]).
@@ -245,7 +263,13 @@ const PLACEMENT_ENTRY: &str = "core.placement.entry";
 
 /// Every seed key in this crate, for the test that they are all different.
 #[cfg(test)]
-const KEYS: &[&str] = &[WORLD_SEED, SPECIMEN_SEED, PLACEMENT_LAYER, PLACEMENT_ENTRY];
+const KEYS: &[&str] = &[
+    WORLD_SEED,
+    SPECIMEN_SEED,
+    SPRIG_SEED,
+    PLACEMENT_LAYER,
+    PLACEMENT_ENTRY,
+];
 
 #[cfg(test)]
 mod tests {
@@ -330,11 +354,14 @@ mod tests {
         assert_eq!(specimen_seed(0, 0), 0x26b9_e85b);
         assert_eq!(specimen_seed(42, 0), 0x7fab_4df4);
         assert_eq!(specimen_seed(42, 3), 0x6851_8a20);
+        assert_eq!(pcg2(sprig_root(0), 0), 0xe179_210c);
+        assert_eq!(pcg2(sprig_root(42), 0), 0x1db6_c4ff);
+        assert_eq!(pcg2(sprig_root(42), 3), 0x8664_fd20);
         assert_eq!(
-            WorldSeeds::new(42),
+            WorldSeeds::new(42, 3),
             WorldSeeds {
                 base: 42,
-                world: 0x6791_9a08
+                world: 0x7bc7_1861
             }
         );
     }

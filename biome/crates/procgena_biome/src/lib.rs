@@ -42,7 +42,6 @@
 //!
 //! ```
 //! use procgena_biome::{BiomeFile, BiomeRecipe, PlacementArea, PlacementInput};
-//! use procgena_core::WorldSeeds;
 //! use procgena_core::library::{Library, assets_dir};
 //! use procgena_terrain::{Boundary, Region, RegionId};
 //! use glam::DVec2;
@@ -65,8 +64,7 @@
 //!     edges: Vec::new(),
 //!     corners: Vec::new(),
 //! };
-//! let seeds = WorldSeeds::new(recipe.default_seed);
-//! let terrain = recipe.biome.build(seeds.world, region, &[])?;
+//! let terrain = recipe.biome.build(recipe.default_seed, region, &[])?;
 //! let area = PlacementArea::new(DVec2::splat(500.), glam::Vec2::splat(24.));
 //! let request = PlacementInput::new(&terrain, area, recipe.default_seed);
 //! let placed = recipe.biome.place(&terrain, request)?;

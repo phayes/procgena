@@ -82,7 +82,7 @@ pub(crate) fn build_clusters(skeleton: &Skeleton) -> Vec<BuiltClusters> {
                 .map(|fruit: &Fruit| {
                     let meshes = fruit.meshes();
                     ClusterSpecimen {
-                        id: fruit.id(),
+                        id: fruit.id().expect("a tree's fruit come from pool slots"),
                         size: fruit.size(),
                         radius: fruit.radius(),
                         detail: content_hash(&fruit.options().game_level),

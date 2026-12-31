@@ -11,7 +11,7 @@ pub use mask::{FOOTPRINT_TEXEL_SHIFT, MaskLayer};
 
 use glam::{DVec2, Mat3, Quat, Vec2, Vec3};
 
-use crate::WorldSeeds;
+use crate::{DEFAULT_BASE_SEED, WorldSeeds};
 use crate::address::AddressPrefix;
 use crate::ground::{Ground, GroundSample};
 
@@ -119,17 +119,31 @@ pub struct PlacementInput<'a> {
 
 impl<'a> PlacementInput<'a> {
     /// An input over `area` of `ground`, with no mask, no exclusions and the
-    /// address prefix of a Layer built on its own. The copies are those of
-    /// the first World of `base_seed`: see [`WorldSeeds::new`].
-    pub fn new(ground: &'a dyn Ground, area: PlacementArea, base_seed: u32) -> Self {
+    /// address prefix of a Layer built on its own.
+    ///
+    /// `seed` picks where copies stand: the `default_seed` of the Ecotope or
+    /// Biome being placed, or a World seed. The specimens are those of the
+    /// default base seed; set another with
+    /// [`with_base_seed`](Self::with_base_seed).
+    pub fn new(ground: &'a dyn Ground, area: PlacementArea, seed: u32) -> Self {
         Self {
             ground,
             mask: None,
             area,
-            seeds: WorldSeeds::new(base_seed),
+            seeds: WorldSeeds {
+                base: DEFAULT_BASE_SEED,
+                world: seed,
+            },
             prefix: AddressPrefix::ALONE,
             exclude: None,
         }
+    }
+
+    /// The same input, whose copies show the specimens of base seed `base`.
+    #[must_use]
+    pub fn with_base_seed(self, base: u32) -> Self {
+        let seeds = WorldSeeds { base, ..self.seeds };
+        Self { seeds, ..self }
     }
 
     /// The same input, thinned by `mask`.

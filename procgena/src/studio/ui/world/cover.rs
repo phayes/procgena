@@ -310,7 +310,7 @@ mod tests {
         let biomes = BiomeRecipe::built_in(&library).unwrap();
         let mut recipe = library.resolve::<WorldRecipe>(key).unwrap();
         edit(&mut Arc::make_mut(&mut recipe).world);
-        Arc::new(World::with_biomes(recipe.world.clone(), biomes).unwrap())
+        Arc::new(World::with_biomes(recipe.world.clone(), biomes, 0).unwrap())
     }
 
     /// Biome colours with an outline around `selected`.

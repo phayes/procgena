@@ -476,8 +476,9 @@ impl StoneOptions {
     /// The set is a pool: these settings plus `stretch_jitter`, whatever
     /// their own [`default_seed`](Self::default_seed). A slot has the same
     /// shape wherever the set is used with one base seed, and another shape
-    /// with another base seed. For a set built on its own, outside any
-    /// World, pass its own `default_seed` as `base_seed`.
+    /// with another base seed. Pass
+    /// [`DEFAULT_BASE_SEED`](procgena_core::DEFAULT_BASE_SEED) if the
+    /// project has none.
     ///
     /// Each of the shape's [`stretch`](Self::stretch) axes is also reduced
     /// by a repeatable random share of up to `stretch_jitter`: 0.3 shrinks

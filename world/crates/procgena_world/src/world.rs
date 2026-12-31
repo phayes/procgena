@@ -5,7 +5,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use glam::DVec2;
-use procgena_biome::{BiomeError, BiomeRecipe};
+use procgena_biome::{BiomeError, BiomeRecipe, PoolSizes};
 use procgena_core::WorldSeeds;
 use procgena_core::hash::seed_for;
 use procgena_terrain::lookup::{self, Warp};
@@ -128,6 +128,7 @@ pub struct RegionBiome<'a> {
 /// ```
 /// use glam::DVec2;
 /// use procgena_biome::{BiomeFile, BiomeRecipe};
+/// use procgena_core::DEFAULT_BASE_SEED;
 /// use procgena_core::library::{Library, assets_dir};
 /// use procgena_world::{World, WorldOptions};
 ///
@@ -138,7 +139,7 @@ pub struct RegionBiome<'a> {
 /// library.load_assets(&assets_dir())?;
 ///
 /// let biomes = BiomeRecipe::built_in(&library)?;
-/// let world = World::with_biomes(WorldOptions::default(), biomes)?;
+/// let world = World::with_biomes(WorldOptions::default(), biomes, DEFAULT_BASE_SEED)?;
 /// let p = DVec2::new(1200.0, -300.0);
 /// let biome = world.biome(world.region_at(p));
 /// println!("{} at {p}", biome.recipe.name);
@@ -247,6 +248,15 @@ impl World {
     ///
     /// [`BiomeRecipe::built_in`] gives the built-in Biomes of a library.
     ///
+    /// `base_seed` is the project's base seed: pass
+    /// [`DEFAULT_BASE_SEED`](procgena_core::DEFAULT_BASE_SEED) if it has
+    /// none. Worlds with one base seed have the same plants and stones, and
+    /// [`WorldOptions::seed`] tells their land apart.
+    ///
+    /// Entries that share a recipe draw from as many variants as the entry
+    /// that asks for the most, in any Biome the settings name. The recipes
+    /// that [`biome`](Self::biome) returns hold those numbers.
+    ///
     /// # Errors
     ///
     /// [`WorldError::Options`] if the settings aren't valid or a pin's
@@ -261,19 +271,26 @@ impl World {
     pub fn with_biomes(
         options: WorldOptions,
         biomes: Vec<BiomeRecipe>,
+        base_seed: u32,
     ) -> Result<Self, WorldError> {
         options.validate().map_err(WorldError::Options)?;
-        let seeds = WorldSeeds::new(options.seed);
+        let seeds = WorldSeeds::new(base_seed, options.seed);
         let seed = seeds.world;
+
+        // Size the pools of specimens over every Biome the settings name.
+        let used = options.biome_keys();
+        let used = biomes.iter().filter(|b| used.contains(&*b.key));
+        let pools = PoolSizes::of_biomes(used.map(|recipe| &recipe.biome));
 
         // Check every Biome's Terrain up front, so that choosing a Biome
         // for a region can't fail.
         let mut keys = BTreeSet::new();
         let mut resolved = Vec::with_capacity(biomes.len());
-        for recipe in biomes {
+        for mut recipe in biomes {
             if !keys.insert(recipe.key.to_string()) {
                 return Err(WorldError::DuplicateBiome(recipe.key.to_string()));
             }
+            recipe.biome = pools.biome(&recipe.biome).into_owned();
             let terrain = recipe.biome.terrain_options(seed);
             terrain
                 .validate()
@@ -417,9 +434,9 @@ impl World {
         &self.options
     }
 
-    /// The base seed ([`WorldOptions::seed`]) and the World seed made from
-    /// it. Specimens grow from the base seed; the land, the Biomes and the
-    /// places of copies come from the World seed.
+    /// The base seed, and the World seed made from it and
+    /// [`WorldOptions::seed`]. Specimens grow from the base seed; the land,
+    /// the Biomes and the places of copies come from the World seed.
     pub fn seeds(&self) -> WorldSeeds {
         self.seeds
     }

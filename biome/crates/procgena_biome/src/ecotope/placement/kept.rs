@@ -63,9 +63,10 @@ impl Ecotope {
         let previous =
             previous.filter(|p| p.area == input.area && p.compute.is_same(gpu.compute()));
         let old: &[GpuLayer] = previous.map_or(&[], |p| &p.layers);
+        let ecotope = PoolSizes::of([self]).ecotope(self);
         let evaluated = evaluate_layers(
             || Ok(gpu.clone()),
-            &[Source::new(self, *input)],
+            &[Source::new(&ecotope, *input)],
             |_| Some(input.ground),
             &old.iter().map(|l| &l.placed).collect::<Vec<_>>(),
             None,

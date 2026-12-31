@@ -107,7 +107,8 @@ fn native_models() {
     };
     for s in built_in("fruit").into_iter().chain(built_in("flower")) {
         let o: procgena_fruit::FruitOptions = serde_json::from_value((*s.value).clone()).unwrap();
-        let model = procgena_fruit::Fruit::new(o.clone(), o.default_seed, 0)
+        let compute = procgena_specimen::gpu::Compute::headless().unwrap();
+        let model = procgena_fruit::Fruit::alone(&compute, o.clone())
             .unwrap()
             .mesh(&o.game_level);
         compare(

@@ -158,9 +158,9 @@ fn paint_words(
     } else {
         &r.leaf_source
     };
-    // All plants of a recipe share the leaf pictures of their sprigs, whatever their seed.
+    // Plants of a recipe share their sprigs and the pictures on them, whatever their own seed.
     let seed = if foliage && r.uses_sprigs() {
-        0
+        procgena_core::sprig_root(o.base_seed)
     } else {
         o.default_seed
     };

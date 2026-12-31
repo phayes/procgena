@@ -75,10 +75,14 @@ struct Rendered(bool);
 pub struct EcotopeParams {
     /// The Ecotope to place.
     pub ecotope: Arc<Ecotope>,
-    /// The base seed to place it with, such as its
-    /// [`default_seed`](Ecotope::default_seed). It picks both where copies
-    /// stand and the shapes of the specimens they draw.
+    /// The seed to place it with, such as its
+    /// [`default_seed`](Ecotope::default_seed). It picks where copies stand
+    /// and which specimen each draws.
     pub seed: u32,
+    /// The project's base seed, which the shapes of the specimens come from.
+    /// Pass [`DEFAULT_BASE_SEED`](procgena_core::DEFAULT_BASE_SEED) if it has
+    /// none.
+    pub base_seed: u32,
     /// The ground its copies stand on.
     pub ground: Arc<dyn Ground>,
     /// The stretch of ground it covers.
@@ -97,11 +101,12 @@ pub struct EcotopeParams {
 
 impl EcotopeParams {
     /// Whether `other` asks for the same placement and drawing: an equal
-    /// Ecotope and seed, the same ground and coverage (`Arc`s), an equal
+    /// Ecotope and seeds, the same ground and coverage (`Arc`s), an equal
     /// area and an equal ground patch, with the copies read or not in both.
     fn same_as(&self, other: &EcotopeParams) -> bool {
         (Arc::ptr_eq(&self.ecotope, &other.ecotope) || self.ecotope == other.ecotope)
             && self.seed == other.seed
+            && self.base_seed == other.base_seed
             && self.same_ground(other)
             && self.patch == other.patch
             && self.read_copies == other.read_copies
@@ -324,6 +329,7 @@ fn start_placing(
             let request = PlacementInput {
                 mask: input.coverage.as_deref(),
                 ..PlacementInput::new(&*input.ground, input.area, input.seed)
+                    .with_base_seed(input.base_seed)
             };
             let placed = input.ecotope.place_on_gpu(&request, previous.as_ref());
 
@@ -596,6 +602,7 @@ mod tests {
             .world_mut()
             .spawn(EcotopeParams {
                 seed: ecotope.default_seed,
+                base_seed: 0,
                 ecotope: Arc::new(ecotope),
                 ground,
                 area: PlacementArea::new(DVec2::ZERO, Vec2::splat(20.0)),

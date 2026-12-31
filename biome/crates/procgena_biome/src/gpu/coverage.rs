@@ -406,7 +406,7 @@ impl SurveyCoverage {
         }
         let area = PlacementArea::new(g.centre, Vec2::splat(g.span as f32));
         let budget = budget.saturating_mul(self.regions.len() as u64);
-        let request = PlacementInput::new(&FlatGround, area, land.seeds().base);
+        let request = PlacementInput::new(&FlatGround, area, land.seeds().world);
         place_resolved(
             &offers,
             PlacementInput {

@@ -227,7 +227,7 @@ fn the_catalogue_order_doesnt_matter() {
     let forward = common::world(weighted(2)).expect("valid World");
     let mut reversed: Vec<BiomeRecipe> = common::built_in_biomes();
     reversed.reverse();
-    let backward = World::with_biomes(weighted(2), reversed).expect("valid World");
+    let backward = World::with_biomes(weighted(2), reversed, 0).expect("valid World");
     for (x, y) in forward.biomes(&ids).iter().zip(backward.biomes(&ids)) {
         assert_eq!(x.recipe.key, y.recipe.key);
     }
@@ -253,6 +253,7 @@ fn a_pin_may_name_a_biome_that_is_never_drawn() {
             ..weighted(6)
         },
         biomes,
+        0,
     )
     .expect("valid World");
     let pin = world.biome(pinned);

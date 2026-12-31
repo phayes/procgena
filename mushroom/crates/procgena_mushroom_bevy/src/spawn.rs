@@ -792,7 +792,7 @@ fn build(gpu: &Compute, input: &Input, known: &KnownClusters) -> Result<Built, M
             let pieces = built
                 .bodies()
                 .iter()
-                .map(|b| body_piece(b.id(), options.default_seed, slots))
+                .map(|b| body_piece(b.id(), options.base_seed, slots))
                 .collect();
             Ok(Built {
                 variants,

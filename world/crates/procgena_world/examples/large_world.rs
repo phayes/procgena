@@ -37,6 +37,7 @@ use std::time::Instant;
 use futures_lite::future::block_on;
 use glam::{DVec2, Vec3};
 use procgena_biome::{BiomeFile, BiomeRecipe};
+use procgena_core::DEFAULT_BASE_SEED;
 use procgena_core::library::{Library, assets_dir};
 use procgena_terrain::RegionId;
 use procgena_terrain_gpu::Generator;
@@ -251,7 +252,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     let biomes = BiomeRecipe::built_in(&library).expect("readable built-in Biomes");
-    let world = World::with_biomes(options, biomes).expect("valid World");
+    let world = World::with_biomes(options, biomes, DEFAULT_BASE_SEED).expect("valid World");
     let scale = world.options().scale;
     println!(
         "recipe {}, seed {}, scale {} × {}, regions {} m, {}",

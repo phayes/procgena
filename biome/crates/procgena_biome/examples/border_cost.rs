@@ -18,7 +18,7 @@ use procgena_biome::{
     PlacementArea, PlacementInput, set_placement_device,
 };
 use procgena_core::{
-    FlatGround, WorldSeeds,
+    DEFAULT_BASE_SEED, FlatGround, WorldSeeds,
     library::{Library, assets_dir},
 };
 use procgena_terrain::{ElevationOptions, RegionGraph, RegionKey};
@@ -35,7 +35,7 @@ const APART: f64 = 400.;
 
 /// Builds a World that cycles through `biomes` by region row.
 fn world(biomes: &[Arc<Biome>]) -> BlendedLand {
-    let seeds = WorldSeeds::new(SEED);
+    let seeds = WorldSeeds::new(DEFAULT_BASE_SEED, SEED);
     let graph = RegionGraph::new(Default::default(), seeds.world).unwrap();
     let biomes = biomes.to_vec();
     let elevation = ElevationOptions::default();

@@ -5,7 +5,7 @@ use super::render::View;
 use super::terrain::{Outline, outline, regions};
 use glam::{DVec2, Vec2, Vec3, Vec3Swizzles};
 use procgena_biome::{
-    Biome, BlendedLand, EcotopePlacement, EcotopeRule, PlacementArea, PlacementInput,
+    Biome, BlendedLand, EcotopePlacement, EcotopeRule, PlacementArea, PlacementInput, PoolSizes,
     SurveyCoverage, SurveyGrid,
 };
 use procgena_core::{FlatGround, Ground, GroundSample, WorldSeeds};
@@ -23,8 +23,10 @@ const SURROUNDINGS: f64 = 1.1;
 pub(super) struct Biomes {
     pub centre: Arc<Biome>,
     pub around: Arc<Biome>,
-    /// The base seed. The World seed comes from it: see [`WorldSeeds`].
+    /// The World seed: the own seed of the Biome being edited.
     pub seed: u32,
+    /// The project's base seed.
+    pub base_seed: u32,
     /// Controls the shape of ground borders between regions.
     pub warp: BorderWarp,
 }
@@ -32,32 +34,38 @@ pub(super) struct Biomes {
 impl Biomes {
     /// Reads the settings of the Biome `spec`, and those of `around`, the
     /// Biome of the neighbouring regions. Without one, they hold `spec` too.
+    /// Entries of both that share a recipe draw from one pool.
     pub fn read(
         spec: &Specimen,
         around: Option<&Specimen>,
         warp: BorderWarp,
+        base_seed: u32,
     ) -> Result<Self, String> {
-        let centre = Arc::new(crate::recipes::biome(spec)?);
-        let around = match around {
-            Some(other) => Arc::new(crate::recipes::biome(other)?),
-            None => centre.clone(),
-        };
+        let centre = crate::recipes::biome(spec)?;
+        let around = around.map(crate::recipes::biome).transpose()?;
+        let pools = PoolSizes::of_biomes(std::iter::once(&centre).chain(&around));
+        let sized = |biome: &Biome| Arc::new(pools.biome(biome).into_owned());
+        let centre = sized(&centre);
+        let around = around.as_ref().map_or_else(|| centre.clone(), sized);
         Ok(Self {
             centre,
             around,
             seed: spec.seed(),
+            base_seed,
             warp,
         })
     }
 
-    /// `biome` in every region.
+    /// `biome` in every region, with the default base seed.
     #[cfg(test)]
     pub fn alone(biome: &Biome, seed: u32) -> Self {
-        let centre = Arc::new(biome.clone());
+        let pools = PoolSizes::of_biomes([biome]);
+        let centre = Arc::new(pools.biome(biome).into_owned());
         Self {
             around: centre.clone(),
             centre,
             seed,
+            base_seed: 0,
             warp: BorderWarp::default(),
         }
     }
@@ -78,15 +86,18 @@ impl Biomes {
             centre: edited(&self.centre),
             around: edited(&self.around),
             seed: self.seed,
+            base_seed: self.base_seed,
             warp: self.warp,
         }
     }
 
-    /// Whether both have the same ground and patches, whatever grows there.
+    /// Whether both have the same ground, patches and base seed, whatever
+    /// grows there.
     fn same_land(&self, other: &Self) -> bool {
         let same =
             |a: &Biome, b: &Biome| a.terrain.options == b.terrain.options && a.borders == b.borders;
         self.seed == other.seed
+            && self.base_seed == other.base_seed
             && self.warp == other.warp
             && same(&self.centre, &other.centre)
             && same(&self.around, &other.around)
@@ -182,7 +193,7 @@ impl Region {
         self.ground.with_biomes(biomes.by_region(self.key))
     }
 
-    /// Whether `biomes` have the same ground, patches and seed as those the
+    /// Whether `biomes` have the same ground, patches and seeds as those the
     /// region was made for.
     pub fn suits(&self, biomes: &Biomes) -> bool {
         self.biomes.same_land(biomes)
@@ -297,7 +308,10 @@ impl Region {
     /// The land around the region at the World's origin. A `thumbnail` has
     /// fewer samples.
     pub fn with_detail(biomes: &Biomes, thumbnail: bool) -> Result<Arc<Region>, String> {
-        let seeds = WorldSeeds::new(biomes.seed);
+        let seeds = WorldSeeds {
+            base: biomes.base_seed,
+            world: biomes.seed,
+        };
         let graph = regions(biomes.warp, seeds.world)?;
         let around = biomes.around.clone();
         let ground = BlendedLand::new(graph, seeds, ElevationOptions::default(), move |_| {

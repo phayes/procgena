@@ -118,10 +118,10 @@ impl RenderPool {
         self.attempts > 0 && !self.needs_generation && self.readback.is_none()
     }
 
-    /// The seed of the pool these resources were made for.
+    /// The base seed of the pool these resources were made for.
     #[cfg(test)]
     pub fn seed(&self) -> u32 {
-        self.definition.pool.options.default_seed
+        self.definition.pool.base_seed
     }
 
     /// The [`PoolDefinition::version`] these resources were made for.

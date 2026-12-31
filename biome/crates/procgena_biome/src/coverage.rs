@@ -2,7 +2,7 @@
 use crate::CachedFootprints;
 use crate::ecotope::Source;
 use crate::gpu::{self, Surface};
-use crate::{Biome, Ecotope, EcotopeError, EcotopePlacement, PlacementInput};
+use crate::{Biome, Ecotope, EcotopeError, EcotopePlacement, PlacementInput, PoolSizes};
 use glam::DVec2;
 use procgena_core::{AddressPrefix, ChildKey, Ground, RegionId, WorldSeeds};
 use procgena_terrain::{Flags, Labels, Landform, Terrain};
@@ -124,7 +124,9 @@ impl CoverageAgreement {
 /// Place all matching offers together. `share` returns continuous coverage
 /// for each offer (e.g. [`CoverageAgreement::share`]). Interior rules may
 /// overlap independently. The request's mask and hard exclusions still apply.
-/// Supply labels, shares and surface samples over the padded query area.
+/// Supply labels, shares and surface samples over the padded query area. Each
+/// entry shows as many specimens as its own `variants`: see
+/// [`PoolSizes`] for Biomes that share recipes.
 pub fn place_coverage<'g>(
     offers: &[CoverageOffer<'_>],
     request: PlacementInput<'_>,
@@ -198,7 +200,8 @@ impl Biome {
         budget: u64,
         density: impl Fn(usize, DVec2) -> f32 + Sync,
     ) -> Result<EcotopePlacement, EcotopeError> {
-        let offers: Vec<_> = self.offers(region).collect();
+        let biome = PoolSizes::of_biomes([self]).biome(self);
+        let offers: Vec<_> = biome.offers(region).collect();
         place_weighted(
             &offers,
             request,
@@ -242,7 +245,8 @@ impl Biome {
         terrain: &Terrain,
         request: PlacementInput<'_>,
     ) -> Result<EcotopePlacement, EcotopeError> {
-        let offers: Vec<_> = self.offers(terrain.region().id).collect();
+        let biome = PoolSizes::of_biomes([self]).biome(self);
+        let offers: Vec<_> = biome.offers(terrain.region().id).collect();
         let fields = transitions(&offers)?;
         let request = PlacementInput {
             ground: terrain,

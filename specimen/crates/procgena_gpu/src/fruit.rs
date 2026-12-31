@@ -12,13 +12,12 @@ pub fn plan(spec: &Specimen, out: &mut Plan, lower: bool) -> Result<(), String> 
     } else {
         spec.options::<FruitRecipe>()?
     };
-    let seed = o.specimen_id(o.default_seed, 0).seed();
     let detail = if lower {
         o.game_level.lower()
     } else {
         o.game_level
     };
-    let req = Request::new(&o, seed, detail)?;
+    let req = Request::new(&o, o.default_seed, detail)?;
     out.data = req.controls;
     out.count = req.triangles;
     out.growth = Some(Growth {

@@ -3,7 +3,7 @@
 use crate::recipes::{builtin_library, kinds};
 use procgena_core::library::{Change, Library, LoadError, Problem, check_namespace, recipe_path};
 use procgena_core::recipe::{Document, RecipeFileError};
-use procgena_core::{CHILD_KEY_MAX_LEN, ChildKey};
+use procgena_core::{CHILD_KEY_MAX_LEN, ChildKey, DEFAULT_BASE_SEED};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::hash::{DefaultHasher, Hasher};
@@ -34,6 +34,11 @@ pub struct Manifest {
     pub id: String,
     /// The project's display name.
     pub name: String,
+    /// The base seed of everything in the project: the shapes of its plants
+    /// and stones, and its Worlds. [`DEFAULT_BASE_SEED`] if the file gives
+    /// none.
+    #[serde(default, skip_serializing_if = "is_default_base")]
+    pub base_seed: u32,
     /// The author's version of the project, in any form.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
@@ -54,6 +59,11 @@ pub struct Manifest {
     /// `biome/alpine`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub roots: Vec<String>,
+}
+
+/// Whether a project file can leave out the base seed `seed`.
+fn is_default_base(seed: &u32) -> bool {
+    *seed == DEFAULT_BASE_SEED
 }
 
 /// Why a project could not be opened or a recipe could not be saved.
@@ -170,6 +180,7 @@ impl Project {
             format: FORMAT,
             id: id.to_owned(),
             name: name.to_owned(),
+            base_seed: DEFAULT_BASE_SEED,
             version: None,
             description: None,
             licence: None,
@@ -179,8 +190,7 @@ impl Project {
         };
         let recipes = root.join("recipes");
         std::fs::create_dir_all(&recipes).map_err(io(&recipes))?;
-        let text = serde_saphyr::to_string(&manifest).expect("a manifest always writes as YAML");
-        write_file(&root.join(MANIFEST), &text)?;
+        write_file(&root.join(MANIFEST), &manifest_text(&manifest))?;
         write_file(&root.join(".gitignore"), GITIGNORE)?;
         Self::open(root)
     }
@@ -197,23 +207,7 @@ impl Project {
     /// a project file of [`FORMAT`] or its `id` can't be a namespace, such
     /// as `builtin`.
     pub fn open(root: &Path) -> Result<Self, ProjectError> {
-        let path = root.join(MANIFEST);
-        let text = std::fs::read_to_string(&path).map_err(|error| ProjectError::Io {
-            path: path.clone(),
-            error,
-        })?;
-        let manifest: Manifest =
-            serde_saphyr::from_str(&text).map_err(|error| ProjectError::Manifest {
-                message: error.to_string(),
-            })?;
-        if manifest.format != FORMAT {
-            return Err(ProjectError::Manifest {
-                message: format!(
-                    "format {} is not one this studio reads; it reads format {FORMAT}",
-                    manifest.format
-                ),
-            });
-        }
+        let manifest = read_manifest(root)?;
         let mut library = builtin_library();
         library
             .set_namespace(&manifest.id)
@@ -253,6 +247,26 @@ impl Project {
     /// The project's `procgena.yml`.
     pub fn manifest(&self) -> &Manifest {
         &self.manifest
+    }
+
+    /// Changes the project's [base seed](Manifest::base_seed) and saves it in
+    /// `procgena.yml`. The file is written whole: comments and layout it had
+    /// are lost.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectError::Io`] or [`ProjectError::Manifest`] if
+    /// `procgena.yml` can't be read or written. The base seed is unchanged
+    /// then.
+    pub fn set_base_seed(&mut self, base_seed: u32) -> Result<(), ProjectError> {
+        // Keep what another program has changed in the file.
+        let manifest = Manifest {
+            base_seed,
+            ..read_manifest(&self.root)?
+        };
+        write_file(&self.root.join(MANIFEST), &manifest_text(&manifest))?;
+        self.manifest.base_seed = base_seed;
+        Ok(())
     }
 
     /// The folder containing the loaded project's recipes.
@@ -428,6 +442,31 @@ impl Project {
         self.stamps = stamps(self.recipes());
         Ok(path)
     }
+}
+
+/// Reads the project file in the folder `root`.
+fn read_manifest(root: &Path) -> Result<Manifest, ProjectError> {
+    let path = root.join(MANIFEST);
+    let text =
+        std::fs::read_to_string(&path).map_err(|error| ProjectError::Io { path, error })?;
+    let manifest: Manifest =
+        serde_saphyr::from_str(&text).map_err(|error| ProjectError::Manifest {
+            message: error.to_string(),
+        })?;
+    if manifest.format != FORMAT {
+        return Err(ProjectError::Manifest {
+            message: format!(
+                "format {} is not one this studio reads; it reads format {FORMAT}",
+                manifest.format
+            ),
+        });
+    }
+    Ok(manifest)
+}
+
+/// The text of the project file that holds `manifest`.
+fn manifest_text(manifest: &Manifest) -> String {
+    serde_saphyr::to_string(manifest).expect("a manifest always writes as YAML")
 }
 
 /// Writes `text` to `path`, making its folder if needed, through a

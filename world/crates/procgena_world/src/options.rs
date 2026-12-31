@@ -29,10 +29,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorldOptions {
-    /// The base seed. Everything in the World comes from it: the regions,
-    /// the land, each region's Biome, where copies stand, and the shapes of
-    /// the specimens they draw. The same seed and settings always give the
-    /// same World. See [`World::seeds`](crate::World::seeds).
+    /// The World's own seed. The regions, the land, each region's Biome and
+    /// where copies stand come from it, together with the project's base
+    /// seed. The shapes of the plants and stones come from the base seed
+    /// alone. See [`World::seeds`](crate::World::seeds).
     pub seed: u32,
     /// How much the World stretches its landscape: see [`WorldScale`].
     pub scale: WorldScale,
@@ -820,6 +820,20 @@ impl std::error::Error for WorldOptionsError {
 }
 
 impl WorldOptions {
+    /// The keys of the Biomes a region can get: those of the pins, and of
+    /// the weighted selection or else the rules and the fallback.
+    pub(crate) fn biome_keys(&self) -> BTreeSet<&str> {
+        let mut keys: BTreeSet<_> = self.pins.iter().map(|pin| &*pin.biome).collect();
+        match &self.biome_selection {
+            Some(selection) => keys.extend(selection.suitability.keys().map(String::as_str)),
+            None => {
+                keys.extend(self.biomes.rules.iter().map(|rule| &*rule.biome));
+                keys.insert(&self.biomes.fallback);
+            }
+        }
+        keys
+    }
+
     /// Checks every setting and returns the first one out of range. Biome
     /// keys are not checked here: a [`World`](crate::World) checks them
     /// against the Biomes it is given.

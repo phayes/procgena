@@ -52,8 +52,7 @@ impl PoolId {
 /// can be keyed by it (with the detail level added for meshes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SpecimenId {
-    /// The base seed (see [`WorldSeeds`](crate::WorldSeeds)), or the asset's
-    /// `default_seed` when it is built on its own, outside any World. All
+    /// The project's base seed (see [`WorldSeeds`](crate::WorldSeeds)). All
     /// Worlds of one base seed share their specimens.
     pub base_seed: u32,
     /// The pool the specimen belongs to.

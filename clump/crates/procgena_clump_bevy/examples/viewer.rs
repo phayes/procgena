@@ -335,7 +335,7 @@ fn show_host(
             oak.flora.recipe.radius = 0.28;
             oak.flora.recipe.height_mode = "legacy".into();
             let id = oak.flora.specimen_id(viewer.host_seed, 0);
-            oak.flora.default_seed = procgena_flora::slot_seed(id.seed());
+            oak.flora = oak.flora.grown_as(id);
 
             // Use the same seed and detail as the visible batch. Keep the
             // attachment surface in GPU memory, including its draw count.

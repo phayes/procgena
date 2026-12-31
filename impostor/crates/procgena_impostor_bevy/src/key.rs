@@ -169,7 +169,8 @@ impl ImpostorKey {
     /// its own, its settings' `default_seed`.
     ///
     /// `extra` holds every other input that changes the picture: the detail
-    /// level baked, texture choices, a revision number raised whenever the
+    /// level baked, texture choices, the project's base seed if the picture
+    /// shows a plant's twigs or their leaf pictures, a revision number raised whenever the
     /// generator's CPU code changes the result, and the
     /// [`shader_fingerprint`] of the shaders that generate it and that its
     /// bake copies draw with. The impostor crate's own bake version and bake

@@ -19,6 +19,7 @@ use super::library::settle_links;
 use super::{Dialog, Editor, FLORA_SEEDS, seed_offset};
 use crate::preview::{Mode, Preview, View};
 use crate::recipes::{RecipeId, TERRAIN, family, kinds, metadata, validate};
+use bevy_egui::egui::containers::menu::{MenuButton, MenuConfig};
 use bevy_egui::egui::{self, *};
 use procgena_core::library::{Layer, Reference};
 use procgena_gpu::Specimen;
@@ -170,6 +171,32 @@ impl Editor {
         }
     }
 
+    /// Edits the open project's base seed. Each change is saved at once.
+    fn base_seed_setting(&mut self, ui: &mut Ui) {
+        let before = self.library.base_seed();
+        let mut seed = before;
+        ui.horizontal(|ui| {
+            ui.label("Base seed").on_hover_text(
+                "The shapes of all plants and stones in this project come from this number, \
+                 and so do its Worlds. Saved in procgena.yml",
+            );
+            ui.add(
+                DragValue::new(&mut seed)
+                    .speed(1.)
+                    .update_while_editing(false),
+            );
+            if ui.button("Reroll").clicked() {
+                seed = next_seed(seed);
+            }
+        });
+        if seed != before
+            && let Some(project) = &mut self.library.project
+            && let Err(error) = project.set_base_seed(seed)
+        {
+            self.library.note = error.to_string();
+        }
+    }
+
     fn bar(&mut self, ui: &mut Ui, preview: &Preview, narrow: bool) {
         ui.horizontal_centered(|ui| {
             if ui.available_width() > 820. {
@@ -188,9 +215,12 @@ impl Editor {
                 .chars()
                 .take(if narrow { 9 } else { 18 })
                 .collect::<String>();
-            ui.menu_button(title, |ui| {
+            // Clicks on the base seed leave the menu open.
+            let stay = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+            MenuButton::new(title).config(stay).ui(ui, |ui| {
                 if !path.is_empty() {
                     ui.weak(&path);
+                    self.base_seed_setting(ui);
                     ui.separator();
                 }
                 if ui.button("Open project…").clicked() {
@@ -774,6 +804,72 @@ mod tests {
             opened.open_key("flora", "alley_oak", false).saved.seed(),
             704
         );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn the_project_menu_sets_the_base_seed() {
+        let folder = std::env::temp_dir().join(format!("studio-base-seed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        drop(super::super::project::Project::create(&folder, "seeded", "Seeded").unwrap());
+        let mut editor = Editor::new(Library::open(Some(&folder)));
+        let ctx = Context::default();
+        theme(&ctx);
+        let preview = Preview::new(&mut Default::default(), &mut Default::default());
+        let frame = |editor: &mut Editor, events| {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440., 900.))),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |_| {
+                editor.visible.clear();
+                editor.show(&ctx, &preview);
+            });
+            output.textures_delta.clear();
+            // Every text with its middle.
+            let texts = output.shapes.into_iter().filter_map(|s| match &s.shape {
+                Shape::Text(t) => {
+                    let at = t.visual_bounding_rect().center();
+                    Some((t.galley.text().to_owned(), at))
+                }
+                _ => None,
+            });
+            texts.collect::<Vec<_>>()
+        };
+        let click = |editor: &mut Editor, pos| {
+            for pressed in [true, false] {
+                let button = Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                };
+                frame(editor, vec![Event::PointerMoved(pos), button]);
+            }
+            frame(editor, vec![]);
+            frame(editor, vec![])
+        };
+
+        // Open the project's menu, and reroll its base seed.
+        frame(&mut editor, vec![]);
+        let texts = frame(&mut editor, vec![]);
+        let menu = texts.iter().find(|(text, _)| text == "Seeded").unwrap().1;
+        let texts = click(&mut editor, menu);
+        let label = texts.iter().find(|(text, _)| text == "Base seed").unwrap().1;
+        let reroll = texts
+            .iter()
+            .find(|(text, at)| text == "Reroll" && (at.y - label.y).abs() < 5.)
+            .unwrap()
+            .1;
+        assert_eq!(editor.library.base_seed(), 0);
+        click(&mut editor, reroll);
+        let seed = editor.library.base_seed();
+        assert_eq!(seed, next_seed(0));
+
+        // It is saved with the project, and no recipe has changed.
+        assert!(!editor.library.dirty());
+        assert_eq!(Library::open(Some(&folder)).base_seed(), seed);
         std::fs::remove_dir_all(folder).unwrap();
     }
 

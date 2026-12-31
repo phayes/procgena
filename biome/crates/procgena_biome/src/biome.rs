@@ -19,8 +19,7 @@ use serde_json::Value;
 /// A Biome doesn't store a seed. Pass the World seed each time you resolve
 /// its Terrain with [`terrain_options`](Self::terrain_options) or build it
 /// with [`build`](Self::build). To build a recipe's Biome on its own, use the
-/// recipe's [`default_seed`](crate::BiomeRecipe::default_seed) as the base
-/// seed: [`WorldSeeds::new`](procgena_core::WorldSeeds::new) gives the World
+/// recipe's [`default_seed`](crate::BiomeRecipe::default_seed) as the World
 /// seed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Biome {

@@ -6,6 +6,7 @@
 // long axis, positive to the right.
 
 import package::flora_paint_common::p;
+import package::flora_sprig_seeds::{stream_unit, SPRAYS};
 
 // Values of `p.spray.form`.
 const SINGLE_LEAF: u32 = 1u;
@@ -86,8 +87,5 @@ fn spray_bow(leaf: SprayLeaf, i: u32, t: f32) -> f32 {
 
 // A random number from 0 to 1 for leaf `i` of a picture. `draw` picks one of several.
 fn spray_random(i: u32, tile: u32, draw: u32) -> f32 {
-    var x = ((i + 1u) * 0x9e3779b1u) ^ ((tile * 8u + draw) * 0x85ebca77u);
-    x = (x ^ (x >> 15u)) * 0xc2b2ae3du;
-    x = (x ^ (x >> 13u)) * 0x27d4eb2fu;
-    return f32((x ^ (x >> 16u)) >> 8u) / 16777216.0;
+    return stream_unit(SPRAYS, (i << 8u) + tile * 8u + draw);
 }

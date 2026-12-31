@@ -6,6 +6,7 @@ use super::project::Project;
 use crate::preview::SavedPicture;
 use crate::recipes::{Biomes, RecipeId, builtin_library, resolve, validate};
 use procgena_biome::BiomeRecipe;
+use procgena_core::DEFAULT_BASE_SEED;
 use procgena_core::derived::DerivedStore;
 use procgena_core::library::{
     Entry, Layer, Library as CoreLibrary, Query, SearchIndex, Searchable, link_parts,
@@ -503,6 +504,13 @@ impl Library {
             self.drafts.insert(id.clone(), Draft::new(entry, specimen));
         }
         Ok(self.drafts.get_mut(id).unwrap())
+    }
+
+    /// The open project's base seed, or the default one when no project is
+    /// open.
+    pub fn base_seed(&self) -> u32 {
+        let project = self.project.as_ref();
+        project.map_or(DEFAULT_BASE_SEED, |p| p.manifest().base_seed)
     }
 
     /// Where the picture of the recipe `id`'s saved settings `spec` is kept:

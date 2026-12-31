@@ -455,10 +455,14 @@ fn batches(
             kind: asset.kind(),
             value: std::sync::Arc::new(asset.settings()),
         };
+        let item = item.seeded(gathered.seed);
         Instances {
             cover: layer.algorithm == Algorithm::Cover,
             flora_id: gathered.flora_id,
-            item: item.seeded(gathered.seed),
+            item: match gathered.flora_id {
+                Some(id) => item.with_base_seed(id.base_seed),
+                None => item,
+            },
             label: format!("{label} / {}", key.entry),
             copies: gathered.copies,
         }

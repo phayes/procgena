@@ -2335,7 +2335,7 @@ mod tests {
                 entry.placement.variants = variants;
             }
             let area = PlacementArea::new(DVec2::new(-40., 25.), Vec2::splat(48.));
-            let placed = ecotope.place_flat(area, 5).unwrap();
+            let placed = ecotope.place_flat(area, 5, 0).unwrap();
             let mut copies = 0;
             for layer in placed.layers() {
                 let grid = Lattice::new(layer.settings.cell);
@@ -2559,7 +2559,7 @@ mod tests {
         let place = || {
             let input = PlacementInput::new(&ground, area, 5);
             [
-                copies(recipe.ecotope.place_flat(area, 5).unwrap()),
+                copies(recipe.ecotope.place_flat(area, 5, 0).unwrap()),
                 copies(recipe.ecotope.place(&input).unwrap()),
             ]
         };
@@ -2614,7 +2614,7 @@ mod tests {
         // Span several tiles to exercise index sharing.
         let area = PlacementArea::new(DVec2::new(-31., 1000.5), Vec2::new(100., 12.));
         let wider = PlacementArea::new(area.centre, area.size + 40.);
-        let solids = ecotope.place_flat(wider, 5).unwrap();
+        let solids = ecotope.place_flat(wider, 5, 0).unwrap();
         let known = CachedFootprints::from_placement(&solids);
         let excluded: Footprints = (0..40)
             .map(|i| Disc {
@@ -2824,12 +2824,12 @@ mod tests {
         library.load_assets(&assets_dir()).unwrap();
         let recipe: Arc<EcotopeRecipe> = library.resolve("boulder_field").unwrap();
         let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(48.));
-        let placed = recipe.ecotope.place_flat(area, 5).unwrap();
+        let placed = recipe.ecotope.place_flat(area, 5, 0).unwrap();
         let priorities: BTreeSet<_> = placed.layers().iter().map(|l| l.priority()).collect();
         assert!(priorities.len() >= 3);
 
         WAITS.set(0);
-        recipe.ecotope.place_flat(area, 5).unwrap();
+        recipe.ecotope.place_flat(area, 5, 0).unwrap();
         assert_eq!(WAITS.get(), 1);
 
         // Reading a grid and a mask adds no waits.

@@ -56,6 +56,9 @@ impl BlendedLand {
     /// region. It is called often and from several threads, and must always
     /// give a region the same Biome.
     ///
+    /// If several Biomes share recipes, size their pools together first: see
+    /// [`PoolSizes`](crate::PoolSizes).
+    ///
     /// # Errors
     ///
     /// If the graph's border warp is out of range.
