@@ -1006,8 +1006,8 @@ in `procgena_core::chain`.
   deadwood and plant generation use compute in Studio and native clients.
   Native queries and exports can request a bulk readback.
 - Terrain compute samples planned fields and builds land and water meshes.
-  Boundaries share metre samples through level 4. Coarser transitions
-  use skirts. Check constrained shorelines and parent features across
+  Chunks of the same level share their borders exactly, and skirts cover
+  the step where levels meet. Check constrained shorelines and parent features across
   levels. Regional planning and scalar queries still run on the host.
   The reference meshers are available for development comparisons.
 - Compare full and reduced meshes, bounds, placement, materials, collision

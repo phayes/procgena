@@ -37,8 +37,8 @@ pub struct Hit {
     /// corners are, as CPU lookups do.
     pub face: u32,
     /// The revision of the mesh that answered, or 0 if there is none: no
-    /// ground is loaded there, or the point is outside the chunk. The other
-    /// fields mean nothing then.
+    /// ground is loaded there, or the point is outside the chunk or isn't
+    /// finite. The other fields mean nothing then.
     pub revision: u32,
     /// How many triangles were tested for this point.
     pub tested: u32,

@@ -142,10 +142,17 @@ fn precedes(f: u32, g: u32) -> bool {
     return c < 0;
 }
 
+// Whether both coordinates are finite. This reads their bits, since a
+// compiler may assume that no float is NaN and drop a comparison of floats.
+fn finite(p: vec2f) -> bool {
+    return all((bitcast<vec2u>(p) & vec2u(0x7f800000u)) != vec2u(0x7f800000u));
+}
+
 // The ground under p, in the chunk's local metre frame. A miss carries
-// revision zero. A point on an edge or corner goes to the first triangle
-// sharing it in canonical order.
+// revision zero, as does a point that isn't finite. A point on an edge or
+// corner goes to the first triangle sharing it in canonical order.
 fn find(p: vec2f) -> Hit {
+    if !finite(p) { return Hit(); }
     let side = lookup.side;
     let at = vec2u(clamp(floor(p*f32(side)/lookup.width),vec2f(0.),vec2f(f32(side-1u))));
     let square = at.y*side + at.x;

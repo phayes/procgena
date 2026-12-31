@@ -17,19 +17,34 @@ use crate::levels::chunks_near;
 /// from every camera, a rolling stone. Each
 /// [`TerrainStream`](crate::TerrainStream) then builds the finest chunks
 /// (level 0) within `radius` of the entity and holds them in its
-/// [`CollisionGround`]. They are built before any chunk that is only
-/// needed for drawing, and graphics quality doesn't change them.
+/// [`CollisionGround`]. Graphics quality doesn't change them.
 ///
 /// Building takes a while. Until a chunk is there, queries report it as
 /// not loaded. Hold a new entity still until its ground has come, and make
-/// `radius` wide enough for how fast it moves.
+/// `radius` wide enough for how fast it moves. The chunks nearest to an
+/// anchor come first, and they take turns with the chunks needed for
+/// drawing, so a wide radius slows the drawn ground down as well.
+///
+/// When a stream's ground is replaced, the old ground stays until the new
+/// is built. Where the ground is drawn too, what is drawn and what is
+/// collided with change in the same frame, so a wide radius there makes the
+/// new ground appear later.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 #[require(Transform)]
 pub struct CollisionAnchor {
     /// How far around the entity ground is kept, in metres, measured across
-    /// the ground. At 0, that is the chunk under the entity. An anchor
-    /// whose radius or position isn't finite is ignored.
+    /// the ground. At 0 or less, that is only the chunk under the entity.
+    /// Anything above [`MAX_RADIUS`](Self::MAX_RADIUS) counts as that, with
+    /// a warning the first time. An anchor whose radius or position isn't
+    /// finite is ignored.
     pub radius: f32,
+}
+
+impl CollisionAnchor {
+    /// The widest [`radius`](Self::radius), in metres. One anchor then
+    /// keeps about 870 chunks, which take about 200 MB of GPU memory, and
+    /// twice that once points are looked up in all of them.
+    pub const MAX_RADIUS: f32 = 1024.0;
 }
 
 /// The ground a [`TerrainStream`](crate::TerrainStream) holds for
@@ -49,6 +64,11 @@ pub struct CollisionAnchor {
 /// Positions are in the stream's own frame, which is the world's unless you
 /// move the stream. Ground that isn't loaded is reported as missing, never
 /// as empty space.
+///
+/// The ways of asking agree closely, but not exactly. Ray casts and
+/// triangles are within 5 mm of what the GPU finds. `sample` also rounds the
+/// point to whole centimetres, so it can be about 12 mm off on a 45° slope,
+/// and more on steeper ground.
 ///
 /// These are the triangles drawn wherever level 0 is drawn. Farther from
 /// the camera the drawn ground is coarser, so it can lie a little above or
@@ -106,15 +126,24 @@ pub struct CollisionGroundChanged {
 
 /// The level-0 chunks needed by `anchors`, each a position (x and z) and a
 /// radius, keeping those in `previous` until they are a little past it.
+/// Warns once in the app's life if a radius is over the limit.
 pub(crate) fn chunks_around(
     anchors: &[(DVec2, f32)],
     previous: &BTreeSet<ChunkKey>,
 ) -> BTreeSet<ChunkKey> {
     let mut chunks = BTreeSet::new();
     for &(p, radius) in anchors {
-        // A radius of 0 still takes the chunk under the anchor.
-        let radius = f64::from(radius.max(f32::MIN_POSITIVE));
-        chunks_near(0, p, radius, previous, &mut chunks);
+        // Any radius takes the chunk under the anchor.
+        chunks.insert(ChunkKey::containing(p, 0));
+        if radius <= 0.0 {
+            continue;
+        }
+
+        let most = CollisionAnchor::MAX_RADIUS;
+        if radius > most {
+            warn_once!("a collision anchor's radius of {radius} m counts as {most} m, the widest");
+        }
+        chunks_near(0, p, radius.min(most).into(), previous, &mut chunks);
     }
     chunks
 }
@@ -132,6 +161,10 @@ mod tests {
         let one = chunks_around(&[(DVec2::new(5000.0, -10.0), 0.0)], &none);
         assert_eq!(one, BTreeSet::from([under(5000.0, -10.0)]));
 
+        // Also exactly on a corner that four chunks share.
+        let corner = chunks_around(&[(DVec2::ZERO, 0.0)], &none);
+        assert_eq!(corner, BTreeSet::from([under(0.0, 0.0)]));
+
         // Two anchors far apart get ground each, and none between.
         let (a, b) = (DVec2::new(32.0, 32.0), DVec2::new(9632.0, 32.0));
         let both = chunks_around(&[(a, 40.0), (b, 0.0)], &none);
@@ -143,5 +176,17 @@ mod tests {
         let west = under(-1.0, 32.0);
         assert!(!chunks_around(&[(moved, 34.0)], &none).contains(&west));
         assert!(chunks_around(&[(moved, 34.0)], &both).contains(&west));
+    }
+
+    #[test]
+    fn a_radius_past_the_limit_counts_as_the_limit() {
+        let none = BTreeSet::new();
+        let at = DVec2::new(10.0, 20.0);
+        let most = chunks_around(&[(at, CollisionAnchor::MAX_RADIUS)], &none);
+        assert!((800..1000).contains(&most.len()), "{}", most.len());
+        for radius in [1025.0, 10_000.0, f32::MAX] {
+            let chunks = chunks_around(&[(at, radius)], &none);
+            assert_eq!(chunks.len(), most.len(), "at {radius} m");
+        }
     }
 }

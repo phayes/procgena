@@ -674,26 +674,6 @@ fn stream_chunks(
             state.stream.finish(key, started_in, built);
         }
 
-        // Hand over the collision ground that changed.
-        if let Some(held) = state.stream.hold() {
-            for &key in &held.removed {
-                collision.tins.remove(key);
-                collision.chunks.remove(key);
-            }
-            let added: Vec<ChunkKey> = held.added.iter().map(|(key, _)| *key).collect();
-            for (_, read) in held.added {
-                collision.tins.insert(Arc::clone(&read.index));
-                if let Some(chunk) = &read.chunk {
-                    collision.chunks.insert(Arc::clone(chunk));
-                }
-            }
-            collision_changes.write(CollisionGroundChanged {
-                stream: entity,
-                removed: held.removed,
-                added,
-            });
-        }
-
         // Queue the chunks still wanted, in the order wanted now; the
         // builds still waiting from last frame are chosen again with them.
         for (key, started_in) in state.reads.cancel() {
@@ -750,7 +730,30 @@ fn stream_chunks(
                 state.entities.insert(key, chunk);
                 state.skirts.insert(key, skirt);
             };
-        let Some(swap) = state.stream.swap() else {
+        let swap = state.stream.swap();
+
+        // Hand over the collision ground that changed. New ground is drawn
+        // and collided with from the same frame, so this follows the swap.
+        if let Some(held) = state.stream.hold() {
+            for &key in &held.removed {
+                collision.tins.remove(key);
+                collision.chunks.remove(key);
+            }
+            let added: Vec<ChunkKey> = held.added.iter().map(|(key, _)| *key).collect();
+            for (_, read) in held.added {
+                collision.tins.insert(Arc::clone(&read.index));
+                if let Some(chunk) = &read.chunk {
+                    collision.chunks.insert(Arc::clone(chunk));
+                }
+            }
+            collision_changes.write(CollisionGroundChanged {
+                stream: entity,
+                removed: held.removed,
+                added,
+            });
+        }
+
+        let Some(swap) = swap else {
             update_progress(state, &mut progress);
             continue;
         };
@@ -885,7 +888,7 @@ mod tests {
 
     use bevy::asset::AssetPlugin;
     use bevy::time::TimeUpdateStrategy;
-    use procgena_terrain::tin::GroundSurface;
+    use procgena_terrain::tin::{GroundSample, GroundSurface};
     use procgena_terrain::{
         Boundary, ChunkDetail, ChunkSource, Elevation, FeatureLevel, MIN_EDGE, Region,
         RegionGraphOptions, RegionId, TerrainGenerator, TerrainRecipe, WorldTerrain,
@@ -1203,14 +1206,24 @@ mod tests {
         let _streaming = streaming();
         let mut app = app();
         let stream = app.world_mut().spawn(TerrainStream::terrain(hills())).id();
-        app.world_mut()
-            .spawn((TerrainViewer, Transform::from_xyz(0.0, 40.0, 0.0)));
+        app.world_mut().spawn((
+            TerrainViewer,
+            CollisionAnchor { radius: 80.0 },
+            Transform::from_xyz(0.0, 40.0, 0.0),
+        ));
         let before = settle(&mut app, 3000);
         let mut chunks = app.world_mut().query::<(Entity, &TerrainChunk)>();
         let old: Vec<Entity> = chunks.iter(app.world()).map(|(e, _)| e).collect();
+        let solid = |app: &App| {
+            let ground = app.world().get::<CollisionGround>(stream).unwrap();
+            ground.tins.clone()
+        };
+        let old_solid = solid(&app);
+        assert!(old_solid.len() > 4);
 
         // New ground: every chunk is replaced once the new ones can be
-        // drawn, never side by side with the old.
+        // drawn, never side by side with the old. The ground collided with
+        // changes in the same frame, and none of it goes missing.
         app.world_mut()
             .entity_mut(stream)
             .insert(TerrainStream::terrain(hills()));
@@ -1222,6 +1235,13 @@ mod tests {
             let some_old = entities.iter().any(|e| old.contains(e));
             let some_new = entities.iter().any(|e| !old.contains(e));
             mixed |= some_old && some_new;
+            let now = solid(&app);
+            assert_eq!(now.len(), old_solid.len());
+            for index in now.iter() {
+                let key = index.chunk().key;
+                let is_old = Arc::ptr_eq(index, old_solid.get(key).unwrap());
+                assert_eq!(is_old, some_old, "{key} is not the ground drawn");
+            }
             let progress = *app
                 .world_mut()
                 .query::<&TerrainProgress>()
@@ -1570,10 +1590,11 @@ mod tests {
             .collect()
     }
 
-    /// The height of `triangles` under `(x, z)`, by checking every one that
-    /// isn't upright, as a skirt's are.
-    fn height_of(triangles: &[[DVec3; 3]], x: f64, z: f64) -> f64 {
-        let p = DVec2::new(x, z);
+    /// The height of `triangles` under `p`, and how steeply they rise there
+    /// (1 is 45°), by checking every one that isn't upright, as a skirt's
+    /// are.
+    fn height_of(triangles: &[[DVec3; 3]], p: DVec2) -> (f64, f64) {
+        let DVec2 { x, y: z } = p;
         for [a, b, c] in triangles {
             let normal = (*b - *a).cross(*c - *a);
             let inside = [(a, b), (b, c), (c, a)].into_iter().all(|(u, v)| {
@@ -1581,10 +1602,16 @@ mod tests {
                 DVec2::new(p.x - u.x, p.y - u.z).perp_dot(side) >= -1e-9
             });
             if normal.y > 1e-6 && inside {
-                return a.y - ((x - a.x) * normal.x + (z - a.z) * normal.z) / normal.y;
+                let height = a.y - ((x - a.x) * normal.x + (z - a.z) * normal.z) / normal.y;
+                return (height, slope_of(normal));
             }
         }
         panic!("no triangle over ({x}, {z})");
+    }
+
+    /// How steeply ground with this upward normal rises: 1 is 45°.
+    fn slope_of(normal: DVec3) -> f64 {
+        normal.x.hypot(normal.z) / normal.y
     }
 
     #[test]
@@ -1628,8 +1655,9 @@ mod tests {
 
         let (mut collided, mut coarse) = (0, 0);
         let mut tested: Vec<u32> = Vec::new();
-        // The largest difference from the drawn triangles, by who answers.
-        let mut worst: BTreeMap<&str, f64> = BTreeMap::new();
+        // The largest difference from the drawn triangles, by who answers,
+        // and the most any came to as a share of what it may be off by.
+        let mut worst: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
         for (chunk, mesh, place) in chunks.iter(app.world()) {
             let key = chunk.key;
             let index = drawn.get(key).unwrap();
@@ -1660,30 +1688,54 @@ mod tests {
             // Whole centimetres: a grid over the chunk with its sides and
             // corners, and points along every side.
             let width = (key.size() * 100.0) as i64;
-            let mut points: Vec<(i64, i64)> = (0..=23)
+            let mut whole: Vec<(i64, i64)> = (0..=23)
                 .flat_map(|j| (0..=23).map(move |i| (i * width / 23, j * width / 23)))
                 .collect();
             for i in 0..=150 {
                 let along = i * width / 150;
-                points.extend([(along, 0), (along, width), (0, along), (width, along)]);
+                whole.extend([(along, 0), (along, width), (0, along), (width, along)]);
             }
-            let world: Vec<DVec2> = points
-                .iter()
-                .map(|&(x, z)| key.min_corner() + DVec2::new(x as f64, z as f64) / 100.0)
+            let whole: Vec<DVec2> = whole
+                .into_iter()
+                .map(|(x, z)| DVec2::new(x as f64, z as f64) / 100.0)
                 .collect();
+            // Then the same points moved by nearly half a centimetre each
+            // way, but kept in the chunk.
+            let off = [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)];
+            let moved = whole.iter().enumerate().map(|(i, &p)| {
+                let by = 0.0049 * DVec2::from(off[i % 4]);
+                (p + by).clamp(DVec2::ZERO, DVec2::splat(key.size()))
+            });
+            let points: Vec<DVec2> = whole.iter().copied().chain(moved).collect();
+            let world: Vec<DVec2> = points.iter().map(|&p| key.min_corner() + p).collect();
             let held = collision.tins.get(key).is_some();
             let hits = held.then(|| gpu_lookup(&app, &collision, &world));
             coarse += usize::from(key.level > 0);
             collided += usize::from(held);
             for (i, &p) in world.iter().enumerate() {
-                let (x, z) = (points[i].0 as f64 / 100.0, points[i].1 as f64 / 100.0);
-                let seen = height_of(&visible, x, z);
-                let mut compare = |who, height: f64| {
-                    let gap = worst.entry(who).or_default();
-                    *gap = gap.max((height - seen).abs());
+                let (seen, slope) = height_of(&visible, points[i]);
+                let mut compare = |who, height: f64, allowed: f64| {
+                    let gap = (height - seen).abs();
+                    let worst = worst.entry(who).or_default();
+                    *worst = (worst.0.max(gap), worst.1.max(gap / allowed));
                 };
-                compare("the CPU lookup", index.sample(p).unwrap().height);
-                compare("the collider", height_of(&solid, x, z));
+                // The GPU reads the very triangles drawn. The CPU rounds
+                // their heights to whole centimetres, which is up to 5 mm,
+                // and its lookups round the point too: up to 7.1 mm across
+                // the ground, over whichever triangles lie there.
+                let (exact, rounded) = (0.001, 0.0055);
+                let lookup = |sample: &GroundSample| {
+                    let steepest = slope.max(slope_of(sample.normal));
+                    rounded
+                        + if i < whole.len() {
+                            0.0
+                        } else {
+                            0.0071 * steepest
+                        }
+                };
+                let sample = index.sample(p).unwrap();
+                compare("the CPU lookup", sample.height, lookup(&sample));
+                compare("the collider", height_of(&solid, points[i]).0, rounded);
 
                 // Collision answers where it is loaded: a neighbour owns
                 // the chunk's far sides.
@@ -1691,12 +1743,13 @@ mod tests {
                 let sample = collision.tins.sample(p);
                 assert_eq!(hits[i].revision != 0, sample.is_some(), "{p}");
                 let Some(sample) = sample else { continue };
-                compare("the GPU lookup", hits[i].height.into());
+                assert_eq!(sample.chunk, ChunkKey::containing(p, 0), "{p}");
+                compare("the GPU lookup", hits[i].height.into(), exact);
                 tested.push(hits[i].tested);
-                compare("the collision ground", sample.height);
+                compare("the collision ground", sample.height, lookup(&sample));
                 let above = DVec3::new(p.x, seen + 50.0, p.y);
                 let ray = collision.tins.cast_ray(above, DVec3::NEG_Y, 100.0);
-                compare("a ray", ray.unwrap().unwrap().point.y);
+                compare("a ray", ray.unwrap().unwrap().point.y, rounded);
             }
         }
         eprintln!("largest differences in metres: {worst:?}");
@@ -1709,15 +1762,8 @@ mod tests {
         );
         assert!(collided > 5 && coarse > 5);
 
-        // The GPU reads the very triangles drawn. The CPU rounds their
-        // heights to whole centimetres.
-        for (who, gap) in worst {
-            let allowed = if who == "the GPU lookup" {
-                0.001
-            } else {
-                0.0055
-            };
-            assert!(gap < allowed, "{who} is up to {gap} m off");
+        for (who, (gap, share)) in worst {
+            assert!(share < 1.0, "{who} is up to {gap} m off");
         }
     }
 

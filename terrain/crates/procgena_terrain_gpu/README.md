@@ -56,9 +56,14 @@ that collides with the ground, in `CollisionGround::chunks`.
 
 There is one ground: lookups read the same triangles that are drawn, and
 `capture` copies those triangles to the CPU unchanged. A point on an edge
-shared by several triangles goes to the same one on the CPU and the GPU.
-The CPU's lookups (`TinIndex`) round heights to whole centimetres, so they
-can differ from the GPU's by up to 5 mm.
+shared by several triangles goes to the same one on the CPU and the GPU,
+if it is at whole centimetres.
+
+The CPU's copy rounds heights to whole centimetres, so its ray casts and
+colliders can be up to 5 mm off the GPU's heights. Its lookups (`TinIndex`)
+round the point to whole centimetres too, which adds up to 7 mm on a 45°
+slope: about 12 mm in all there, and more on steeper ground. A point is
+never rounded into another chunk.
 
 ## Classifying committed geometry
 

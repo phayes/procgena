@@ -8,7 +8,7 @@ use glam::{DVec2, DVec3};
 use crate::chunk::ChunkKey;
 
 use super::numeric::CM_PER_M;
-use super::surface::{BINS, GroundSample, ResidentTins, TinIndex, to_cm};
+use super::surface::{BINS, GroundSample, ResidentTins, TinIndex};
 
 /// How far, in metres, a crossing may lie outside a triangle or a chunk and
 /// still count, so rounding can't let a ray slip between two of them.
@@ -256,8 +256,7 @@ impl ResidentTins {
             let to = x.min(z).min(max_distance).max(from);
 
             // The chunk holding that square, from its middle.
-            let middle = lo + 0.5 * size;
-            let index = to_cm(middle).and_then(|(x, z)| self.owning(x, z));
+            let index = self.owning(lo + 0.5 * size);
             let index = index.ok_or(NotLoaded { chunk: square })?;
             let corner = index.chunk.key.min_corner();
             let local = origin - DVec3::new(corner.x, 0.0, corner.y);
@@ -287,14 +286,18 @@ impl ResidentTins {
 
     /// The triangles whose bounds, seen from above, reach the box from
     /// `min` to `max` (world x and z, metres), at any height. Use it to test
-    /// a shape of your own against the ground.
+    /// a shape of your own against the ground. A box that starts or ends
+    /// exactly on a chunk's border gets the loaded triangles on both sides
+    /// of it.
     ///
     /// Meant for loaded chunks that don't overlap: where a finer chunk lies
     /// over a coarser one, the coarser one's triangles can come too.
     ///
     /// # Errors
     ///
-    /// [`NotLoaded`] if any ground in the box isn't loaded.
+    /// [`NotLoaded`] if any ground in the box, its sides included, isn't
+    /// loaded. The ground on a border belongs to the chunk that starts
+    /// there.
     ///
     /// # Panics
     ///
@@ -309,18 +312,25 @@ impl ResidentTins {
             "a box needs finite corners in order"
         );
 
-        // The loaded chunks under the box, each once.
+        // The loaded chunks under the box, each once. A box starting on a
+        // border also touches the chunks before it, but the ground on the
+        // border isn't theirs, so they may be missing.
         let level = self.finest().unwrap_or(0);
         let size = ChunkKey::size_at(level);
         let first = ChunkKey::containing(min, level);
-        let last = ((max / size).ceil() - 1.0).as_i64vec2();
+        let last = ChunkKey::containing(max, level);
+        let touched = ((min / size).ceil() - 1.0).as_i64vec2();
         let mut chunks = BTreeSet::new();
-        for z in first.z..=last.y.max(first.z) {
-            for x in first.x..=last.x.max(first.x) {
+        for z in touched.y..=last.z {
+            for x in touched.x..=last.x {
                 let square = ChunkKey::new(x, z, level);
-                let middle = square.min_corner() + 0.5 * size;
-                let index = to_cm(middle).and_then(|(x, z)| self.owning(x, z));
-                chunks.insert(index.ok_or(NotLoaded { chunk: square })?.chunk.key);
+                match self.owning(square.min_corner() + 0.5 * size) {
+                    Some(index) => {
+                        chunks.insert(index.chunk.key);
+                    }
+                    None if x < first.x || z < first.z => {}
+                    None => return Err(NotLoaded { chunk: square }),
+                }
             }
         }
 

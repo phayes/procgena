@@ -311,6 +311,42 @@ fn lookups_follow_the_committed_mesh() {
 
 #[test]
 #[ignore = "requires a compute adapter"]
+fn points_that_are_not_finite_have_no_ground() {
+    let gpu = Gpu::new();
+    let source = Source::new(builtin::options("mountains"), 1);
+    let chunk = Chunk::new(&gpu.device, ChunkKey::new(0, 0, 0));
+    let bad = [f32::NAN, -f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+    let mut points: Vec<[f32; 2]> = bad
+        .into_iter()
+        .flat_map(|b| [[b, 5.0], [5.0, b], [b, b]])
+        .collect();
+    points.push([5.0, 5.0]);
+    let hits = gpu.build_and_query(&source, &chunk, 1, &points);
+    let (good, bad) = hits.split_last().unwrap();
+    assert_eq!(good.revision, 1);
+    for (hit, point) in bad.iter().zip(&points) {
+        assert_eq!(hit.revision, 0, "{point:?} found ground");
+    }
+
+    // Nor do they where the lookup finds each point's chunk.
+    let mut ground = ResidentChunks::default();
+    ground.insert(std::sync::Arc::new(chunk));
+    let world: Vec<DVec2> = points
+        .iter()
+        .map(|&p| glam::Vec2::from(p).as_dvec2())
+        .collect();
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    let lookup = GroundLookup::new(&gpu.device);
+    let hits = lookup.world(&mut encoder, &ground, &world).unwrap();
+    gpu.queue.submit([encoder.finish()]);
+    let hits = gpu.read::<Hit>(&hits);
+    let found = hits.iter().map(|h| h.revision).collect::<Vec<_>>();
+    assert_eq!(found[..points.len() - 1], vec![0; points.len() - 1]);
+    assert_eq!(found[points.len() - 1], 1);
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
 fn points_over_many_chunks_go_to_the_chunk_that_owns_them() {
     let gpu = Gpu::new();
     let source = Source::new(builtin::options("mountains"), 1);
@@ -350,6 +386,12 @@ fn points_over_many_chunks_go_to_the_chunk_that_owns_them() {
             DVec2::new(-64.0, i),
             DVec2::new(i, -1e-9),
         ]);
+        // Less than a centimetre either side of borders.
+        for border in [-64.0, 0.0, 64.0] {
+            for off in [-0.004, 0.004] {
+                points.extend([DVec2::new(border + off, i), DVec2::new(i, border + off)]);
+            }
+        }
     }
     let hits = find(&ground, &points);
     let mut found = 0;

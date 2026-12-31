@@ -1,6 +1,7 @@
 //! Rays and boxes against loaded canonical chunks, checked against the
 //! ground heights the same chunks give.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use glam::{DVec2, DVec3};
@@ -229,12 +230,76 @@ fn missing_ground_is_reported_and_never_taken_for_empty_space() {
 }
 
 #[test]
+fn a_point_belongs_to_the_chunk_its_exact_position_is_in() {
+    let tins = patch();
+    // Either side of borders at positive and negative places, by less than
+    // the centimetre that positions are rounded to.
+    for border in [-64.0, 0.0, 64.0] {
+        for off in [-0.0099, -0.004, -1e-7, 0.0, 1e-7, 0.004, 0.0099] {
+            let across = border + off;
+            for p in [DVec2::new(across, 7.0), DVec2::new(7.0, across)] {
+                let chunk = ChunkKey::containing(p, 0);
+                let sample = tins.sample(p).unwrap();
+                assert_eq!(sample.chunk, chunk, "at {p}");
+                assert_eq!(tins.sample_batch(&[p]), [Some(sample)], "at {p}");
+                let from = DVec3::new(p.x, 100.0, p.y);
+                let hit = tins.cast_ray(from, DVec3::NEG_Y, 200.0).unwrap();
+                assert_eq!(hit.unwrap().ground.chunk, chunk, "at {p}");
+
+                // That chunk alone answers there, and no other does.
+                let mut alone = ResidentTins::new();
+                alone.insert(tins.get(chunk).unwrap().clone());
+                assert_eq!(alone.sample(p), Some(sample), "at {p}");
+            }
+        }
+    }
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let p = DVec2::new(bad, 7.0);
+        assert_eq!(tins.sample(p), None);
+        assert_eq!(tins.sample_batch(&[p]), [None]);
+    }
+}
+
+#[test]
+fn a_box_ending_on_a_border_gets_the_triangles_of_both_sides() {
+    let tins = patch();
+    let chunks = |lo: DVec2, hi: DVec2| {
+        let triangles = tins.triangles_within(lo, hi).unwrap();
+        triangles.iter().map(|t| t.chunk).collect::<BTreeSet<_>>()
+    };
+    let (west, east) = (ChunkKey::new(-1, 0, 0), ChunkKey::new(0, 0, 0));
+    let both = BTreeSet::from([west, east]);
+    let at = |x: f64, z: f64| DVec2::new(x, z);
+    assert_eq!(chunks(at(-5.0, 10.0), at(0.0, 20.0)), both);
+    assert_eq!(chunks(at(0.0, 10.0), at(5.0, 20.0)), both);
+    assert_eq!(chunks(at(0.0, 10.0), at(0.0, 10.0)), both);
+    assert_eq!(chunks(at(-1e-9, 10.0), at(-1e-9, 10.0)).len(), 1);
+
+    // On the low side of the loaded ground nothing in the box is missing.
+    // On its high side, the border belongs to a chunk that isn't loaded.
+    let low = tins.triangles_within(at(-128.0, 10.0), at(-120.0, 20.0));
+    assert!(!low.unwrap().is_empty());
+    let chunk = ChunkKey::new(2, 0, 0);
+    let high = tins.triangles_within(at(120.0, 10.0), at(128.0, 20.0));
+    assert_eq!(high, Err(NotLoaded { chunk }));
+}
+
+#[test]
 fn a_box_gets_every_triangle_that_could_touch_it() {
     let tins = patch();
     let mut rng = numbers(9);
-    for _ in 0..200 {
-        let lo = DVec2::new(rng() * 200.0 - 128.0, rng() * 200.0 - 128.0);
-        let hi = lo + DVec2::new(rng(), rng()) * 50.0;
+    for i in 0..200 {
+        // Every other box has its corners on whole 8 m, chunk borders among
+        // them.
+        let snap = |p: DVec2| {
+            if i % 2 == 0 {
+                p
+            } else {
+                (p / 8.0).round() * 8.0
+            }
+        };
+        let lo = snap(DVec2::new(rng() * 200.0 - 128.0, rng() * 200.0 - 128.0));
+        let hi = lo + snap(DVec2::new(rng(), rng()) * 50.0);
         let found = tins.triangles_within(lo, hi).unwrap();
 
         // Every triangle of every chunk, by its bounds.
