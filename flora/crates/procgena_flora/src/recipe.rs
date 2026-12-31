@@ -27,16 +27,24 @@ pub struct Recipe {
     pub trunk_smooth: f64,
     pub flare: f64,
     pub surface_roots: f64,
-    /// How many stems a tree has. They grow close together from one base.
+    /// How many stems a tree has. [`grown_stems`](crate::grown_stems) says how many of them
+    /// grow, which can be fewer. [`stem_count`](crate::stem_count) names the few species that
+    /// have a number of their own instead.
     pub stems: u32,
+    /// Greatest angle in degrees between the full trunks of a tree and the vertical. Slender
+    /// stems lean as far as the crown is wide.
     pub stem_angle: f64,
-    /// Average distance in metres between neighbouring stems of a shrub, whose number is
-    /// `branches`. They rise from a round patch of ground, as those of plants that spread
-    /// by runners do. At 0 they crowd around one base.
+    /// About how far each stem stands from the nearest other one, in metres. At 0 they share
+    /// one base. The stems of a shrub, whose number is `branches`, rise from a round patch of
+    /// ground, as those of plants that spread by runners do.
     pub stem_spacing: f64,
-    /// How the stems of a shrub branch. `native` follows the species. `wand` gives long
-    /// stems that hardly fork, with `forks` short leafy branches along each, left and right
-    /// in turn. Its flowers open together near the ends of the stems.
+    /// What the stems are like. The stems of a tree are `slender`, each leaning out with a part
+    /// of the crown, or `trunks`, all as thick as one another inside a single crown. It is
+    /// empty for trees that only have full trunks.
+    ///
+    /// Those of a shrub are `native`, as its species has them, or a `wand`: long stems that
+    /// hardly fork, with `forks` short leafy branches along each, left and right in turn. Its
+    /// flowers open together near the ends of the stems.
     pub stem_form: String,
     /// How bright and yellow the young leaves at the ends of a shrub's stems are, from 0,
     /// like the others, to 1. Only the `wand` form shows it.

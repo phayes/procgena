@@ -609,19 +609,19 @@ impl Request {
         };
         // Additional stems use an independent 24 by 16 grid and the
         // trunk's minimum detail, without a second surface cache.
-        let stems = p.stems.saturating_sub(1);
+        let stems = woody::trunks(p) - 1;
         let leader = woody::leader_shoots(p);
+        let others = u64::from(woody::basal(p) - stems - leader);
+        let pencil_roots = matches!(p.species.as_str(), "Grey Mangrove" | "Black Mangrove")
+            && p.habit != "uprooted";
         let basal = u64::from(stems) * grid(0, 24, 16, 0)
             + u64::from(leader) * shoots(7, 4)
-            + u64::from(woody::basal(p) - stems - leader)
-                * if matches!(p.species.as_str(), "Grey Mangrove" | "Black Mangrove")
-                    && p.habit != "uprooted"
-                {
-                    // Two leaders, all other auxiliary axes are short pencil roots.
-                    branch(4, 5) + (main(15, 12) * 2).div_ceil(172)
-                } else {
-                    main(24, 16)
-                };
+            + if pencil_roots {
+                // Besides the slender stems, all other auxiliary axes are short pencil roots.
+                others * branch(4, 5) + u64::from(woody::suckers(p) - 1) * main(15, 12)
+            } else {
+                others * main(24, 16)
+            };
         // The dead fronds, midribs, stubs and croziers around the stems of a tree fern.
         let (parts, dead_blades) = tree_ferns::Parts::of(p).map_or((0, 0), |parts| {
             let each = u64::from(parts.dead) * branch(10, 4)
@@ -645,7 +645,8 @@ impl Request {
                 || woody::tuft(p) > 0)
                 && p.habit != "pollarded"
             {
-                rosette
+                // One head at the top of each stem.
+                u64::from(p.stems.max(1)) * rosette
             } else {
                 0
             };

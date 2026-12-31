@@ -90,21 +90,19 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
             family[key] = json!([1, 365]);
         }
     }
-    ranges["tree"]["stems"] = json!([1, 16]);
+    ranges["tree"]["stems"] = json!([1, crate::stems::MOST_STEMS]);
     ranges["tree"]["stemAngle"] = json!([0, 90]);
+    ranges["tree"]["stemSpacing"] = json!([0, 3]);
     ranges["tree"]["shoots"] = json!([0, 12]);
     ranges["tree"]["crook"] = json!([0, 1]);
     ranges["tree"]["crownDome"] = json!([0, 1]);
     ranges["shrub"]["stemSpacing"] = json!([0, 0.6]);
     ranges["shrub"]["newGrowth"] = json!([0, 1]);
-    data["options"]["stemForm"] = json!(["native", "wand"]);
-    let native = json!({"stems": 1, "stemAngle": 20, "shoots": 0, "leafCard": "native"});
     for (species, profile) in data["profiles"].as_object_mut().unwrap() {
         if profile["plantKind"] == "tree" {
-            profile["settings"]
-                .as_object_mut()
-                .unwrap()
-                .extend(native.as_object().unwrap().clone());
+            profile["settings"]["shoots"] = json!(0);
+            profile["settings"]["leafCard"] = json!("native");
+            crate::stems::extend(species, profile);
         }
         if grows_boughs(profile) {
             profile["settings"]["crook"] = json!(0);
@@ -115,6 +113,7 @@ static DATA: LazyLock<Value> = LazyLock::new(|| {
             profile["settings"]["stemSpacing"] = json!(0);
             if !grows_canes(species) {
                 profile["settings"]["stemForm"] = json!("native");
+                profile["choices"]["stemForm"] = json!(["native", "wand"]);
                 profile["settings"]["newGrowth"] = json!(0);
             }
         }
@@ -198,8 +197,8 @@ pub fn species() -> impl Iterator<Item = &'static str> {
 }
 
 /// Returns the choices for a TreeGen setting such as `detail`, or `None` if the key
-/// has no list of choices. Variants depend on the species. Check [`has_sprigs`](crate::has_sprigs)
-/// before offering `sprigs` for a particular species.
+/// has no list of choices, or one that depends on the species, as `variant` and `stemForm` do.
+/// Check [`has_sprigs`](crate::has_sprigs) before offering `sprigs` for a particular species.
 pub fn choices(key: &str) -> Option<&'static [Value]> {
     DATA["options"][key].as_array().map(Vec::as_slice)
 }
@@ -333,7 +332,8 @@ fn check_field(key: &str, value: &Value, profile: &Value, authored: bool) -> boo
             .as_array()
             .is_some_and(|values| values.contains(value));
     }
-    if let Some(values) = choices(key) {
+    let own = profile["choices"][key].as_array().map(Vec::as_slice);
+    if let Some(values) = own.or_else(|| choices(key)) {
         return values.iter().any(|choice| {
             value == choice || (value.is_number() && value.as_f64() == choice.as_f64())
         });

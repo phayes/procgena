@@ -1,7 +1,10 @@
 use std::sync::{Arc, LazyLock};
 
 use procgena_core::library::{Library, assets_dir};
-use procgena_flora::{FloraRecipe, GameLevel, import_treegen, slot_seed};
+use procgena_flora::{
+    FloraRecipe, GameLevel, StemCount, grown_stems, import_treegen, most_stems, slot_seed,
+    stem_count,
+};
 use serde_json::{Value, json};
 
 /// A library of flora with the built-in recipes of the assets folder.
@@ -170,9 +173,10 @@ fn stem_settings_suit_the_kind_of_shrub() {
     for (species, key, value) in [
         ("American Elderberry", "stemForm", json!("wand")),
         ("American Elderberry", "newGrowth", json!(1)),
-        ("English Oak", "stemSpacing", json!(0.3)),
         ("English Oak", "stemForm", json!("wand")),
         ("Salal", "stemForm", json!("vine")),
+        ("Salal", "stemForm", json!("slender")),
+        ("Salal", "stems", json!(2)),
     ] {
         let error = read(species, key, value).unwrap_err();
         assert!(error.contains(key), "{species} {key}: {error}");
@@ -184,6 +188,195 @@ fn stem_settings_suit_the_kind_of_shrub() {
     let wand = read("Salal", "stemForm", json!("wand")).unwrap().options;
     assert_ne!(spread.specimen_id(799, 0), salal.specimen_id(799, 0));
     assert_ne!(wand.specimen_id(799, 0), salal.specimen_id(799, 0));
+}
+
+fn tree(settings: Value) -> procgena_flora::Recipe {
+    import_treegen(&settings.to_string())
+        .unwrap()
+        .options
+        .recipe
+}
+
+#[test]
+fn trees_start_with_the_stems_of_their_species() {
+    for (species, stems, form, spacing) in [
+        ("Karo", 3, "slender", 0.305),
+        ("Karoo Kuni-bush", 8, "slender", 0.106),
+        ("Golden Cane Palm", 5, "slender", 0.328),
+        ("Paper Birch", 3, "slender", 0.),
+        ("Grey Mangrove", 3, "slender", 0.),
+        ("English Oak", 1, "trunks", 0.),
+        // Slender stems can't carry these crowns, so there is no form to choose.
+        ("River Red Gum", 1, "", 0.),
+        ("Doum Palm", 1, "", 0.),
+    ] {
+        let recipe = tree(json!({"species": species}));
+        let found = (recipe.stems, recipe.stem_form.as_str());
+        assert_eq!(found, (stems, form), "{species}");
+        let off = (recipe.stem_spacing - spacing).abs();
+        assert!(off < 1e-9, "{species}: {}", recipe.stem_spacing);
+        assert_eq!(grown_stems(&recipe), stems, "{species}");
+    }
+    let gum = json!({"species": "River Red Gum", "stemForm": "slender"});
+    assert!(import_treegen(&gum.to_string()).is_err());
+}
+
+/// The species that have several stems in nature, with their number.
+const NATURAL_STEMS: [(&str, u32); 50] = [
+    // Shrubby trees that branch from the ground.
+    ("Swamp Paperbark", 6),
+    ("Kermes Oak", 7),
+    ("Water Birch", 6),
+    ("Grey Willow", 7),
+    ("Almond Willow", 7),
+    ("Basket Willow", 9),
+    ("Lemon Thorn", 7),
+    ("Lemon Pistil-bush", 7),
+    ("African Linden", 6),
+    ("Sandpaper Fig", 8),
+    ("Natal Plum", 9),
+    ("Dune Poison Bush", 8),
+    ("Candle Thorn", 7),
+    ("Karoo Kuni-bush", 8),
+    ("White Raisin", 6),
+    ("Donkey Berry", 9),
+    ("Small Lavender Croton", 5),
+    ("Flame Thorn", 6),
+    ("Common Sourberry", 8),
+    ("Puzzle Bush", 8),
+    ("Whau", 3),
+    ("Māhoe", 3),
+    ("Five Finger", 2),
+    ("Patē", 3),
+    ("Kānuka", 3),
+    ("Ngaio", 2),
+    ("Karo", 3),
+    ("Māpou", 4),
+    ("Houpara", 4),
+    ("Large-leaved Kōwhai", 2),
+    ("Akiraho", 3),
+    // Palms and a tree fern that grow in clumps.
+    ("Golden Cane Palm", 5),
+    ("Madagascar Cane Palm", 2),
+    ("Baron’s Palm", 4),
+    ("Bactris major", 6),
+    ("Cape Date Palm", 4),
+    ("Whekī", 3),
+    // Trees whose other stems leave the foot of the first.
+    ("Grey Mangrove", 3),
+    ("Black Mangrove", 3),
+    ("Paper Birch", 3),
+    ("Himalayan Birch", 3),
+    ("River Birch", 3),
+    ("Black Alder", 3),
+    ("Açaí Palm", 3),
+    ("Mountain Birch", 3),
+    ("Andean Polylepis", 3),
+    ("Polylepis", 3),
+    ("Polylepis reticulata", 3),
+    ("Polylepis incana", 3),
+    ("Polylepis pauta", 3),
+];
+
+#[test]
+fn species_keep_their_natural_number_of_stems() {
+    let several: std::collections::BTreeMap<_, _> = NATURAL_STEMS.into();
+    for species in several.keys() {
+        assert!(procgena_flora::profile(species).is_some(), "{species}");
+    }
+    for species in procgena_flora::species() {
+        let kind = &procgena_flora::profile(species).unwrap()["plantKind"];
+        if kind == "tree" {
+            let stems = tree(json!({"species": species})).stems;
+            let expected = several.get(species).copied().unwrap_or(1);
+            assert_eq!(stems, expected, "{species}");
+        }
+    }
+}
+
+#[test]
+fn a_palm_has_no_more_stems_than_leafy_fronds() {
+    let most = |species: &str, habit: &str, density: f64| {
+        let settings =
+            json!({"species": species, "habit": habit, "branches": 24, "density": density});
+        most_stems(&tree(settings))
+    };
+    // Pollarding halves the 24 fronds to 12, and leaves every third of those.
+    assert_eq!(most("Coconut Palm", "natural", 1.), 16);
+    assert_eq!(most("Coconut Palm", "pollarded", 1.), 4);
+
+    // A sparse fan palm has fewer blades. One without any is bare however many stems it has.
+    let [bare, sparse, full] = [0., 0.4, 1.8].map(|n| most("Moriche Palm", "natural", n));
+    assert_eq!((bare, full), (16, 16));
+    assert!((2..9).contains(&sparse), "{sparse}");
+
+    // Of the nine fronds that pollarding leaves on this one, the lowest three are dry.
+    let palm = json!({"species": "California Fan Palm", "habit": "pollarded"});
+    assert_eq!(most_stems(&tree(palm)), 6);
+
+    // Pruning takes the lowest fronds.
+    let palm = json!({"species": "Coconut Palm", "habit": "pruned", "branches": 12});
+    assert_eq!(most_stems(&tree(palm)), 8);
+}
+
+#[test]
+fn every_species_can_grow_the_stems_that_it_starts_with() {
+    for species in procgena_flora::species() {
+        let kind = &procgena_flora::profile(species).unwrap()["plantKind"];
+        if kind != "tree" || stem_count(species) != StemCount::Recipe {
+            continue;
+        }
+        let recipe = tree(json!({"species": species}));
+        assert!(recipe.stems >= 1, "{species}");
+        assert_eq!(grown_stems(&recipe), recipe.stems, "{species}");
+        for habit in ["sapling", "old"] {
+            let mut aged = recipe.clone();
+            aged.habit = habit.into();
+            assert_eq!(grown_stems(&aged), recipe.stems, "{species}, {habit}");
+        }
+    }
+}
+
+#[test]
+fn a_tree_has_no_more_stems_than_branches() {
+    let kuni = |stems: u32, branches: u32| {
+        tree(json!({"species": "Karoo Kuni-bush", "stems": stems, "branches": branches}))
+    };
+    assert_eq!(most_stems(&kuni(8, 15)), 15);
+    assert_eq!(most_stems(&kuni(8, 40)), 16);
+    assert_eq!(grown_stems(&kuni(16, 15)), 15);
+    assert_eq!(grown_stems(&kuni(4, 15)), 4);
+
+    // Scaffold arms take branches too: the four of a boab, and up to six of a black box, whose
+    // strongest can take a second branch.
+    let armed = |species: &str, branches: u32| {
+        most_stems(&tree(json!({"species": species, "branches": branches})))
+    };
+    assert_eq!(armed("Australian Boab", 13), 9);
+    assert_eq!(armed("Black Box", 16), 9);
+    assert_eq!(armed("Black Box", 3), 1);
+
+    // The stems of a snow gum are part of its crown.
+    let gum = tree(json!({"species": "Snow Gum", "stems": 4}));
+    assert_eq!(grown_stems(&gum), 1);
+
+    // A young lancewood is a bare pole, whatever its branches say.
+    let pole = tree(json!({"species": "Toothed Lancewood", "stems": 4, "branches": 9}));
+    assert_eq!(grown_stems(&pole), 1);
+}
+
+#[test]
+fn pollarding_leaves_one_slender_stem() {
+    let pollard =
+        |species: &str| tree(json!({"species": species, "stems": 3, "habit": "pollarded"}));
+    let karo = pollard("Karo");
+    assert_eq!((grown_stems(&karo), most_stems(&karo)), (1, 1));
+
+    // Full trunks stay, and so do the stems of species that grow them in their own way.
+    let mut trunks = karo;
+    trunks.stem_form = "trunks".into();
+    assert_eq!(grown_stems(&trunks), 3);
+    assert_eq!(grown_stems(&pollard("Paper Birch")), 3);
 }
 
 #[test]

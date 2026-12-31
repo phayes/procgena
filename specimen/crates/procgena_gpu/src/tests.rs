@@ -583,10 +583,12 @@ mod boughs;
 mod compile;
 mod cuts;
 mod days;
+mod effects;
 mod model_keys;
 mod paint_keys;
 mod repeats;
 mod sprigs;
+mod stems;
 mod sums;
 
 #[test]

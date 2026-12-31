@@ -84,7 +84,7 @@ impl Settings {
         Self::supports_surface_roots(&self.species, &self.habit)
     }
 
-    fn new(recipe: &Recipe) -> Self {
+    pub(crate) fn new(recipe: &Recipe) -> Self {
         let mut p = recipe.clone();
         let name = p.species.as_str();
         let host = profile(name).unwrap_or(&Value::Null);
@@ -249,6 +249,18 @@ impl Settings {
         if palm && (p.shape == "frond" || host["frond"].is_object() || name == "Quindío Wax Palm")
         {
             p.density *= spacing;
+        }
+        if !bush && p.stems > 0 {
+            // Every stem needs a branch with leaves.
+            p.stems = p.stems.min(crate::stems::stem_limit(&p, host, palm));
+            // Pollarding leaves only the first of several slender stems.
+            if p.habit == "pollarded" && p.stem_form == "slender" && !crate::grows_own_stems(name) {
+                p.stems = 1;
+            }
+            // Stems stand further apart as they thicken.
+            if recipe.radius > 0. {
+                p.stem_spacing *= p.radius / recipe.radius;
+            }
         }
         let donor = profile(leaf_donor(&p)).unwrap_or(host);
         let foliage = &donor["foliage"];

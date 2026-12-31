@@ -1,6 +1,6 @@
 // Crowns that are neither a set of boughs nor a plain rosette: a young toothed lancewood, a
 // kanuka and a mountain neinei. `src/flora/woody.rs` says which plant has which.
-import package::flora_basal::leader;
+import package::flora_basal::{leader, leader_count};
 import package::flora_common::{axes, p, radial, rng, signed, unit, PI, UP};
 import package::flora_limb::{axis_at, limb, mark_spray, Limb, DRAW};
 import package::flora_spray::{blade, picture};
@@ -125,13 +125,18 @@ fn neinei_bough(first: u32, i: u32, start: u32) -> u32 {
     }
 
     let h = p.height;
-    let u = (f32(i) + 0.5) / f32(p.branches);
+    // Several trunks take turns, and each spreads its boughs over its own height.
+    let trunks = leader_count();
+    let slot = i % trunks;
+    let boughs = (p.branches - slot + trunks - 1u) / trunks;
+    let trunk = leader(i);
+    let u = (f32(i / trunks) + 0.5) / f32(boughs);
     let t = p.start + (0.99 - p.start) * u;
     let heading = f32(i) * 2.39996 + 0.5 * rng(&own);
     let reach = h * p.spread * (0.78 - 0.5 * u + 0.12 * rng(&own));
     let top = h * (0.5 + 0.17 * u + 0.05 * rng(&own));
-    let bough = Arm(axis_at(0u, t), heading, reach, top, p.radius * (0.4 - 0.08 * u));
-    neinei_arm(first, 0u, t, bough, 1u, &state);
+    let bough = Arm(axis_at(trunk, t), heading, reach, top, p.radius * (0.4 - 0.08 * u));
+    neinei_arm(first, trunk, t, bough, 1u, &state);
 
     var next = first + 1u;
     let turn = 0.55 + 0.3 * rng(&own);

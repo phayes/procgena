@@ -99,7 +99,7 @@ impl Parts {
 
 /// Number of stems.
 pub(super) fn stems(p: &Settings) -> u32 {
-    p.host["frond"]["canes"].as_u64().unwrap_or(1) as u32
+    p.stems.max(1)
 }
 
 /// Pairs of leaflets on each living frond and on each dead one.
