@@ -29,7 +29,9 @@ use crate::levels::chunks_near;
 /// is built. Where the ground is drawn too, what is drawn and what is
 /// collided with change in the same frame, so a wide radius there makes the
 /// new ground appear later. If a camera reaches an anchor whose old ground
-/// is still waiting, the ground there isn't drawn until the new is built.
+/// is still waiting, there can be holes in the ground drawn there and well
+/// around it, until the new is built. The wider the radius, the longer that
+/// takes.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 #[require(Transform)]
 pub struct CollisionAnchor {
@@ -44,7 +46,8 @@ pub struct CollisionAnchor {
 impl CollisionAnchor {
     /// The widest [`radius`](Self::radius), in metres. One anchor then
     /// keeps about 870 chunks, which take about 200 MB of GPU memory, and
-    /// twice that once points are looked up in all of them.
+    /// twice that once points are looked up in all of them. While it moves,
+    /// it can keep about 1,000.
     pub const MAX_RADIUS: f32 = 1024.0;
 }
 
