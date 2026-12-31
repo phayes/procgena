@@ -413,14 +413,6 @@ pub(super) fn show(
                         {
                             return false;
                         }
-                        if k == "surfaceRoots"
-                            && !procgena_flora::Settings::supports_surface_roots(
-                                next.value["recipe"]["species"].as_str().unwrap_or_default(),
-                                next.value["recipe"]["habit"].as_str().unwrap_or_default(),
-                            )
-                        {
-                            return false;
-                        }
                         // Leave out settings that would do nothing. A tree that decides on
                         // its stems itself says so in place of the slider.
                         if let Some(recipe) = &recipe
@@ -519,7 +511,14 @@ fn heading(section: &Section, next: &Specimen, count: usize, woody: bool) -> Str
     let r = &next.value["recipe"];
     match section.title {
         "Crown & branches" => {
-            format!("Branches  ·  {} × {} forks", r["branches"], r["forks"])
+            let used = |key| recipe(next).is_none_or(|recipe| has_effect(&recipe, key));
+            if !used("branches") {
+                section.title.to_string()
+            } else if used("forks") {
+                format!("Branches  ·  {} × {} forks", r["branches"], r["forks"])
+            } else {
+                format!("Branches  ·  {}", r["branches"])
+            }
         }
         "Foliage" if woody => format!(
             "Foliage  ·  {:.2} density",

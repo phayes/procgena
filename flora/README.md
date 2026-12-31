@@ -131,6 +131,10 @@ Palms, trees that end in rosettes and trees with scaffold arms, such as gums,
 have neither setting. On trees with a crown of their own, such as the monkey
 puzzle, `crook` turns only the stems.
 
+A recipe may set any setting of its species, but some do nothing for its kind of
+crown: `shoots`, for example, needs boughs, which a palm doesn't have. Studio
+leaves those out, and `has_effect` tells other tools which they are.
+
 ## Cut and pruned plants
 
 `recipe.cutHeight` saws the stems of a tree or shrub off at a height in metres. A low cut

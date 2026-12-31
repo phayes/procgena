@@ -1068,9 +1068,37 @@ mod tests {
         ] {
             for stems in [1, 4] {
                 let tree = shown(&mut editor, key, &[("stems", stems.into())]);
-                assert!(tree.contains_key("Stems") && tree.contains_key(note), "{key}");
+                assert!(
+                    tree.contains_key("Stems") && tree.contains_key(note),
+                    "{key}"
+                );
                 assert_eq!(listed(&tree), [false; 3], "{key}");
             }
+        }
+    }
+
+    #[test]
+    fn plants_leave_out_the_growth_settings_that_they_ignore() {
+        let mut editor = Editor::new(Library::open(None));
+        let mut frame = panel();
+        // A search opens every section, so the settings of closed ones are found too.
+        let mut found = |key: &str, setting: &str, label: &str| {
+            let id = editor.library.find("flora", key, true).unwrap();
+            editor.select(id);
+            editor.inspector.search = setting.into();
+            frame(&mut editor, vec![]);
+            frame(&mut editor, vec![]).contains_key(label)
+        };
+        for (setting, label, uses, ignores) in [
+            ("shoots", "Shoots", "tg_american_beech", "tg_windmill_palm"),
+            ("forks", "Forks per limb", "tg_american_beech", "tg_wheki"),
+            ("start", "Crown start", "tg_american_beech", "tg_mamaku"),
+            ("irregularity", "Irregularity", "tg_karo", "tg_black_box"),
+            ("lift", "Upward growth", "tg_karo", "tg_salal"),
+            ("surfaceRoots", "Surface roots", "tg_karo", "tg_joshua_tree"),
+        ] {
+            assert!(found(uses, setting, label), "{uses} needs {setting}");
+            assert!(!found(ignores, setting, label), "{ignores} shows {setting}");
         }
     }
 
