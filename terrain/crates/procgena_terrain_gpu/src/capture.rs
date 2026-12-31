@@ -1,7 +1,7 @@
 //! Tagged, single-copy extraction of a committed terrain chunk for clients
 //! needing a CPU query index. Geometry and normals come from the device.
 use crate::{
-    Chunk, Field, Generator, Ground, Info, Vertex,
+    Chunk, Field, Generator, Info, Vertex,
     gpu::{storage, upload},
 };
 use bytemuck::{Pod, Zeroable};
@@ -28,32 +28,42 @@ pub struct Capture {
     staging: Buffer,
     vertices: usize,
     indices: usize,
-    water: usize,
     extras: usize,
+    water: usize,
     revision: u32,
 }
 
 pub struct Captured {
-    /// Report for the audited adaptive mesh, before splitting the boundary.
+    /// The chunk's build report.
     pub info: Info,
+    /// The committed mesh's vertices. Those on the chunk's border come
+    /// first, in order around it.
     pub vertices: Vec<Vertex>,
+    /// The committed mesh's triangles, as indices into `vertices`.
     pub indices: Vec<u32>,
+    /// The skirt hanging from the chunk's sides: one record for each border
+    /// vertex.
     pub rim: Vec<Rim>,
     pub water: Vec<Shore>,
 }
 
 impl Generator {
-    /// Record auxiliary draws and one readback. Call after GPU publication
-    /// in queue order. Supply the same ground as for the field.
-    /// The same revision guards all copied buffers. The capture splits
-    /// boundary triangles at shared metre positions through level 4.
-    /// Beyond that the edge spacing doubles with the level, keeping
-    /// additional boundary storage bounded by 4096 points per chunk.
+    /// Records GPU commands in `encoder` to read a chunk's committed mesh
+    /// back to the CPU exactly as it was built, with a skirt `skirt` metres
+    /// deep around it and, at level 0, its water.
+    ///
+    /// Call it after building `chunk` from `field` at `revision`. Once the
+    /// commands have run, map [`Capture::staging`] and call
+    /// [`Capture::read`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `field` does not cover the chunk, or if `skirt`
+    /// is negative or not finite.
     pub fn capture(
         &self,
         encoder: &mut CommandEncoder,
         field: &Field,
-        ground: Ground<'_>,
         chunk: &Chunk,
         revision: u32,
         skirt: f32,
@@ -65,15 +75,6 @@ impl Generator {
             return Err("Invalid terrain skirt depth".into());
         }
 
-        // The finest chunks already have a sample every metre of their sides.
-        let factor = 1u32 << key.level.min(4);
-        let step = (key.step() / f64::from(factor)) as f32;
-        let profiles = if key.level == 0 {
-            field.heights.clone()
-        } else {
-            self.edge_profiles(encoder, ground, key, factor)?
-        };
-
         // Without water the shader never reads the water samples, so any
         // buffer fills the binding.
         let wet = key.level == 0 && field.water.is_some();
@@ -81,32 +82,21 @@ impl Generator {
         let cfg = upload(
             device,
             "terrain capture",
-            &[
-                tile[0],
-                tile[1],
-                revision,
-                u32::from(wet),
-                skirt.to_bits(),
-                factor,
-                step.to_bits(),
-            ],
+            &[tile[0], tile[1], revision, u32::from(wet), skirt.to_bits()],
         );
         let max_water = if wet { 64 * 64 * 6 } else { 1 };
-        // Matches capture::Product and capture::Extras in the shader.
-        const _: () = assert!(crate::mesh::V == 4096 && size_of::<Rim>() == 80);
-        let vertex_bytes = 8192 * size_of::<Vertex>();
-        let index_bytes = 36864 * size_of::<u32>();
-        let product = storage(
-            device,
-            "joined terrain mesh",
-            (vertex_bytes + index_bytes + max_water * size_of::<Shore>()) as u64,
-            U::COPY_SRC,
-        );
-        let bytes = 16 + size_of::<Rim>() * 256 * factor as usize;
+        // Matches capture::Extras in the shader.
+        const _: () = assert!(size_of::<Rim>() == 80);
         let extras = storage(
             device,
-            "terrain skirts and water",
-            bytes as u64,
+            "terrain skirts",
+            (16 + size_of::<Rim>() * 256) as u64,
+            U::COPY_SRC,
+        );
+        let shores = storage(
+            device,
+            "terrain water",
+            (max_water * size_of::<Shore>()) as u64,
             U::COPY_SRC,
         );
         self.k
@@ -119,15 +109,19 @@ impl Generator {
                     (2, chunk.vertices()),
                     (3, sites),
                     (4, &extras),
-                    (5, chunk.indices()),
-                    (6, &profiles),
-                    (7, &product),
+                    (5, &shores),
                 ],
             )
             .run(&mut encoder.begin_compute_pass(&Default::default()), 1);
         let mut size = 0;
-        let sources = [chunk.info(), &product, &extras];
-        let [_, vertices, extras] = sources.map(|b| {
+        let sources = [
+            chunk.info(),
+            chunk.vertices(),
+            chunk.indices(),
+            &extras,
+            &shores,
+        ];
+        let [_, vertices, indices, extras, water] = sources.map(|b| {
             let at = size;
             size += b.size();
             at as usize
@@ -146,9 +140,9 @@ impl Generator {
         Ok(Capture {
             staging,
             vertices,
-            indices: vertices + vertex_bytes,
-            water: vertices + vertex_bytes + index_bytes,
+            indices,
             extras,
+            water,
             revision,
         })
     }
@@ -167,12 +161,9 @@ impl Capture {
             .map_err(|e| e.to_string())?;
         let rows = |at: usize| &bytes[at..at + 16];
         let info: Info = bytemuck::pod_read_unaligned(&bytes[..size_of::<Info>()]);
-        let [revision, perimeter, water, added]: [u32; 4] =
+        let [revision, perimeter, water, _]: [u32; 4] =
             bytemuck::pod_read_unaligned(rows(self.extras));
         let report = info.committed;
-        if info.attempt.status == 2 && report.revision == self.revision && revision == 0 {
-            return Err("GPU terrain boundary failed the winding or area audit".into());
-        }
         if info.attempt.status != 2
             || report.status != 2
             || revision != self.revision
@@ -197,19 +188,17 @@ impl Capture {
                 .map(|i| bytemuck::pod_read_unaligned(&bytes[i * size..(i + 1) * size]))
                 .collect())
         }
-        if added >= perimeter
-            || perimeter > 4096
+        if perimeter > 256
             || report.vertices > 4096
             || report.faces > 8192
-            || report.faces + perimeter - added + 2 != 2 * report.vertices
+            || report.faces + perimeter + 2 != 2 * report.vertices
         {
-            return Err("Inconsistent GPU terrain edge profile".into());
+            return Err("Inconsistent GPU terrain border".into());
         }
-        let vertices =
-            live::<Vertex>(&bytes[self.vertices..self.indices], report.vertices + added)?;
-        let indices = live::<u32>(&bytes[self.indices..self.water], 3 * (report.faces + added))?;
-        let rim = live(&bytes[self.extras + 16..], perimeter)?;
-        let water = live(&bytes[self.water..self.extras], water)?;
+        let vertices = live::<Vertex>(&bytes[self.vertices..self.indices], report.vertices)?;
+        let indices = live::<u32>(&bytes[self.indices..self.extras], 3 * report.faces)?;
+        let rim = live(&bytes[self.extras + 16..self.water], perimeter)?;
+        let water = live(&bytes[self.water..], water)?;
         if indices.iter().any(|&i| i as usize >= vertices.len())
             || vertices
                 .iter()

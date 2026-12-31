@@ -1006,8 +1006,8 @@ in `procgena_core::chain`.
   deadwood and plant generation use compute in Studio and native clients.
   Native queries and exports can request a bulk readback.
 - Terrain compute samples planned fields and builds land and water meshes.
-  Boundaries share metre samples through level 4. Coarser transitions
-  use skirts. Check constrained shorelines and parent features across
+  Chunks of the same level share their borders exactly, and skirts cover
+  the step where levels meet. Check constrained shorelines and parent features across
   levels. Regional planning and scalar queries still run on the host.
   The reference meshers are available for development comparisons.
 - Compare full and reduced meshes, bounds, placement, materials, collision
@@ -3372,12 +3372,15 @@ core `ContentHasher` for hashes, in a `tin` module of
     is built;
   - hard normals on breaklines once CT3 or CT4 add breakline kinds;
   - TIN LODs and height textures;
-  - canonical chunks prefetched for a gameplay radius (today they follow
-    the camera);
+  - canonical chunks prefetched for a gameplay radius: done for collision
+    (issue 48). `CollisionAnchor` keeps level 0 around any entity, drawn or
+    not, in the stream's `CollisionGround`, with ray casts;
   - frame times on a quiet machine;
   - deciding whether TIN streaming becomes the default (not before CT3,
     CT4 and a measure of mixed tiers).
-- Expose one terrain collision product per chunk to game clients.
+- Expose one terrain collision product per chunk to game clients: done
+  (issue 48). `CollisionGroundChanged` says which chunks' `TinCollider`s to
+  add or remove. No physics engine is built in.
 
 #### CT-T: Every chunk level is a canonical TIN level
 
@@ -3679,9 +3682,13 @@ and carve levels wait on it.
     open.
   - **CT7, GPU-resident products.** Studio draws validated buffers and
     queries read the same triangles. Asynchronous tile reports drive
-    Studio's draw selection. Add a spatial index for the linear face search,
-    stream these products, and derive rest, collision and TG classification
-    from them. TG2 can use the audit without waiting for the query index.
+    Studio's draw selection. Lookups test only the triangles near each
+    point, through a grid made at a mesh's first lookup (issue 48; the
+    work was counted, not timed). Bevy draws the committed mesh unchanged,
+    so lookups, collision and the drawn ground are one mesh; skirts cover
+    the steps between levels. Stream these products, and derive rest,
+    collision and TG classification from them. TG2 can use the audit
+    without waiting for the query index.
   - **CT8, Pecania refinement.** Each preview chunk starts with its
     ordered perimeter and nine interior anchors. Up to 32 chunks refine
     in parallel in a Pecania arena. Dense chunks batch edge splits and

@@ -54,17 +54,6 @@ pub struct Info {
     pub attempt: Report,
 }
 
-/// Result of a local XZ query. Revision zero means no committed triangle.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub struct Hit {
-    pub normal: [f32; 3],
-    pub height: f32,
-    pub face: u32,
-    pub revision: u32,
-    padding: [u32; 2],
-}
-
 /// A chunk's resident allocations. The live prefixes and indirect draw
 /// arguments are published by the GPU only on successful completion.
 pub struct Chunk {
@@ -73,6 +62,8 @@ pub struct Chunk {
     indices: Buffer,
     info: Buffer,
     pub(crate) land: Buffer,
+    /// The lookup grid, made at the first query.
+    pub(crate) grid: OnceLock<Buffer>,
 }
 impl Chunk {
     pub fn new(device: &Device, key: ChunkKey) -> Self {
@@ -97,8 +88,29 @@ impl Chunk {
                 size_of::<Info>() as u64,
                 U::INDIRECT | U::COPY_SRC,
             ),
+            grid: OnceLock::new(),
         }
     }
+    /// A committed chunk of the given triangles, at revision 1.
+    #[cfg(test)]
+    pub(crate) fn committed(
+        device: &Device,
+        key: ChunkKey,
+        vertices: &[Vertex],
+        faces: &[[u32; 3]],
+    ) -> Self {
+        let mut info = Info::zeroed();
+        info.committed.vertices = vertices.len() as u32;
+        info.committed.faces = faces.len() as u32;
+        info.committed.revision = 1;
+        Self {
+            vertices: upload(device, "test vertices", vertices),
+            indices: upload(device, "test triangles", faces),
+            info: upload(device, "test info", &[info]),
+            ..Self::new(device, key)
+        }
+    }
+
     pub fn key(&self) -> ChunkKey {
         self.key
     }
@@ -521,44 +533,5 @@ impl Generator {
             validate,
             outputs,
         })
-    }
-
-    /// Query the committed triangles in batch. Supply a storage buffer of
-    /// local `[x, z]` pairs in metres. The returned buffer contains [Hit] rows.
-    pub fn query(
-        &self,
-        encoder: &mut CommandEncoder,
-        chunk: &Chunk,
-        points: &Buffer,
-    ) -> Result<Buffer, String> {
-        let n = points.size() / 8;
-        let limits = self.device.limits();
-        if n == 0
-            || !points.size().is_multiple_of(8)
-            || !points.usage().contains(U::STORAGE)
-            || n.div_ceil(64) > u64::from(limits.max_compute_workgroups_per_dimension)
-            || n * 32
-                > limits
-                    .max_storage_buffer_binding_size
-                    .min(limits.max_buffer_size)
-        {
-            return Err("Expected a nonempty, bindable storage array of XZ pairs".into());
-        }
-        let hits = storage(&self.device, "ground hits", n * 32, U::COPY_SRC);
-        let mut pass = encoder.begin_compute_pass(&Default::default());
-        self.k
-            .query
-            .bind(
-                &self.device,
-                &[
-                    (0, &chunk.vertices),
-                    (1, &chunk.indices),
-                    (2, &chunk.info),
-                    (3, points),
-                    (4, &hits),
-                ],
-            )
-            .run(&mut pass, n.div_ceil(64) as u32);
-        Ok(hits)
     }
 }

@@ -444,8 +444,9 @@ and the copy would then rest on ground that isn't drawn.
 - **CT5** (products and streaming): `TinIndex`, `GroundSurface`,
   `render_mesh` and `TinCollider` work per level. The stream builds each
   level to its build radius and draws each level's TIN. `CanonicalGround`
-  holds level 0 for collision, the drawn chunks for rest height, and
-  each placement level for its layers.
+  holds the drawn chunks for rest height, `CollisionGround` holds level 0
+  around each `CollisionAnchor`, and each placement level is kept for its
+  layers.
 - **D6b:** revised from "`H*` decides spots, masks, slope and labels; the
   TIN gives collision and near rest heights" to "the TIN is the ground;
   `H*` is only its generator".

@@ -21,6 +21,7 @@ pub(crate) fn storage(d: &Device, label: &str, size: u64, usage: U) -> Buffer {
     })
 }
 
+#[derive(Clone)]
 pub(crate) struct Kernel(wgpu::ComputePipeline);
 impl Kernel {
     pub(crate) fn new(d: &Device, name: &'static str, src: &'static str) -> Self {
@@ -81,6 +82,25 @@ impl Dispatch {
     }
 }
 
+/// Everything in `buffer`, waiting for the GPU.
+#[cfg(test)]
+pub(crate) fn read_all<T: Pod>(d: &Device, queue: &wgpu::Queue, buffer: &Buffer) -> Vec<T> {
+    let staging = d.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: buffer.size(),
+        usage: U::COPY_DST | U::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = d.create_command_encoder(&Default::default());
+    encoder.copy_buffer_to_buffer(buffer, 0, &staging, 0, buffer.size());
+    queue.submit([encoder.finish()]);
+    staging
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, |mapped| mapped.unwrap());
+    d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    bytemuck::cast_slice(&staging.get_mapped_range(..).unwrap()).to_vec()
+}
+
 macro_rules! kernels {
     ($($entry:ident),+ $(,)?) => {
         /// The text of every shader that builds terrain on the GPU. Hash it
@@ -132,7 +152,9 @@ kernels!(
     advance,
     audit,
     publish,
+    index_ground,
     query,
+    query_run,
     project_landform,
     classify_cells,
     tag_faces,

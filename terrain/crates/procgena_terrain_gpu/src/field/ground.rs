@@ -42,47 +42,6 @@ impl Generator {
             Ground::Terrain(terrain) => self.sample_planned(encoder, grid, terrain),
         }
     }
-
-    /// Samples the four sides of chunk `key` at `factor` samples per cell,
-    /// each side as a strip three samples wide centred on it. Neighbouring
-    /// chunks, and chunks of other levels with the same sample spacing, get
-    /// the same bits along a shared side.
-    pub(crate) fn edge_profiles(
-        &self,
-        encoder: &mut CommandEncoder,
-        ground: Ground<'_>,
-        key: ChunkKey,
-        factor: u32,
-    ) -> Result<Buffer, String> {
-        let width = 64 * factor + 3;
-        let bytes = u64::from(width) * 3 * 8;
-        let profiles = storage(&self.device, "shared terrain edges", 4 * bytes, U::COPY_DST);
-        let origin = key.min_corner();
-        let size = key.size();
-        let starts = [
-            origin,
-            origin + DVec2::X * size,
-            origin + DVec2::Y * size,
-            origin,
-        ];
-        for (i, first) in starts.into_iter().enumerate() {
-            let (stride, rows) = if i % 2 == 0 { (width, 3) } else { (3, width) };
-            let lattice = Lattice {
-                first,
-                stride,
-                rows,
-                step: key.step() / f64::from(factor),
-                survey: false,
-                sites: None,
-            };
-            let heights = match ground {
-                Ground::World(world) => self.blend_lattice(encoder, lattice, world)?.heights,
-                Ground::Terrain(terrain) => self.evaluate(encoder, terrain, lattice)?.heights,
-            };
-            encoder.copy_buffer_to_buffer(&heights, 0, &profiles, i as u64 * bytes, bytes);
-        }
-        Ok(profiles)
-    }
 }
 
 /// Checks that the GPU can build meshes over `grid` within `tolerance`. Its

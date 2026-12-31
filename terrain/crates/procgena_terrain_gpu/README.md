@@ -34,9 +34,36 @@ for ground authority and [CT6–CT9](../../../ROADMAP.md) for status.
    corners directly as [Studio does](../../../procgena/src/preview/terrain.rs).
    Positions use chunk-local XZ and world Y in metres. Each vertex includes
    its row-major sample ID, halo-derived smooth normal and world elevation.
-   `query` takes a storage buffer of local `[x, z]` pairs. It scans committed
-   faces in stable order and returns a GPU buffer of heights, geometric
-   normals, face indices and revisions. Revision zero means a miss.
+6. Call `query` with a storage buffer of local `[x, z]` pairs to look up
+   the committed ground under many points at once. It returns a GPU buffer
+   of heights, geometric normals, face indices and revisions. Revision zero
+   means a miss. See [Looking up the ground](#looking-up-the-ground).
+
+## Looking up the ground
+
+A chunk's first `query` after a build sorts its triangles into a grid of
+32 × 32 squares, on the GPU and in the same encoder. Each point is then
+tested only against the triangles touching its square. `Hit::tested` says
+how many that was. The grid takes 200 KB for each chunk you look up, and
+nothing for the others. A mesh whose triangles crowd the grid gets fewer,
+larger squares.
+
+To look up points across many chunks at once, put the chunks in a
+`ResidentChunks` and call `GroundLookup::world` with world positions. Each
+point is answered by the chunk that owns it. Revision zero means that chunk
+isn't there. `procgena_terrain_bevy` keeps such a set around everything
+that collides with the ground, in `CollisionGround::chunks`.
+
+There is one ground: lookups read the same triangles that are drawn, and
+`capture` copies those triangles to the CPU unchanged. A point on an edge
+shared by several triangles goes to the same one on the CPU and the GPU,
+if it is at whole centimetres.
+
+The CPU's copy rounds heights to whole centimetres, so its ray casts and
+colliders can be up to 5 mm off the GPU's heights. Its lookups (`TinIndex`)
+round the point to whole centimetres too, which adds up to 7 mm on a 45°
+slope: about 12 mm in all there, and more on steeper ground. A point is
+never rounded into another chunk.
 
 ## Classifying committed geometry
 
@@ -103,14 +130,13 @@ geometry (see the [design](../../../docs/implicit-region-blending.md)).
 `sample_blended_area` gives the same ground at a rectangle of points of
 any spacing, as a buffer of height and elevation pairs, and
 `read_blended_heights` reads those heights back to the CPU, waiting for
-them, for tools and pictures. `sample_ground`
-and `capture` take a `Ground`, which is a whole World or one `Terrain`
-with its rivers and roads. A World's blended ground has neither.
+them, for tools and pictures. `sample_ground` takes a `Ground`, which is a
+whole World or one `Terrain` with its rivers and roads. A World's blended
+ground has neither.
 
 - Meshes follow the ground to within the World's `mesh_tolerance`. Chunks
-  of one level built on their own, in any order, meet exactly, as do
-  chunks of different levels through level 4. Beyond that, a chunk's
-  skirts cover the step to a neighbour of another level.
+  of one level built on their own, in any order, meet exactly. Chunks of
+  different levels can meet at a step, which a chunk's skirts cover.
 - Supply a `procgena_terrain::lookup::BlendSource`: the World's region
   graph, seed and elevation, and the validated, world-scaled settings of
   the terrain in each region. Every terrain's noise comes from the
@@ -211,9 +237,10 @@ wgpu 31 fork. The runtime zero-initializes workgroup storage.
 cargo test --locked -p procgena_terrain_gpu --lib
 cargo test --locked -p procgena_terrain_gpu --lib --test gpu -- --include-ignored --test-threads=1
 cargo test --locked -p procgena_terrain_gpu --test blended -- --include-ignored --test-threads=1
+cargo test --locked -p procgena_terrain_gpu --test lookup -- --include-ignored --test-threads=1
 ```
 
-The second and third commands need a compute adapter and read test
+All but the first need a compute adapter and read test
 buffers back for independent comparison. The refinement shader adapts Pecania's
 heightfield example. Include [its license](PECANIA-LICENSE) with
 redistributions.

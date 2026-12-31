@@ -19,7 +19,7 @@ use super::mesh::TinChunk;
 use super::numeric::{CM_PER_M, Cm};
 
 /// Bins along each side of a chunk's triangle index.
-const BINS: i64 = 8;
+pub(super) const BINS: i64 = 8;
 
 /// The ground under one point of a canonical mesh.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -56,14 +56,6 @@ fn to_cm(p: DVec2) -> Option<(i64, i64)> {
     Some((Cm::from_m(p.x)?.0, Cm::from_m(p.y)?.0))
 }
 
-/// The chunk at `level` owning the centimetre point `(x, z)`: each chunk
-/// owns its square including its low-x and low-z sides, but not its high
-/// ones.
-fn owner(x: i64, z: i64, level: u8) -> ChunkKey {
-    let width = chunk_cm(level);
-    ChunkKey::new(x.div_euclid(width), z.div_euclid(width), level)
-}
-
 /// Twice the signed area of `p`, `q`, `r` in the (x, z) plane: negative
 /// when they run clockwise seen from above, which is how a canonical
 /// triangle faces up.
@@ -75,18 +67,18 @@ fn orient(p: (i64, i64), q: (i64, i64), r: (i64, i64)) -> i64 {
 /// point.
 #[derive(Debug, Clone)]
 pub struct TinIndex {
-    chunk: Arc<TinChunk>,
+    pub(super) chunk: Arc<TinChunk>,
     /// The chunk's smallest corner, in centimetres.
-    origin: (i64, i64),
+    pub(super) origin: (i64, i64),
     /// The chunk's width, in centimetres.
-    width: i64,
+    pub(super) width: i64,
     /// Each vertex relative to `origin`, in centimetres.
-    local: Vec<(i64, i64)>,
+    pub(super) local: Vec<(i64, i64)>,
     /// Where each bin's triangles start in `items`, row by row along x,
     /// with one more entry at the end.
-    starts: Vec<u32>,
+    pub(super) starts: Vec<u32>,
     /// The triangles over each bin, in increasing order within a bin.
-    items: Vec<u32>,
+    pub(super) items: Vec<u32>,
 }
 
 impl TinIndex {
@@ -150,24 +142,32 @@ impl TinIndex {
         &self.chunk
     }
 
+    /// `p` (metres) as whole centimetres from the chunk's smallest corner,
+    /// or `None` if it is outside the chunk's square. Rounding never takes a
+    /// point out of the square, whose sides are at whole centimetres.
+    fn local_cm(&self, p: DVec2) -> Option<(i64, i64)> {
+        let key = self.chunk.key;
+        if p.cmplt(key.min_corner()).any() || p.cmpgt(key.max_corner()).any() {
+            return None;
+        }
+        let (x, z) = to_cm(p)?;
+        Some((x - self.origin.0, z - self.origin.1))
+    }
+
     /// The triangle holding the point `p` (metres), after rounding it to
-    /// whole centimetres, or `None` if the rounded point is not in this
-    /// chunk's square (see [`ResidentTins`] for which chunk owns a point).
+    /// whole centimetres, or `None` if `p` is outside this chunk's square.
+    /// Every side counts as inside (see [`ResidentTins`] for which of two
+    /// chunks a point on their border belongs to).
     ///
     /// A point on an edge or vertex shared by several triangles gets the
     /// one that comes first in the chunk's triangle order, so the answer
     /// never depends on how the chunk is indexed.
     pub fn locate(&self, p: DVec2) -> Option<u32> {
-        let (x, z) = to_cm(p)?;
-        self.locate_cm(x, z)
+        self.locate_cm(self.local_cm(p)?)
     }
 
-    /// [`locate`](Self::locate) for a point already in centimetres.
-    fn locate_cm(&self, x: i64, z: i64) -> Option<u32> {
-        let q = (x - self.origin.0, z - self.origin.1);
-        if !(0..=self.width).contains(&q.0) || !(0..=self.width).contains(&q.1) {
-            return None;
-        }
+    /// [`locate`](Self::locate) for a point from [`local_cm`](Self::local_cm).
+    fn locate_cm(&self, q: (i64, i64)) -> Option<u32> {
         let bin = |cm: i64| (cm / (self.width / BINS)).min(BINS - 1);
         let b = (bin(q.1) * BINS + bin(q.0)) as usize;
         let candidates = &self.items[self.starts[b] as usize..self.starts[b + 1] as usize];
@@ -187,18 +187,15 @@ impl TinIndex {
     }
 
     /// The ground under `p` (metres) in this chunk, after rounding it to
-    /// whole centimetres, or `None` if the rounded point is not in this
-    /// chunk's square. Heights match the canonical vertices exactly at
-    /// them, and agree along every edge shared by two triangles.
+    /// whole centimetres, or `None` if `p` is outside this chunk's square.
+    /// Every side counts as inside. Heights match the canonical vertices
+    /// exactly at them, and agree along every edge shared by two triangles.
+    ///
+    /// Rounding moves the point by up to 7 mm, so on a 45° slope the height
+    /// can be up to 7 mm off, and more on steeper ground.
     pub fn sample(&self, p: DVec2) -> Option<GroundSample> {
-        let (x, z) = to_cm(p)?;
-        self.sample_cm(x, z)
-    }
-
-    /// [`sample`](Self::sample) for a point already in centimetres.
-    fn sample_cm(&self, x: i64, z: i64) -> Option<GroundSample> {
-        let t = self.locate_cm(x, z)?;
-        let q = (x - self.origin.0, z - self.origin.1);
+        let q = self.local_cm(p)?;
+        let t = self.locate_cm(q)?;
         let [a, b, c] = self.corners(t);
         let heights = self.chunk.triangles[t as usize]
             .0
@@ -229,12 +226,11 @@ impl TinIndex {
 /// queries from them alone.
 ///
 /// At each level, a point belongs to one chunk: the chunk whose square
-/// holds it once rounded to whole centimetres, with its low-x and low-z
-/// sides but not its high ones. A point is answered by the loaded chunk
-/// it belongs to at the finest level that has one, so where loaded chunks
-/// of different levels overlap, the finer one answers. If no loaded chunk
-/// owns the point the answer is `None`, even on a side shared with a
-/// loaded chunk. Nothing is built or sampled from the terrain to answer a
+/// holds it, with its low-x and low-z sides but not its high ones. A point
+/// is answered by the loaded chunk it belongs to at the finest level that
+/// has one, so where loaded chunks of different levels overlap, the finer
+/// one answers. If no loaded chunk owns the point the answer is `None`,
+/// even on a side shared with a loaded chunk. Nothing is built or sampled from the terrain to answer a
 /// query.
 #[derive(Debug, Clone, Default)]
 pub struct ResidentTins {
@@ -268,12 +264,17 @@ impl ResidentTins {
         Some(removed)
     }
 
-    /// The loaded chunk owning the centimetre point `(x, z)` at the finest
-    /// level that has one.
-    fn owning(&self, x: i64, z: i64) -> Option<&Arc<TinIndex>> {
+    /// The finest level any loaded chunk has.
+    pub(super) fn finest(&self) -> Option<u8> {
+        self.per_level.keys().next().copied()
+    }
+
+    /// The loaded chunk that `p` (metres) belongs to at the finest level
+    /// that has one. `p` must be finite.
+    pub(super) fn owning(&self, p: DVec2) -> Option<&Arc<TinIndex>> {
         self.per_level
             .keys()
-            .find_map(|&level| self.chunks.get(&owner(x, z, level)))
+            .find_map(|&level| self.chunks.get(&ChunkKey::containing(p, level)))
     }
 
     /// The loaded chunk `key`, if any.
@@ -299,8 +300,9 @@ impl ResidentTins {
 
 impl GroundSurface for ResidentTins {
     fn sample(&self, p: DVec2) -> Option<GroundSample> {
-        let (x, z) = to_cm(p)?;
-        self.owning(x, z)?.sample_cm(x, z)
+        // A point that isn't finite would count as at the origin here, but
+        // no chunk's square holds it.
+        self.owning(p)?.sample(p)
     }
 
     /// With chunks of one level loaded, looks each chunk up once for each
@@ -314,8 +316,7 @@ impl GroundSurface for ResidentTins {
         points
             .iter()
             .map(|&p| {
-                let (x, z) = to_cm(p)?;
-                let key = owner(x, z, level);
+                let key = ChunkKey::containing(p, level);
                 let index = match last {
                     Some((k, index)) if k == key => index,
                     _ => {
@@ -324,7 +325,7 @@ impl GroundSurface for ResidentTins {
                         index
                     }
                 };
-                index?.sample_cm(x, z)
+                index?.sample(p)
             })
             .collect()
     }
