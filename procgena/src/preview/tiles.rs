@@ -451,11 +451,7 @@ fn batches(
     let batch = |(key, gathered): (Key, Gathered)| {
         let Named { label, layer } = &layers[&key.layer];
         let asset = &layer.entries[&key.entry].asset;
-        let item = Specimen {
-            kind: asset.kind(),
-            value: std::sync::Arc::new(asset.settings()),
-        };
-        let item = item.seeded(gathered.seed);
+        let item = Specimen::new(asset.kind(), asset.settings()).seeded(gathered.seed);
         Instances {
             cover: layer.algorithm == Algorithm::Cover,
             flora_id: gathered.flora_id,

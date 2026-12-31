@@ -307,8 +307,8 @@ fn seeds_are_stable() {
     let region = RegionKey(IVec2::new(3, -2)).id();
     assert_eq!(region, RegionId(0x3_ffff_fffe));
     assert_eq!(world.seeds().base, 42);
-    assert_eq!(world.seeds().world, 0x7bc7_1861);
-    assert_eq!(world.terrain_local_seed(region), 0x0e8d_9d45);
+    assert_eq!(world.seeds().world, 0x400e_7000);
+    assert_eq!(world.terrain_local_seed(region), 0x606a_ea4f);
 
     // Only the two seeds and the region move them: not the rules, the pins
     // or the scale.

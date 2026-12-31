@@ -70,9 +70,11 @@ pub struct FloraOptions {
     pub default_seed: u32,
     /// The project's base seed. The models of the plant's twigs, leaves and
     /// flowers come from it, so all plants of a recipe with one base seed
-    /// share them. Leave it out of recipe files: a project sets it for all
-    /// of its plants. It isn't part of [`pool_id`](Self::pool_id).
-    #[serde(skip_serializing_if = "is_default_base")]
+    /// share them. A project sets it for all of its plants, so recipe files
+    /// can't hold it: these settings are written without it, and read back
+    /// with [`DEFAULT_BASE_SEED`]. It isn't part of
+    /// [`pool_id`](Self::pool_id).
+    #[serde(skip)]
     pub base_seed: u32,
     pub game_level: GameLevel,
     /// Named texture recipe. An empty value uses the species bark controls.
@@ -169,11 +171,6 @@ impl FloraOptions {
             ..self.clone()
         }
     }
-}
-
-/// Whether a plant's settings can leave out the base seed `seed`.
-fn is_default_base(seed: &u32) -> bool {
-    *seed == DEFAULT_BASE_SEED
 }
 
 /// RGBA8 readback for export and independent checks. Albedo is sRGB.

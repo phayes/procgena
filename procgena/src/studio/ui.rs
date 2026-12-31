@@ -171,30 +171,23 @@ impl Editor {
         }
     }
 
-    /// Edits the open project's base seed. Each change is saved at once.
+    /// Edits the open project's base seed. Each change is saved at once, and
+    /// a drag when it ends.
     fn base_seed_setting(&mut self, ui: &mut Ui) {
-        let before = self.library.base_seed();
-        let mut seed = before;
+        let mut seed = self.library.base_seed();
+        let mut dragging = false;
         ui.horizontal(|ui| {
             ui.label("Base seed").on_hover_text(
                 "The shapes of all plants and stones in this project come from this number, \
                  and so do its Worlds. Saved in procgena.yml",
             );
-            ui.add(
-                DragValue::new(&mut seed)
-                    .speed(1.)
-                    .update_while_editing(false),
-            );
+            let value = DragValue::new(&mut seed).speed(1.);
+            dragging = ui.add(value.update_while_editing(false)).dragged();
             if ui.button("Reroll").clicked() {
                 seed = next_seed(seed);
             }
         });
-        if seed != before
-            && let Some(project) = &mut self.library.project
-            && let Err(error) = project.set_base_seed(seed)
-        {
-            self.library.note = error.to_string();
-        }
+        self.library.set_base_seed(seed, dragging);
     }
 
     fn bar(&mut self, ui: &mut Ui, preview: &Preview, narrow: bool) {
@@ -217,9 +210,12 @@ impl Editor {
                 .collect::<String>();
             // Clicks on the base seed leave the menu open.
             let stay = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside);
-            MenuButton::new(title).config(stay).ui(ui, |ui| {
+            let mut seeding = false;
+            let menu = MenuButton::new(title).config(stay);
+            menu.ui(ui, |ui| {
                 if !path.is_empty() {
                     ui.weak(&path);
+                    seeding = true;
                     self.base_seed_setting(ui);
                     ui.separator();
                 }
@@ -274,6 +270,11 @@ impl Editor {
                     }
                 }
             });
+            // Closing the menu ends a drag of the base seed.
+            if !seeding {
+                let seed = self.library.base_seed();
+                self.library.set_base_seed(seed, false);
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let item = self.library.current();
                 let update = item.can_update();
@@ -326,18 +327,18 @@ impl Editor {
                     });
                 }
                 ui.separator();
-                let draft = self.library.selected();
+                let library = &mut self.library;
                 if ui
-                    .add_enabled(draft.can_redo(), Button::new("Redo").frame(false))
+                    .add_enabled(library.can_redo(), Button::new("Redo").frame(false))
                     .clicked()
                 {
-                    draft.redo();
+                    library.redo();
                 }
                 if ui
-                    .add_enabled(draft.can_undo(), Button::new("Undo").frame(false))
+                    .add_enabled(library.can_undo(), Button::new("Undo").frame(false))
                     .clicked()
                 {
-                    draft.undo();
+                    library.undo();
                 }
             });
         });
@@ -359,9 +360,9 @@ impl Editor {
             if input.modifiers.command {
                 if input.key_pressed(Key::Z) {
                     if input.modifiers.shift {
-                        self.library.selected().redo();
+                        self.library.redo();
                     } else {
-                        self.library.selected().undo();
+                        self.library.undo();
                     }
                 }
                 if input.key_pressed(Key::S) {
@@ -807,27 +808,62 @@ mod tests {
         std::fs::remove_dir_all(folder).unwrap();
     }
 
-    #[test]
-    fn the_project_menu_sets_the_base_seed() {
-        let folder = std::env::temp_dir().join(format!("studio-base-seed-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        drop(super::super::project::Project::create(&folder, "seeded", "Seeded").unwrap());
-        let mut editor = Editor::new(Library::open(Some(&folder)));
-        let ctx = Context::default();
-        theme(&ctx);
-        let preview = Preview::new(&mut Default::default(), &mut Default::default());
-        let frame = |editor: &mut Editor, events| {
+    /// Studio's window over a new project with nothing in it, with the
+    /// project's menu open.
+    struct ProjectMenu {
+        editor: Editor,
+        folder: std::path::PathBuf,
+        ctx: Context,
+        preview: Preview,
+        /// The middle of the base seed's value and of its Reroll button.
+        value: Pos2,
+        reroll: Pos2,
+    }
+
+    impl ProjectMenu {
+        fn open(name: &str) -> Self {
+            let folder = std::env::temp_dir().join(format!("studio-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&folder);
+            drop(super::super::project::Project::create(&folder, "seeded", "Seeded").unwrap());
+            let ctx = Context::default();
+            theme(&ctx);
+            let mut menu = Self {
+                editor: Editor::new(Library::open(Some(&folder))),
+                folder,
+                ctx,
+                preview: Preview::new(&mut Default::default(), &mut Default::default()),
+                value: Pos2::ZERO,
+                reroll: Pos2::ZERO,
+            };
+
+            // Open the menu, and find the base seed in it.
+            menu.frame(vec![]);
+            let texts = menu.frame(vec![]);
+            let button = texts.iter().find(|(text, _)| text == "Seeded").unwrap().1;
+            let texts = menu.click(button);
+            let label = texts.iter().find(|(text, _)| text == "Base seed");
+            let label = label.unwrap().1;
+            let beside = |wanted: &str| {
+                let mut found = texts.iter();
+                let found = found.find(|(text, at)| text == wanted && (at.y - label.y).abs() < 5.);
+                found.unwrap().1
+            };
+            (menu.value, menu.reroll) = (beside("0"), beside("Reroll"));
+            menu
+        }
+
+        /// Draws one frame, and returns every text with its middle.
+        fn frame(&mut self, events: Vec<Event>) -> Vec<(String, Pos2)> {
             let input = RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440., 900.))),
                 events,
                 ..Default::default()
             };
-            let mut output = ctx.run_ui(input, |_| {
-                editor.visible.clear();
-                editor.show(&ctx, &preview);
+            let mut output = self.ctx.run_ui(input, |_| {
+                self.editor.visible.clear();
+                self.editor.show(&self.ctx, &self.preview);
             });
             output.textures_delta.clear();
-            // Every text with its middle.
             let texts = output.shapes.into_iter().filter_map(|s| match &s.shape {
                 Shape::Text(t) => {
                     let at = t.visual_bounding_rect().center();
@@ -835,46 +871,140 @@ mod tests {
                 }
                 _ => None,
             });
-            texts.collect::<Vec<_>>()
-        };
-        let click = |editor: &mut Editor, pos| {
-            for pressed in [true, false] {
-                let button = Event::PointerButton {
-                    pos,
-                    button: PointerButton::Primary,
-                    pressed,
-                    modifiers: Modifiers::NONE,
-                };
-                frame(editor, vec![Event::PointerMoved(pos), button]);
-            }
-            frame(editor, vec![]);
-            frame(editor, vec![])
-        };
+            texts.collect()
+        }
 
-        // Open the project's menu, and reroll its base seed.
-        frame(&mut editor, vec![]);
-        let texts = frame(&mut editor, vec![]);
-        let menu = texts.iter().find(|(text, _)| text == "Seeded").unwrap().1;
-        let texts = click(&mut editor, menu);
-        let label = texts
-            .iter()
-            .find(|(text, _)| text == "Base seed")
-            .unwrap()
-            .1;
-        let reroll = texts
-            .iter()
-            .find(|(text, at)| text == "Reroll" && (at.y - label.y).abs() < 5.)
-            .unwrap()
-            .1;
-        assert_eq!(editor.library.base_seed(), 0);
-        click(&mut editor, reroll);
-        let seed = editor.library.base_seed();
-        assert_eq!(seed, next_seed(0));
+        /// Moves the pointer to `pos` and presses or releases its button.
+        fn button(&mut self, pos: Pos2, pressed: bool) {
+            let button = Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            self.frame(vec![Event::PointerMoved(pos), button]);
+        }
+
+        fn click(&mut self, pos: Pos2) -> Vec<(String, Pos2)> {
+            self.button(pos, true);
+            self.button(pos, false);
+            self.frame(vec![]);
+            self.frame(vec![])
+        }
+
+        /// Presses Cmd-Z, or Cmd-Shift-Z to redo.
+        fn press_undo(&mut self, redo: bool) {
+            let modifiers = Modifiers {
+                shift: redo,
+                ..Modifiers::COMMAND
+            };
+            let press = Event::Key {
+                key: Key::Z,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            };
+            self.frame(vec![Event::ModifiersChanged(modifiers), press]);
+            self.frame(vec![Event::ModifiersChanged(Modifiers::NONE)]);
+        }
+
+        /// The base seed shown, and the one in `procgena.yml`.
+        fn seeds(&self) -> [u32; 2] {
+            let saved = Library::open(Some(&self.folder)).base_seed();
+            [self.editor.library.base_seed(), saved]
+        }
+
+        /// The seed of the recipe being edited.
+        fn own_seed(&self) -> u32 {
+            self.editor.library.current().current.seed()
+        }
+    }
+
+    impl Drop for ProjectMenu {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.folder);
+        }
+    }
+
+    #[test]
+    fn the_project_menu_sets_the_base_seed() {
+        let mut menu = ProjectMenu::open("base-seed");
+        assert_eq!(menu.seeds(), [0, 0]);
+        menu.click(menu.reroll);
 
         // It is saved with the project, and no recipe has changed.
-        assert!(!editor.library.dirty());
-        assert_eq!(Library::open(Some(&folder)).base_seed(), seed);
-        std::fs::remove_dir_all(folder).unwrap();
+        assert_eq!(menu.seeds(), [next_seed(0); 2]);
+        assert!(!menu.editor.library.dirty());
+    }
+
+    #[test]
+    fn undo_takes_back_the_base_seed_and_recipe_edits_in_order() {
+        let mut menu = ProjectMenu::open("undo-base-seed");
+        let own = menu.own_seed();
+        let edit = |menu: &mut ProjectMenu, seed| {
+            let draft = menu.editor.library.selected();
+            draft.edit(draft.current.seeded(seed), false);
+        };
+
+        // Edit the recipe, then the base seed, then the recipe again.
+        edit(&mut menu, 11);
+        menu.click(menu.reroll);
+        let rerolled = next_seed(0);
+        edit(&mut menu, 12);
+        let steps = [(own, 0), (11, 0), (11, rerolled), (12, rerolled)];
+        let state = |menu: &ProjectMenu| {
+            let [shown, saved] = menu.seeds();
+            assert_eq!(shown, saved);
+            (menu.own_seed(), shown)
+        };
+        assert_eq!(state(&menu), steps[3]);
+
+        // Each step is taken back and made again in turn.
+        for expected in [steps[2], steps[1], steps[0], steps[0]] {
+            menu.press_undo(false);
+            assert_eq!(state(&menu), expected);
+        }
+        for expected in [steps[1], steps[2], steps[3], steps[3]] {
+            menu.press_undo(true);
+            assert_eq!(state(&menu), expected);
+        }
+
+        // A new edit of either kind ends what can be made again.
+        for _ in 0..2 {
+            menu.press_undo(false);
+        }
+        edit(&mut menu, 13);
+        menu.press_undo(true);
+        assert_eq!(state(&menu), (13, 0));
+        menu.press_undo(false);
+        menu.click(menu.reroll);
+        menu.press_undo(true);
+        assert_eq!(state(&menu), (11, rerolled));
+    }
+
+    #[test]
+    fn dragging_the_base_seed_is_one_step_saved_at_the_end() {
+        let mut menu = ProjectMenu::open("drag-base-seed");
+        let value = menu.value;
+        menu.button(value, true);
+        let mut seen = std::collections::BTreeSet::new();
+        for step in 1..=5 {
+            let at = value + vec2(20. * step as f32, 0.);
+            menu.frame(vec![Event::PointerMoved(at)]);
+            let [shown, saved] = menu.seeds();
+            seen.insert(shown);
+            assert_eq!(saved, 0, "saved during the drag");
+        }
+        assert!(seen.len() > 2, "the drag is shown: {seen:?}");
+
+        // Letting go saves the last value.
+        menu.button(value + vec2(100., 0.), false);
+        menu.frame(vec![]);
+        let last = *seen.last().unwrap();
+        assert_eq!(menu.seeds(), [last; 2]);
+        menu.press_undo(false);
+        assert_eq!(menu.seeds(), [0; 2]);
     }
 
     #[test]

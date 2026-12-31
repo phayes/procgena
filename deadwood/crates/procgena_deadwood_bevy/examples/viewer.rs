@@ -269,6 +269,7 @@ fn setup(
         // One ecotope around the origin.
         commands.spawn(DeadwoodLayerParams {
             ecotope: ecotope.clone(),
+            base_seed: procgena_core::DEFAULT_BASE_SEED,
             size: Vec2::splat(*size),
             ground: LayerGround::Flat,
         });
@@ -326,6 +327,7 @@ fn setup(
         commands.spawn((
             DeadwoodLayerParams {
                 ecotope: ecotope(&library, "kindling"),
+                base_seed: procgena_core::DEFAULT_BASE_SEED,
                 size: Vec2::splat(6.0),
                 ground: LayerGround::Flat,
             },
@@ -334,6 +336,7 @@ fn setup(
         commands.spawn((
             DeadwoodLayerParams {
                 ecotope: ecotope(&library, "twig_litter"),
+                base_seed: procgena_core::DEFAULT_BASE_SEED,
                 size: Vec2::splat(4.0),
                 ground: LayerGround::Flat,
             },

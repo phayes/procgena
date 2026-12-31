@@ -143,6 +143,7 @@ ecotope:
                     .unwrap();
                     patch
                 },
+                base_seed: procgena_core::DEFAULT_BASE_SEED,
                 ground: Arc::new(FlatGround),
                 area: PlacementArea::new(DVec2::ZERO, Vec2::splat(0.5)),
                 mask: None,

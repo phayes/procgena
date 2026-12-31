@@ -119,6 +119,7 @@ impl Subject {
                 Ok(world
                     .spawn(DeadwoodLayerParams {
                         ecotope,
+                        base_seed: DEFAULT_BASE_SEED,
                         size: one_copy_area().size,
                         ground: LayerGround::Flat,
                     })
@@ -129,6 +130,7 @@ impl Subject {
                 Ok(world
                     .spawn(MushroomLayerParams {
                         ecotope,
+                        base_seed: DEFAULT_BASE_SEED,
                         ground: Arc::new(FlatGround),
                         area: one_copy_area(),
                         mask: None,

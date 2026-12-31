@@ -8,7 +8,6 @@ use super::*;
 use crate::recipes::{self, WORLD};
 use glam::{DVec2, IVec2};
 use procgena_biome::BiomeRecipe;
-use procgena_core::DEFAULT_BASE_SEED;
 use procgena_core::recipe::to_value;
 use procgena_terrain::{RegionId, RegionKey};
 use procgena_world::{
@@ -52,7 +51,8 @@ pub(crate) struct WorldView {
     current: Option<(Specimen, bool, u32)>,
     model: Option<Arc<World>>,
     error: Option<String>,
-    thumbnails: Vec<(Specimen, Vec<Color32>)>,
+    /// The colours of the cards drawn so far, by settings and base seed.
+    thumbnails: Vec<((Specimen, u32), Vec<Color32>)>,
 }
 
 fn colour(key: &str) -> Color32 {
@@ -140,24 +140,20 @@ impl WorldView {
             Err(e) => self.error = Some(e),
         }
     }
-    pub(super) fn thumbnail(
-        &mut self,
-        p: &Painter,
-        corner: Pos2,
-        spec: &Specimen,
-        biomes: &recipes::Biomes,
-    ) {
+    /// The colours of the regions on the card of the World `spec`, for the
+    /// project's `base_seed`: 7 rows of 7, or none if it can't be made.
+    fn card(&mut self, spec: &Specimen, biomes: &recipes::Biomes, base_seed: u32) -> &[Color32] {
         let index = self
             .thumbnails
             .iter()
-            .position(|(s, _)| s == spec)
+            .position(|((s, base), _)| *base == base_seed && s == spec)
             .unwrap_or_else(|| {
                 let ids: Vec<_> = (-3..=3)
                     .flat_map(|z| (-3..=3).map(move |x| RegionKey(IVec2::new(x, z)).id()))
                     .collect();
                 let colours = recipes::world(spec)
                     .ok()
-                    .and_then(|o| recipes::world_of(o, biomes, DEFAULT_BASE_SEED).ok())
+                    .and_then(|o| recipes::world_of(o, biomes, base_seed).ok())
                     .map(|w| {
                         w.biomes(&ids)
                             .iter()
@@ -168,14 +164,26 @@ impl WorldView {
                 if self.thumbnails.len() >= 64 {
                     self.thumbnails.remove(0);
                 }
-                self.thumbnails.push((spec.clone(), colours));
+                self.thumbnails.push(((spec.clone(), base_seed), colours));
                 self.thumbnails.len() - 1
             });
+        &self.thumbnails[index].1
+    }
+    /// Draws the card of the World `spec` at `corner`, 50 points square.
+    pub(super) fn thumbnail(
+        &mut self,
+        p: &Painter,
+        corner: Pos2,
+        spec: &Specimen,
+        biomes: &recipes::Biomes,
+        base_seed: u32,
+    ) {
         let p = p.with_clip_rect(
             p.clip_rect()
                 .intersect(Rect::from_min_size(corner, Vec2::splat(50.))),
         );
-        for (i, &c) in self.thumbnails[index].1.iter().enumerate() {
+        let colours = self.card(spec, biomes, base_seed);
+        for (i, &c) in colours.iter().enumerate() {
             let centre = corner
                 + vec2(
                     (i % 7) as f32 * 8.5 + if i / 7 % 2 == 0 { 4. } else { 0. },
@@ -362,6 +370,25 @@ impl Editor {
 mod tests {
     use super::*;
     use procgena_world::WorldRecipe;
+
+    #[test]
+    fn a_card_shows_the_world_of_the_projects_base_seed() {
+        let editor = Editor::launch(Library::open(None), ["--world"].into_iter().map(Into::into));
+        let spec = editor.library.current().current.clone();
+        let biomes = &editor.library.biomes;
+        let mut view = WorldView::default();
+        let near = |i: i32| i32::rem_euclid(i, 7) - 3;
+        for base_seed in [0, 7, 0] {
+            let options = recipes::world(&spec).unwrap();
+            let world = recipes::world_of(options, biomes, base_seed).unwrap();
+            let expected: Vec<Color32> = (0..49)
+                .map(|i| RegionKey(IVec2::new(near(i), i / 7 - 3)).id())
+                .map(|region| colour(&world.biome(region).recipe.key))
+                .collect();
+            let shown = view.card(&spec, biomes, base_seed);
+            assert_eq!(shown, expected, "base seed {base_seed}");
+        }
+    }
 
     #[test]
     fn disabling_candidates_and_pinning_survive_project_reload() {

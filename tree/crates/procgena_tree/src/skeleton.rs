@@ -204,9 +204,9 @@ impl Skeleton {
     }
 }
 
-/// Grows every slot's cluster specimen. A tree outside a World uses the
-/// cluster settings' own seed as the base seed, so every tree with the
-/// same cluster settings shares the same specimens.
+/// Grows every slot's cluster specimen. This crate's trees have no base
+/// seed, so the cluster settings' own `default_seed` takes its place: every
+/// tree with the same cluster settings has the same clusters.
 ///
 /// # Panics
 ///

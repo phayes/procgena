@@ -1,7 +1,9 @@
 use glam::{DVec2, Vec2, Vec3Swizzles};
 use procgena_biome::{BiomeFile, BiomeRecipe, Compute, PlacementArea, PlacementInput};
 use procgena_core::recipe;
-use procgena_terrain::{Boundary, Flags, Landform, Region, RegionId, Terrain};
+use procgena_terrain::{
+    Boundary, Flags, Landform, Region, RegionId, STEEP_SLOPE, SampleDetail, Terrain,
+};
 use procgena_terrain_gpu::{AreaSample, Generator, PointBlocks};
 use wgpu::BufferUsages;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
@@ -281,9 +283,33 @@ fn hard_filters_use_the_actual_ground_at_each_instance() {
             .map(|copy| copy.transform.translation.xz() + centre.as_vec2())
             .collect();
         let landforms = landforms_on_the_gpu(&terrain, &points, 32. * 0.125);
-        for (landform, point) in landforms.iter().zip(points) {
+        for (landform, point) in landforms.iter().zip(&points) {
             assert!(allowed.contains(landform), "{landform:?} at {point}");
         }
+
+        // The terrain's own code on the CPU agrees wherever the slope is
+        // clear of the steepest that a plain can be. The two have been seen
+        // to differ by up to 0.00055 there.
+        let on_the_cpu = |point: Vec2| {
+            let sample = terrain.query(point.as_dvec2(), SampleDetail::Labels);
+            let slope = sample.measures.unwrap().slope;
+            let clear = (slope - STEEP_SLOPE).abs() > 0.002;
+            (sample.labels.unwrap().landform, clear)
+        };
+        let mut checked = 0;
+        for &point in &points {
+            let (landform, clear) = on_the_cpu(point);
+            if clear {
+                assert!(allowed.contains(&landform), "{landform:?} at {point}");
+                checked += 1;
+            }
+        }
+        assert!(checked * 10 > points.len() * 9);
+
+        // There is ground here that nothing may grow on.
+        let squares = (0..24 * 24).map(|i| Vec2::new((i % 24) as f32, (i / 24) as f32));
+        let mut ground = squares.map(|corner| on_the_cpu(centre.as_vec2() + corner - 11.5));
+        assert!(ground.any(|(landform, clear)| clear && !allowed.contains(&landform)));
     }
 
     biome.ecotope_rules[0].required = Flags::ROAD_BANK;

@@ -329,11 +329,12 @@ impl Region {
         let hi = points().reduce(DVec2::max).ok_or("Empty region")?;
         let centre = (lo + hi) * 0.5;
         let span = (hi - lo).max_element() * SURROUNDINGS;
-        let recipes = [&biomes.centre, &biomes.around].map(|biome| Specimen {
-            kind: crate::recipes::TERRAIN,
-            value: Arc::new(procgena_core::recipe::to_value(
-                &biome.terrain_options(seeds.world),
-            )),
+        let recipes = [&biomes.centre, &biomes.around].map(|biome| {
+            let options = biome.terrain_options(seeds.world);
+            Specimen::new(
+                crate::recipes::TERRAIN,
+                procgena_core::recipe::to_value(&options),
+            )
         });
 
         // Derive the camera anchor from the same GPU samples that will

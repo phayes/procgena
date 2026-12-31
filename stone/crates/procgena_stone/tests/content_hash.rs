@@ -24,7 +24,7 @@ fn hashes_match_pinned_values() {
     assert_eq!(content_hash(&StoneDetail::MEDIUM), 0x120f_6b32_3e4f_5043);
     assert_eq!(
         StoneOptions::default().variant(42, 3, 0.3).default_seed,
-        0x6851_8a20
+        0x89de_44ac
     );
 }
 

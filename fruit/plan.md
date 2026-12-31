@@ -756,7 +756,7 @@ The coordinator approved each of these.
   `ClusterPlacement` keeps `facing_jitter`, and adds `scale` and
   `scale_variance` for the per-copy size.
 - **On the deprecated `procgena_tree`, attached fruit uses the fruit
-  options' own `default_seed` as the base seed.** Every tree variant in a
+  options' own `default_seed` in place of a base seed.** Every tree variant in a
   grove with the same fruit settings then shares one fruit pool, instead of
   one pool per tree variant.
 - **The pool budget `N` is `AttachedFruit::default_slots`**, outside the

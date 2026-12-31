@@ -89,6 +89,7 @@ seed, base seed, file name and mesh level are separate from that hash.
 A plant's sprigs, the models of its twigs, leaves and flowers, are seeded from
 `FloraOptions::base_seed` and not from the plant's own seed. All variants of a
 recipe therefore have the same sprigs, and another base seed gives others.
+Recipe files can't hold a base seed: it belongs to the project.
 
 ## Tree architecture
 

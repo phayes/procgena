@@ -118,12 +118,9 @@ impl Prepared {
                         continue;
                     }
                     let (seed, flora_id) = super::tiles::slot_identity(layer, key, slot);
-                    let item = Specimen {
-                        kind: entry.asset.kind(),
-                        value: Arc::new(entry.asset.settings()),
-                    }
-                    .seeded(seed)
-                    .with_base_seed(layer.base_seed());
+                    let item = Specimen::new(entry.asset.kind(), entry.asset.settings())
+                        .seeded(seed)
+                        .with_base_seed(layer.base_seed());
 
                     sets.push(Instances {
                         cover: layer.settings.algorithm == procgena_biome::Algorithm::Cover,

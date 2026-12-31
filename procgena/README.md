@@ -526,7 +526,8 @@ and foliage card selector are independent. Imported plant recipes keep
 their original species defaults until edited.
 
 Each draft has its own undo and redo history. A continuous drag is one
-edit. Switch recipes freely. **Overrides** compares a variant with its
+edit. Undo and redo also cover the project's base seed: they take the latest
+change, whether it was to the open draft or to the base seed. Switch recipes freely. **Overrides** compares a variant with its
 saved parent, including differences already saved in the project. In
 this mode the arrows restore parent values and **Hold base** previews
 the parent. View the whole specimen again with **Esc**.
@@ -548,9 +549,10 @@ Set the project's **Base seed** in the project menu. The shapes of the
 plants, stones and other assets that Ecotopes, Biomes and Worlds place come
 from it, and so does the land of every World. All plants also take their
 twigs from it. An asset shown on its own still grows from its recipe's own
-seed. The number is saved in `procgena.yml` at each change, and is 0 until
-you set one; saving rewrites the file without hand-written comments. Pictures
-in the library always use base seed 0.
+seed. The number is saved in `procgena.yml` at each change, or when a drag
+ends, and is 0 until you set one; saving rewrites the file without
+hand-written comments. In the library, the cards of Worlds show the project's
+base seed, and all other pictures use base seed 0.
 
 The editor maintains `procgena.yml` and ordinary recipe files such as
 `recipes/flora/alley_oak.flora.yml`. Names get unique keys automatically.

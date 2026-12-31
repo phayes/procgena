@@ -128,8 +128,8 @@ mod tests {
     /// specimen in every World would change shape.
     #[test]
     fn seeds_match_reference_values() {
-        assert_eq!(id(0, TREE, 0, 0).seed(), 0x26b9_e85b);
-        assert_eq!(id(42, TREE, 0x0123_4567_89ab_cdef, 3).seed(), 0x6851_8a20);
+        assert_eq!(id(0, TREE, 0, 0).seed(), 0xa43e_aad5);
+        assert_eq!(id(42, TREE, 0x0123_4567_89ab_cdef, 3).seed(), 0x89de_44ac);
     }
 
     #[test]

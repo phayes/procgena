@@ -2044,12 +2044,12 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
 - **Covers:** the rest of TODO "World crate" on top of W0: seed
   derivation down to Ecotopes, layers and entries, and the second step of the
   Biome border negotiation (the Ecotope protocol across Biome borders).
-  The rest of TODO "Specimen budget": a per-pool `N` (at most 256) with
-  World overrides by path, rendezvous slot choice and stand subsets.
+  The rest of TODO "Specimen budget": rendezvous slot choice and stand
+  subsets. A pool is as large as the largest `variants` (1 to 32) that any
+  entry of the World asks for; a World doesn't override that number.
   Entries with equal settings share one pool, whatever their keys.
   Placement draws hashed from the World seed, region, Ecotope, layer and
-  entry (ARCHITECTURE §8.1); pools sized by the largest `variants` asked
-  for, with no World override; the
+  entry (ARCHITECTURE §8.1); the
   Ecotope protocol's merged order as a sort by `priority`. The studio's
   World kind gains cover (TODO "Studio").
 - **Needs:** W0, B1, D3 (slot choice).
@@ -3894,28 +3894,32 @@ document is treated by its class:
 
 ### Later
 
-- DONE "Base seed" (decided by the user 2026-12-18, built 2026-12-30,
-  [issue 45](https://github.com/phayes/procgena/issues/45)): every
+- PARTLY DONE "Base seed" (decided by the user 2026-12-18, seeds and pools
+  built 2026-12-30, [issue 45](https://github.com/phayes/procgena/issues/45);
+  growing and storing each set of sprigs once is still open): every
   seed comes from one base seed, the number a user sets. The design is in
   ARCHITECTURE §8. Settled while building, where it differs from below: the
   base seed is saved per project and is 0 by default; a specimen on its own
   grows from its recipe's `default_seed`, which never stands in for the base
   seed; a World recipe's `seed` is the `i` of its World seed; and a pool is
-  as large as the largest `variants` any entry of the World asks for. Left:
-  variants of one tree have equal sprigs, but share stored ones only where
-  the caller passes an earlier plant to the generator.
+  as large as the largest `variants` any entry of the World asks for. The
+  formulas below use `pcg2(salt(key), B)` where the first plan had
+  `seed_for(B, key)`, which gives some different base seeds the same value
+  (82022 and 103495 made the same World). Left: variants of one tree have
+  equal sprigs, but share stored ones only where the caller passes an
+  earlier plant to the generator; everywhere else each grows its own copy.
   - **World seed:** value `i` of the base seed's World stream,
-    `pcg2(seed_for(B, "core.world.seed"), i)`, with `i` = 0 unless a base
+    `pcg2(pcg2(salt("core.world.seed"), B), i)`, with `i` = 0 unless a base
     seed makes several Worlds.
   - **Specimen seeds:** slot `k` of every recipe is seeded with
-    `pcg2(seed_for(B, "core.specimen.seed"), k)`, the same sequence for
+    `pcg2(pcg2(salt("core.specimen.seed"), B), k)`, the same sequence for
     every recipe and every World of that base seed. A specimen is its
     recipe's content plus that seed, so an edit to a recipe keeps its
     variants' seeds, and impostors and previews baked once serve every
     World of the base seed. Copies choose a slot by rendezvous
     hashing (`procgena_core::slot`) from their copy address.
   - **Sprig seeds:** sprig `s` of a tree's set of sprigs is seeded with
-    `pcg2(seed_for(B, "core.sprig.seed"), s)`, straight from the base seed
+    `pcg2(pcg2(salt("core.sprig.seed"), B), s)`, straight from the base seed
     and never from the tree's own specimen seed. Every variant of a recipe
     then uses the same sprigs, byte for byte, so a set is grown, stored
     and baked once and shared by all of them. A set is identified by the

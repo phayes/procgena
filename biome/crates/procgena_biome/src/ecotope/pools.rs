@@ -85,13 +85,15 @@ impl PoolSizes {
     }
 
     /// `ecotope`, with the number of variants of each entry raised to the
-    /// size of its pool.
+    /// size of its pool. A number that isn't valid stays as it is, so
+    /// placing the Ecotope still fails.
     pub fn ecotope<'e>(&self, ecotope: &'e Ecotope) -> Cow<'e, Ecotope> {
         let mut result = Cow::Borrowed(ecotope);
         for (key, layer) in &ecotope.layers {
             for (name, entry) in &layer.entries {
+                let wanted = entry.placement.variants;
                 let size = self.size(&entry.asset);
-                if size <= entry.placement.variants {
+                if size <= wanted || !Ecotope::VARIANTS.contains(&wanted) {
                     continue;
                 }
                 let layers = &mut result.to_mut().layers;

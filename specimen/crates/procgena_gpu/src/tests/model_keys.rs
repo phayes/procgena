@@ -73,7 +73,7 @@ impl Garden {
 
     fn grow(&self, recipe: &FloraRecipe, last: Option<&GpuMesh>) -> Result<GpuMesh, String> {
         let mut encoder = self.d.create_command_encoder(&Default::default());
-        let spec = Specimen::of(recipe);
+        let spec = Specimen::plant(&recipe.flora);
         let mesh =
             self.generator
                 .encode_flora_again(&self.d, &mut encoder, &spec, None, false, last)?;

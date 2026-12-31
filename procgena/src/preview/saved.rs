@@ -365,7 +365,8 @@ pub(super) fn save_when_drawn(
 
 /// The key of the picture of `spec`: its settings, the textures they name
 /// as `library` gives them, the picture's size, and the shaders and
-/// revision of its kind.
+/// revision of its kind. The picture must show the default base seed, which
+/// isn't part of the key.
 ///
 /// # Errors
 ///
@@ -457,10 +458,7 @@ mod tests {
         // Other settings.
         let mut other = (*stone.value).clone();
         other["scale"] = 2.5.into();
-        let other = Specimen {
-            kind: stone.kind,
-            value: Arc::new(other),
-        };
+        let other = Specimen::new(stone.kind, other);
         assert_ne!(key(lib.core(), &other).unwrap(), first);
 
         // The same settings, with a project's version of the texture they

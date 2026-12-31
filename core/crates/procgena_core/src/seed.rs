@@ -187,7 +187,7 @@ impl WorldSeeds {
 /// The World seed of the World whose own seed is `own`, in a project with
 /// base seed `base`. Worlds with different own seeds have different land.
 pub fn world_seed(base: u32, own: u32) -> u32 {
-    pcg2(seed_for(base, WORLD_SEED), own)
+    pcg2(role_root(base, WORLD_SEED), own)
 }
 
 /// The seed that slot `slot` of any recipe is generated from, for base seed
@@ -198,7 +198,7 @@ pub fn world_seed(base: u32, own: u32) -> u32 {
 /// its specimens. An asset shown on its own has no slot: it grows from its
 /// `default_seed` instead.
 pub fn specimen_seed(base: u32, slot: u32) -> u32 {
-    pcg2(seed_for(base, SPECIMEN_SEED), slot)
+    pcg2(role_root(base, SPECIMEN_SEED), slot)
 }
 
 /// The root that the shared twigs of trees and shrubs are seeded from, for
@@ -208,7 +208,17 @@ pub fn specimen_seed(base: u32, slot: u32) -> u32 {
 /// It doesn't depend on any specimen's own seed, so every specimen of a
 /// recipe has the same sprigs, whether it is placed or shown on its own.
 pub fn sprig_root(base: u32) -> u32 {
-    seed_for(base, SPRIG_SEED)
+    role_root(base, SPRIG_SEED)
+}
+
+/// The root that base seed `base` gives to one role, named by a code seed
+/// key.
+///
+/// Different base seeds always have different roots for the same role,
+/// because [`pcg`](crate::hash::pcg) never maps two integers to one.
+/// [`seed_for`] gives no such promise.
+fn role_root(base: u32, role: &str) -> u32 {
+    pcg2(salt(role), base)
 }
 
 /// The seed that places the copies of one layer in the World with seed
@@ -348,20 +358,20 @@ mod tests {
     /// published FNV-1a and PCG3D definitions.
     #[test]
     fn seeds_from_the_base_seed_match_reference_values() {
-        assert_eq!(world_seed(0, 0), 0xcc7b_5ab1);
-        assert_eq!(world_seed(42, 0), 0x6791_9a08);
-        assert_eq!(world_seed(42, 3), 0x7bc7_1861);
-        assert_eq!(specimen_seed(0, 0), 0x26b9_e85b);
-        assert_eq!(specimen_seed(42, 0), 0x7fab_4df4);
-        assert_eq!(specimen_seed(42, 3), 0x6851_8a20);
-        assert_eq!(pcg2(sprig_root(0), 0), 0xe179_210c);
-        assert_eq!(pcg2(sprig_root(42), 0), 0x1db6_c4ff);
-        assert_eq!(pcg2(sprig_root(42), 3), 0x8664_fd20);
+        assert_eq!(world_seed(0, 0), 0x83f6_1ee1);
+        assert_eq!(world_seed(42, 0), 0x1879_b37d);
+        assert_eq!(world_seed(42, 3), 0x400e_7000);
+        assert_eq!(specimen_seed(0, 0), 0xa43e_aad5);
+        assert_eq!(specimen_seed(42, 0), 0x71c7_96f7);
+        assert_eq!(specimen_seed(42, 3), 0x89de_44ac);
+        assert_eq!(pcg2(sprig_root(0), 0), 0xea7b_ead7);
+        assert_eq!(pcg2(sprig_root(42), 0), 0x2d17_faad);
+        assert_eq!(pcg2(sprig_root(42), 3), 0x31b7_bc82);
         assert_eq!(
             WorldSeeds::new(42, 3),
             WorldSeeds {
                 base: 42,
-                world: 0x7bc7_1861
+                world: 0x400e_7000
             }
         );
     }
@@ -398,6 +408,25 @@ mod tests {
             region_seed(7, terrain, RegionId(0xffff_ffff_0000_0005)),
             0xd5b1_4158
         );
+    }
+
+    /// Pairs of base seeds that `seed_for` maps to one value, for the key of
+    /// each role.
+    #[test]
+    fn different_base_seeds_never_share_a_root() {
+        for own in 0..32 {
+            assert_ne!(world_seed(82_022, own), world_seed(103_495, own));
+            assert_ne!(specimen_seed(20_655, own), specimen_seed(78_583, own));
+        }
+        assert_ne!(sprig_root(2_284), sprig_root(12_339));
+
+        // Nor do any of the first base seeds.
+        let roles: [fn(u32) -> u32; 3] =
+            [|b| world_seed(b, 0), |b| specimen_seed(b, 0), sprig_root];
+        for role in roles {
+            let seeds: std::collections::HashSet<u32> = (0..200_000).map(role).collect();
+            assert_eq!(seeds.len(), 200_000);
+        }
     }
 
     #[test]

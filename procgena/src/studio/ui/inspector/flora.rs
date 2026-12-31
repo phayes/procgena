@@ -182,10 +182,7 @@ impl RawRecipe {
         let options: procgena_flora::FloraOptions =
             procgena_core::recipe::from_value(value, "flora").map_err(|e| e.to_string())?;
         options.validate()?;
-        let result = Specimen {
-            kind: "flora",
-            value: Arc::new(procgena_core::recipe::to_value(&options)),
-        };
+        let result = Specimen::new("flora", procgena_core::recipe::to_value(&options));
         result.validate()?;
         Ok(result)
     }

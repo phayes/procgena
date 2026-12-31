@@ -447,13 +447,16 @@ Every seed comes from one **base seed**, a number the user sets for a project. T
 
 ```text
 base seed B
-  specimen seed of slot k:  pcg2(seed_for(B, "core.specimen.seed"), k)
-  sprig seed s:             pcg2(seed_for(B, "core.sprig.seed"), s)
-  World seed W:             pcg2(seed_for(B, "core.world.seed"), own seed)
+  root of a role:           pcg2(salt(role key), B)
+  specimen seed of slot k:  pcg2(root of "core.specimen.seed", k)
+  sprig seed s:             pcg2(root of "core.sprig.seed", s)
+  World seed W:             pcg2(root of "core.world.seed", own seed)
     draws at a place:       hash of W, a role key and the World cell or region
     placement draws:        hash of W, a role key, the region, Ecotope and layer
                             (and the entry, once one is chosen), and the cell
 ```
+
+`pcg` never maps two numbers to one, so different base seeds always have different roots, World seeds, specimen seeds and sprig seeds.
 
 A project keeps its base seed in `procgena.yml`. Where nobody has set one, it is `DEFAULT_BASE_SEED`, 0, which is a seed like any other. Library callers pass it in; nothing reads it from a global. It is never part of a recipe file or an options hash.
 
@@ -467,7 +470,7 @@ Seed roles are stable dotted code keys such as `terrain.relief.hills`. Data chil
 
 An options hash represents asset options independently of seed or render LOD. A `PoolId` combines the generator kind and options hash. A `SpecimenId` identifies a base seed, pool and slot. The specimen seed follows from the base seed and slot alone, so slot k has the same seed in every pool, an edit to a recipe keeps its variants' seeds, and a specimen grown, baked or stored once serves every World of that base seed.
 
-Entries with the same asset settings share one pool, wherever in the World they are. Each entry asks for a number of `variants`, at most 256, and the pool holds the largest number that any entry of the World's definitions asks for. Every entry then draws from the whole pool. The sizes are worked out from all of the World's definitions before anything is placed, never from what has been loaded so far. Rendezvous hashing chooses a slot from the copy's stable key, so changing the number of variants moves only the copies that must move. The number is content, not graphics quality. It changes which specimen a copy uses, not where the copy stands. Per-copy scale, rotation, tint and wind phase add variation without generating more meshes.
+Entries with the same asset settings share one pool, wherever in the World they are. Each entry asks for a number of `variants`, from 1 to 32, and the pool holds the largest number that any entry of the World's definitions asks for. Every entry then draws from the whole pool. The sizes are worked out from all of the World's definitions before anything is placed, never from what has been loaded so far. Rendezvous hashing chooses a slot from the copy's stable key, so changing the number of variants moves only the copies that must move. The number is content, not graphics quality. It changes which specimen a copy uses, not where the copy stands. Per-copy scale, rotation, tint and wind phase add variation without generating more meshes.
 
 Trees and shrubs are built from a small set of **sprigs**, models of a twig with its leaves or flowers. Their seeds come from the base seed and never from the specimen's, so all variants of one recipe have the same sprigs, byte for byte, and can share one stored set. The specimen's seed decides which sprig each shoot gets, and its turn, size and tint. Any cache key that covers sprigs or leaf pictures includes the base seed.
 

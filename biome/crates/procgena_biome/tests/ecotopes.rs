@@ -525,6 +525,26 @@ fn entries_that_share_a_recipe_draw_from_its_whole_pool() {
 }
 
 #[test]
+fn a_shared_pool_does_not_hide_an_invalid_number_of_variants() {
+    for invalid in [0, 33] {
+        let mut ecotope = shared_pools(2, 5);
+        let tall = ecotope.layers.get_mut(&key("tall")).unwrap();
+        let pines = tall.entries.get_mut(&key("pines")).unwrap();
+        pines.placement.variants = invalid;
+
+        // The other pines ask for 5, which the invalid entry doesn't get.
+        let sized = PoolSizes::of([&ecotope]).ecotope(&ecotope).into_owned();
+        let pines = &sized.layers[&key("tall")].entries[&key("pines")];
+        assert_eq!(pines.placement.variants, invalid);
+        assert!(ecotope.place(&patch()).is_err(), "{invalid}");
+        let area = patch().area;
+        assert!(ecotope.place_flat(area, 11, 0).is_err(), "{invalid}");
+        let on_gpu = ecotope.place_on_gpu(&patch(), None);
+        assert!(on_gpu.is_err(), "{invalid}");
+    }
+}
+
+#[test]
 fn pool_sizes_cover_every_ecotope_in_any_order() {
     let (few, many) = (shared_pools(2, 1), shared_pools(3, 7));
     let sizes = |list: [&Ecotope; 2]| {

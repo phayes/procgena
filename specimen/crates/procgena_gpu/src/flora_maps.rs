@@ -269,6 +269,33 @@ fn paint_words(
     words
 }
 
+/// The settings and base seed of `o` as one line of text, for the name of a map painted for it.
+/// Read them back with [`plant_of_key`].
+#[must_use]
+pub fn plant_key(o: &FloraOptions) -> String {
+    let settings = serde_json::to_string(o).expect("a plant's settings are plain data");
+    format!("{}/{settings}", o.base_seed)
+}
+
+/// The plant that a key from [`plant_key`] describes.
+///
+/// # Errors
+///
+/// When `key` isn't such a key.
+pub fn plant_of_key(key: &str) -> Result<FloraOptions, String> {
+    let (base_seed, settings) = key
+        .split_once('/')
+        .ok_or("a plant's key has no base seed")?;
+    let base_seed = base_seed
+        .parse()
+        .map_err(|e| format!("a plant's key has a bad base seed: {e}"))?;
+    let options: FloraOptions = serde_json::from_str(settings).map_err(|e| e.to_string())?;
+    Ok(FloraOptions {
+        base_seed,
+        ..options
+    })
+}
+
 /// Everything that a plant's bark or foliage maps depend on. Two plants with equal keys have
 /// identical maps, even if their other settings differ.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -1155,10 +1182,7 @@ fn project_fern(
     let mut full = o.clone();
     full.game_level = procgena_flora::GameLevel::Full;
     full.recipe.detail = "closeup".into();
-    let spec = crate::Specimen {
-        kind: "flora",
-        value: std::sync::Arc::new(procgena_core::recipe::to_value(&full)),
-    };
+    let spec = crate::Specimen::plant(&full);
     let growth = painter.growth.get_or_init(|| crate::flora::Flora::new(d));
     let mesh = growth.encode(d, e, &spec, bark, false, None)?;
     let pipeline = painter

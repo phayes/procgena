@@ -101,8 +101,8 @@ impl TreeOptions {
     /// Specimen `slot` of this pool for base seed `base_seed`.
     ///
     /// Its [`SpecimenId::seed`] is the seed that specimen grows from. A tree
-    /// built on its own uses its [`default_seed`](Self::default_seed) as the
-    /// base seed.
+    /// built on its own isn't one of them: it grows straight from its
+    /// [`default_seed`](Self::default_seed).
     pub fn specimen_id(&self, base_seed: u32, slot: u32) -> SpecimenId {
         SpecimenId::new(base_seed, self.pool_id(), slot)
     }

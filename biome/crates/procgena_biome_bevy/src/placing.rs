@@ -517,9 +517,10 @@ fn finish_reading(
 }
 
 /// Whether the layer at `index` of `placement`, made from `params`, would
-/// be drawn the same as the layer with its key in `old`: its settings and
-/// seed are equal, it is placed over the same ground, and the layers above
-/// it leave the same footprints.
+/// be drawn the same as the layer with its key in `old`: the settings it was
+/// placed with (which include the size of each entry's pool) and its seeds
+/// are equal, it is placed over the same ground, and the layers above it
+/// leave the same footprints.
 fn unchanged(old: &Drawn, params: &EcotopeParams, placement: &GpuPlacement, index: usize) -> bool {
     let layer = &placement.layers()[index];
     let key = layer.key();
@@ -534,7 +535,7 @@ fn unchanged(old: &Drawn, params: &EcotopeParams, placement: &GpuPlacement, inde
         && old_placement.compute().is_same(placement.compute())
         && old_layer.seed() == layer.seed()
         && old_layer.base_seed() == layer.base_seed()
-        && old.params.ecotope.layers.get(key) == params.ecotope.layers.get(key)
+        && old_layer.settings() == layer.settings()
         && above.len() == old_above.len()
         && above
             .iter()
@@ -824,6 +825,52 @@ mod tests {
         let fourth = drawn(&app, entity);
         assert!(kept(&third, &fourth).is_empty());
         assert!(matches_fresh(&app, entity, &fourth));
+    }
+
+    #[test]
+    fn a_layer_is_redrawn_when_another_layer_enlarges_its_pool() {
+        // Two layers of the same pine, over a layer of boulders.
+        let (mut app, entity) = app();
+        let recipe = r"
+ecotope:
+  layers:
+    tall:
+      algorithm: points
+      priority: 900
+      cell: 2
+      entries:
+        pines: { flora: tg_scots_pine, density: 0.2, variants: 2 }
+    low:
+      algorithm: points
+      priority: 800
+      cell: 2
+      entries:
+        young: { flora: tg_scots_pine, density: 0.2, size: [0.3, 0.5], variants: 2 }
+    rocks:
+      algorithm: points
+      priority: 700
+      cell: 2
+      entries:
+        boulders: { stone: boulder, density: 0.1, variants: 2 }
+";
+        let pines = library().read::<EcotopeRecipe>("pines", recipe).unwrap();
+        edit(&mut app, entity, |ecotope| *ecotope = pines.ecotope);
+        let first = finish(&mut app, 1).expect("the recipe places");
+        assert_eq!(first.layers.len(), 3);
+
+        // The lower pines ask for more variants, which the tall ones show
+        // too. The boulders are left alone.
+        edit(&mut app, entity, |ecotope| {
+            let low = ChildKey::from_static("low");
+            for entry in ecotope.layers.get_mut(&low).unwrap().entries.values_mut() {
+                entry.placement.variants = 5;
+            }
+        });
+        let second = finish(&mut app, 2).expect("the edit places");
+        let redrawn = second.layers.iter().filter(|layer| layer.redrawn);
+        let redrawn: Vec<&str> = redrawn.map(|layer| layer.key.as_str()).collect();
+        assert_eq!(redrawn, ["tall", "low"]);
+        assert!(matches_fresh(&app, entity, &drawn(&app, entity)));
     }
 
     /// What a game reads from one placement: each layer's key and copy

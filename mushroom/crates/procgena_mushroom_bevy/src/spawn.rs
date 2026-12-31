@@ -106,6 +106,10 @@ pub struct MushroomAttachmentParams {
 pub struct MushroomLayerParams {
     /// Place all layers together and draw their mushrooms.
     pub ecotope: Ecotope,
+    /// The project's base seed, which the shapes of the mushrooms come from.
+    /// Use [`DEFAULT_BASE_SEED`](procgena_core::DEFAULT_BASE_SEED) if you
+    /// have none. Where they grow comes from [`Ecotope::default_seed`].
+    pub base_seed: u32,
     /// The ground to grow on.
     pub ground: Arc<dyn Ground>,
     /// Where on the ground to grow, in World metres.
@@ -118,6 +122,7 @@ impl fmt::Debug for MushroomLayerParams {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("MushroomLayerParams")
             .field("ecotope", &self.ecotope)
+            .field("base_seed", &self.base_seed)
             .field("area", &self.area)
             .field("mask", &self.mask.is_some())
             .finish_non_exhaustive()
@@ -328,6 +333,7 @@ impl PartialEq for Input {
                     _ => false,
                 };
                 a.ecotope == b.ecotope
+                    && a.base_seed == b.base_seed
                     && a.area == b.area
                     && Arc::ptr_eq(&a.ground, &b.ground)
                     && same_mask
@@ -348,6 +354,9 @@ pub(crate) struct Building {
     /// The clusters it needs that were grown already, which the cache keeps
     /// meanwhile.
     known: Arc<KnownClusters>,
+    /// The clusters of a placed layer that it is growing. Other placed
+    /// layers that need them wait until it ends.
+    growing: HashSet<ClusterKey>,
 }
 
 /// Names one mushroom or cluster grown at one game level: its specimen, and
@@ -402,11 +411,14 @@ struct Built {
 struct BuiltCopies {
     /// The buffer that holds them.
     source: PlacedBuffer,
-    /// Each group's cluster.
+    /// The clusters they show.
     clusters: Vec<BuiltCluster>,
+    /// For each group of copies, the place in `clusters` of the one it
+    /// draws, and the indices of its copies in the buffer.
+    groups: Vec<(usize, Range<u32>)>,
 }
 
-/// The cluster that one group of copies draws.
+/// A cluster that groups of copies draw.
 struct BuiltCluster {
     key: ClusterKey,
     /// The place of its first body among the build's variants, and how many
@@ -416,8 +428,6 @@ struct BuiltCluster {
     /// Every member, placed in the cluster. A member's `variant` counts from
     /// `first`.
     members: Vec<MushroomInstance>,
-    /// The indices of the group's copies in the buffer.
-    copies: Range<u32>,
 }
 
 /// What a background build of a single mushroom or cluster produces besides
@@ -566,7 +576,9 @@ enum Wanted {
 }
 
 /// Starts a background build for every entity whose input differs from its
-/// running or last finished build, and marks entities that are waiting.
+/// running or last finished build, and marks entities that are waiting. A
+/// placed layer waits while another one grows a cluster it needs, so that no
+/// cluster is grown twice.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub(crate) fn start_generation(
     compute: Option<Res<RenderCompute>>,
@@ -581,6 +593,7 @@ pub(crate) fn start_generation(
         Option<&Children>,
         Has<MushroomGenerating>,
     )>,
+    running: Query<(Entity, &Building)>,
     hosts: Query<&GeneratedSpecimen>,
     transforms: TransformHelper,
     (assets, cache): (Res<Assets<MushroomRecipeAsset>>, Res<MushroomCache>),
@@ -642,6 +655,12 @@ pub(crate) fn start_generation(
         ));
     }
 
+    // The builds that are growing each cluster now.
+    let mut growing: HashMap<ClusterKey, Entity> = running
+        .iter()
+        .flat_map(|(entity, building)| building.growing.iter().map(move |key| (*key, entity)))
+        .collect();
+
     // Act on each entity whose input changed.
     for (entity, want) in wanted {
         let Ok((building, attempted, kids, generating)) = state.get(entity) else {
@@ -665,6 +684,10 @@ pub(crate) fn start_generation(
             Wanted::Fail(input, _) | Wanted::Build(input)
                 if is_current(&input, building, attempted) =>
             {
+                // It may have been waiting for another input until now.
+                if building.is_none() && generating {
+                    commands.entity(entity).remove::<MushroomGenerating>();
+                }
                 continue;
             }
             Wanted::Fail(input, error) => {
@@ -682,12 +705,30 @@ pub(crate) fn start_generation(
             Wanted::Build(input) => input,
         };
         // Placing a layer again gives new copies of mostly the same clusters.
-        let known = match &input {
-            Input::Placed(layer) => placed_clusters(layer)
-                .filter_map(|(key, ..)| Some((key, cache.clusters.get(&key)?.clone())))
-                .collect(),
-            _ => KnownClusters::new(),
-        };
+        let mut known = KnownClusters::new();
+        let mut missing = HashSet::new();
+        if let Input::Placed(layer) = &input {
+            for (key, ..) in placed_clusters(layer) {
+                if let Some(grown) = cache.clusters.get(&key) {
+                    known.insert(key, grown.clone());
+                } else {
+                    missing.insert(key);
+                }
+            }
+        }
+
+        // Wait while another layer grows a cluster that this one needs.
+        growing.retain(|_, by| *by != entity);
+        if missing.iter().any(|key| growing.contains_key(key)) {
+            commands
+                .entity(entity)
+                .remove::<Building>()
+                .insert(MushroomGenerating);
+            continue;
+        }
+        growing.extend(missing.iter().map(|key| (*key, entity)));
+
+        // Build it in the background.
         let known = Arc::new(known);
         let (task_input, task_known) = (input.clone(), known.clone());
         let gpu = compute.as_ref().map(|compute| {
@@ -700,10 +741,16 @@ pub(crate) fn start_generation(
                 .map_err(OptionsError::Gpu)?;
             build(&gpu, &task_input, &task_known)
         });
+        let building = Building {
+            input,
+            task,
+            known,
+            growing: missing,
+        };
         commands
             .entity(entity)
             .remove::<GeneratedSpecimen>()
-            .insert((MushroomGenerating, Building { input, task, known }));
+            .insert((MushroomGenerating, building));
     }
 }
 
@@ -726,9 +773,8 @@ fn placed_clusters(
         let AssetOptions::Mushroom(base) = entry.asset.options() else {
             return None;
         };
-        let id = SpecimenId::new(layer.base_seed(), base.pool(), group.variant);
-        let game_level = content_hash(&base.game_level);
-        Some(((id, game_level), base, group.copies))
+        let key = cluster_key(layer.base_seed(), base, group.variant);
+        Some((key, base, group.copies))
     })
 }
 
@@ -804,7 +850,8 @@ fn build(gpu: &Compute, input: &Input, known: &KnownClusters) -> Result<Built, M
         }
         Input::Ground(params) => {
             let mut input =
-                PlacementInput::new(&*params.ground, params.area, params.ecotope.default_seed);
+                PlacementInput::new(&*params.ground, params.area, params.ecotope.default_seed)
+                    .with_base_seed(params.base_seed);
             if let Some(mask) = &params.mask {
                 input = input.with_mask(&**mask);
             }
@@ -812,26 +859,26 @@ fn build(gpu: &Compute, input: &Input, known: &KnownClusters) -> Result<Built, M
                 .ecotope
                 .place(&input)
                 .map_err(MushroomBuildError::Placement)?;
-            let mut variants = Vec::new();
+            let known = KnownClusters::new();
+            let mut clusters = LayerClusters::new(gpu, &known);
             let mut instances = Vec::new();
-            let mut pieces = Vec::new();
             for layer in placed.layers() {
-                for (key, entry) in &layer.settings.entries {
+                for (name, entry) in &layer.settings.entries {
                     let AssetOptions::Mushroom(base) = entry.asset.options() else {
                         continue;
                     };
                     for slot in 0..entry.placement.variants {
-                        let id = SpecimenId::new(layer.base_seed(), base.pool(), slot);
-                        let offset = variants.len() as u32;
-                        let mushroom = grow(gpu, base, id, &mut variants, &mut pieces)?;
+                        let key = cluster_key(layer.base_seed(), base, slot);
+                        let place = clusters.add(key, base)?;
+                        let cluster = &clusters.clusters[place];
                         for copy in layer
                             .copies()
                             .iter()
-                            .filter(|c| c.entry == *key && c.variant == slot)
+                            .filter(|c| c.entry == *name && c.variant == slot)
                         {
                             let root = Vec3::from(copy.transform.translation);
                             let ground_y = input.ground.height(params.area.world(root.xz()));
-                            for member in mushroom.members() {
+                            for member in &cluster.members {
                                 let pose = copy.transform * member.transform();
                                 let (scale, rotation, mut translation) =
                                     pose.to_scale_rotation_translation();
@@ -843,7 +890,7 @@ fn build(gpu: &Compute, input: &Input, known: &KnownClusters) -> Result<Built, M
                                     continue;
                                 }
                                 instances.push(MushroomInstance {
-                                    variant: offset + member.variant,
+                                    variant: cluster.first + member.variant,
                                     translation,
                                     rotation,
                                     scale: scale.x,
@@ -854,53 +901,33 @@ fn build(gpu: &Compute, input: &Input, known: &KnownClusters) -> Result<Built, M
                 }
             }
             Ok(Built {
-                variants,
+                variants: clusters.variants,
                 instances,
                 placed: None,
-                pieces,
+                pieces: clusters.pieces,
                 single: None,
             })
         }
         Input::Placed(layer) => {
             // Grow each variant that has copies. Every member of its cluster
             // is drawn at all of them.
-            let mut variants = Vec::new();
-            let mut pieces = Vec::new();
-            let mut clusters = Vec::new();
-            for (key, base, copies) in placed_clusters(layer) {
-                let first = variants.len();
-                let members = match known.get(&key) {
-                    Some(grown) => {
-                        for (piece, body) in grown.bodies.iter().enumerate() {
-                            variants.push(BuiltVariant {
-                                key: body.key,
-                                options: body.options.clone(),
-                                meshes: BuiltMeshes::Uploaded(body.assets.clone()),
-                                bounds: body.bounds,
-                                diameter: body.diameter,
-                            });
-                            pieces.push((key.0, piece as u32));
-                        }
-                        grown.members.clone()
-                    }
-                    None => grow(gpu, base, key.0, &mut variants, &mut pieces)?
-                        .members()
-                        .to_vec(),
-                };
-                clusters.push(BuiltCluster {
-                    key,
-                    first: first as u32,
-                    bodies: variants.len() - first,
-                    members,
-                    copies,
-                });
-            }
+            let mut grown = LayerClusters::new(gpu, known);
+            let groups = placed_clusters(layer)
+                .map(|(key, base, copies)| Ok((grown.add(key, base)?, copies)))
+                .collect::<Result<Vec<_>, MushroomBuildError>>()?;
+            let LayerClusters {
+                variants,
+                pieces,
+                clusters,
+                ..
+            } = grown;
             let placed = layer.buffer().map(|buffer| BuiltCopies {
                 source: PlacedBuffer {
                     compute: layer.compute().clone(),
                     buffer: buffer.clone(),
                 },
                 clusters,
+                groups,
             });
             Ok(Built {
                 variants,
@@ -913,24 +940,85 @@ fn build(gpu: &Compute, input: &Input, known: &KnownClusters) -> Result<Built, M
     }
 }
 
-/// Grows the mushroom or cluster `id` names from `base`, and adds its bodies to
-/// `variants` and `pieces`. A member's `variant` counts from the first body
-/// added.
-fn grow(
-    gpu: &Compute,
-    base: &MushroomOptions,
-    id: SpecimenId,
-    variants: &mut Vec<BuiltVariant>,
-    pieces: &mut Vec<(SpecimenId, u32)>,
-) -> Result<Mushroom, OptionsError> {
-    let mut options = base.clone();
-    options.default_seed = id.seed();
-    let mushroom = Mushroom::with_compute(gpu, options)?;
-    for (piece, body) in mushroom.bodies().iter().enumerate() {
-        variants.push(build_variant(body)?);
-        pieces.push((id, piece as u32));
+/// The key of the cluster in slot `slot` of the pool of `base`, for base seed
+/// `base_seed`.
+fn cluster_key(base_seed: u32, base: &MushroomOptions, slot: u32) -> ClusterKey {
+    let id = SpecimenId::new(base_seed, base.pool(), slot);
+    (id, content_hash(&base.game_level))
+}
+
+/// Grows the clusters of one or more layers, each one once however many
+/// entries show it.
+struct LayerClusters<'a> {
+    gpu: &'a Compute,
+    /// Clusters that keep the meshes they have.
+    known: &'a KnownClusters,
+    /// The bodies of the clusters so far, and each one's specimen and piece.
+    variants: Vec<BuiltVariant>,
+    pieces: Vec<(SpecimenId, u32)>,
+    /// The clusters so far, and the place of each among them.
+    clusters: Vec<BuiltCluster>,
+    places: HashMap<ClusterKey, usize>,
+}
+
+impl<'a> LayerClusters<'a> {
+    fn new(gpu: &'a Compute, known: &'a KnownClusters) -> Self {
+        Self {
+            gpu,
+            known,
+            variants: Vec::new(),
+            pieces: Vec::new(),
+            clusters: Vec::new(),
+            places: HashMap::new(),
+        }
     }
-    Ok(mushroom)
+
+    /// The place in `clusters` of the cluster `key`, grown from `base` if it
+    /// is new.
+    fn add(&mut self, key: ClusterKey, base: &MushroomOptions) -> Result<usize, OptionsError> {
+        if let Some(&place) = self.places.get(&key) {
+            return Ok(place);
+        }
+
+        // Add its bodies, growing them unless they are uploaded already.
+        let first = self.variants.len();
+        let members = match self.known.get(&key) {
+            Some(grown) => {
+                self.variants
+                    .extend(grown.bodies.iter().map(|body| BuiltVariant {
+                        key: body.key,
+                        options: body.options.clone(),
+                        meshes: BuiltMeshes::Uploaded(body.assets.clone()),
+                        bounds: body.bounds,
+                        diameter: body.diameter,
+                    }));
+                grown.members.clone()
+            }
+            None => {
+                let mut options = base.clone();
+                options.default_seed = key.0.seed();
+                let mushroom = Mushroom::with_compute(self.gpu, options)?;
+                for body in mushroom.bodies() {
+                    self.variants.push(build_variant(body)?);
+                }
+                mushroom.members().to_vec()
+            }
+        };
+        let bodies = self.variants.len() - first;
+        self.pieces
+            .extend((0..bodies as u32).map(|piece| (key.0, piece)));
+
+        // Add the cluster.
+        let place = self.clusters.len();
+        self.clusters.push(BuiltCluster {
+            key,
+            first: first as u32,
+            bodies,
+            members,
+        });
+        self.places.insert(key, place);
+        Ok(place)
+    }
 }
 
 /// The specimen an instanced body belongs to, and its piece (its place among
@@ -1248,21 +1336,33 @@ fn attachment_draw(
     let painted = bodies.iter().map(|body| body.assets.painted).collect();
     let diameters: Vec<f32> = bodies.iter().map(|body| body.diameter).collect();
     let copies: InstancedCopies = match built.placed {
-        Some(BuiltCopies { source, clusters }) => {
-            // Every member draws all the copies of its cluster's group.
-            let mut groups = Vec::new();
+        Some(BuiltCopies {
+            source,
+            clusters,
+            groups,
+        }) => {
+            // Every member draws all the copies of each group that shows its
+            // cluster.
+            let groups = groups
+                .iter()
+                .flat_map(|(place, copies)| {
+                    let cluster = &clusters[*place];
+                    cluster.members.iter().map(|member| {
+                        let slot = cluster.first + member.variant;
+                        PlacedGroup {
+                            slot,
+                            copies: copies.clone(),
+                            copy_from_slot: member.transform(),
+                            size: diameters[slot as usize] * member.scale,
+                        }
+                    })
+                })
+                .collect();
+
+            // Keep the clusters for later builds.
             let mut bodies = bodies.into_iter();
             for cluster in clusters {
                 let own = bodies.by_ref().take(cluster.bodies).collect();
-                groups.extend(cluster.members.iter().map(|member| {
-                    let slot = cluster.first + member.variant;
-                    PlacedGroup {
-                        slot,
-                        copies: cluster.copies.clone(),
-                        copy_from_slot: member.transform(),
-                        size: diameters[slot as usize] * member.scale,
-                    }
-                }));
                 let grown = GrownCluster {
                     bodies: own,
                     members: cluster.members,
@@ -1403,8 +1503,12 @@ type DrawsBatch = Or<(
     With<MushroomPlacedParams>,
 )>;
 
-/// Entities whose first build has yet to start.
-type NotStarted = (Without<Building>, Without<Attempted>);
+/// Entities whose next build has yet to start: they are new, or wait for
+/// another entity's build.
+type NotStarted = (
+    Without<Building>,
+    Or<(Without<Attempted>, With<MushroomGenerating>)>,
+);
 
 /// After parts are removed, forgets cached variants and materials that no
 /// remaining part draws and no build uses, so Bevy can free them.
@@ -1920,6 +2024,156 @@ ecotope:
         assert!(!app.world().entity(entity).contains::<InstanceBatch>());
     }
 
+    /// Two layers of enoki clusters. Every entry names the same recipe, and
+    /// three variants of it are asked for in all.
+    fn shared_layers() -> Ecotope {
+        let recipe = r"
+ecotope:
+  layers:
+    upper:
+      algorithm: points
+      priority: 300
+      cell: 0.25
+      entries:
+        many: { mushroom: enoki, density: 2, variants: 3 }
+        few: { mushroom: enoki, density: 2, variants: 1 }
+    lower:
+      algorithm: points
+      priority: 200
+      cell: 0.25
+      entries:
+        small: { mushroom: enoki, density: 2, variants: 2, size: [0.4, 0.6] }
+";
+        let recipe = library().read::<procgena_biome::EcotopeRecipe>("fungi", recipe);
+        recipe.unwrap().ecotope
+    }
+
+    /// Every body of the three enoki clusters of `base_seed`, by seed and
+    /// place in its cluster, in order.
+    fn three_clusters(base_seed: u32) -> Vec<(u32, u32)> {
+        let enoki = library().resolve::<MushroomRecipe>("enoki").unwrap();
+        let mut bodies: Vec<(u32, u32)> = (0..3)
+            .flat_map(|slot| {
+                let mut options = enoki.mushroom.clone();
+                options.default_seed = specimen_seed(base_seed, slot);
+                let grown = Mushroom::new(options).unwrap();
+                let ids = grown.bodies().iter().map(|body| body.id());
+                ids.map(|id| (id.seed, id.index)).collect::<Vec<_>>()
+            })
+            .collect();
+        bodies.sort_unstable();
+        bodies
+    }
+
+    /// The bodies `built` meshed or reused, as [`three_clusters`] lists them.
+    fn built_bodies(built: &Built) -> Vec<(u32, u32)> {
+        let ids = built.variants.iter().map(|variant| variant.key.0);
+        let mut bodies: Vec<(u32, u32)> = ids.map(|id| (id.seed, id.index)).collect();
+        bodies.sort_unstable();
+        bodies
+    }
+
+    #[test]
+    fn entries_that_share_a_recipe_grow_each_variant_once() {
+        let gpu = Compute::headless().unwrap();
+        let area = PlacementArea::new(bevy::math::DVec2::ZERO, Vec2::splat(6.0));
+        let ground = Arc::new(procgena_core::FlatGround);
+
+        // A placed layer.
+        let input = PlacementInput::new(&procgena_core::FlatGround, area, 5);
+        let placed = shared_layers().place_on_gpu(&input, None).unwrap();
+        let layer = Arc::new(placed.layers()[0].clone());
+        assert_eq!(layer.groups().count(), 6);
+        let input = Input::Placed(layer);
+        let built = build(&gpu, &input, &KnownClusters::new()).unwrap();
+        assert_eq!(built_bodies(&built), three_clusters(0));
+
+        // Every layer of an Ecotope on given ground, with the shapes of the
+        // base seed it is given.
+        for base_seed in [0, 7] {
+            let input = Input::Ground(MushroomLayerParams {
+                ecotope: shared_layers(),
+                base_seed,
+                ground: ground.clone(),
+                area,
+                mask: None,
+            });
+            let built = build(&gpu, &input, &KnownClusters::new()).unwrap();
+            assert_eq!(built_bodies(&built), three_clusters(base_seed));
+            assert_eq!(built.pieces.len(), built.variants.len());
+            let slots = built.instances.iter().map(|instance| instance.variant);
+            let shown: HashSet<u32> = slots.collect();
+            assert_eq!(shown.len(), built.variants.len());
+        }
+    }
+
+    #[test]
+    fn layers_built_at_the_same_time_grow_each_variant_once() {
+        let mut app = app();
+        let area = PlacementArea::new(bevy::math::DVec2::ZERO, Vec2::splat(6.0));
+        let input = PlacementInput::new(&procgena_core::FlatGround, area, 5);
+        let placed = shared_layers().place_on_gpu(&input, None).unwrap();
+        let layers: Vec<Entity> = placed
+            .layers()
+            .iter()
+            .map(|layer| {
+                let layer = Arc::new(layer.clone());
+                app.world_mut().spawn(MushroomPlacedParams { layer }).id()
+            })
+            .collect();
+
+        // No two builds grow the same variant.
+        app.world_mut().run_system_cached(start_generation).unwrap();
+        let mut grown = HashSet::new();
+        for &entity in &layers {
+            assert!(app.world().entity(entity).contains::<MushroomGenerating>());
+            let Some(building) = app.world().get::<Building>(entity) else {
+                continue;
+            };
+            let Input::Placed(layer) = &building.input else {
+                panic!("only placed layers are drawn");
+            };
+            let new: HashSet<_> = placed_clusters(layer)
+                .map(|(key, ..)| key)
+                .filter(|key| !building.known.contains_key(key))
+                .collect();
+            for key in new {
+                assert!(grown.insert(key), "{key:?} is grown twice");
+            }
+        }
+        assert_eq!(grown.len(), 3);
+
+        // Both are drawn in the end, with the same meshes.
+        for &entity in &layers {
+            run_until_finished(&mut app, entity);
+            assert_draws_cached_variants(&app, entity);
+        }
+        assert_eq!(app.world().resource::<Finished>().0, vec![Ok(()); 2]);
+        assert_eq!(app.world().resource::<MushroomCache>().clusters.len(), 3);
+    }
+
+    #[test]
+    fn a_layer_waiting_for_another_starts_when_that_one_goes() {
+        let mut app = app();
+        let area = PlacementArea::new(bevy::math::DVec2::ZERO, Vec2::splat(6.0));
+        let input = PlacementInput::new(&procgena_core::FlatGround, area, 5);
+        let placed = shared_layers().place_on_gpu(&input, None).unwrap();
+        let spawn = |app: &mut App, index: usize| {
+            let layer = Arc::new(placed.layers()[index].clone());
+            app.world_mut().spawn(MushroomPlacedParams { layer }).id()
+        };
+        let first = spawn(&mut app, 0);
+        app.world_mut().run_system_cached(start_generation).unwrap();
+        let second = spawn(&mut app, 1);
+        app.world_mut().run_system_cached(start_generation).unwrap();
+        assert!(!app.world().entity(second).contains::<Building>());
+
+        // The first never finishes, so the second grows the clusters.
+        app.world_mut().despawn(first);
+        run_until_finished(&mut app, second);
+        assert_draws_cached_variants(&app, second);
+    }
+
     #[test]
     fn clusters_placed_again_keep_their_meshes_until_nothing_draws_them() {
         let mut app = app();
@@ -2075,6 +2329,7 @@ ecotope:
                 )
                 .unwrap()
                 .ecotope,
+            base_seed: 0,
             ground: ground.clone(),
             area: PlacementArea::new(bevy::math::DVec2::ZERO, Vec2::splat(4.0)),
             mask: None,
